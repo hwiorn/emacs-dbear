@@ -1,0 +1,46 @@
+references/
+
+# Rust
+target/
+Cargo.lock
+**/*.rs.bk
+*.pdb
+
+# Java
+*.class
+*.jar
+!dbear-jdbc/target/dbear-jdbc-*.jar
+.classpath
+.project
+.settings/
+bin/
+
+# Maven
+dbear-jdbc/target/
+.mvn/
+
+# Emacs
+*.elc
+*~
+\#*\#
+.\#*
+auto-save-list
+tramp
+.\#*
+.dir-locals.el
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+
+# Build artifacts
+*.so
+*.dylib
+*.dll
