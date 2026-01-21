@@ -227,10 +227,10 @@ public interface DriverProvider {
 ### Phase 6: PostgreSQL-Compatible Plugins (Week 14-15)
 | Plugin | Status | Complexity | DBeaver Reference |
 |--------|--------|------------|-------------------|
-| Greenplum | ⏳ Pending | Low | ext.greenplum (PG-based) |
-| CockroachDB | ⏳ Pending | Low | PostgreSQL serverType |
-| YugabyteDB | ⏳ Pending | Low | PostgreSQL serverType |
-| TimescaleDB | ⏳ Pending | Low | PostgreSQL serverType |
+| Greenplum | ✅ Complete | Low | ext.greenplum (PG-based) |
+| CockroachDB | ✅ Complete | Low | PostgreSQL serverType |
+| YugabyteDB | ✅ Complete | Low | PostgreSQL serverType |
+| TimescaleDB | ✅ Complete | Low | PostgreSQL serverType |
 | Materialize | ⏳ Pending | Low | PostgreSQL serverType |
 | CrateDB | ⏳ Pending | Low | PostgreSQL serverType |
 | RisingWave | ⏳ Pending | Low | PostgreSQL serverType |

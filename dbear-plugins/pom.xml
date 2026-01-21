@@ -29,6 +29,10 @@
         <module>dbear-plugin-duckdb</module>
         <module>dbear-plugin-mariadb</module>
         <module>dbear-plugin-derby</module>
+        <module>dbear-plugin-cockroachdb</module>
+        <module>dbear-plugin-yugabytedb</module>
+        <module>dbear-plugin-timescaledb</module>
+        <module>dbear-plugin-greenplum</module>
     </modules>
 
     <properties>
