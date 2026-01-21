@@ -198,9 +198,10 @@ public interface DriverProvider {
 | Plugin | Status | Complexity | DBeaver Reference |
 |--------|--------|------------|-------------------|
 | Amazon Redshift | ⏳ Pending | Medium | PostgreSQL-based |
-| Google BigQuery | ⏳ Pending | Medium | ext.bigquery |
-| Snowflake | ⏳ Pending | Medium | ext.snowflake |
+| Google BigQuery | ✅ Complete | Medium | ext.bigquery |
+| Snowflake | ✅ Complete | Medium | ext.snowflake |
 | ClickHouse | ✅ Complete | Medium | ext.clickhouse |
+| Amazon Redshift | ✅ Complete | Medium | ext.redshift |
 | Amazon Athena | ⏳ Pending | Medium | ext.athena |
 | Databricks | ⏳ Pending | Medium | ext.databricks |
 | Google Spanner | ⏳ Pending | Medium | ext.spanner |

@@ -22,6 +22,9 @@
         <module>dbear-plugin-mssql</module>
         <module>dbear-plugin-db2</module>
         <module>dbear-plugin-clickhouse</module>
+        <module>dbear-plugin-snowflake</module>
+        <module>dbear-plugin-bigquery</module>
+        <module>dbear-plugin-redshift</module>
     </modules>
 
     <properties>
