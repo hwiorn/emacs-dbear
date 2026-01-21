@@ -279,6 +279,20 @@ public interface DriverProvider {
 | Firebolt | ✅ Complete | Medium | Cloud data warehouse |
 | Yellowbrick | ✅ Complete | Low | Data warehouse (PostgreSQL protocol) |
 
+### Phase 10: Cloud Native & Serverless Plugins (Week 23-24)
+| Plugin | Status | Complexity | Notes |
+|--------|--------|------------|-------|
+| Splice Machine | ✅ Complete | Medium | HTAP database (SYS.SYS* tables) |
+| TDengine | ✅ Complete | Medium | Time series IoT database (SHOW commands) |
+| Aerospike | ✅ Complete | Medium | Key-value store |
+| Dremio | ✅ Complete | Medium | Data lakehouse platform |
+| Starburst | ✅ Complete | Low | Trino Enterprise (information_schema) |
+| Rockset | ✅ Complete | Medium | Real-time analytics (workspaces/collections) |
+| Fauna | ✅ Complete | Medium | Serverless database |
+| PlanetScale | ✅ Complete | Low | Serverless MySQL (information_schema) |
+| Neon | ✅ Complete | Low | Serverless PostgreSQL (pg_catalog) |
+| Supabase | ✅ Complete | Low | PostgreSQL platform (pg_catalog + RLS) |
+
 ---
 
 ## Plugin Porting Guide
@@ -667,4 +681,16 @@ esac
   - dbear-plugin-firebolt: Firebolt cloud data warehouse
   - dbear-plugin-yellowbrick: Yellowbrick data warehouse (PostgreSQL protocol)
 - Total plugins: 71 (61 existing + 10 new)
+- **Phase 10 Complete**: Cloud Native & Serverless plugins (10 new)
+  - dbear-plugin-splicemachine: Splice Machine HTAP database (SYS.SYS* tables)
+  - dbear-plugin-tdengine: TDengine time series IoT database (SHOW commands)
+  - dbear-plugin-aerospike: Aerospike key-value store
+  - dbear-plugin-dremio: Dremio data lakehouse platform (information_schema)
+  - dbear-plugin-starburst: Starburst (Trino Enterprise) distributed query engine
+  - dbear-plugin-rockset: Rockset real-time analytics (workspaces, collections)
+  - dbear-plugin-fauna: Fauna serverless database
+  - dbear-plugin-planetscale: PlanetScale serverless MySQL (information_schema)
+  - dbear-plugin-neon: Neon serverless PostgreSQL (pg_catalog)
+  - dbear-plugin-supabase: Supabase PostgreSQL platform (pg_catalog + RLS policies)
+- Total plugins: 81 (71 existing + 10 new)
 - **ALL PHASES COMPLETE** - Plugin system implementation finished

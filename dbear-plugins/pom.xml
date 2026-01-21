@@ -89,6 +89,17 @@
         <module>dbear-plugin-starrocks</module>
         <module>dbear-plugin-firebolt</module>
         <module>dbear-plugin-yellowbrick</module>
+        <!-- Phase 10 - Cloud Native & Serverless -->
+        <module>dbear-plugin-splicemachine</module>
+        <module>dbear-plugin-tdengine</module>
+        <module>dbear-plugin-aerospike</module>
+        <module>dbear-plugin-dremio</module>
+        <module>dbear-plugin-starburst</module>
+        <module>dbear-plugin-rockset</module>
+        <module>dbear-plugin-fauna</module>
+        <module>dbear-plugin-planetscale</module>
+        <module>dbear-plugin-neon</module>
+        <module>dbear-plugin-supabase</module>
     </modules>
 
     <properties>
