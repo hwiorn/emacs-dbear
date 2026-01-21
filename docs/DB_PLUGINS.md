@@ -231,9 +231,9 @@ public interface DriverProvider {
 | CockroachDB | ✅ Complete | Low | PostgreSQL serverType |
 | YugabyteDB | ✅ Complete | Low | PostgreSQL serverType |
 | TimescaleDB | ✅ Complete | Low | PostgreSQL serverType |
-| Materialize | ⏳ Pending | Low | PostgreSQL serverType |
-| CrateDB | ⏳ Pending | Low | PostgreSQL serverType |
-| RisingWave | ⏳ Pending | Low | PostgreSQL serverType |
+| Materialize | ✅ Complete | Low | mz_catalog metadata |
+| CrateDB | ✅ Complete | Low | information_schema + sys schema |
+| RisingWave | ✅ Complete | Low | rw_catalog + pg_catalog |
 
 ### Phase 7: Regional & Specialized Plugins (Week 16-18)
 | Plugin | Status | Complexity | DBeaver Reference |
@@ -245,7 +245,7 @@ public interface DriverProvider {
 | GBase 8s | ⏳ Pending | Medium | ext.gbase8s |
 | Kingbase | ⏳ Pending | Medium | ext.kingbase |
 | OceanBase | ⏳ Pending | Medium | ext.oceanbase |
-| TiDB | ⏳ Pending | Low | MySQL-based |
+| TiDB | ✅ Complete | Low | information_schema + TiDB extensions |
 | IoTDB | ⏳ Pending | Medium | ext.iotdb |
 | Databend | ⏳ Pending | Medium | ext.databend |
 | Denodo | ⏳ Pending | Medium | ext.denodo |
@@ -574,3 +574,12 @@ esac
   - 30+ comprehensive SQL queries for IBM DB2 metadata
   - docker-compose.test.yml: Added Oracle Free 23c, SQL Server 2022
   - scripts/test-plugins.sh: Added Oracle and SQL Server test support
+
+### 2026-01-22
+- **Phase 6 Complete**: All PostgreSQL-compatible plugins
+  - dbear-plugin-materialize: mz_catalog queries for streaming database
+  - dbear-plugin-cratedb: information_schema + sys schema for distributed SQL
+  - dbear-plugin-risingwave: rw_catalog + pg_catalog for streaming database
+- **Phase 7 Partial**: TiDB plugin added
+  - dbear-plugin-tidb: information_schema + TiDB-specific extensions (TIDB_*, TIKV_*, cluster info)
+- Total plugins: 24 (20 existing + 4 new)

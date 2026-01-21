@@ -33,6 +33,10 @@
         <module>dbear-plugin-yugabytedb</module>
         <module>dbear-plugin-timescaledb</module>
         <module>dbear-plugin-greenplum</module>
+        <module>dbear-plugin-tidb</module>
+        <module>dbear-plugin-materialize</module>
+        <module>dbear-plugin-cratedb</module>
+        <module>dbear-plugin-risingwave</module>
     </modules>
 
     <properties>
