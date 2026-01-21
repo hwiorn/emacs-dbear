@@ -67,6 +67,17 @@
         <module>dbear-plugin-vertica</module>
         <module>dbear-plugin-netezza</module>
         <module>dbear-plugin-exasol</module>
+        <!-- Phase 8 - NoSQL & Specialized -->
+        <module>dbear-plugin-mongodb</module>
+        <module>dbear-plugin-cassandra</module>
+        <module>dbear-plugin-neo4j</module>
+        <module>dbear-plugin-elasticsearch</module>
+        <module>dbear-plugin-influxdb</module>
+        <module>dbear-plugin-singlestore</module>
+        <module>dbear-plugin-voltdb</module>
+        <module>dbear-plugin-nuodb</module>
+        <module>dbear-plugin-ignite</module>
+        <module>dbear-plugin-questdb</module>
     </modules>
 
     <properties>

@@ -251,6 +251,20 @@ public interface DriverProvider {
 | Phoenix | ✅ Complete | Medium | ext.phoenix |
 | Ocient | ✅ Complete | Medium | ext.ocient |
 
+### Phase 8: NoSQL & Specialized Plugins (Week 19-20)
+| Plugin | Status | Complexity | Notes |
+|--------|--------|------------|-------|
+| MongoDB | ✅ Complete | Medium | NoSQL document database (JDBC via BI Connector) |
+| Cassandra | ✅ Complete | Medium | Wide column store (system_schema.*) |
+| Neo4j | ✅ Complete | Medium | Graph database (Cypher via JDBC) |
+| Elasticsearch | ✅ Complete | Medium | Search engine (x-pack SQL) |
+| InfluxDB | ✅ Complete | Medium | Time series database |
+| SingleStore | ✅ Complete | Low | MySQL-compatible distributed SQL |
+| VoltDB | ✅ Complete | Medium | In-memory OLTP database |
+| NuoDB | ✅ Complete | Medium | Distributed SQL (SYSTEM.* tables) |
+| Apache Ignite | ✅ Complete | Medium | In-memory computing platform |
+| QuestDB | ✅ Complete | Low | Time series (PostgreSQL wire protocol) |
+
 ---
 
 ## Plugin Porting Guide
@@ -615,4 +629,16 @@ esac
   - dbear-plugin-netezza: IBM Netezza/PureData (_V_* views)
   - dbear-plugin-exasol: Exasol analytics database (SYS.EXA_* views)
 - Total plugins: 51 (36 existing + 15 new)
+- **Phase 8 Complete**: NoSQL & Specialized plugins (10 new)
+  - dbear-plugin-mongodb: MongoDB NoSQL document database (JDBC via BI Connector)
+  - dbear-plugin-cassandra: Apache Cassandra wide column store (system_schema.*)
+  - dbear-plugin-neo4j: Neo4j graph database (Cypher via JDBC)
+  - dbear-plugin-elasticsearch: Elasticsearch search engine (x-pack SQL)
+  - dbear-plugin-influxdb: InfluxDB time series database
+  - dbear-plugin-singlestore: SingleStore (formerly MemSQL) distributed SQL
+  - dbear-plugin-voltdb: VoltDB in-memory OLTP database
+  - dbear-plugin-nuodb: NuoDB distributed SQL database (SYSTEM.* tables)
+  - dbear-plugin-ignite: Apache Ignite in-memory computing platform
+  - dbear-plugin-questdb: QuestDB time series database (PostgreSQL wire protocol)
+- Total plugins: 61 (51 existing + 10 new)
 - **ALL PHASES COMPLETE** - Plugin system implementation finished
