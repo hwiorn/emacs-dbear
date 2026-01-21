@@ -211,11 +211,11 @@ public interface DriverProvider {
 ### Phase 5: Additional RDBMS Plugins (Week 11-13)
 | Plugin | Status | Complexity | DBeaver Reference |
 |--------|--------|------------|-------------------|
-| MariaDB | ⏳ Pending | Low | MySQL-based |
-| H2 | ⏳ Pending | Low | ext.h2 |
+| MariaDB | ✅ Complete | Low | MySQL-based |
+| H2 | ✅ Complete | Low | ext.h2 |
 | HSQLDB | ⏳ Pending | Low | ext.hsqldb |
-| Derby | ⏳ Pending | Low | ext.derby |
-| DuckDB | ⏳ Pending | Low | ext.duckdb |
+| Derby | ✅ Complete | Low | ext.derby |
+| DuckDB | ✅ Complete | Low | ext.duckdb |
 | Firebird | ⏳ Pending | Medium | ext.firebird |
 | Informix | ⏳ Pending | Medium | ext.informix |
 | SAP HANA | ⏳ Pending | High | ext.hana |

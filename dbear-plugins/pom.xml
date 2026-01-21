@@ -25,6 +25,10 @@
         <module>dbear-plugin-snowflake</module>
         <module>dbear-plugin-bigquery</module>
         <module>dbear-plugin-redshift</module>
+        <module>dbear-plugin-h2</module>
+        <module>dbear-plugin-duckdb</module>
+        <module>dbear-plugin-mariadb</module>
+        <module>dbear-plugin-derby</module>
     </modules>
 
     <properties>
