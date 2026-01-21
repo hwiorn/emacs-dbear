@@ -240,14 +240,14 @@ public interface DriverProvider {
 |--------|--------|------------|-------------------|
 | Altibase | ✅ Complete | Medium | SYSTEM_.SYS_* tables |
 | CUBRID | ✅ Complete | Medium | db_* system tables |
-| Dameng | ⏳ Pending | Medium | ext.dameng |
-| GaussDB | ⏳ Pending | Medium | ext.gaussdb |
+| Dameng | ✅ Complete | Medium | ext.dameng |
+| GaussDB | ✅ Complete | Medium | ext.gaussdb |
 | GBase 8s | ⏳ Pending | Medium | ext.gbase8s |
-| Kingbase | ⏳ Pending | Medium | ext.kingbase |
+| Kingbase | ✅ Complete | Medium | ext.kingbase |
 | OceanBase | ✅ Complete | Medium | information_schema + DBA_OB_* |
 | TiDB | ✅ Complete | Low | information_schema + TiDB extensions |
 | IoTDB | ✅ Complete | Medium | SHOW commands + time-series metadata |
-| Databend | ⏳ Pending | Medium | ext.databend |
+| Databend | ✅ Complete | Medium | ext.databend |
 | Denodo | ⏳ Pending | Medium | ext.denodo |
 | Phoenix | ⏳ Pending | Medium | ext.phoenix |
 | Ocient | ⏳ Pending | Medium | ext.ocient |
@@ -586,4 +586,8 @@ esac
   - dbear-plugin-altibase: SYSTEM_.SYS_* tables (Korean in-memory DB)
   - dbear-plugin-cubrid: db_* system tables (Korean open-source DB)
   - dbear-plugin-iotdb: SHOW commands for time-series metadata (Apache IoTDB)
-- Total plugins: 28 (20 existing + 8 new)
+  - dbear-plugin-dameng: ALL_*/DBA_*/USER_* queries (Chinese Oracle-compatible DB)
+  - dbear-plugin-gaussdb: pg_catalog queries (Huawei PostgreSQL-compatible DB)
+  - dbear-plugin-kingbase: pg_catalog queries (Chinese PostgreSQL-compatible DB)
+  - dbear-plugin-databend: information_schema queries (cloud-native data warehouse)
+- Total plugins: 32 (20 existing + 12 new)

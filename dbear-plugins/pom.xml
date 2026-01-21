@@ -41,6 +41,10 @@
         <module>dbear-plugin-altibase</module>
         <module>dbear-plugin-cubrid</module>
         <module>dbear-plugin-iotdb</module>
+        <module>dbear-plugin-dameng</module>
+        <module>dbear-plugin-gaussdb</module>
+        <module>dbear-plugin-kingbase</module>
+        <module>dbear-plugin-databend</module>
     </modules>
 
     <properties>
