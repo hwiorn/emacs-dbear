@@ -460,6 +460,374 @@
 (cl-defgeneric dbear-entity-get-data (entity &optional limit offset)
   "Get data from ENTITY (for tables/views).")
 
+;;; CRUD Implementations
+
+(declare-function dbear-core-metadata "dbear-core")
+(declare-function dbear-core-query "dbear-core")
+
+;; Connection
+
+(cl-defmethod dbear-entity-load-children ((conn dbear-connection))
+  "Load databases for CONNECTION."
+  (require 'dbear-core)
+  (unless (dbear-connection-connected-p conn)
+    (error "Connection %s is not connected" (dbear-connection-id conn)))
+  
+  (let ((conn-id (dbear-connection-id conn)))
+    (dbear-core-metadata
+     conn-id "catalogs"
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (catalogs (alist-get 'catalogs data))
+              (databases nil))
+         (dolist (catalog catalogs)
+           (let ((db-name (alist-get 'name catalog)))
+             (push (dbear-make-database db-name conn) databases)))
+         (setf (dbear-connection-databases conn) (nreverse databases))
+         (setf (dbear-entity-loaded-p conn) t)))
+     :error-callback
+     (lambda (err)
+       (message "Failed to load databases: %s" err)))))
+
+(cl-defmethod dbear-entity-refresh ((conn dbear-connection))
+  "Refresh connection metadata."
+  (setf (dbear-entity-loaded-p conn) nil)
+  (setf (dbear-connection-databases conn) nil)
+  (dbear-entity-load-children conn))
+
+;; Database
+
+(cl-defmethod dbear-entity-load-children ((db dbear-database))
+  "Load schemas for DATABASE."
+  (require 'dbear-core)
+  (let* ((conn (dbear-entity-connection db))
+         (conn-id (dbear-connection-id conn))
+         (catalog (dbear-entity-name db)))
+    (dbear-core-metadata
+     conn-id "schemas"
+     :catalog catalog
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (schema-list (alist-get 'schemas data))
+              (schemas nil))
+         (dolist (schema-data schema-list)
+           (let ((schema-name (alist-get 'name schema-data)))
+             (push (dbear-make-schema schema-name db) schemas)))
+         (setf (dbear-database-schemas db) (nreverse schemas))
+         (setf (dbear-entity-loaded-p db) t)))
+     :error-callback
+     (lambda (err)
+       (message "Failed to load schemas: %s" err)))))
+
+(cl-defmethod dbear-entity-refresh ((db dbear-database))
+  "Refresh database metadata."
+  (setf (dbear-entity-loaded-p db) nil)
+  (setf (dbear-database-schemas db) nil)
+  (dbear-entity-load-children db))
+
+;; Schema
+
+(cl-defmethod dbear-entity-load-children ((schema dbear-schema))
+  "Load tables, views, procedures for SCHEMA."
+  (require 'dbear-core)
+  (let* ((conn (dbear-entity-connection schema))
+         (conn-id (dbear-connection-id conn))
+         (db (dbear-entity-parent schema))
+         (catalog (dbear-entity-name db))
+         (schema-name (dbear-entity-name schema)))
+    
+    ;; Load tables
+    (dbear-core-metadata
+     conn-id "tables"
+     :catalog catalog
+     :schema schema-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (table-list (alist-get 'tables data))
+              (tables nil))
+         (dolist (table-data table-list)
+           (let ((table-name (alist-get 'name table-data))
+                 (table-type (alist-get 'type table-data)))
+             (push (dbear-make-table table-name schema
+                                     :table-type table-type)
+                   tables)))
+         (setf (dbear-schema-tables schema) (nreverse tables))))
+     :error-callback
+     (lambda (err)
+       (message "Failed to load tables: %s" err)))
+    
+    ;; Load views
+    (dbear-core-metadata
+     conn-id "views"
+     :catalog catalog
+     :schema schema-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (view-list (alist-get 'views data))
+              (views nil))
+         (dolist (view-data view-list)
+           (let ((view-name (alist-get 'name view-data)))
+             (push (dbear-make-view view-name schema) views)))
+         (setf (dbear-schema-views schema) (nreverse views))))
+     :error-callback
+     (lambda (err)
+       (message "Failed to load views: %s" err)))
+    
+    ;; Load procedures
+    (dbear-core-metadata
+     conn-id "procedures"
+     :catalog catalog
+     :schema schema-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (proc-list (alist-get 'procedures data))
+              (procedures nil))
+         (dolist (proc-data proc-list)
+           (let ((proc-name (alist-get 'name proc-data))
+                 (proc-type (alist-get 'type proc-data)))
+             (push (dbear-make-procedure proc-name schema
+                                         :procedure-type proc-type)
+                   procedures)))
+         (setf (dbear-schema-procedures schema) (nreverse procedures))
+         (setf (dbear-entity-loaded-p schema) t)))
+     :error-callback
+     (lambda (err)
+       (message "Failed to load procedures: %s" err)))))
+
+(cl-defmethod dbear-entity-refresh ((schema dbear-schema))
+  "Refresh schema metadata."
+  (setf (dbear-entity-loaded-p schema) nil)
+  (setf (dbear-schema-tables schema) nil)
+  (setf (dbear-schema-views schema) nil)
+  (setf (dbear-schema-procedures schema) nil)
+  (dbear-entity-load-children schema))
+
+;; Table
+
+(cl-defmethod dbear-entity-load-children ((table dbear-table))
+  "Load columns, indexes, constraints for TABLE."
+  (require 'dbear-core)
+  (let* ((conn (dbear-entity-connection table))
+         (conn-id (dbear-connection-id conn))
+         (schema (dbear-entity-parent table))
+         (db (dbear-entity-parent schema))
+         (catalog (dbear-entity-name db))
+         (schema-name (dbear-entity-name schema))
+         (table-name (dbear-entity-name table)))
+    
+    ;; Load columns
+    (dbear-core-metadata
+     conn-id "columns"
+     :catalog catalog
+     :schema schema-name
+     :table table-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (column-list (alist-get 'columns data))
+              (columns nil))
+         (dolist (col-data column-list)
+           (let ((col-name (alist-get 'name col-data))
+                 (data-type (alist-get 'type col-data))
+                 (size (alist-get 'size col-data))
+                 (nullable (alist-get 'nullable col-data))
+                 (ordinal (alist-get 'ordinal col-data)))
+             (push (dbear-make-column col-name table
+                                      :data-type data-type
+                                      :size size
+                                      :nullable-p nullable
+                                      :ordinal ordinal)
+                   columns)))
+         (setf (dbear-table-columns table) (nreverse columns))
+         (setf (dbear-entity-loaded-p table) t)))
+     :error-callback
+     (lambda (err)
+       (message "Failed to load columns: %s" err)))
+    
+    ;; Load indexes
+    (dbear-core-metadata
+     conn-id "indexes"
+     :catalog catalog
+     :schema schema-name
+     :table table-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (index-list (alist-get 'indexes data))
+              (indexes nil))
+         (dolist (idx-data index-list)
+           (let ((idx-name (alist-get 'name idx-data))
+                 (unique (alist-get 'unique idx-data))
+                 (columns (alist-get 'columns idx-data)))
+             (push (dbear-make-index idx-name table
+                                     :unique-p unique
+                                     :columns columns)
+                   indexes)))
+         (setf (dbear-table-indexes table) (nreverse indexes))))
+     :error-callback
+     (lambda (err)
+       (message "Failed to load indexes: %s" err)))))
+
+(cl-defmethod dbear-entity-refresh ((table dbear-table))
+  "Refresh table metadata."
+  (setf (dbear-entity-loaded-p table) nil)
+  (setf (dbear-table-columns table) nil)
+  (setf (dbear-table-indexes table) nil)
+  (setf (dbear-table-constraints table) nil)
+  (dbear-entity-load-children table))
+
+(cl-defmethod dbear-entity-get-data ((table dbear-table) &optional limit offset)
+  "Get data from TABLE with optional LIMIT and OFFSET."
+  (require 'dbear-core)
+  (let* ((conn (dbear-entity-connection table))
+         (conn-id (dbear-connection-id conn))
+         (full-name (dbear-entity-full-name table))
+         (sql (format "SELECT * FROM %s%s%s"
+                      full-name
+                      (if limit (format " LIMIT %d" limit) "")
+                      (if offset (format " OFFSET %d" offset) ""))))
+    (dbear-core-query conn-id sql)))
+
+(cl-defmethod dbear-entity-get-ddl ((table dbear-table))
+  "Get DDL for TABLE."
+  (require 'dbear-core)
+  (let* ((conn (dbear-entity-connection table))
+         (conn-id (dbear-connection-id conn))
+         (driver (dbear-connection-driver conn))
+         (full-name (dbear-entity-full-name table)))
+    ;; Driver-specific DDL retrieval
+    (cond
+     ((string-match-p "postgres" driver)
+      (dbear-core-query
+       conn-id
+       (format "SELECT pg_get_tabledef('%s'::regclass)" full-name)))
+     ((string-match-p "mysql" driver)
+      (dbear-core-query
+       conn-id
+       (format "SHOW CREATE TABLE %s" full-name)))
+     ((string-match-p "sqlite" driver)
+      (dbear-core-query
+       conn-id
+       (format "SELECT sql FROM sqlite_master WHERE type='table' AND name='%s'"
+               (dbear-entity-name table))))
+     (t
+      (error "DDL retrieval not supported for driver: %s" driver)))))
+
+;; View
+
+(cl-defmethod dbear-entity-load-children ((view dbear-view))
+  "Load columns for VIEW."
+  (require 'dbear-core)
+  (let* ((conn (dbear-entity-connection view))
+         (conn-id (dbear-connection-id conn))
+         (schema (dbear-entity-parent view))
+         (db (dbear-entity-parent schema))
+         (catalog (dbear-entity-name db))
+         (schema-name (dbear-entity-name schema))
+         (view-name (dbear-entity-name view)))
+    
+    (dbear-core-metadata
+     conn-id "columns"
+     :catalog catalog
+     :schema schema-name
+     :table view-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (column-list (alist-get 'columns data))
+              (columns nil))
+         (dolist (col-data column-list)
+           (let ((col-name (alist-get 'name col-data))
+                 (data-type (alist-get 'type col-data)))
+             (push (dbear-make-column col-name view
+                                      :data-type data-type)
+                   columns)))
+         (setf (dbear-view-columns view) (nreverse columns))
+         (setf (dbear-entity-loaded-p view) t)))
+     :error-callback
+     (lambda (err)
+       (message "Failed to load view columns: %s" err)))))
+
+(cl-defmethod dbear-entity-refresh ((view dbear-view))
+  "Refresh view metadata."
+  (setf (dbear-entity-loaded-p view) nil)
+  (setf (dbear-view-columns view) nil)
+  (dbear-entity-load-children view))
+
+(cl-defmethod dbear-entity-get-data ((view dbear-view) &optional limit offset)
+  "Get data from VIEW with optional LIMIT and OFFSET."
+  (require 'dbear-core)
+  (let* ((conn (dbear-entity-connection view))
+         (conn-id (dbear-connection-id conn))
+         (full-name (dbear-entity-full-name view))
+         (sql (format "SELECT * FROM %s%s%s"
+                      full-name
+                      (if limit (format " LIMIT %d" limit) "")
+                      (if offset (format " OFFSET %d" offset) ""))))
+    (dbear-core-query conn-id sql)))
+
+(cl-defmethod dbear-entity-get-ddl ((view dbear-view))
+  "Get DDL for VIEW."
+  (require 'dbear-core)
+  (let* ((conn (dbear-entity-connection view))
+         (conn-id (dbear-connection-id conn))
+         (driver (dbear-connection-driver conn))
+         (full-name (dbear-entity-full-name view)))
+    (cond
+     ((string-match-p "postgres" driver)
+      (dbear-core-query
+       conn-id
+       (format "SELECT pg_get_viewdef('%s'::regclass)" full-name)))
+     ((string-match-p "mysql" driver)
+      (dbear-core-query
+       conn-id
+       (format "SHOW CREATE VIEW %s" full-name)))
+     ((string-match-p "sqlite" driver)
+      (dbear-core-query
+       conn-id
+       (format "SELECT sql FROM sqlite_master WHERE type='view' AND name='%s'"
+               (dbear-entity-name view))))
+     (t
+      (error "DDL retrieval not supported for driver: %s" driver)))))
+
+;; Default implementations for entities without children
+
+(cl-defmethod dbear-entity-load-children ((_entity dbear-column))
+  "Columns have no children."
+  nil)
+
+(cl-defmethod dbear-entity-load-children ((_entity dbear-index))
+  "Indexes have no children."
+  nil)
+
+(cl-defmethod dbear-entity-load-children ((_entity dbear-constraint))
+  "Constraints have no children."
+  nil)
+
+(cl-defmethod dbear-entity-load-children ((_entity dbear-trigger))
+  "Triggers have no children."
+  nil)
+
+(cl-defmethod dbear-entity-load-children ((_entity dbear-procedure))
+  "Procedures have no children (parameters loaded separately)."
+  nil)
+
+(cl-defmethod dbear-entity-load-children ((_entity dbear-sequence))
+  "Sequences have no children."
+  nil)
+
+;; Default refresh: just reload children
+
+(cl-defmethod dbear-entity-refresh ((entity dbear-entity))
+  "Default refresh: reload children."
+  (setf (dbear-entity-loaded-p entity) nil)
+  (dbear-entity-load-children entity))
+
 ;;; Factory Functions
 
 (defun dbear-make-connection (id &rest args)
