@@ -23,12 +23,12 @@
 ;; - Connection wizard with history
 ;;
 ;; Usage:
-;;   M-x dbear          - Open the connection wizard
-;;   M-x dbear-connect  - Connect to a database
+;;   M-x dbear          - Open DBear home screen
+;;   M-x dbear-connect  - Open connection wizard
 ;;   M-x dbear-browser  - Open the database browser (requires active connection)
 ;;
 ;; Architecture:
-;;   Emacs (dbear.el) <--JSON--> dbear-core (Rust) <--Cap'n Proto--> Java (JDBC)
+;;   Emacs (dbear.el) <--msgpack--> dbear-core (Rust) <--msgpack--> Java (JDBC)
 ;;
 ;; The Rust binary handles:
 ;;   - Java process management (JDBC bridge)
@@ -93,16 +93,20 @@
 (autoload 'dbear-notify "dbear-notify" "Show a desktop notification.")
 (autoload 'dbear-notify-test "dbear-notify" "Test the notification system." t)
 
+;; Home
+(autoload 'dbear-home "dbear-home" "Open DBear home screen." t)
+(autoload 'dbear-home-refresh "dbear-home" "Refresh DBear home screen.")
+
 ;;; Main Entry Points
 
 ;;;###autoload
 (defun dbear ()
   "Open DBear database manager.
-This is the main entry point for DBear.  It opens the connection
-wizard where you can configure and connect to databases."
+This is the main entry point for DBear.  It opens the home screen
+where you can manage connections and access database features."
   (interactive)
-  (require 'dbear-connect)
-  (dbear-connect))
+  (require 'dbear-home)
+  (dbear-home))
 
 ;;;###autoload
 (defun dbear-browser ()
