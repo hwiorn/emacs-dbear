@@ -411,6 +411,191 @@ impl ConfigStore {
 
 ---
 
+## Phase 2.5: Plugin System (dbear-plugins)
+
+DBear uses a PF4J-based plugin architecture inspired by DBeaver, where **one plugin can support multiple database drivers**.
+
+### 2.5.1 Architecture Overview
+
+```
+Before (1:1 mapping - inefficient):
+  81 plugins → 81 drivers
+  dbear-plugin-postgresql/     → PostgreSQL only
+  dbear-plugin-timescaledb/    → TimescaleDB only
+  dbear-plugin-yugabytedb/     → YugabyteDB only
+
+After (1:N mapping - DBeaver-style):
+  42 plugins → 130 drivers
+  dbear-plugin-postgresql/     → PostgreSQL, TimescaleDB, YugabyteDB, CockroachDB,
+                                  Redshift, Materialize, EDB, CrateDB, RisingWave,
+                                  Greenplum, Yellowbrick, Google Cloud SQL (13 drivers)
+  dbear-plugin-mysql/          → MySQL, MariaDB, StarRocks, NDB Cluster (5 drivers)
+  dbear-plugin-generic/        → Informix, Teradata, Phoenix, Trino, Dremio, ... (54 drivers)
+```
+
+### 2.5.2 Plugin Directory Structure
+
+```
+dbear-plugins/
+├── pom.xml                           # Parent POM with all modules
+├── dbear-plugin-api/                 # Core API (DriverInfo, DriverRegistry, etc.)
+│   └── src/main/java/org/dbear/plugin/api/
+│       ├── DriverInfo.java           # Driver metadata
+│       ├── DriverProvider.java       # Driver interface
+│       ├── DriverRegistry.java       # Runtime plugin.xml parser
+│       ├── MavenArtifact.java        # Maven dependency info
+│       └── MetadataProvider.java     # Database metadata interface
+├── dbear-plugin-postgresql/          # PostgreSQL plugin (13 drivers)
+│   ├── pom.xml
+│   └── src/main/
+│       ├── java/org/dbear/plugin/postgresql/
+│       │   ├── PostgresqlPlugin.java
+│       │   ├── PostgresqlDriverProvider.java
+│       │   └── PostgresqlMetadataProvider.java
+│       └── resources/
+│           └── plugin.xml            # Driver definitions
+├── dbear-plugin-mysql/               # MySQL plugin (5 drivers)
+├── dbear-plugin-generic/             # Generic plugin (54 drivers)
+└── ... (42 plugins total)
+```
+
+### 2.5.3 plugin.xml Format
+
+Each plugin defines its drivers in `src/main/resources/plugin.xml`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="postgresql" version="0.1.0">
+    <name>PostgreSQL</name>
+    <description>PostgreSQL and compatible databases</description>
+
+    <drivers>
+        <!-- Primary driver -->
+        <driver id="postgres-jdbc"
+                name="PostgreSQL"
+                class="org.postgresql.Driver"
+                url-template="jdbc:postgresql://{host}[:{port}]/[{database}]"
+                default-port="5432"
+                default-database="postgres"
+                default-user="postgres"
+                icon="icons/postgresql_icon.png"
+                categories="sql"
+                description="PostgreSQL JDBC driver">
+            <maven group="org.postgresql" artifact="postgresql" version="42.7.2"/>
+            <maven group="net.postgis" artifact="postgis-jdbc" version="2.5.0"/>
+            <properties>
+                <property name="loginTimeout" value="20"/>
+                <property name="connectTimeout" value="20"/>
+            </properties>
+            <parameters>
+                <parameter name="serverType" value="postgresql"/>
+            </parameters>
+        </driver>
+
+        <!-- Compatible database: TimescaleDB -->
+        <driver id="postgres-timescale-jdbc"
+                name="TimescaleDB"
+                class="org.postgresql.Driver"
+                url-template="jdbc:postgresql://{host}[:{port}]/[{database}]"
+                default-port="5432"
+                categories="timeseries">
+            <maven group="org.postgresql" artifact="postgresql" version="42.7.2"/>
+            <parameters>
+                <parameter name="serverType" value="timescale"/>
+            </parameters>
+        </driver>
+
+        <!-- Compatible database: CockroachDB -->
+        <driver id="postgres-cockroach-jdbc"
+                name="CockroachDB"
+                class="org.postgresql.Driver"
+                url-template="jdbc:postgresql://{host}[:{port}]/[{database}]"
+                default-port="26257"
+                default-database="system"
+                default-user="root">
+            <maven group="org.postgresql" artifact="postgresql" version="42.7.2"/>
+            <parameters>
+                <parameter name="serverType" value="cockroach"/>
+            </parameters>
+        </driver>
+
+        <!-- More drivers: YugabyteDB, Redshift, Materialize, etc. -->
+    </drivers>
+</dbear-plugin>
+```
+
+### 2.5.4 DriverRegistry API
+
+The `DriverRegistry` class parses plugin.xml at runtime:
+
+```java
+// Load drivers from plugin.xml
+DriverRegistry registry = DriverRegistry.getInstance();
+try (InputStream xml = getClass().getResourceAsStream("/plugin.xml")) {
+    registry.loadFromPluginXml(xml, "postgresql");
+}
+
+// Get specific driver
+Optional<DriverInfo> driver = registry.getDriver("postgres-jdbc");
+
+// Get all drivers for a plugin
+List<DriverInfo> pgDrivers = registry.getDriversForPlugin("postgresql");
+// Returns: PostgreSQL, TimescaleDB, YugabyteDB, CockroachDB, Redshift, etc.
+
+// Get all registered drivers
+Collection<DriverInfo> allDrivers = registry.getAllDrivers();
+// Returns: 130 drivers from 42 plugins
+```
+
+### 2.5.5 Key Consolidations
+
+| Plugin | Drivers | Databases |
+|--------|---------|-----------|
+| **generic** | 54 | Informix, Teradata, NuoDB, Phoenix, Trino, Dremio, Ignite, Drill, Impala, Spark, Kyuubi, Derby, HSQLDB, Cache, IRIS, Ingres, Mimer, Virtuoso, Machbase, TDengine, DolphinDB, OrientDB, Presto, Solr, MonetDB, OmniSci, CrateDB, SQream, Calcite, Kylin, Teiid, ODBC, etc. |
+| **postgresql** | 13 | PostgreSQL, TimescaleDB, YugabyteDB, CockroachDB, Redshift, Materialize, EDB, CrateDB, RisingWave, Greenplum, Yellowbrick, Google Cloud SQL |
+| **mssql** | 9 | SQL Server (various), Sybase jTDS, Sybase jConnect, SAP ASE |
+| **mysql** | 5 | MySQL, MariaDB, StarRocks, NDB Cluster |
+| **sqlserver** | 4 | SQL Server, Azure SQL, Babelfish, jTDS |
+| **h2** | 3 | H2 Server, H2 Embedded, H2 Embedded V.2 |
+| **clickhouse** | 2 | ClickHouse (Legacy), ClickHouse (New) |
+| **sqlite** | 2 | SQLite, LibSQL |
+
+### 2.5.6 Scripts
+
+```bash
+# Extract driver definitions from DBeaver plugins
+python3 scripts/extract-dbeaver-drivers.py
+
+# Consolidate plugins (if restructuring needed)
+python3 scripts/consolidate-plugins.py --dry-run
+python3 scripts/consolidate-plugins.py
+
+# Build all plugins
+cd dbear-plugins && ./mvnw clean compile
+
+# Build specific plugins
+./mvnw compile -pl dbear-plugin-api,dbear-plugin-postgresql
+```
+
+### 2.5.7 Adding a New Driver
+
+To add a new driver to an existing plugin:
+
+1. Edit `plugin.xml` in the appropriate plugin
+2. Add `<driver>` element with required attributes
+3. Add Maven dependencies if needed
+4. Rebuild: `./mvnw compile -pl dbear-plugin-<name>`
+
+To create a new plugin:
+
+1. Create directory `dbear-plugin-<name>/`
+2. Create `pom.xml` with parent reference
+3. Create `src/main/resources/plugin.xml`
+4. Create Java classes (Plugin, DriverProvider, MetadataProvider)
+5. Add module to parent `pom.xml`
+
+---
+
 ## Phase 3: Java Bridge (dbear-jdbc)
 
 ### 3.1 DBeaver Plugin Analysis
@@ -918,6 +1103,25 @@ emacs-dbear/
 ├── dbear-jdbc/                  # Java bridge
 │   ├── pom.xml
 │   └── src/
+├── dbear-plugins/               # Database plugins (42 plugins, 130 drivers)
+│   ├── pom.xml                  # Parent POM
+│   ├── dbear-plugin-api/        # Core plugin API
+│   │   └── src/main/java/org/dbear/plugin/api/
+│   │       ├── DriverInfo.java
+│   │       ├── DriverProvider.java
+│   │       ├── DriverRegistry.java
+│   │       ├── MavenArtifact.java
+│   │       └── MetadataProvider.java
+│   ├── dbear-plugin-postgresql/ # PostgreSQL (13 drivers)
+│   ├── dbear-plugin-mysql/      # MySQL (5 drivers)
+│   ├── dbear-plugin-generic/    # Generic (54 drivers)
+│   ├── dbear-plugin-oracle/     # Oracle
+│   ├── dbear-plugin-sqlite/     # SQLite (2 drivers)
+│   └── ...                      # 37 more plugins
+├── scripts/
+│   ├── extract-dbeaver-drivers.py   # DBeaver → DBear converter
+│   ├── consolidate-plugins.py       # Plugin consolidation tool
+│   └── track-dbeaver-changes.sh     # DBeaver upstream tracker
 ├── test/
 │   ├── dbear-test.el            # ERT tests
 │   └── test-helper.el
