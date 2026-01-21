@@ -1,73 +1,45 @@
 package org.dbear.plugin.snowflake;
 
-import org.dbear.plugin.DriverProvider;
+import org.dbear.plugin.api.DriverInfo;
+import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.List;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class SnowflakeDriverProvider implements DriverProvider {
-    
+
     @Override
     public String getDriverId() {
         return "snowflake";
     }
-    
+
     @Override
-    public String getDriverClassName() {
-        return "net.snowflake.client.jdbc.SnowflakeDriver";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("snowflake")
+            .name("Snowflake")
+            .driverClass("net.snowflake.client.jdbc.SnowflakeDriver")
+            .defaultPort(443)
+            .urlTemplate("jdbc:snowflake://{host}/?db={database}")
+            .sampleUrl("jdbc:snowflake://localhost/?db=mydb")
+            .category("Cloud")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
-    
+
     @Override
-    public List<String> getDriverJarUrls() {
-        return List.of(
-            "maven:net.snowflake:snowflake-jdbc:3.14.5"
-        );
-    }
-    
-    @Override
-    public String getDefaultUrl() {
-        return "jdbc:snowflake://<account>.snowflakecomputing.com/?db=<database>&schema=<schema>";
-    }
-    
-    @Override
-    public int getDefaultPort() {
-        return 443;
-    }
-    
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("warehouse", "COMPUTE_WH");
-        props.setProperty("role", "PUBLIC");
-        props.setProperty("tracing", "OFF");
-        return props;
-    }
-    
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-    
-    @Override
-    public boolean acceptsUrl(String jdbcUrl) {
-        if (jdbcUrl == null) return false;
-        return jdbcUrl.startsWith("jdbc:snowflake:");
-    }
-    
-    @Override
-    public String normalizeUrl(String jdbcUrl) {
-        if (jdbcUrl == null) return null;
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
         
-        if (!jdbcUrl.contains("?")) {
-            jdbcUrl += "?";
-        }
-        
-        if (!jdbcUrl.contains("warehouse=")) {
-            jdbcUrl += "&warehouse=COMPUTE_WH";
-        }
-        
-        return jdbcUrl;
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

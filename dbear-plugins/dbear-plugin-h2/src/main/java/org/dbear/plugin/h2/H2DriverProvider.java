@@ -1,61 +1,45 @@
 package org.dbear.plugin.h2;
 
-import org.dbear.plugin.DriverProvider;
+import org.dbear.plugin.api.DriverInfo;
+import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.List;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class H2DriverProvider implements DriverProvider {
-    
+
     @Override
     public String getDriverId() {
         return "h2";
     }
-    
+
     @Override
-    public String getDriverClassName() {
-        return "org.h2.Driver";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("h2")
+            .name("H2")
+            .driverClass("org.h2.Driver")
+            .defaultPort(0)
+            .urlTemplate("jdbc:h2:{database}")
+            .sampleUrl("jdbc:h2:mydb")
+            .category("Embedded")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
-    
+
     @Override
-    public List<String> getDriverJarUrls() {
-        return List.of(
-            "maven:com.h2database:h2:2.2.224"
-        );
-    }
-    
-    @Override
-    public String getDefaultUrl() {
-        return "jdbc:h2:~/test";
-    }
-    
-    @Override
-    public int getDefaultPort() {
-        return 9092;
-    }
-    
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("MODE", "PostgreSQL");
-        return props;
-    }
-    
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-    
-    @Override
-    public boolean acceptsUrl(String jdbcUrl) {
-        if (jdbcUrl == null) return false;
-        return jdbcUrl.startsWith("jdbc:h2:");
-    }
-    
-    @Override
-    public String normalizeUrl(String jdbcUrl) {
-        return jdbcUrl;
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

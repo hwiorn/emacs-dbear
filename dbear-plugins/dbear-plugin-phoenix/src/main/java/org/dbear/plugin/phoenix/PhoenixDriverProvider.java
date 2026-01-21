@@ -1,47 +1,45 @@
 package org.dbear.plugin.phoenix;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class PhoenixDriverProvider implements DriverProvider {
 
     @Override
-    public String getDriverClassName() {
-        return "org.apache.phoenix.jdbc.PhoenixDriver";
+    public String getDriverId() {
+        return "phoenix";
     }
 
     @Override
-    public String getDefaultUrl(String host, int port, String database) {
-        int actualPort = (port > 0) ? port : getDefaultPort();
-        if (database != null && !database.isEmpty()) {
-            return String.format("jdbc:phoenix:%s:%d:/%s", host, actualPort, database);
-        }
-        return String.format("jdbc:phoenix:%s:%d", host, actualPort);
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("phoenix")
+            .name("Phoenix")
+            .driverClass("org.apache.phoenix.jdbc.PhoenixDriver")
+            .defaultPort(8765)
+            .urlTemplate("jdbc:phoenix:{host}:{port}")
+            .sampleUrl("jdbc:phoenix:localhost:8765")
+            .category("Analytics")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public int getDefaultPort() {
-        return 2181;
-    }
-
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("phoenix.schema.isNamespaceMappingEnabled", "true");
-        props.setProperty("phoenix.schema.mapSystemTablesToNamespace", "true");
-        return props;
-    }
-
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-
-    @Override
-    public boolean acceptsUrl(String url) {
-        return url != null && url.startsWith("jdbc:phoenix:");
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

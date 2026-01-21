@@ -2,174 +2,123 @@ package org.dbear.plugin.trino;
 
 import org.dbear.plugin.api.MetadataProvider;
 import org.dbear.plugin.api.model.*;
+import org.pf4j.Extension;
 
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
+@Extension
 public class TrinoMetadataProvider implements MetadataProvider {
 
-    private String currentCatalog = "hive";
+    @Override
+    public String getDriverId() {
+        return "trino";
+    }
 
     @Override
-    public List<Schema> getSchemas(Connection connection) throws SQLException {
-        List<Schema> schemas = new ArrayList<>();
-        try (PreparedStatement stmt = connection.prepareStatement(TrinoQueries.LIST_SCHEMAS)) {
-            stmt.setString(1, currentCatalog);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    Schema schema = new Schema();
-                    schema.setName(rs.getString("schema_name"));
-                    schema.setComment(rs.getString("comment"));
-                    schemas.add(schema);
-                }
+    public List<SchemaInfo> getSchemas(Connection conn, String catalog) throws SQLException {
+        List<SchemaInfo> schemas = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getSchemas(catalog, null)) {
+            while (rs.next()) {
+                schemas.add(SchemaInfo.builder()
+                    .name(rs.getString("TABLE_SCHEM"))
+                    .catalog(rs.getString("TABLE_CATALOG"))
+                    .build());
             }
         }
         return schemas;
     }
 
     @Override
-    public List<Table> getTables(Connection connection, String schemaName) throws SQLException {
-        List<Table> tables = new ArrayList<>();
-        try (PreparedStatement stmt = connection.prepareStatement(TrinoQueries.LIST_TABLES)) {
-            stmt.setString(1, currentCatalog);
-            stmt.setString(2, schemaName);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    Table table = new Table();
-                    table.setName(rs.getString("table_name"));
-                    table.setSchema(schemaName);
-                    table.setComment(rs.getString("comment"));
-                    table.setOwner(rs.getString("owner"));
-                    table.setSize(rs.getString("size"));
-                    tables.add(table);
-                }
+    public List<TableInfo> getTables(Connection conn, String catalog, String schema) throws SQLException {
+        List<TableInfo> tables = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getTables(catalog, schema, "%", new String[]{"TABLE", "VIEW"})) {
+            while (rs.next()) {
+                tables.add(TableInfo.builder()
+                    .name(rs.getString("TABLE_NAME"))
+                    .schema(rs.getString("TABLE_SCHEM"))
+                    .catalog(rs.getString("TABLE_CAT"))
+                    .type(rs.getString("TABLE_TYPE"))
+                    .remarks(rs.getString("REMARKS"))
+                    .build());
             }
         }
         return tables;
     }
 
     @Override
-    public List<View> getViews(Connection connection, String schemaName) throws SQLException {
-        List<View> views = new ArrayList<>();
-        try (PreparedStatement stmt = connection.prepareStatement(TrinoQueries.LIST_VIEWS)) {
-            stmt.setString(1, currentCatalog);
-            stmt.setString(2, schemaName);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    View view = new View();
-                    view.setName(rs.getString("view_name"));
-                    view.setSchema(schemaName);
-                    view.setComment(rs.getString("comment"));
-                    view.setOwner(rs.getString("owner"));
-                    view.setDefinition(rs.getString("definition"));
-                    views.add(view);
-                }
-            }
-        }
-        return views;
-    }
-
-    @Override
-    public List<Column> getColumns(Connection connection, String schemaName, String tableName) throws SQLException {
-        List<Column> columns = new ArrayList<>();
-        try (PreparedStatement stmt = connection.prepareStatement(TrinoQueries.LIST_COLUMNS)) {
-            stmt.setString(1, currentCatalog);
-            stmt.setString(2, schemaName);
-            stmt.setString(3, tableName);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    Column column = new Column();
-                    column.setName(rs.getString("column_name"));
-                    column.setDataType(rs.getString("data_type"));
-                    column.setNullable("YES".equalsIgnoreCase(rs.getString("is_nullable")));
-                    column.setDefaultValue(rs.getString("default_value"));
-                    column.setComment(rs.getString("comment"));
-                    column.setOrdinalPosition(rs.getInt("ordinal_position"));
-                    columns.add(column);
-                }
+    public List<ColumnInfo> getColumns(Connection conn, String catalog, String schema, String table) throws SQLException {
+        List<ColumnInfo> columns = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getColumns(catalog, schema, table, "%")) {
+            while (rs.next()) {
+                columns.add(ColumnInfo.builder()
+                    .name(rs.getString("COLUMN_NAME"))
+                    .dataType(rs.getString("TYPE_NAME"))
+                    .size(rs.getInt("COLUMN_SIZE"))
+                    .decimalDigits(rs.getInt("DECIMAL_DIGITS"))
+                    .nullable(rs.getInt("NULLABLE") == DatabaseMetaData.columnNullable)
+                    .remarks(rs.getString("REMARKS"))
+                    .defaultValue(rs.getString("COLUMN_DEF"))
+                    .ordinalPosition(rs.getInt("ORDINAL_POSITION"))
+                    .build());
             }
         }
         return columns;
     }
 
     @Override
-    public List<Index> getIndexes(Connection connection, String schemaName, String tableName) throws SQLException {
-        return new ArrayList<>();
+    public List<PrimaryKeyInfo> getPrimaryKeys(Connection conn, String catalog, String schema, String table) throws SQLException {
+        List<PrimaryKeyInfo> keys = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getPrimaryKeys(catalog, schema, table)) {
+            while (rs.next()) {
+                keys.add(PrimaryKeyInfo.builder()
+                    .columnName(rs.getString("COLUMN_NAME"))
+                    .keySeq(rs.getInt("KEY_SEQ"))
+                    .pkName(rs.getString("PK_NAME"))
+                    .build());
+            }
+        }
+        return keys;
     }
 
     @Override
-    public PrimaryKey getPrimaryKey(Connection connection, String schemaName, String tableName) throws SQLException {
-        return null;
-    }
-
-    @Override
-    public List<ForeignKey> getForeignKeys(Connection connection, String schemaName, String tableName) throws SQLException {
-        return new ArrayList<>();
-    }
-
-    @Override
-    public List<Procedure> getProcedures(Connection connection, String schemaName) throws SQLException {
-        List<Procedure> procedures = new ArrayList<>();
-        try (PreparedStatement stmt = connection.prepareStatement(TrinoQueries.LIST_PROCEDURES)) {
-            stmt.setString(1, currentCatalog);
-            stmt.setString(2, schemaName);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    Procedure procedure = new Procedure();
-                    procedure.setName(rs.getString("procedure_name"));
-                    procedure.setSchema(schemaName);
-                    procedure.setReturnType(rs.getString("return_type"));
-                    procedure.setArguments(rs.getString("arguments"));
-                    procedure.setComment(rs.getString("comment"));
-                    procedure.setType(rs.getString("procedure_type"));
-                    procedures.add(procedure);
+    public List<IndexInfo> getIndexes(Connection conn, String catalog, String schema, String table) throws SQLException {
+        List<IndexInfo> indexes = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getIndexInfo(catalog, schema, table, false, false)) {
+            while (rs.next()) {
+                String indexName = rs.getString("INDEX_NAME");
+                if (indexName != null) {
+                    indexes.add(IndexInfo.builder()
+                        .name(indexName)
+                        .tableName(rs.getString("TABLE_NAME"))
+                        .columnName(rs.getString("COLUMN_NAME"))
+                        .nonUnique(rs.getBoolean("NON_UNIQUE"))
+                        .ordinalPosition(rs.getInt("ORDINAL_POSITION"))
+                        .type(String.valueOf(rs.getShort("TYPE")))
+                        .build());
                 }
             }
         }
-        return procedures;
+        return indexes;
     }
 
     @Override
-    public List<Sequence> getSequences(Connection connection, String schemaName) throws SQLException {
-        return new ArrayList<>();
-    }
-
-    @Override
-    public String getTableDDL(Connection connection, String schemaName, String tableName) throws SQLException {
-        String sql = String.format(TrinoQueries.GET_TABLE_DDL, currentCatalog, schemaName, tableName);
-        try (Statement stmt = connection.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) {
-            if (rs.next()) {
-                return rs.getString(1);
+    public List<ForeignKeyInfo> getForeignKeys(Connection conn, String catalog, String schema, String table) throws SQLException {
+        List<ForeignKeyInfo> keys = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getImportedKeys(catalog, schema, table)) {
+            while (rs.next()) {
+                keys.add(ForeignKeyInfo.builder()
+                    .fkName(rs.getString("FK_NAME"))
+                    .fkColumnName(rs.getString("FKCOLUMN_NAME"))
+                    .pkTableName(rs.getString("PKTABLE_NAME"))
+                    .pkColumnName(rs.getString("PKCOLUMN_NAME"))
+                    .keySeq(rs.getInt("KEY_SEQ"))
+                    .updateRule(String.valueOf(rs.getShort("UPDATE_RULE")))
+                    .deleteRule(String.valueOf(rs.getShort("DELETE_RULE")))
+                    .build());
             }
         }
-        return null;
-    }
-
-    @Override
-    public String getViewDDL(Connection connection, String schemaName, String viewName) throws SQLException {
-        try (PreparedStatement stmt = connection.prepareStatement(TrinoQueries.LIST_VIEWS)) {
-            stmt.setString(1, currentCatalog);
-            stmt.setString(2, schemaName);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    if (viewName.equals(rs.getString("view_name"))) {
-                        return rs.getString("definition");
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    @Override
-    public boolean supportsSchemas() {
-        return true;
-    }
-
-    @Override
-    public boolean supportsCatalogs() {
-        return true;
+        return keys;
     }
 }

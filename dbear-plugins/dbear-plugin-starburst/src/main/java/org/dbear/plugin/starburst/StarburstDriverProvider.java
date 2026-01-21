@@ -1,44 +1,45 @@
 package org.dbear.plugin.starburst;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
 import org.pf4j.Extension;
+
+import java.util.Map;
 
 @Extension
 public class StarburstDriverProvider implements DriverProvider {
+
     @Override
     public String getDriverId() {
         return "starburst";
     }
 
     @Override
-    public String getDriverName() {
-        return "Starburst";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("starburst")
+            .name("Starburst")
+            .driverClass("io.trino.jdbc.TrinoDriver")
+            .defaultPort(8080)
+            .urlTemplate("jdbc:trino://{host}:{port}/{database}")
+            .sampleUrl("jdbc:trino://localhost:8080/mydb")
+            .category("Analytics")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public String getDriverClassName() {
-        return "io.trino.jdbc.TrinoDriver";
-    }
-
-    @Override
-    public String getUrlTemplate() {
-        return "jdbc:trino://{host}:{port}/{database}";
-    }
-
-    @Override
-    public int getDefaultPort() {
-        return 443;
-    }
-
-    @Override
-    public String getSampleUrl() {
-        return "jdbc:trino://localhost:443/hive";
-    }
-
-    @Override
-    public String[] getMavenCoordinates() {
-        return new String[]{
-            "io.trino:trino-jdbc:RELEASE[435]"
-        };
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

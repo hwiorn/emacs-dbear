@@ -1,60 +1,45 @@
 package org.dbear.plugin.derby;
 
-import org.dbear.plugin.DriverProvider;
+import org.dbear.plugin.api.DriverInfo;
+import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.List;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class DerbyDriverProvider implements DriverProvider {
-    
+
     @Override
     public String getDriverId() {
         return "derby";
     }
-    
+
     @Override
-    public String getDriverClassName() {
-        return "org.apache.derby.jdbc.EmbeddedDriver";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("derby")
+            .name("Derby")
+            .driverClass("org.apache.derby.jdbc.EmbeddedDriver")
+            .defaultPort(0)
+            .urlTemplate("jdbc:derby:{database}")
+            .sampleUrl("jdbc:derby:mydb")
+            .category("Embedded")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
-    
+
     @Override
-    public List<String> getDriverJarUrls() {
-        return List.of(
-            "maven:org.apache.derby:derby:10.16.1.1",
-            "maven:org.apache.derby:derbytools:10.16.1.1"
-        );
-    }
-    
-    @Override
-    public String getDefaultUrl() {
-        return "jdbc:derby:mydb;create=true";
-    }
-    
-    @Override
-    public int getDefaultPort() {
-        return 1527;
-    }
-    
-    @Override
-    public Properties getDefaultProperties() {
-        return new Properties();
-    }
-    
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-    
-    @Override
-    public boolean acceptsUrl(String jdbcUrl) {
-        if (jdbcUrl == null) return false;
-        return jdbcUrl.startsWith("jdbc:derby:");
-    }
-    
-    @Override
-    public String normalizeUrl(String jdbcUrl) {
-        return jdbcUrl;
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

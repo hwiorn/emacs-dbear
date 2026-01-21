@@ -1,0 +1,45 @@
+package org.dbear.plugin.hsqldb;
+
+import org.dbear.plugin.api.DriverInfo;
+import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
+
+import java.util.Map;
+
+@Extension
+public class HSQLDBDriverProvider implements DriverProvider {
+
+    @Override
+    public String getDriverId() {
+        return "hsqldb";
+    }
+
+    @Override
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("hsqldb")
+            .name("HSQLDB")
+            .driverClass("org.hsqldb.jdbc.JDBCDriver")
+            .defaultPort(9001)
+            .urlTemplate("jdbc:hsqldb:{database}")
+            .sampleUrl("jdbc:hsqldb:mydb")
+            .category("Embedded")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
+    }
+
+    @Override
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
+    }
+}

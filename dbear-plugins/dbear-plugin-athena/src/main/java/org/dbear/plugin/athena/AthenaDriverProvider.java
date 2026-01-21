@@ -1,44 +1,45 @@
 package org.dbear.plugin.athena;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class AthenaDriverProvider implements DriverProvider {
 
     @Override
-    public String getDriverClassName() {
-        return "com.simba.athena.jdbc.Driver";
+    public String getDriverId() {
+        return "athena";
     }
 
     @Override
-    public String getDefaultUrl(String host, int port, String database) {
-        return String.format("jdbc:awsathena://athena.%s.amazonaws.com:443", 
-            host != null ? host : "us-east-1");
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("athena")
+            .name("Athena")
+            .driverClass("com.simba.athena.jdbc.Driver")
+            .defaultPort(443)
+            .urlTemplate("jdbc:awsathena://athena.{host}.amazonaws.com:443")
+            .sampleUrl("jdbc:awsathena://athena.localhost.amazonaws.com:443")
+            .category("Cloud")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public int getDefaultPort() {
-        return 443;
-    }
-
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("S3OutputLocation", "s3://aws-athena-query-results/");
-        props.setProperty("AwsCredentialsProviderClass", "com.simba.athena.amazonaws.auth.DefaultAWSCredentialsProviderChain");
-        return props;
-    }
-
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-
-    @Override
-    public boolean acceptsUrl(String url) {
-        return url != null && url.startsWith("jdbc:awsathena:");
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

@@ -1,44 +1,45 @@
 package org.dbear.plugin.exasol;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
 import org.pf4j.Extension;
+
+import java.util.Map;
 
 @Extension
 public class ExasolDriverProvider implements DriverProvider {
+
     @Override
     public String getDriverId() {
         return "exasol";
     }
 
     @Override
-    public String getDriverName() {
-        return "Exasol";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("exasol")
+            .name("Exasol")
+            .driverClass("com.exasol.jdbc.EXADriver")
+            .defaultPort(8563)
+            .urlTemplate("jdbc:exa:{host}:{port}")
+            .sampleUrl("jdbc:exa:localhost:8563")
+            .category("Analytics")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public String getDriverClassName() {
-        return "com.exasol.jdbc.EXADriver";
-    }
-
-    @Override
-    public String getUrlTemplate() {
-        return "jdbc:exa:{host}:{port}";
-    }
-
-    @Override
-    public int getDefaultPort() {
-        return 8563;
-    }
-
-    @Override
-    public String getSampleUrl() {
-        return "jdbc:exa:localhost:8563";
-    }
-
-    @Override
-    public String[] getMavenCoordinates() {
-        return new String[]{
-            "com.exasol:exasol-jdbc:RELEASE[7.1.20]"
-        };
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

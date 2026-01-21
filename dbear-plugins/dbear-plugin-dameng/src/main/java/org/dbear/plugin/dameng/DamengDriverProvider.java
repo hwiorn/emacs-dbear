@@ -1,61 +1,45 @@
 package org.dbear.plugin.dameng;
 
-import org.dbear.plugin.DriverProvider;
+import org.dbear.plugin.api.DriverInfo;
+import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.List;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class DamengDriverProvider implements DriverProvider {
-    
+
     @Override
     public String getDriverId() {
         return "dameng";
     }
-    
+
     @Override
-    public String getDriverClassName() {
-        return "dm.jdbc.driver.DmDriver";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("dameng")
+            .name("Dameng")
+            .driverClass("dm.jdbc.driver.DmDriver")
+            .defaultPort(5236)
+            .urlTemplate("jdbc:dm://{host}:{port}/{database}")
+            .sampleUrl("jdbc:dm://localhost:5236/mydb")
+            .category("RDBMS")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
-    
+
     @Override
-    public List<String> getDriverJarUrls() {
-        return List.of(
-            "maven:com.dameng:DmJdbcDriver18:8.1.2.192"
-        );
-    }
-    
-    @Override
-    public String getDefaultUrl() {
-        return "jdbc:dm://localhost:5236";
-    }
-    
-    @Override
-    public int getDefaultPort() {
-        return 5236;
-    }
-    
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("encoding", "UTF-8");
-        return props;
-    }
-    
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-    
-    @Override
-    public boolean acceptsUrl(String jdbcUrl) {
-        if (jdbcUrl == null) return false;
-        return jdbcUrl.toLowerCase().startsWith("jdbc:dm:");
-    }
-    
-    @Override
-    public String normalizeUrl(String jdbcUrl) {
-        return jdbcUrl;
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

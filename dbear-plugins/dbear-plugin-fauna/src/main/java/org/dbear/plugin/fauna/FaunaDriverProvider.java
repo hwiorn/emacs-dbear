@@ -2,7 +2,10 @@ package org.dbear.plugin.fauna;
 
 import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
 import org.pf4j.Extension;
+
+import java.util.Map;
 
 @Extension
 public class FaunaDriverProvider implements DriverProvider {
@@ -20,31 +23,23 @@ public class FaunaDriverProvider implements DriverProvider {
             .driverClass("com.fauna.jdbc.FaunaDriver")
             .defaultPort(443)
             .urlTemplate("jdbc:fauna://{host}/{database}")
-            .sampleUrl("jdbc:fauna://db.fauna.com/mydb")
+            .sampleUrl("jdbc:fauna://localhost/mydb")
             .category("Serverless")
             .supportsSchemas(true)
             .supportsCatalogs(false)
-            .fileExtensions()
             .build();
     }
 
     @Override
-    public String buildJdbcUrl(java.util.Map<String, String> params) {
-        String host = params.getOrDefault("host", "db.fauna.com");
-        String database = params.getOrDefault("database", "");
-        String secret = params.get("secret");
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
         
-        StringBuilder url = new StringBuilder("jdbc:fauna://");
-        url.append(host);
-        
-        if (!database.isEmpty()) {
-            url.append("/").append(database);
-        }
-        
-        if (secret != null && !secret.isEmpty()) {
-            url.append("?secret=").append(secret);
-        }
-        
-        return url.toString();
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

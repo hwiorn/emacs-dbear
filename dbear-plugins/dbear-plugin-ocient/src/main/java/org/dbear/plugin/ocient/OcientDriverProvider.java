@@ -1,44 +1,45 @@
 package org.dbear.plugin.ocient;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class OcientDriverProvider implements DriverProvider {
 
     @Override
-    public String getDriverClassName() {
-        return "com.ocient.jdbc.OcientDriver";
+    public String getDriverId() {
+        return "ocient";
     }
 
     @Override
-    public String getDefaultUrl(String host, int port, String database) {
-        int actualPort = (port > 0) ? port : getDefaultPort();
-        return String.format("jdbc:ocient://%s:%d/%s", host, actualPort, database);
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("ocient")
+            .name("Ocient")
+            .driverClass("com.ocient.jdbc.OcientDriver")
+            .defaultPort(4050)
+            .urlTemplate("jdbc:ocient://{host}:{port}/{database}")
+            .sampleUrl("jdbc:ocient://localhost:4050/mydb")
+            .category("Analytics")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public int getDefaultPort() {
-        return 4050;
-    }
-
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("handshakeTimeout", "30000");
-        props.setProperty("networkTimeout", "0");
-        return props;
-    }
-
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-
-    @Override
-    public boolean acceptsUrl(String url) {
-        return url != null && url.startsWith("jdbc:ocient:");
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

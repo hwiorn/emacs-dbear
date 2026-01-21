@@ -1,44 +1,45 @@
 package org.dbear.plugin.firebolt;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
 import org.pf4j.Extension;
+
+import java.util.Map;
 
 @Extension
 public class FireboltDriverProvider implements DriverProvider {
+
     @Override
     public String getDriverId() {
         return "firebolt";
     }
 
     @Override
-    public String getDriverName() {
-        return "Firebolt";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("firebolt")
+            .name("Firebolt")
+            .driverClass("com.firebolt.FireboltDriver")
+            .defaultPort(443)
+            .urlTemplate("jdbc:firebolt://{host}/{database}")
+            .sampleUrl("jdbc:firebolt://localhost/mydb")
+            .category("Cloud")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public String getDriverClassName() {
-        return "com.firebolt.FireboltDriver";
-    }
-
-    @Override
-    public String getUrlTemplate() {
-        return "jdbc:firebolt://{host}/{database}";
-    }
-
-    @Override
-    public int getDefaultPort() {
-        return 443;
-    }
-
-    @Override
-    public String getSampleUrl() {
-        return "jdbc:firebolt://api.app.firebolt.io/mydb";
-    }
-
-    @Override
-    public String[] getMavenCoordinates() {
-        return new String[]{
-            "com.firebolt:firebolt-jdbc:RELEASE[3.0.0]"
-        };
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

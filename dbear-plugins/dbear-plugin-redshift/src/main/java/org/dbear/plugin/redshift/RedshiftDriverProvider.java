@@ -1,72 +1,45 @@
 package org.dbear.plugin.redshift;
 
-import org.dbear.plugin.DriverProvider;
+import org.dbear.plugin.api.DriverInfo;
+import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.List;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class RedshiftDriverProvider implements DriverProvider {
-    
+
     @Override
     public String getDriverId() {
         return "redshift";
     }
-    
+
     @Override
-    public String getDriverClassName() {
-        return "com.amazon.redshift.jdbc.Driver";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("redshift")
+            .name("Redshift")
+            .driverClass("com.amazon.redshift.jdbc42.Driver")
+            .defaultPort(5439)
+            .urlTemplate("jdbc:redshift://{host}:{port}/{database}")
+            .sampleUrl("jdbc:redshift://localhost:5439/mydb")
+            .category("Cloud")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
-    
+
     @Override
-    public List<String> getDriverJarUrls() {
-        return List.of(
-            "maven:com.amazon.redshift:redshift-jdbc42:2.1.0.26"
-        );
-    }
-    
-    @Override
-    public String getDefaultUrl() {
-        return "jdbc:redshift://<cluster-endpoint>:5439/<database>";
-    }
-    
-    @Override
-    public int getDefaultPort() {
-        return 5439;
-    }
-    
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("ssl", "true");
-        props.setProperty("sslfactory", "com.amazon.redshift.ssl.NonValidatingFactory");
-        return props;
-    }
-    
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-    
-    @Override
-    public boolean acceptsUrl(String jdbcUrl) {
-        if (jdbcUrl == null) return false;
-        return jdbcUrl.startsWith("jdbc:redshift:");
-    }
-    
-    @Override
-    public String normalizeUrl(String jdbcUrl) {
-        if (jdbcUrl == null) return null;
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
         
-        if (!jdbcUrl.contains("ssl=")) {
-            if (jdbcUrl.contains("?")) {
-                jdbcUrl += "&ssl=true";
-            } else {
-                jdbcUrl += "?ssl=true";
-            }
-        }
-        
-        return jdbcUrl;
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

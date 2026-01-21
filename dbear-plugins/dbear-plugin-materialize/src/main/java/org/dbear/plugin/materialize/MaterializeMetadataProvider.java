@@ -1,227 +1,124 @@
 package org.dbear.plugin.materialize;
 
-import org.dbear.plugin.MetadataProvider;
-import org.dbear.plugin.model.*;
+import org.dbear.plugin.api.MetadataProvider;
+import org.dbear.plugin.api.model.*;
+import org.pf4j.Extension;
 
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
+@Extension
 public class MaterializeMetadataProvider implements MetadataProvider {
-    
+
     @Override
-    public List<Catalog> getCatalogs(Connection conn) throws SQLException {
-        List<Catalog> catalogs = new ArrayList<>();
-        
-        try (Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(MaterializeQueries.GET_DATABASES)) {
-            while (rs.next()) {
-                Catalog catalog = new Catalog();
-                catalog.setName(rs.getString("name"));
-                catalogs.add(catalog);
-            }
-        }
-        
-        return catalogs;
+    public String getDriverId() {
+        return "materialize";
     }
-    
+
     @Override
-    public List<Schema> getSchemas(Connection conn, String catalog) throws SQLException {
-        List<Schema> schemas = new ArrayList<>();
-        
-        try (PreparedStatement stmt = conn.prepareStatement(MaterializeQueries.GET_SCHEMAS)) {
-            stmt.setString(1, catalog);
-            
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    Schema schema = new Schema();
-                    schema.setCatalogName(catalog);
-                    schema.setName(rs.getString("name"));
-                    schemas.add(schema);
-                }
+    public List<SchemaInfo> getSchemas(Connection conn, String catalog) throws SQLException {
+        List<SchemaInfo> schemas = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getSchemas(catalog, null)) {
+            while (rs.next()) {
+                schemas.add(SchemaInfo.builder()
+                    .name(rs.getString("TABLE_SCHEM"))
+                    .catalog(rs.getString("TABLE_CATALOG"))
+                    .build());
             }
         }
-        
         return schemas;
     }
-    
+
     @Override
-    public List<Table> getTables(Connection conn, String catalog, String schema) throws SQLException {
-        List<Table> tables = new ArrayList<>();
-        
-        try (PreparedStatement stmt = conn.prepareStatement(MaterializeQueries.GET_TABLES)) {
-            stmt.setString(1, catalog);
-            stmt.setString(2, schema);
-            
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    Table table = new Table();
-                    table.setCatalogName(catalog);
-                    table.setSchemaName(schema);
-                    table.setName(rs.getString("name"));
-                    table.setType(rs.getString("table_type"));
-                    tables.add(table);
-                }
+    public List<TableInfo> getTables(Connection conn, String catalog, String schema) throws SQLException {
+        List<TableInfo> tables = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getTables(catalog, schema, "%", new String[]{"TABLE", "VIEW"})) {
+            while (rs.next()) {
+                tables.add(TableInfo.builder()
+                    .name(rs.getString("TABLE_NAME"))
+                    .schema(rs.getString("TABLE_SCHEM"))
+                    .catalog(rs.getString("TABLE_CAT"))
+                    .type(rs.getString("TABLE_TYPE"))
+                    .remarks(rs.getString("REMARKS"))
+                    .build());
             }
         }
-        
         return tables;
     }
-    
+
     @Override
-    public List<Column> getColumns(Connection conn, String catalog, String schema, String table) throws SQLException {
-        List<Column> columns = new ArrayList<>();
-        
-        try (PreparedStatement stmt = conn.prepareStatement(MaterializeQueries.GET_COLUMNS)) {
-            stmt.setString(1, catalog);
-            stmt.setString(2, schema);
-            stmt.setString(3, table);
-            
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    Column column = new Column();
-                    column.setCatalogName(catalog);
-                    column.setSchemaName(schema);
-                    column.setTableName(table);
-                    column.setName(rs.getString("name"));
-                    column.setOrdinalPosition(rs.getInt("position"));
-                    column.setDataType(rs.getString("type"));
-                    column.setNullable(rs.getBoolean("nullable"));
-                    columns.add(column);
-                }
+    public List<ColumnInfo> getColumns(Connection conn, String catalog, String schema, String table) throws SQLException {
+        List<ColumnInfo> columns = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getColumns(catalog, schema, table, "%")) {
+            while (rs.next()) {
+                columns.add(ColumnInfo.builder()
+                    .name(rs.getString("COLUMN_NAME"))
+                    .dataType(rs.getString("TYPE_NAME"))
+                    .size(rs.getInt("COLUMN_SIZE"))
+                    .decimalDigits(rs.getInt("DECIMAL_DIGITS"))
+                    .nullable(rs.getInt("NULLABLE") == DatabaseMetaData.columnNullable)
+                    .remarks(rs.getString("REMARKS"))
+                    .defaultValue(rs.getString("COLUMN_DEF"))
+                    .ordinalPosition(rs.getInt("ORDINAL_POSITION"))
+                    .build());
             }
         }
-        
         return columns;
     }
-    
+
     @Override
-    public List<Index> getIndexes(Connection conn, String catalog, String schema, String table) throws SQLException {
-        List<Index> indexes = new ArrayList<>();
-        
-        try (PreparedStatement stmt = conn.prepareStatement(MaterializeQueries.GET_INDEXES)) {
-            stmt.setString(1, catalog);
-            stmt.setString(2, schema);
-            stmt.setString(3, table);
-            
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    Index index = new Index();
-                    index.setCatalogName(catalog);
-                    index.setSchemaName(schema);
-                    index.setTableName(table);
-                    index.setName(rs.getString("name"));
-                    indexes.add(index);
+    public List<PrimaryKeyInfo> getPrimaryKeys(Connection conn, String catalog, String schema, String table) throws SQLException {
+        List<PrimaryKeyInfo> keys = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getPrimaryKeys(catalog, schema, table)) {
+            while (rs.next()) {
+                keys.add(PrimaryKeyInfo.builder()
+                    .columnName(rs.getString("COLUMN_NAME"))
+                    .keySeq(rs.getInt("KEY_SEQ"))
+                    .pkName(rs.getString("PK_NAME"))
+                    .build());
+            }
+        }
+        return keys;
+    }
+
+    @Override
+    public List<IndexInfo> getIndexes(Connection conn, String catalog, String schema, String table) throws SQLException {
+        List<IndexInfo> indexes = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getIndexInfo(catalog, schema, table, false, false)) {
+            while (rs.next()) {
+                String indexName = rs.getString("INDEX_NAME");
+                if (indexName != null) {
+                    indexes.add(IndexInfo.builder()
+                        .name(indexName)
+                        .tableName(rs.getString("TABLE_NAME"))
+                        .columnName(rs.getString("COLUMN_NAME"))
+                        .nonUnique(rs.getBoolean("NON_UNIQUE"))
+                        .ordinalPosition(rs.getInt("ORDINAL_POSITION"))
+                        .type(String.valueOf(rs.getShort("TYPE")))
+                        .build());
                 }
             }
         }
-        
         return indexes;
     }
-    
+
     @Override
-    public List<Constraint> getConstraints(Connection conn, String catalog, String schema, String table) throws SQLException {
-        return new ArrayList<>();
-    }
-    
-    @Override
-    public List<View> getViews(Connection conn, String catalog, String schema) throws SQLException {
-        List<View> views = new ArrayList<>();
-        
-        try (PreparedStatement stmt = conn.prepareStatement(MaterializeQueries.GET_VIEWS)) {
-            stmt.setString(1, catalog);
-            stmt.setString(2, schema);
-            
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    View view = new View();
-                    view.setCatalogName(catalog);
-                    view.setSchemaName(schema);
-                    view.setName(rs.getString("name"));
-                    view.setDefinition(rs.getString("definition"));
-                    views.add(view);
-                }
+    public List<ForeignKeyInfo> getForeignKeys(Connection conn, String catalog, String schema, String table) throws SQLException {
+        List<ForeignKeyInfo> keys = new ArrayList<>();
+        try (ResultSet rs = conn.getMetaData().getImportedKeys(catalog, schema, table)) {
+            while (rs.next()) {
+                keys.add(ForeignKeyInfo.builder()
+                    .fkName(rs.getString("FK_NAME"))
+                    .fkColumnName(rs.getString("FKCOLUMN_NAME"))
+                    .pkTableName(rs.getString("PKTABLE_NAME"))
+                    .pkColumnName(rs.getString("PKCOLUMN_NAME"))
+                    .keySeq(rs.getInt("KEY_SEQ"))
+                    .updateRule(String.valueOf(rs.getShort("UPDATE_RULE")))
+                    .deleteRule(String.valueOf(rs.getShort("DELETE_RULE")))
+                    .build());
             }
         }
-        
-        try (PreparedStatement stmt = conn.prepareStatement(MaterializeQueries.GET_MATERIALIZED_VIEWS)) {
-            stmt.setString(1, catalog);
-            stmt.setString(2, schema);
-            
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    View view = new View();
-                    view.setCatalogName(catalog);
-                    view.setSchemaName(schema);
-                    view.setName(rs.getString("name"));
-                    view.setDefinition(rs.getString("definition"));
-                    view.setMaterialized(true);
-                    views.add(view);
-                }
-            }
-        }
-        
-        return views;
-    }
-    
-    @Override
-    public List<Procedure> getProcedures(Connection conn, String catalog, String schema) throws SQLException {
-        return new ArrayList<>();
-    }
-    
-    @Override
-    public List<Sequence> getSequences(Connection conn, String catalog, String schema) throws SQLException {
-        return new ArrayList<>();
-    }
-    
-    @Override
-    public List<Trigger> getTriggers(Connection conn, String catalog, String schema, String table) throws SQLException {
-        return new ArrayList<>();
-    }
-    
-    @Override
-    public TableStatistics getTableStatistics(Connection conn, String catalog, String schema, String table) throws SQLException {
-        return null;
-    }
-    
-    @Override
-    public String getTableDDL(Connection conn, String catalog, String schema, String table) throws SQLException {
-        String query = String.format(MaterializeQueries.GET_TABLE_DDL, catalog, schema, table);
-        
-        try (Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(query)) {
-            if (rs.next()) {
-                return rs.getString(1);
-            }
-        }
-        
-        return null;
-    }
-    
-    @Override
-    public String getViewDDL(Connection conn, String catalog, String schema, String view) throws SQLException {
-        String query = String.format(MaterializeQueries.GET_VIEW_DDL, catalog, schema, view);
-        
-        try (Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(query)) {
-            if (rs.next()) {
-                return rs.getString(1);
-            }
-        } catch (SQLException e) {
-            query = String.format(MaterializeQueries.GET_MATERIALIZED_VIEW_DDL, catalog, schema, view);
-            try (Statement stmt = conn.createStatement();
-                 ResultSet rs = stmt.executeQuery(query)) {
-                if (rs.next()) {
-                    return rs.getString(1);
-                }
-            }
-        }
-        
-        return null;
-    }
-    
-    @Override
-    public String getProcedureDDL(Connection conn, String catalog, String schema, String procedure) throws SQLException {
-        return null;
+        return keys;
     }
 }

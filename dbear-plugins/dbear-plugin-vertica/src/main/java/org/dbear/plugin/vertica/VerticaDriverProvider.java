@@ -1,17 +1,45 @@
 package org.dbear.plugin.vertica;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
-import java.sql.Driver;
-import java.util.Properties;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
+import java.util.Map;
+
+@Extension
 public class VerticaDriverProvider implements DriverProvider {
-    @Override public String getDriverClassName() { return "com.vertica.jdbc.Driver"; }
-    @Override public String getDefaultUrl(String host, int port, String database) {
-        int actualPort = (port > 0) ? port : getDefaultPort();
-        return String.format("jdbc:vertica://%s:%d/%s", host, actualPort, database != null ? database : "");
+
+    @Override
+    public String getDriverId() {
+        return "vertica";
     }
-    @Override public int getDefaultPort() { return 5433; }
-    @Override public Properties getDefaultProperties() { Properties p = new Properties(); p.setProperty("ConnectionLoadBalance", "1"); return p; }
-    @Override public Driver loadDriver() throws Exception { return (Driver) Class.forName(getDriverClassName()).getDeclaredConstructor().newInstance(); }
-    @Override public boolean acceptsUrl(String url) { return url != null && url.startsWith("jdbc:vertica:"); }
+
+    @Override
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("vertica")
+            .name("Vertica")
+            .driverClass("com.vertica.jdbc.Driver")
+            .defaultPort(5433)
+            .urlTemplate("jdbc:vertica://{host}:{port}/{database}")
+            .sampleUrl("jdbc:vertica://localhost:5433/mydb")
+            .category("Analytics")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
+    }
+
+    @Override
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
+    }
 }

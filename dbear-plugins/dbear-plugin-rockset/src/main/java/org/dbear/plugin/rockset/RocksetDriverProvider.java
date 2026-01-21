@@ -2,12 +2,11 @@ package org.dbear.plugin.rockset;
 
 import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
 import org.pf4j.Extension;
 
-/**
- * Driver provider for Rockset real-time analytics database.
- * Rockset provides a JDBC driver for SQL access.
- */
+import java.util.Map;
+
 @Extension
 public class RocksetDriverProvider implements DriverProvider {
 
@@ -24,26 +23,23 @@ public class RocksetDriverProvider implements DriverProvider {
             .driverClass("com.rockset.jdbc.RocksetDriver")
             .defaultPort(443)
             .urlTemplate("jdbc:rockset://{host}")
-            .sampleUrl("jdbc:rockset://api.rs2.usw2.rockset.com")
-            .category("Cloud Analytics")
-            .supportsSchemas(true)  // Workspaces act as schemas
+            .sampleUrl("jdbc:rockset://localhost")
+            .category("Analytics")
+            .supportsSchemas(true)
             .supportsCatalogs(false)
-            .fileExtensions()
             .build();
     }
 
     @Override
-    public String buildJdbcUrl(java.util.Map<String, String> params) {
-        String host = params.getOrDefault("host", "api.rs2.usw2.rockset.com");
-        String apiKey = params.get("apiKey");
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
         
-        StringBuilder url = new StringBuilder("jdbc:rockset://");
-        url.append(host);
-        
-        if (apiKey != null && !apiKey.isEmpty()) {
-            url.append("?apikey=").append(apiKey);
-        }
-        
-        return url.toString();
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

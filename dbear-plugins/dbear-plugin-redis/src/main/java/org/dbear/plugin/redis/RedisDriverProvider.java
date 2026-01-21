@@ -1,44 +1,45 @@
 package org.dbear.plugin.redis;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
 import org.pf4j.Extension;
+
+import java.util.Map;
 
 @Extension
 public class RedisDriverProvider implements DriverProvider {
+
     @Override
     public String getDriverId() {
         return "redis";
     }
 
     @Override
-    public String getDriverName() {
-        return "Redis";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("redis")
+            .name("Redis")
+            .driverClass("com.redis.jdbc.Driver")
+            .defaultPort(6379)
+            .urlTemplate("jdbc:redis://{host}:{port}")
+            .sampleUrl("jdbc:redis://localhost:6379")
+            .category("NoSQL")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public String getDriverClassName() {
-        return "com.redis.jdbc.Driver";
-    }
-
-    @Override
-    public String getUrlTemplate() {
-        return "jdbc:redis://{host}:{port}/{database}";
-    }
-
-    @Override
-    public int getDefaultPort() {
-        return 6379;
-    }
-
-    @Override
-    public String getSampleUrl() {
-        return "jdbc:redis://localhost:6379/0";
-    }
-
-    @Override
-    public String[] getMavenCoordinates() {
-        return new String[]{
-            "com.redis:redis-jdbc:RELEASE[1.0.0]"
-        };
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

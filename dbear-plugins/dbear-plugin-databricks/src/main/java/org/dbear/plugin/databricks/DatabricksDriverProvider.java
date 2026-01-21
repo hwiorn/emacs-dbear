@@ -1,47 +1,45 @@
 package org.dbear.plugin.databricks;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class DatabricksDriverProvider implements DriverProvider {
 
     @Override
-    public String getDriverClassName() {
-        return "com.databricks.client.jdbc.Driver";
+    public String getDriverId() {
+        return "databricks";
     }
 
     @Override
-    public String getDefaultUrl(String host, int port, String database) {
-        int actualPort = (port > 0) ? port : getDefaultPort();
-        String httpPath = database != null ? database : "sql/protocolv1/o/0/0";
-        return String.format("jdbc:databricks://%s:%d/default;transportMode=http;ssl=1;httpPath=%s", 
-            host, actualPort, httpPath);
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("databricks")
+            .name("Databricks")
+            .driverClass("com.databricks.client.jdbc.Driver")
+            .defaultPort(443)
+            .urlTemplate("jdbc:databricks://{host}:443")
+            .sampleUrl("jdbc:databricks://localhost:443")
+            .category("Cloud")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public int getDefaultPort() {
-        return 443;
-    }
-
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("transportMode", "http");
-        props.setProperty("ssl", "1");
-        props.setProperty("AuthMech", "3");
-        return props;
-    }
-
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-
-    @Override
-    public boolean acceptsUrl(String url) {
-        return url != null && (url.startsWith("jdbc:databricks:") || url.startsWith("jdbc:spark:"));
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

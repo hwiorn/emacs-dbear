@@ -19,12 +19,11 @@ public class NeonMetadataProvider implements MetadataProvider {
     @Override
     public List<SchemaInfo> getSchemas(Connection conn, String catalog) throws SQLException {
         List<SchemaInfo> schemas = new ArrayList<>();
-        try (PreparedStatement stmt = conn.prepareStatement(NeonQueries.LIST_SCHEMAS);
-             ResultSet rs = stmt.executeQuery()) {
+        try (ResultSet rs = conn.getMetaData().getSchemas(catalog, null)) {
             while (rs.next()) {
                 schemas.add(SchemaInfo.builder()
-                    .name(rs.getString("schema_name"))
-                    .catalog(catalog)
+                    .name(rs.getString("TABLE_SCHEM"))
+                    .catalog(rs.getString("TABLE_CATALOG"))
                     .build());
             }
         }
@@ -34,18 +33,15 @@ public class NeonMetadataProvider implements MetadataProvider {
     @Override
     public List<TableInfo> getTables(Connection conn, String catalog, String schema) throws SQLException {
         List<TableInfo> tables = new ArrayList<>();
-        try (PreparedStatement stmt = conn.prepareStatement(NeonQueries.LIST_TABLES)) {
-            stmt.setString(1, schema);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    tables.add(TableInfo.builder()
-                        .name(rs.getString("table_name"))
-                        .schema(rs.getString("table_schema"))
-                        .catalog(catalog)
-                        .type(rs.getString("table_type"))
-                        .remarks(rs.getString("remarks"))
-                        .build());
-                }
+        try (ResultSet rs = conn.getMetaData().getTables(catalog, schema, "%", new String[]{"TABLE", "VIEW"})) {
+            while (rs.next()) {
+                tables.add(TableInfo.builder()
+                    .name(rs.getString("TABLE_NAME"))
+                    .schema(rs.getString("TABLE_SCHEM"))
+                    .catalog(rs.getString("TABLE_CAT"))
+                    .type(rs.getString("TABLE_TYPE"))
+                    .remarks(rs.getString("REMARKS"))
+                    .build());
             }
         }
         return tables;
@@ -54,22 +50,18 @@ public class NeonMetadataProvider implements MetadataProvider {
     @Override
     public List<ColumnInfo> getColumns(Connection conn, String catalog, String schema, String table) throws SQLException {
         List<ColumnInfo> columns = new ArrayList<>();
-        try (PreparedStatement stmt = conn.prepareStatement(NeonQueries.LIST_COLUMNS)) {
-            stmt.setString(1, schema);
-            stmt.setString(2, table);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    columns.add(ColumnInfo.builder()
-                        .name(rs.getString("column_name"))
-                        .dataType(rs.getString("data_type"))
-                        .size(rs.getObject("column_size") != null ? rs.getInt("column_size") : null)
-                        .decimalDigits(rs.getObject("decimal_digits") != null ? rs.getInt("decimal_digits") : null)
-                        .nullable(rs.getInt("nullable") == 1)
-                        .remarks(rs.getString("remarks"))
-                        .defaultValue(rs.getString("column_def"))
-                        .ordinalPosition(rs.getInt("ordinal_position"))
-                        .build());
-                }
+        try (ResultSet rs = conn.getMetaData().getColumns(catalog, schema, table, "%")) {
+            while (rs.next()) {
+                columns.add(ColumnInfo.builder()
+                    .name(rs.getString("COLUMN_NAME"))
+                    .dataType(rs.getString("TYPE_NAME"))
+                    .size(rs.getInt("COLUMN_SIZE"))
+                    .decimalDigits(rs.getInt("DECIMAL_DIGITS"))
+                    .nullable(rs.getInt("NULLABLE") == DatabaseMetaData.columnNullable)
+                    .remarks(rs.getString("REMARKS"))
+                    .defaultValue(rs.getString("COLUMN_DEF"))
+                    .ordinalPosition(rs.getInt("ORDINAL_POSITION"))
+                    .build());
             }
         }
         return columns;
@@ -78,17 +70,13 @@ public class NeonMetadataProvider implements MetadataProvider {
     @Override
     public List<PrimaryKeyInfo> getPrimaryKeys(Connection conn, String catalog, String schema, String table) throws SQLException {
         List<PrimaryKeyInfo> keys = new ArrayList<>();
-        try (PreparedStatement stmt = conn.prepareStatement(NeonQueries.LIST_PRIMARY_KEYS)) {
-            stmt.setString(1, schema);
-            stmt.setString(2, table);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    keys.add(PrimaryKeyInfo.builder()
-                        .columnName(rs.getString("column_name"))
-                        .keySeq(rs.getInt("key_seq"))
-                        .pkName(rs.getString("pk_name"))
-                        .build());
-                }
+        try (ResultSet rs = conn.getMetaData().getPrimaryKeys(catalog, schema, table)) {
+            while (rs.next()) {
+                keys.add(PrimaryKeyInfo.builder()
+                    .columnName(rs.getString("COLUMN_NAME"))
+                    .keySeq(rs.getInt("KEY_SEQ"))
+                    .pkName(rs.getString("PK_NAME"))
+                    .build());
             }
         }
         return keys;
@@ -97,18 +85,17 @@ public class NeonMetadataProvider implements MetadataProvider {
     @Override
     public List<IndexInfo> getIndexes(Connection conn, String catalog, String schema, String table) throws SQLException {
         List<IndexInfo> indexes = new ArrayList<>();
-        try (PreparedStatement stmt = conn.prepareStatement(NeonQueries.LIST_INDEXES)) {
-            stmt.setString(1, schema);
-            stmt.setString(2, table);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
+        try (ResultSet rs = conn.getMetaData().getIndexInfo(catalog, schema, table, false, false)) {
+            while (rs.next()) {
+                String indexName = rs.getString("INDEX_NAME");
+                if (indexName != null) {
                     indexes.add(IndexInfo.builder()
-                        .name(rs.getString("index_name"))
-                        .tableName(rs.getString("table_name"))
-                        .columnName(rs.getString("column_name"))
-                        .nonUnique(rs.getBoolean("non_unique"))
-                        .ordinalPosition(rs.getInt("ordinal_position"))
-                        .type(rs.getString("type"))
+                        .name(indexName)
+                        .tableName(rs.getString("TABLE_NAME"))
+                        .columnName(rs.getString("COLUMN_NAME"))
+                        .nonUnique(rs.getBoolean("NON_UNIQUE"))
+                        .ordinalPosition(rs.getInt("ORDINAL_POSITION"))
+                        .type(String.valueOf(rs.getShort("TYPE")))
                         .build());
                 }
             }
@@ -119,43 +106,19 @@ public class NeonMetadataProvider implements MetadataProvider {
     @Override
     public List<ForeignKeyInfo> getForeignKeys(Connection conn, String catalog, String schema, String table) throws SQLException {
         List<ForeignKeyInfo> keys = new ArrayList<>();
-        try (PreparedStatement stmt = conn.prepareStatement(NeonQueries.LIST_FOREIGN_KEYS)) {
-            stmt.setString(1, schema);
-            stmt.setString(2, table);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    keys.add(ForeignKeyInfo.builder()
-                        .fkName(rs.getString("fk_name"))
-                        .fkColumnName(rs.getString("fkcolumn_name"))
-                        .pkTableName(rs.getString("pktable_name"))
-                        .pkColumnName(rs.getString("pkcolumn_name"))
-                        .keySeq(rs.getInt("key_seq"))
-                        .updateRule(rs.getString("update_rule"))
-                        .deleteRule(rs.getString("delete_rule"))
-                        .build());
-                }
+        try (ResultSet rs = conn.getMetaData().getImportedKeys(catalog, schema, table)) {
+            while (rs.next()) {
+                keys.add(ForeignKeyInfo.builder()
+                    .fkName(rs.getString("FK_NAME"))
+                    .fkColumnName(rs.getString("FKCOLUMN_NAME"))
+                    .pkTableName(rs.getString("PKTABLE_NAME"))
+                    .pkColumnName(rs.getString("PKCOLUMN_NAME"))
+                    .keySeq(rs.getInt("KEY_SEQ"))
+                    .updateRule(String.valueOf(rs.getShort("UPDATE_RULE")))
+                    .deleteRule(String.valueOf(rs.getShort("DELETE_RULE")))
+                    .build());
             }
         }
         return keys;
-    }
-
-    @Override
-    public List<ProcedureInfo> getProcedures(Connection conn, String catalog, String schema) throws SQLException {
-        List<ProcedureInfo> procedures = new ArrayList<>();
-        try (PreparedStatement stmt = conn.prepareStatement(NeonQueries.LIST_PROCEDURES)) {
-            stmt.setString(1, schema);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    procedures.add(ProcedureInfo.builder()
-                        .name(rs.getString("routine_name"))
-                        .schema(rs.getString("routine_schema"))
-                        .catalog(catalog)
-                        .type(rs.getString("routine_type"))
-                        .remarks(rs.getString("remarks"))
-                        .build());
-                }
-            }
-        }
-        return procedures;
     }
 }

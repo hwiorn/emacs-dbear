@@ -1,44 +1,45 @@
 package org.dbear.plugin.gbase8s;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class GBase8sDriverProvider implements DriverProvider {
 
     @Override
-    public String getDriverClassName() {
-        return "com.gbasedbt.jdbc.Driver";
+    public String getDriverId() {
+        return "gbase8s";
     }
 
     @Override
-    public String getDefaultUrl(String host, int port, String database) {
-        int actualPort = (port > 0) ? port : getDefaultPort();
-        return String.format("jdbc:gbasedbt-sqli://%s:%d/%s:GBASEDBTSERVER=gbase01", host, actualPort, database);
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("gbase8s")
+            .name("GBase8s")
+            .driverClass("com.gbasedbt.jdbc.Driver")
+            .defaultPort(9088)
+            .urlTemplate("jdbc:gbasedbt-sqli://{host}:{port}/{database}")
+            .sampleUrl("jdbc:gbasedbt-sqli://localhost:9088/mydb")
+            .category("RDBMS")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public int getDefaultPort() {
-        return 9088;
-    }
-
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("NEWCODESET", "UTF-8,utf8,57372");
-        props.setProperty("IFX_LOCK_MODE_WAIT", "10");
-        return props;
-    }
-
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-
-    @Override
-    public boolean acceptsUrl(String url) {
-        return url != null && (url.startsWith("jdbc:gbasedbt-sqli:") || url.startsWith("jdbc:gbasedbt:"));
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

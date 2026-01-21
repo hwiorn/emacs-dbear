@@ -1,44 +1,45 @@
 package org.dbear.plugin.kingbase;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class KingbaseDriverProvider implements DriverProvider {
 
     @Override
-    public String getDriverClassName() {
-        return "com.kingbase8.Driver";
+    public String getDriverId() {
+        return "kingbase";
     }
 
     @Override
-    public String getDefaultUrl(String host, int port, String database) {
-        int actualPort = (port > 0) ? port : getDefaultPort();
-        return String.format("jdbc:kingbase8://%s:%d/%s", host, actualPort, database);
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("kingbase")
+            .name("Kingbase")
+            .driverClass("com.kingbase8.Driver")
+            .defaultPort(54321)
+            .urlTemplate("jdbc:kingbase8://{host}:{port}/{database}")
+            .sampleUrl("jdbc:kingbase8://localhost:54321/mydb")
+            .category("RDBMS")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public int getDefaultPort() {
-        return 54321;
-    }
-
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("characterEncoding", "UTF-8");
-        props.setProperty("useUnicode", "true");
-        return props;
-    }
-
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-
-    @Override
-    public boolean acceptsUrl(String url) {
-        return url != null && url.startsWith("jdbc:kingbase8:");
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

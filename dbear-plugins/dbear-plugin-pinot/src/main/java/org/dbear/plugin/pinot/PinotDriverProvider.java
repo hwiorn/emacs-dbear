@@ -1,44 +1,45 @@
 package org.dbear.plugin.pinot;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
 import org.pf4j.Extension;
+
+import java.util.Map;
 
 @Extension
 public class PinotDriverProvider implements DriverProvider {
+
     @Override
     public String getDriverId() {
         return "pinot";
     }
 
     @Override
-    public String getDriverName() {
-        return "Apache Pinot";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("pinot")
+            .name("Pinot")
+            .driverClass("org.apache.pinot.client.PinotDriver")
+            .defaultPort(8099)
+            .urlTemplate("jdbc:pinot://{host}:{port}")
+            .sampleUrl("jdbc:pinot://localhost:8099")
+            .category("Analytics")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public String getDriverClassName() {
-        return "org.apache.pinot.client.PinotDriver";
-    }
-
-    @Override
-    public String getUrlTemplate() {
-        return "jdbc:pinot://{host}:{port}";
-    }
-
-    @Override
-    public int getDefaultPort() {
-        return 9000;
-    }
-
-    @Override
-    public String getSampleUrl() {
-        return "jdbc:pinot://localhost:9000";
-    }
-
-    @Override
-    public String[] getMavenCoordinates() {
-        return new String[]{
-            "org.apache.pinot:pinot-jdbc-client:RELEASE[1.0.0]"
-        };
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

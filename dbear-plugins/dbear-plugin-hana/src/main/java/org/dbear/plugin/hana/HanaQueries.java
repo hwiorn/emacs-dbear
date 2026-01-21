@@ -1,14 +1,9 @@
 package org.dbear.plugin.hana;
 
-public class HanaQueries {
-    public static final String LIST_SCHEMAS = "SELECT SCHEMA_NAME AS schema_name, NULL AS comment FROM SYS.SCHEMAS WHERE HAS_PRIVILEGES = 'TRUE' AND SCHEMA_NAME NOT LIKE '_SYS%' AND SCHEMA_NAME NOT IN ('SYS', 'SYSTEM') ORDER BY SCHEMA_NAME";
-    public static final String LIST_TABLES = "SELECT TABLE_NAME AS table_name, COMMENTS AS comment, SCHEMA_NAME AS owner, NULL AS size FROM SYS.TABLES WHERE SCHEMA_NAME = ? AND IS_SYSTEM_TABLE = 'FALSE' ORDER BY TABLE_NAME";
-    public static final String LIST_VIEWS = "SELECT VIEW_NAME AS view_name, COMMENTS AS comment, SCHEMA_NAME AS owner, DEFINITION AS definition FROM SYS.VIEWS WHERE SCHEMA_NAME = ? ORDER BY VIEW_NAME";
-    public static final String LIST_COLUMNS = "SELECT COLUMN_NAME AS column_name, DATA_TYPE_NAME AS data_type, CASE WHEN IS_NULLABLE = 'TRUE' THEN 'YES' ELSE 'NO' END AS is_nullable, DEFAULT_VALUE AS default_value, COMMENTS AS comment, POSITION AS ordinal_position FROM SYS.TABLE_COLUMNS WHERE SCHEMA_NAME = ? AND TABLE_NAME = ? ORDER BY POSITION";
-    public static final String LIST_INDEXES = "SELECT INDEX_NAME AS index_name, CASE WHEN CONSTRAINT = 'UNIQUE' THEN 1 ELSE 0 END AS is_unique, CASE WHEN CONSTRAINT = 'PRIMARY KEY' THEN 1 ELSE 0 END AS is_primary, NULL AS definition, NULL AS comment FROM SYS.INDEXES WHERE SCHEMA_NAME = ? AND TABLE_NAME = ? ORDER BY INDEX_NAME";
-    public static final String GET_PRIMARY_KEY = "SELECT COLUMN_NAME AS column_name, CONSTRAINT_NAME AS constraint_name FROM SYS.CONSTRAINTS WHERE SCHEMA_NAME = ? AND TABLE_NAME = ? AND IS_PRIMARY_KEY = 'TRUE' ORDER BY POSITION";
-    public static final String LIST_FOREIGN_KEYS = "SELECT CONSTRAINT_NAME AS constraint_name, COLUMN_NAME AS column_name, REFERENCED_SCHEMA_NAME AS foreign_schema, REFERENCED_TABLE_NAME AS foreign_table, REFERENCED_COLUMN_NAME AS foreign_column, UPDATE_RULE AS on_update, DELETE_RULE AS on_delete FROM SYS.REFERENTIAL_CONSTRAINTS WHERE SCHEMA_NAME = ? AND TABLE_NAME = ? ORDER BY CONSTRAINT_NAME, POSITION";
-    public static final String LIST_PROCEDURES = "SELECT PROCEDURE_NAME AS procedure_name, NULL AS return_type, NULL AS arguments, NULL AS comment, 'PROCEDURE' AS procedure_type FROM SYS.PROCEDURES WHERE SCHEMA_NAME = ? ORDER BY PROCEDURE_NAME";
-    public static final String LIST_SEQUENCES = "SELECT SEQUENCE_NAME AS sequence_name, NULL AS comment FROM SYS.SEQUENCES WHERE SCHEMA_NAME = ? ORDER BY SEQUENCE_NAME";
-    public static final String GET_TABLE_DDL = "SELECT 'CREATE TABLE ' || SCHEMA_NAME || '.' || TABLE_NAME AS ddl FROM SYS.TABLES WHERE SCHEMA_NAME = ? AND TABLE_NAME = ?";
+public final class HanaQueries {
+
+    private HanaQueries() {}
+
+    // Add database-specific metadata queries here
+    // These will override the default JDBC metadata methods
 }

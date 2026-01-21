@@ -1,45 +1,45 @@
 package org.dbear.plugin.generic;
 
-import org.dbear.plugin.DriverProvider;
-import org.dbear.plugin.MavenArtifact;
+import org.dbear.plugin.api.DriverInfo;
+import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.nio.file.Path;
-import java.sql.Driver;
-import java.util.Collections;
-import java.util.List;
+import java.util.Map;
 
+@Extension
 public class GenericDriverProvider implements DriverProvider {
-    
+
     @Override
     public String getDriverId() {
         return "generic";
     }
-    
+
     @Override
-    public String getDriverClass() {
-        return "";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("generic")
+            .name("Generic")
+            .driverClass("java.sql.Driver")
+            .defaultPort(0)
+            .urlTemplate("jdbc:{database}")
+            .sampleUrl("jdbc:mydb")
+            .category("Generic")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
-    
+
     @Override
-    public String getSampleUrl() {
-        return "jdbc:{driver}://{host}:{port}/{database}";
-    }
-    
-    @Override
-    public int getDefaultPort() {
-        return 0;
-    }
-    
-    @Override
-    public List<MavenArtifact> getMavenArtifacts() {
-        return Collections.emptyList();
-    }
-    
-    @Override
-    public Driver loadDriver(Path driverPath) throws Exception {
-        throw new UnsupportedOperationException(
-            "Generic plugin does not provide a driver. " +
-            "Use a database-specific plugin or load the driver manually."
-        );
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

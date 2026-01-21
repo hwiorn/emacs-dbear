@@ -1,56 +1,45 @@
 package org.dbear.plugin.greenplum;
 
-import org.dbear.plugin.DriverProvider;
+import org.dbear.plugin.api.DriverInfo;
+import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.List;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class GreenplumDriverProvider implements DriverProvider {
-    
+
     @Override
     public String getDriverId() {
         return "greenplum";
     }
-    
+
     @Override
-    public String getDriverClassName() {
-        return "org.postgresql.Driver";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("greenplum")
+            .name("Greenplum")
+            .driverClass("org.postgresql.Driver")
+            .defaultPort(5432)
+            .urlTemplate("jdbc:postgresql://{host}:{port}/{database}")
+            .sampleUrl("jdbc:postgresql://localhost:5432/mydb")
+            .category("Analytics")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
-    
+
     @Override
-    public List<String> getDriverJarUrls() {
-        return List.of("maven:org.postgresql:postgresql:42.7.1");
-    }
-    
-    @Override
-    public String getDefaultUrl() {
-        return "jdbc:postgresql://localhost:5432/gpadmin";
-    }
-    
-    @Override
-    public int getDefaultPort() {
-        return 5432;
-    }
-    
-    @Override
-    public Properties getDefaultProperties() {
-        return new Properties();
-    }
-    
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-    
-    @Override
-    public boolean acceptsUrl(String jdbcUrl) {
-        return false;
-    }
-    
-    @Override
-    public String normalizeUrl(String jdbcUrl) {
-        return jdbcUrl;
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

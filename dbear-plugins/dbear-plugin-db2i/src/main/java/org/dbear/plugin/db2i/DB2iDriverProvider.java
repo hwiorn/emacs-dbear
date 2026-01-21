@@ -1,45 +1,45 @@
 package org.dbear.plugin.db2i;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class DB2iDriverProvider implements DriverProvider {
 
     @Override
-    public String getDriverClassName() {
-        return "com.ibm.as400.access.AS400JDBCDriver";
+    public String getDriverId() {
+        return "db2i";
     }
 
     @Override
-    public String getDefaultUrl(String host, int port, String database) {
-        return String.format("jdbc:as400://%s/%s", host, database != null ? database : "*LOCAL");
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("db2i")
+            .name("DB2i")
+            .driverClass("com.ibm.as400.access.AS400JDBCDriver")
+            .defaultPort(446)
+            .urlTemplate("jdbc:as400://{host}/{database}")
+            .sampleUrl("jdbc:as400://localhost/mydb")
+            .category("Enterprise")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public int getDefaultPort() {
-        return 446;
-    }
-
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("naming", "sql");
-        props.setProperty("date format", "iso");
-        props.setProperty("time format", "iso");
-        props.setProperty("transaction isolation", "read committed");
-        return props;
-    }
-
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-
-    @Override
-    public boolean acceptsUrl(String url) {
-        return url != null && url.startsWith("jdbc:as400:");
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

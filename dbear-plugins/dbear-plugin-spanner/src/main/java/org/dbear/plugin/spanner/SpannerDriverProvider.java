@@ -1,46 +1,45 @@
 package org.dbear.plugin.spanner;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
+import org.pf4j.Extension;
 
-import java.sql.Driver;
-import java.util.Properties;
+import java.util.Map;
 
+@Extension
 public class SpannerDriverProvider implements DriverProvider {
 
     @Override
-    public String getDriverClassName() {
-        return "com.google.cloud.spanner.jdbc.JdbcDriver";
+    public String getDriverId() {
+        return "spanner";
     }
 
     @Override
-    public String getDefaultUrl(String host, int port, String database) {
-        return String.format("jdbc:cloudspanner:/projects/%s/instances/%s/databases/%s",
-            host != null ? host : "project-id",
-            database != null ? database : "instance-id",
-            "database-id");
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("spanner")
+            .name("Spanner")
+            .driverClass("com.google.cloud.spanner.jdbc.JdbcDriver")
+            .defaultPort(443)
+            .urlTemplate("jdbc:cloudspanner:/projects/{database}")
+            .sampleUrl("jdbc:cloudspanner:/projects/mydb")
+            .category("Cloud")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public int getDefaultPort() {
-        return 443;
-    }
-
-    @Override
-    public Properties getDefaultProperties() {
-        Properties props = new Properties();
-        props.setProperty("autocommit", "false");
-        props.setProperty("readonly", "false");
-        return props;
-    }
-
-    @Override
-    public Driver loadDriver() throws Exception {
-        Class<?> driverClass = Class.forName(getDriverClassName());
-        return (Driver) driverClass.getDeclaredConstructor().newInstance();
-    }
-
-    @Override
-    public boolean acceptsUrl(String url) {
-        return url != null && url.startsWith("jdbc:cloudspanner:");
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

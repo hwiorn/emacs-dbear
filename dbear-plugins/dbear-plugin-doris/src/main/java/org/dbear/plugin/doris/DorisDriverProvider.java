@@ -1,44 +1,45 @@
 package org.dbear.plugin.doris;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
+import org.dbear.plugin.api.MavenArtifact;
 import org.pf4j.Extension;
+
+import java.util.Map;
 
 @Extension
 public class DorisDriverProvider implements DriverProvider {
+
     @Override
     public String getDriverId() {
         return "doris";
     }
 
     @Override
-    public String getDriverName() {
-        return "Apache Doris";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("doris")
+            .name("Doris")
+            .driverClass("com.mysql.cj.jdbc.Driver")
+            .defaultPort(9030)
+            .urlTemplate("jdbc:mysql://{host}:{port}/{database}")
+            .sampleUrl("jdbc:mysql://localhost:9030/mydb")
+            .category("Analytics")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public String getDriverClassName() {
-        return "com.mysql.cj.jdbc.Driver";
-    }
-
-    @Override
-    public String getUrlTemplate() {
-        return "jdbc:mysql://{host}:{port}/{database}";
-    }
-
-    @Override
-    public int getDefaultPort() {
-        return 9030;
-    }
-
-    @Override
-    public String getSampleUrl() {
-        return "jdbc:mysql://localhost:9030/test";
-    }
-
-    @Override
-    public String[] getMavenCoordinates() {
-        return new String[]{
-            "com.mysql:mysql-connector-j:RELEASE[8.2.0]"
-        };
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }
