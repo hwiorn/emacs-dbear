@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="snowflake" version="0.1.0">
+    <name>Snowflake</name>
+    <description>%datasource.snowflake.description</description>
+
+    <drivers>
+        <driver id="snowflake_jdbc"
+                name="Snowflake"
+                class="net.snowflake.client.jdbc.SnowflakeDriver"
+                url-template="jdbc:snowflake://{host}[:port]/?[db={database}]"
+                default-port="443"
+                icon="icons/snowflake_icon.png"
+                categories="sql,analytic"
+                description="Snowflake JDBC driver">
+            <maven group="net.snowflake" artifact="snowflake-jdbc" version="3.27.0"/>
+            <parameters>
+                <parameter name="supports-indexes" value="false"/>
+                <parameter name="query-get-active-db" value="SELECT CURRENT_DATABASE()"/>
+                <parameter name="query-set-active-db" value="USE DATABASE &quot;?&quot;"/>
+                <parameter name="active-entity-type" value="catalog"/>
+            </parameters>
+        </driver>
+
+    </drivers>
+</dbear-plugin>

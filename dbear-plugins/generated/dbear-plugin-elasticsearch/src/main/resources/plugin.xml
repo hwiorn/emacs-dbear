@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="elasticsearch" version="0.1.0">
+    <name>Elasticsearch</name>
+    <description>Elasticsearch datasource</description>
+
+    <drivers>
+        <driver id="elastic_search_jdbc"
+                name="Elasticsearch"
+                class="org.elasticsearch.xpack.sql.jdbc.EsDriver"
+                url-template="jdbc:es://{host}:{port}/"
+                default-port="9200"
+                icon="icons/elasticsearch_icon.png"
+                categories="fulltext"
+                description="Elasticsearch JDBC driver">
+            <maven group="org.elasticsearch.plugin" artifact="x-pack-sql-jdbc" version="8.17.1"/>
+            <parameters>
+                <parameter name="supports-references" value="false"/>
+                <parameter name="supports-indexes" value="false"/>
+                <parameter name="omit-catalog" value="true"/>
+                <parameter name="use-search-string-escape" value="true"/>
+            </parameters>
+        </driver>
+
+    </drivers>
+</dbear-plugin>

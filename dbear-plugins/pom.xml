@@ -12,94 +12,50 @@
     <name>DBear Plugins Parent</name>
     <description>Parent POM for DBear database plugins</description>
 
-    <modules>
+                <modules>
         <module>dbear-plugin-api</module>
-        <module>dbear-plugin-generic</module>
-        <module>dbear-plugin-sqlite</module>
-        <module>dbear-plugin-postgresql</module>
-        <module>dbear-plugin-mysql</module>
-        <module>dbear-plugin-oracle</module>
-        <module>dbear-plugin-mssql</module>
-        <module>dbear-plugin-db2</module>
-        <module>dbear-plugin-clickhouse</module>
-        <module>dbear-plugin-snowflake</module>
-        <module>dbear-plugin-bigquery</module>
-        <module>dbear-plugin-redshift</module>
-        <module>dbear-plugin-h2</module>
-        <module>dbear-plugin-duckdb</module>
-        <module>dbear-plugin-mariadb</module>
-        <module>dbear-plugin-derby</module>
-        <module>dbear-plugin-cockroachdb</module>
-        <module>dbear-plugin-yugabytedb</module>
-        <module>dbear-plugin-timescaledb</module>
-        <module>dbear-plugin-greenplum</module>
-        <module>dbear-plugin-tidb</module>
-        <module>dbear-plugin-materialize</module>
-        <module>dbear-plugin-cratedb</module>
-        <module>dbear-plugin-risingwave</module>
-        <module>dbear-plugin-oceanbase</module>
-        <module>dbear-plugin-altibase</module>
-        <module>dbear-plugin-cubrid</module>
-        <module>dbear-plugin-iotdb</module>
-        <module>dbear-plugin-dameng</module>
-        <module>dbear-plugin-gaussdb</module>
-        <module>dbear-plugin-kingbase</module>
-        <module>dbear-plugin-databend</module>
-        <module>dbear-plugin-gbase8s</module>
-        <module>dbear-plugin-denodo</module>
-        <module>dbear-plugin-phoenix</module>
-        <module>dbear-plugin-ocient</module>
-        <!-- Phase 3 - DB2 variants -->
-        <module>dbear-plugin-db2i</module>
-        <module>dbear-plugin-db2zos</module>
-        <!-- Phase 4 - Cloud & Analytics -->
-        <module>dbear-plugin-athena</module>
-        <module>dbear-plugin-databricks</module>
-        <module>dbear-plugin-spanner</module>
-        <module>dbear-plugin-hive</module>
-        <module>dbear-plugin-trino</module>
-        <!-- Phase 5 - Additional RDBMS -->
-        <module>dbear-plugin-hsqldb</module>
-        <module>dbear-plugin-firebird</module>
-        <module>dbear-plugin-informix</module>
-        <module>dbear-plugin-hana</module>
-        <module>dbear-plugin-teradata</module>
-        <module>dbear-plugin-vertica</module>
-        <module>dbear-plugin-netezza</module>
-        <module>dbear-plugin-exasol</module>
-        <!-- Phase 8 - NoSQL & Specialized -->
-        <module>dbear-plugin-mongodb</module>
-        <module>dbear-plugin-cassandra</module>
-        <module>dbear-plugin-neo4j</module>
-        <module>dbear-plugin-elasticsearch</module>
-        <module>dbear-plugin-influxdb</module>
-        <module>dbear-plugin-singlestore</module>
-        <module>dbear-plugin-voltdb</module>
-        <module>dbear-plugin-nuodb</module>
-        <module>dbear-plugin-ignite</module>
-        <module>dbear-plugin-questdb</module>
-        <!-- Phase 9 - Analytics & Search -->
-        <module>dbear-plugin-druid</module>
-        <module>dbear-plugin-pinot</module>
-        <module>dbear-plugin-solr</module>
-        <module>dbear-plugin-couchbase</module>
-        <module>dbear-plugin-redis</module>
-        <module>dbear-plugin-kylin</module>
-        <module>dbear-plugin-doris</module>
-        <module>dbear-plugin-starrocks</module>
-        <module>dbear-plugin-firebolt</module>
-        <module>dbear-plugin-yellowbrick</module>
-        <!-- Phase 10 - Cloud Native & Serverless -->
-        <module>dbear-plugin-splicemachine</module>
-        <module>dbear-plugin-tdengine</module>
-        <module>dbear-plugin-aerospike</module>
-        <module>dbear-plugin-dremio</module>
-        <module>dbear-plugin-starburst</module>
-        <module>dbear-plugin-rockset</module>
-        <module>dbear-plugin-fauna</module>
-        <module>dbear-plugin-planetscale</module>
-        <module>dbear-plugin-neon</module>
-        <module>dbear-plugin-supabase</module>
+        <module>consolidated/dbear-plugin-altibase</module>
+        <module>consolidated/dbear-plugin-athena</module>
+        <module>consolidated/dbear-plugin-bigquery</module>
+        <module>consolidated/dbear-plugin-clickhouse</module>
+        <module>consolidated/dbear-plugin-cloudberry</module>
+        <module>consolidated/dbear-plugin-cubrid</module>
+        <module>consolidated/dbear-plugin-dameng</module>
+        <module>consolidated/dbear-plugin-databend</module>
+        <module>consolidated/dbear-plugin-databricks</module>
+        <module>consolidated/dbear-plugin-db2</module>
+        <module>consolidated/dbear-plugin-db2_i</module>
+        <module>consolidated/dbear-plugin-db2_zos</module>
+        <module>consolidated/dbear-plugin-denodo</module>
+        <module>consolidated/dbear-plugin-duckdb</module>
+        <module>consolidated/dbear-plugin-elasticsearch</module>
+        <module>consolidated/dbear-plugin-exasol</module>
+        <module>consolidated/dbear-plugin-gaussdb</module>
+        <module>consolidated/dbear-plugin-gbase8s</module>
+        <module>consolidated/dbear-plugin-generic</module>
+        <module>consolidated/dbear-plugin-google_spanner</module>
+        <module>consolidated/dbear-plugin-greengage</module>
+        <module>consolidated/dbear-plugin-greenplum</module>
+        <module>consolidated/dbear-plugin-h2</module>
+        <module>consolidated/dbear-plugin-h2gis</module>
+        <module>consolidated/dbear-plugin-hana</module>
+        <module>consolidated/dbear-plugin-hive</module>
+        <module>consolidated/dbear-plugin-iotdb</module>
+        <module>consolidated/dbear-plugin-jaybird</module>
+        <module>consolidated/dbear-plugin-kingbase</module>
+        <module>consolidated/dbear-plugin-mssql</module>
+        <module>consolidated/dbear-plugin-mysql</module>
+        <module>consolidated/dbear-plugin-oceanbase</module>
+        <module>consolidated/dbear-plugin-ocient</module>
+        <module>consolidated/dbear-plugin-open-distro-elasticsearch</module>
+        <module>consolidated/dbear-plugin-oracle</module>
+        <module>consolidated/dbear-plugin-postgresql</module>
+        <module>consolidated/dbear-plugin-snowflake</module>
+        <module>consolidated/dbear-plugin-sqlite</module>
+        <module>consolidated/dbear-plugin-sqlserver</module>
+        <module>consolidated/dbear-plugin-tidb</module>
+        <module>consolidated/dbear-plugin-vertica</module>
+        <module>consolidated/dbear-plugin-wmi</module>
     </modules>
 
     <properties>

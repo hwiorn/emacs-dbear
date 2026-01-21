@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="exasol" version="0.1.0">
+    <name>%datasource.exasol.label</name>
+    <description>%datasource.exasol.description</description>
+
+    <drivers>
+        <driver id="exasol"
+                name="%driver.exasol.label"
+                class="com.exasol.jdbc.EXADriver"
+                url-template="jdbc:exa:{host}[:{port}][;schema={database}]"
+                default-port="8563"
+                icon="icons/exasol_icon.png"
+                categories="sql,analytic,columns"
+                description="%driver.exasol.description">
+            <maven group="com.exasol" artifact="exasol-jdbc" version="25.2.3"/>
+            <properties>
+                <property name="querytimeout" value="3600"/>
+            </properties>
+        </driver>
+
+    </drivers>
+</dbear-plugin>

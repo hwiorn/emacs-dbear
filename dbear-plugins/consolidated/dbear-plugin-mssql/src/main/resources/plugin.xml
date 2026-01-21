@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="mssql" version="0.1.0">
+    <name>MS SQL Server (Generic)</name>
+    <description>%datasource.mssql.description</description>
+
+    <drivers>
+        <driver id="mssql_jdbc_jtds"
+                name="jTDS driver (Deprecated)"
+                class="net.sourceforge.jtds.jdbc.Driver"
+                url-template="jdbc:jtds:sqlserver://{host}[:{port}][/{database}]"
+                default-port="1433"
+                icon="icons/mssql_icon.png"
+                description="jTDS SQL Server driver">
+        </driver>
+
+        <driver id="mssql_jdbc_ms"
+                name="SQL Server (Deprecated)"
+                class="com.microsoft.sqlserver.jdbc.SQLServerDriver"
+                url-template="jdbc:sqlserver://{host}[:{port}][;databaseName={database}]"
+                default-port="1433"
+                icon="icons/mssql_icon.png"
+                description="Microsoft JDBC Driver for SQL Server">
+        </driver>
+
+        <driver id="mssql_jdbc_ms_new"
+                name="SQL Server (Deprecated)"
+                class="com.microsoft.sqlserver.jdbc.SQLServerDriver"
+                url-template="jdbc:sqlserver://{host}[:{port}][;databaseName={database}]"
+                default-port="1433"
+                icon="icons/mssql_icon.png"
+                description="Microsoft JDBC Driver for SQL Server">
+        </driver>
+
+        <driver id="mssql_jdbc_azure"
+                name="Azure SQL Server (Deprecated)"
+                class="com.microsoft.sqlserver.jdbc.SQLServerDriver"
+                url-template="jdbc:sqlserver://{host};databaseName={database}"
+                default-port="1433"
+                icon="icons/azure_sql_server_icon.png"
+                description="Microsoft JDBC Driver for SQL Server">
+        </driver>
+
+        <driver id="mssql_jdbc_legacy"
+                name="SQL Server (Old driver, MS)"
+                class="com.microsoft.sqlserver.jdbc.SQLServerDriver"
+                url-template="jdbc:sqlserver://{host}[:{port}][;databaseName={database}]"
+                default-port="1433"
+                default-database="master"
+                icon="icons/mssql_icon.png"
+                categories="sql"
+                description="%driver.sqlserver.old.description">
+        </driver>
+
+        <driver id="mssql_jtds_legacy"
+                name="SQL Server (Old driver, jTDS)"
+                class="net.sourceforge.jtds.jdbc.Driver"
+                url-template="jdbc:jtds:sqlserver://{host}[:{port}][/{database}]"
+                default-port="1433"
+                default-database="master"
+                icon="icons/mssql_icon.png"
+                categories="sql"
+                description="jTDS SQL Server (MSSQL) driver">
+            <maven group="net.sourceforge.jtds" artifact="jtds" version="RELEASE"/>
+            <parameters>
+                <parameter name="query-get-active-db" value="select db_name()"/>
+                <parameter name="query-set-active-db" value="use [?]"/>
+                <parameter name="script-delimiter" value=";,go"/>
+                <parameter name="supports-multiple-results" value="true"/>
+                <parameter name="native-format-timestamp" value="&apos;{ts &apos;&apos;&apos;yyyy-MM-dd HH:mm:ss.fff&apos;&apos;&apos;}&apos;"/>
+                <parameter name="native-format-time" value="&apos;&apos;HH:mm:ss.SSS&apos;&apos;"/>
+                <parameter name="script-delimiter-after-query" value="true"/>
+            </parameters>
+        </driver>
+
+        <driver id="sybase_jtds"
+                name="Sybase jTDS"
+                class="net.sourceforge.jtds.jdbc.Driver"
+                url-template="jdbc:jtds:sybase://{host}[:{port}][/{database}]"
+                default-port="5000"
+                default-user="sa"
+                icon="icons/sybase_icon.png"
+                categories="sql"
+                description="Sybase jTDS driver">
+            <maven group="net.sourceforge.jtds" artifact="jtds" version="RELEASE"/>
+            <properties>
+                <property name="loginTimeout" value="20"/>
+            </properties>
+            <parameters>
+                <parameter name="query-get-active-db" value="select db_name()"/>
+                <parameter name="query-set-active-db" value="use ?"/>
+                <parameter name="script-delimiter" value=";,go"/>
+                <parameter name="ddl-drop-column-short" value="true"/>
+                <parameter name="supports-multiple-results" value="true"/>
+                <parameter name="native-format-timestamp" value="&apos;{ts &apos;&apos;&apos;yyyy-MM-dd HH:mm:ss.ffffff&apos;&apos;&apos;}&apos;"/>
+                <parameter name="native-format-time" value="&apos;&apos;HH:mm:ss.SSS&apos;&apos;"/>
+            </parameters>
+        </driver>
+
+        <driver id="sybase_jconn"
+                name="Sybase jConnect"
+                class="com.sybase.jdbc4.jdbc.SybDriver"
+                url-template="jdbc:sybase:Tds:{host}[:{port}][?ServiceName={database}]"
+                default-port="5000"
+                default-user="sa"
+                icon="icons/sybase_icon.png"
+                categories="sql"
+                description="Sybase jConnect driver">
+            <properties>
+                <property name="loginTimeout" value="20"/>
+            </properties>
+            <parameters>
+                <parameter name="query-get-active-db" value="select db_name()"/>
+                <parameter name="query-set-active-db" value="use ?"/>
+                <parameter name="script-delimiter" value=";,go"/>
+                <parameter name="ddl-drop-column-short" value="true"/>
+                <parameter name="supports-multiple-results" value="true"/>
+                <parameter name="native-format-timestamp" value="&apos;{ts &apos;&apos;&apos;yyyy-MM-dd HH:mm:ss.ffffff&apos;&apos;&apos;}&apos;"/>
+                <parameter name="native-format-time" value="&apos;&apos;HH:mm:ss.SSS&apos;&apos;"/>
+            </parameters>
+        </driver>
+
+        <driver id="sypase_jconn"
+                name="SAP ASE jConnect"
+                class="com.sybase.jdbc4.jdbc.SybDriver"
+                url-template="jdbc:sybase:Tds:{host}[:{port}][?ServiceName={database}]"
+                default-port="5000"
+                default-user="sa"
+                icon="icons/sap_ase_icon.png"
+                categories="sql"
+                description="SAP ASE jConnect driver">
+            <properties>
+                <property name="loginTimeout" value="20"/>
+            </properties>
+            <parameters>
+                <parameter name="query-get-active-db" value="select db_name()"/>
+                <parameter name="query-set-active-db" value="use ?"/>
+                <parameter name="script-delimiter" value=";,go"/>
+                <parameter name="ddl-drop-column-short" value="true"/>
+                <parameter name="supports-multiple-results" value="true"/>
+                <parameter name="native-format-timestamp" value="&apos;{ts &apos;&apos;&apos;yyyy-MM-dd HH:mm:ss.ffffff&apos;&apos;&apos;}&apos;"/>
+                <parameter name="native-format-time" value="&apos;&apos;HH:mm:ss.SSS&apos;&apos;"/>
+            </parameters>
+        </driver>
+
+    </drivers>
+</dbear-plugin>

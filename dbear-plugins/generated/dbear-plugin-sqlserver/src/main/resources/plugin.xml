@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="sqlserver" version="0.1.0">
+    <name>MS SQL Server</name>
+    <description>%datasource.mssql.description</description>
+
+    <drivers>
+        <driver id="microsoft"
+                name="SQL Server"
+                class="com.microsoft.sqlserver.jdbc.SQLServerDriver"
+                url-template="jdbc:sqlserver://{host}[:{port}][;databaseName={database}]"
+                default-port="1433"
+                default-database="master"
+                icon="icons/mssql_icon.png"
+                categories="sql"
+                description="%driver.sqlserver.description">
+            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="13.2.1.jre11"/>
+        </driver>
+
+        <driver id="azure"
+                name="Azure SQL Server"
+                class="com.microsoft.sqlserver.jdbc.SQLServerDriver"
+                url-template="jdbc:sqlserver://{host};databaseName={database}"
+                default-port="1433"
+                default-database="master"
+                icon="icons/azure_sql_server_icon.png"
+                categories="sql"
+                description="%driver.sqlserver.description">
+            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="13.2.1.jre11"/>
+        </driver>
+
+        <driver id="babelfish"
+                name="Babelfish via TDS (beta)"
+                class="com.microsoft.sqlserver.jdbc.SQLServerDriver"
+                url-template="jdbc:sqlserver://{host};databaseName={database}"
+                default-port="1433"
+                default-database="master"
+                icon="icons/babelfish_icon.png"
+                categories="sql,server,aws"
+                description="%driver.sqlserver.description">
+            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="13.2.1.jre11"/>
+            <parameters>
+                <parameter name="jtds" value="true"/>
+            </parameters>
+        </driver>
+
+        <driver id="jtds"
+                name="jTDS driver"
+                class="net.sourceforge.jtds.jdbc.Driver"
+                url-template="jdbc:jtds:sqlserver://{host}[:{port}][/{database}]"
+                default-port="1433"
+                default-database="master"
+                icon="icons/mssql_icon.png"
+                categories="sql"
+                description="%driver.jTDS.description">
+            <parameters>
+                <parameter name="jtds" value="true"/>
+            </parameters>
+        </driver>
+
+    </drivers>
+</dbear-plugin>

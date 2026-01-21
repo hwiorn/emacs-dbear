@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="iotdb" version="0.1.0">
+    <name>IoTDB</name>
+    <description>Generic IoTDB JDBC connector</description>
+
+    <drivers>
+        <driver id="iotdb"
+                name="Apache IoTDB"
+                class="org.apache.iotdb.jdbc.IoTDBDriver"
+                url-template="jdbc:iotdb://{host}:{port}/?sql_dialect={sqlDialect}"
+                default-port="6667"
+                default-user="root"
+                icon="icons/iotdb_icon.png"
+                categories="timeseries"
+                description="Apache IoTDB JDBC Driver">
+            <maven group="org.apache.iotdb" artifact="iotdb-jdbc" version="2.0.4"/>
+            <parameters>
+                <parameter name="supports-table-constraints" value="true"/>
+                <parameter name="supports-views" value="false"/>
+                <parameter name="supports-indexes" value="false"/>
+                <parameter name="omit-single-catalog" value="false"/>
+                <parameter name="supports-truncate" value="false"/>
+                <parameter name="read-only-data" value="true"/>
+                <parameter name="read-only-meta-data" value="true"/>
+            </parameters>
+        </driver>
+
+        <driver id="timechoDB"
+                name="TimechoDB"
+                class="org.apache.iotdb.jdbc.IoTDBDriver"
+                url-template="jdbc:iotdb://{host}:{port}/?sql_dialect={sqlDialect}"
+                default-port="6667"
+                default-user="root"
+                icon="icons/timechoDB_icon.png"
+                categories="timeseries"
+                description="TimechoDB JDBC Driver">
+            <maven group="org.apache.iotdb" artifact="iotdb-jdbc" version="2.0.4"/>
+            <parameters>
+                <parameter name="supports-table-constraints" value="true"/>
+                <parameter name="supports-views" value="false"/>
+                <parameter name="supports-indexes" value="false"/>
+                <parameter name="omit-single-catalog" value="false"/>
+                <parameter name="supports-truncate" value="false"/>
+                <parameter name="read-only-data" value="true"/>
+                <parameter name="read-only-meta-data" value="true"/>
+            </parameters>
+        </driver>
+
+    </drivers>
+</dbear-plugin>

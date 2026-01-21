@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="vertica" version="0.1.0">
+    <name>Vertica</name>
+    <description>Vertica JDBC connector</description>
+
+    <drivers>
+        <driver id="vertica-jdbc-8"
+                name="Vertica"
+                class="com.vertica.jdbc.Driver"
+                url-template="jdbc:vertica://{host}:{port}/[{database}]"
+                default-port="5433"
+                icon="icons/vertica_icon.png"
+                categories="sql,analytic,columns"
+                description="JDBC driver for Vertica database">
+            <maven group="com.vertica.jdbc" artifact="vertica-jdbc" version="RELEASE"/>
+            <parameters>
+                <parameter name="query-get-active-db" value="select current_schema()"/>
+                <parameter name="query-set-active-db" value="SET search_path = ?,&quot;$user&quot;,public,v_catalog,v_monitor,v_internal"/>
+                <parameter name="active-entity-type" value="schema"/>
+                <parameter name="ddl-drop-column-short" value="true"/>
+                <parameter name="supports-scroll" value="false"/>
+                <parameter name="supports-limits" value="false"/>
+            </parameters>
+        </driver>
+
+    </drivers>
+</dbear-plugin>

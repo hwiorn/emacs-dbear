@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="oracle" version="0.1.0">
+    <name>Oracle</name>
+    <description>Oracle connector</description>
+
+    <drivers>
+        <driver id="oracle_thin"
+                name="Oracle"
+                class="oracle.jdbc.OracleDriver"
+                url-template="jdbc:oracle:thin:@{host}[:{port}]/{database}"
+                default-port="1521"
+                default-database="ORCL"
+                default-user="system"
+                icon="icons/oracle_icon.png"
+                categories="sql"
+                description="%driver.oracle.description">
+            <maven group="com.oracle.database.jdbc" artifact="ojdbc11" version="23.2.0.0"/>
+            <maven group="com.oracle.database.nls" artifact="orai18n" version="23.2.0.0"/>
+            <maven group="com.oracle.database.xml" artifact="xdb6" version="18.3.0.0"/>
+            <maven group="com.oracle.database.xml" artifact="xmlparserv2" version="23.2.0.0"/>
+            <properties>
+                <property name="loginTimeout" value="20"/>
+                <property name="useFetchSizeWithLongColumn" value="true"/>
+                <property name="oracle.jdbc.fanEnabled" value="false"/>
+                <property name="oracle.jdbc.jsonDefaultGetObjectType" value="java.lang.String"/>
+            </properties>
+        </driver>
+
+    </drivers>
+</dbear-plugin>

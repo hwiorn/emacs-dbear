@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="jaybird" version="0.1.0">
+    <name>Firebird</name>
+    <description>Firebird Jaybird driver</description>
+
+    <drivers>
+        <driver id="jaybird"
+                name="Firebird"
+                class="org.firebirdsql.jdbc.FBDriver"
+                url-template="jdbc:firebirdsql://{host}:{port}/{file}"
+                default-port="3050"
+                default-user="SYSDBA"
+                icon="icons/firebird_icon.png"
+                categories="sql,embedded"
+                description="Firebird Jaybird driver">
+            <maven group="org.firebirdsql.jdbc" artifact="jaybird" version="5.0.4.java11"/>
+            <properties>
+                <property name="encoding" value="UTF8"/>
+            </properties>
+            <parameters>
+                <parameter name="supports-embedded-database-creation" value="false"/>
+                <parameter name="supports-scroll" value="true"/>
+                <parameter name="ddl-drop-column-short" value="true"/>
+                <parameter name="script-delimiter-redefiner" value="SET TERM"/>
+                <parameter name="supports-truncate" value="false"/>
+            </parameters>
+        </driver>
+
+    </drivers>
+</dbear-plugin>
