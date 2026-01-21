@@ -33,11 +33,6 @@
         </dependency>
 
         <!-- JDBC Drivers -->
-        <dependency>
-            <groupId>com.exasol</groupId>
-            <artifactId>exasol-jdbc</artifactId>
-            <version>25.2.3</version>
-        </dependency>
 
         <!-- Logging -->
         <dependency>

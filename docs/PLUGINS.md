@@ -7,8 +7,10 @@ DBear uses a PF4J-based plugin architecture inspired by DBeaver, where **one plu
 **Current Status**:
 - **Total Plugins**: 42
 - **Total Drivers**: 130+
-- **Successfully Building**: 37 (88%)
-- **Skipped**: 5 (unavailable dependencies)
+- **Successfully Building**: 42 (100%)
+
+> **Note**: Following DBeaver's approach, JDBC drivers are NOT included as Maven dependencies.
+> They are defined in `plugin.xml` and downloaded at runtime when needed.
 
 ---
 
@@ -51,31 +53,28 @@ dbear-plugins/
 
 ## Build Status
 
-### Successfully Building (37 plugins)
+**All 42 plugins build successfully.**
 
-| Plugin | Drivers | Status |
-|--------|---------|--------|
-| dbear-plugin-api | - | ✅ Core API |
-| dbear-plugin-postgresql | 13 | ✅ PostgreSQL, TimescaleDB, etc. |
-| dbear-plugin-mysql | 5 | ✅ MySQL, MariaDB, etc. |
-| dbear-plugin-mssql | 9 | ✅ SQL Server variants |
-| dbear-plugin-sqlite | 2 | ✅ SQLite, LibSQL |
-| dbear-plugin-h2 | 3 | ✅ |
-| dbear-plugin-clickhouse | 2 | ✅ |
-| dbear-plugin-duckdb | 1 | ✅ |
-| dbear-plugin-oracle | 1 | ✅ |
-| dbear-plugin-snowflake | 1 | ✅ |
-| ... | ... | ✅ 27 more plugins |
+Following DBeaver's architecture:
+- JDBC drivers are **NOT** Maven dependencies
+- Drivers are defined in `plugin.xml` only
+- Drivers are downloaded at **runtime** when user connects
+- Custom Maven repositories supported (e.g., `https://maven.cubrid.org`)
 
-### Skipped Plugins (5)
+### Key Plugins
 
-| Plugin | Reason | Workaround |
-|--------|--------|------------|
-| dbear-plugin-cubrid | `cubrid-jdbc` not in Maven Central | Manual download |
-| dbear-plugin-generic | Multiple proprietary drivers unavailable | Marked optional |
-| dbear-plugin-google_spanner | `nl.topicus:spanner-jdbc` unavailable | Use official Google driver |
-| dbear-plugin-hana | SAP HANA requires license | Manual download from SAP |
-| dbear-plugin-hive | Complex dependency conflicts | Needs resolution |
+| Plugin | Drivers | Examples |
+|--------|---------|----------|
+| dbear-plugin-postgresql | 13 | PostgreSQL, TimescaleDB, CockroachDB, Redshift |
+| dbear-plugin-mysql | 5 | MySQL, MariaDB, StarRocks |
+| dbear-plugin-mssql | 9 | SQL Server, Sybase, SAP ASE |
+| dbear-plugin-generic | 54 | Informix, Teradata, Trino, Derby, HSQLDB |
+| dbear-plugin-sqlite | 2 | SQLite, LibSQL |
+| dbear-plugin-oracle | 1 | Oracle Database |
+| dbear-plugin-snowflake | 1 | Snowflake |
+| dbear-plugin-clickhouse | 2 | ClickHouse |
+| dbear-plugin-duckdb | 1 | DuckDB |
+| ... | ... | 33 more plugins |
 
 ---
 

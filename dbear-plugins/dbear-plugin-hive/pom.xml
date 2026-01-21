@@ -33,11 +33,6 @@
         </dependency>
 
         <!-- JDBC Drivers -->
-        <dependency>
-            <groupId>org.apache.hive</groupId>
-            <artifactId>hive-jdbc</artifactId>
-            <version>standalone</version>
-        </dependency>
 
         <!-- Logging -->
         <dependency>

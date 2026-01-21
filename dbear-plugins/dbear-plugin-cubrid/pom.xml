@@ -33,12 +33,6 @@
         </dependency>
 
         <!-- JDBC Drivers -->
-        <dependency>
-            <groupId>cubrid</groupId>
-            <artifactId>cubrid-jdbc</artifactId>
-            <version>11.3.0.0206</version>
-            <optional>true</optional>
-        </dependency>
 
         <!-- Logging -->
         <dependency>

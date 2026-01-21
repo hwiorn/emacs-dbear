@@ -33,11 +33,6 @@
         </dependency>
 
         <!-- JDBC Drivers -->
-        <dependency>
-            <groupId>cn.com.kingbase</groupId>
-            <artifactId>kingbase8</artifactId>
-            <version>9.0.1</version>
-        </dependency>
 
         <!-- Logging -->
         <dependency>

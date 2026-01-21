@@ -33,11 +33,6 @@
         </dependency>
 
         <!-- JDBC Drivers -->
-        <dependency>
-            <groupId>com.ocient</groupId>
-            <artifactId>ocient-jdbc4</artifactId>
-            <version>3.1.0</version>
-        </dependency>
 
         <!-- Logging -->
         <dependency>

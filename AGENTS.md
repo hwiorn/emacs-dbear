@@ -89,7 +89,7 @@ JDBC connectivity via:
 | generic | 54 | Informix, Teradata, Trino, Derby, HSQLDB |
 | sqlite | 2 | SQLite, LibSQL |
 
-**Build Status**: 37/42 plugins compile successfully (88%)
+**Build Status**: 42/42 plugins compile successfully (100%)
 
 > 📖 **Plugin Details**: See [docs/PLUGINS.md](docs/PLUGINS.md)
 
@@ -138,8 +138,8 @@ emacs-dbear/
 ### ✅ Milestone 1: Foundation (Complete)
 - [x] Project structure (Rust, Java, Elisp)
 - [x] MessagePack IPC (Emacs ↔ Rust ↔ Java)
-- [x] Plugin system: 42 plugins, 130 drivers
-- [x] Build system: 37/42 plugins compile
+- [x] Plugin system: 42 plugins, 130+ drivers
+- [x] Build system: 42/42 plugins compile (DBeaver-style runtime driver loading)
 
 ### ⏳ Milestone 2: Core Connectivity (In Progress)
 - [ ] SQLite driver integration

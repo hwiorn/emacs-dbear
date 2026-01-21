@@ -33,11 +33,6 @@
         </dependency>
 
         <!-- JDBC Drivers -->
-        <dependency>
-            <groupId>com.databricks</groupId>
-            <artifactId>databricks-jdbc</artifactId>
-            <version>1.0.9-oss</version>
-        </dependency>
 
         <!-- Logging -->
         <dependency>

@@ -33,11 +33,6 @@
         </dependency>
 
         <!-- JDBC Drivers -->
-        <dependency>
-            <groupId>org.orbisgis</groupId>
-            <artifactId>h2gis</artifactId>
-            <version>[2.2.1]</version>
-        </dependency>
 
         <!-- Logging -->
         <dependency>

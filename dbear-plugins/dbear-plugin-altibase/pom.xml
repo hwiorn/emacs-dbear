@@ -33,11 +33,6 @@
         </dependency>
 
         <!-- JDBC Drivers -->
-        <dependency>
-            <groupId>com.altibase</groupId>
-            <artifactId>altibase-jdbc</artifactId>
-            <version>7.1.0.9.0</version>
-        </dependency>
 
         <!-- Logging -->
         <dependency>

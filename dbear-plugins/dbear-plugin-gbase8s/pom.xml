@@ -33,11 +33,6 @@
         </dependency>
 
         <!-- JDBC Drivers -->
-        <dependency>
-            <groupId>com.gbasedbt</groupId>
-            <artifactId>jdbc</artifactId>
-            <version>3.5.1</version>
-        </dependency>
 
         <!-- Logging -->
         <dependency>
