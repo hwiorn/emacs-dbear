@@ -45,6 +45,10 @@
         <module>dbear-plugin-gaussdb</module>
         <module>dbear-plugin-kingbase</module>
         <module>dbear-plugin-databend</module>
+        <module>dbear-plugin-gbase8s</module>
+        <module>dbear-plugin-denodo</module>
+        <module>dbear-plugin-phoenix</module>
+        <module>dbear-plugin-ocient</module>
     </modules>
 
     <properties>
