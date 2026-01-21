@@ -7,7 +7,7 @@ import javax.xml.parsers.*;
 import java.io.*;
 import java.net.*;
 import java.nio.file.*;
-import java.sql.Driver;
+import java.sql.*;
 import java.util.*;
 
 public class DriverRegistry {
@@ -62,18 +62,21 @@ public class DriverRegistry {
     }
 
     public void loadDriverDefinitions(String path) {
-        Path definitionsPath = Paths.get(path);
-        if (!Files.exists(definitionsPath)) {
-            log.warn("Driver definitions path does not exist: {}", path);
+        this.driverPath = Paths.get(path);
+        
+        if (!Files.exists(driverPath)) {
+            log.warn("Driver path does not exist: {}", path);
             return;
         }
 
-        try (var stream = Files.walk(definitionsPath)) {
+        try (var stream = Files.walk(driverPath)) {
             stream.filter(p -> p.toString().endsWith(".xml"))
                   .forEach(this::loadDriverXml);
         } catch (IOException e) {
             log.error("Failed to load driver definitions", e);
         }
+        
+        log.info("Driver path set to: {}", driverPath);
     }
 
     private void loadDriverXml(Path xmlPath) {
@@ -117,6 +120,12 @@ public class DriverRegistry {
         return new DriverDescriptor(id, label, driverClass, sampleUrl, defaultPort, mavenArtifacts);
     }
 
+    private Path driverPath;
+
+    public void setDriverPath(String path) {
+        this.driverPath = Paths.get(path);
+    }
+
     public Driver loadDriver(String driverId) throws Exception {
         if (loadedDrivers.containsKey(driverId)) {
             return loadedDrivers.get(driverId);
@@ -127,9 +136,95 @@ public class DriverRegistry {
             throw new IllegalArgumentException("Unknown driver: " + driverId);
         }
 
-        Class<?> driverClass = Class.forName(desc.driverClass());
+        ClassLoader classLoader = findOrCreateClassLoader(driverId, desc);
+        Class<?> driverClass = classLoader.loadClass(desc.driverClass());
         Driver driver = (Driver) driverClass.getDeclaredConstructor().newInstance();
+        
+        DriverManager.registerDriver(new DriverShim(driver));
+        
         loadedDrivers.put(driverId, driver);
+        log.info("Loaded and registered driver: {} ({})", driverId, desc.driverClass());
         return driver;
+    }
+    
+    private static class DriverShim implements Driver {
+        private final Driver delegate;
+        
+        DriverShim(Driver delegate) {
+            this.delegate = delegate;
+        }
+        
+        @Override
+        public Connection connect(String url, Properties info) throws SQLException {
+            return delegate.connect(url, info);
+        }
+        
+        @Override
+        public boolean acceptsURL(String url) throws SQLException {
+            return delegate.acceptsURL(url);
+        }
+        
+        @Override
+        public DriverPropertyInfo[] getPropertyInfo(String url, Properties info) throws SQLException {
+            return delegate.getPropertyInfo(url, info);
+        }
+        
+        @Override
+        public int getMajorVersion() {
+            return delegate.getMajorVersion();
+        }
+        
+        @Override
+        public int getMinorVersion() {
+            return delegate.getMinorVersion();
+        }
+        
+        @Override
+        public boolean jdbcCompliant() {
+            return delegate.jdbcCompliant();
+        }
+        
+        @Override
+        public java.util.logging.Logger getParentLogger() {
+            return java.util.logging.Logger.getLogger(java.util.logging.Logger.GLOBAL_LOGGER_NAME);
+        }
+    }
+
+    private ClassLoader findOrCreateClassLoader(String driverId, DriverDescriptor desc) throws Exception {
+        if (driverPath == null) {
+            return getClass().getClassLoader();
+        }
+
+        List<URL> jarUrls = new ArrayList<>();
+        
+        try (var stream = Files.list(driverPath)) {
+            stream.filter(p -> p.toString().endsWith(".jar"))
+                  .filter(p -> matchesDriver(p, driverId))
+                  .forEach(p -> {
+                      try {
+                          jarUrls.add(p.toUri().toURL());
+                          log.info("Found driver JAR: {}", p);
+                      } catch (Exception e) {
+                          log.warn("Failed to add JAR: {}", p, e);
+                      }
+                  });
+        }
+
+        if (jarUrls.isEmpty()) {
+            log.warn("No JAR files found for driver: {}", driverId);
+            return getClass().getClassLoader();
+        }
+
+        return new URLClassLoader(jarUrls.toArray(new URL[0]), getClass().getClassLoader());
+    }
+
+    private boolean matchesDriver(Path jarPath, String driverId) {
+        String fileName = jarPath.getFileName().toString().toLowerCase();
+        return switch (driverId) {
+            case "sqlite" -> fileName.contains("sqlite");
+            case "postgresql" -> fileName.contains("postgresql") || fileName.contains("postgres");
+            case "mysql" -> fileName.contains("mysql");
+            default -> true;
+        };
     }
 }

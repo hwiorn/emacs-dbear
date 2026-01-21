@@ -18,11 +18,6 @@ path = "src/main.rs"
 tokio = { version = "1", features = ["full"] }
 
 capnp = "0.19"
-capnp-rpc = "0.19"
-
-arrow = { version = "53", features = ["ipc"] }
-arrow-flight = "53"
-tonic = "0.12"
 
 duckdb = { version = "1.0", features = ["bundled"] }
 
@@ -41,6 +36,10 @@ tracing-subscriber = "0.3"
 uuid = { version = "1", features = ["v4"] }
 
 futures = "0.3"
+
+chrono = { version = "0.4", features = ["serde"] }
+rand = "0.8"
+dirs = "5.0"
 
 [dev-dependencies]
 tempfile = "3"

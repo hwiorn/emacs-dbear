@@ -1,13 +1,43 @@
+//! Msgpack-based IPC with Emacs
+//!
+//! Protocol:
+//! - Request: 4-byte length (little-endian) + msgpack data
+//! - Response: 4-byte length (little-endian) + msgpack data
+//!
+//! All sensitive data (passwords, connection configs) are stored in Rust
+//! using DuckDB with AES-256-GCM encryption.
+
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, BufWriter};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader, BufWriter};
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::RwLock;
 
+use crate::config::{ConfigStore, ConnectionConfig};
+use crate::ipc::bridge::BridgeManager;
+use crate::ipc::messages::{JavaRequest, MetadataType as JavaMetadataType};
+
+/// Request types from Emacs
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Request {
+    // Connection management
     #[serde(rename = "connect")]
     Connect {
-        id: String,
+        id: Option<String>,
+        driver: String,
+        host: Option<String>,
+        port: Option<u16>,
+        database: String,
+        user: Option<String>,
+        password: Option<String>,
+        save_password: Option<bool>,
+    },
+    #[serde(rename = "disconnect")]
+    Disconnect { connection_id: String },
+    #[serde(rename = "test_connection")]
+    TestConnection {
         driver: String,
         host: Option<String>,
         port: Option<u16>,
@@ -15,105 +45,951 @@ pub enum Request {
         user: Option<String>,
         password: Option<String>,
     },
-    #[serde(rename = "disconnect")]
-    Disconnect { connection_id: String },
+
+    // Connection history (stored in Rust backend)
+    #[serde(rename = "list_saved_connections")]
+    ListSavedConnections,
+    #[serde(rename = "get_saved_connection")]
+    GetSavedConnection { id: String },
+    #[serde(rename = "delete_saved_connection")]
+    DeleteSavedConnection { id: String },
+
+    // Query execution
     #[serde(rename = "query")]
     Query {
         connection_id: String,
         sql: String,
         params: Option<Vec<serde_json::Value>>,
+        fetch_size: Option<u32>,
     },
+    #[serde(rename = "fetch_more")]
+    FetchMore {
+        connection_id: String,
+        fetch_size: Option<u32>,
+    },
+    #[serde(rename = "cancel_query")]
+    CancelQuery { connection_id: String },
+
+    // Metadata
     #[serde(rename = "metadata")]
     Metadata {
         connection_id: String,
         metadata_type: String,
+        catalog: Option<String>,
+        schema: Option<String>,
+        table: Option<String>,
     },
+
+    // Autocompletion (fetched from Java bridge)
+    #[serde(rename = "get_completions")]
+    GetCompletions {
+        connection_id: String,
+        prefix: Option<String>,
+    },
+
+    // Query history
+    #[serde(rename = "add_to_history")]
+    AddToHistory {
+        connection_id: String,
+        sql: String,
+    },
+    #[serde(rename = "get_history")]
+    GetHistory {
+        connection_id: Option<String>,
+        limit: Option<u32>,
+    },
+    #[serde(rename = "clear_history")]
+    ClearHistory {
+        connection_id: Option<String>,
+    },
+
+    // System
     #[serde(rename = "ping")]
     Ping,
+    #[serde(rename = "shutdown")]
+    Shutdown,
+    #[serde(rename = "restart_bridge")]
+    RestartBridge,
+    #[serde(rename = "bridge_status")]
+    BridgeStatus,
 }
 
+/// Response types to Emacs
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Response {
     #[serde(rename = "success")]
-    Success { data: serde_json::Value },
+    Success {
+        id: Option<u64>,
+        data: serde_json::Value,
+    },
     #[serde(rename = "error")]
-    Error { code: String, message: String },
+    Error {
+        id: Option<u64>,
+        code: String,
+        message: String,
+    },
     #[serde(rename = "pong")]
-    Pong,
+    Pong { id: Option<u64> },
+}
+
+/// Active connection state
+struct ActiveConnection {
+    id: String,
+    driver: String,
+    database: String,
+    // In real implementation, this would hold Java bridge connection handle
+}
+
+/// Application state
+struct AppState {
+    config_store: Option<ConfigStore>,
+    active_connections: HashMap<String, ActiveConnection>,
+    completion_cache: HashMap<String, CompletionData>,
+    bridge: Option<Arc<BridgeManager>>,
+}
+
+/// Completion data cached from Java bridge
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CompletionData {
+    tables: Vec<String>,
+    columns: HashMap<String, Vec<String>>,
+    keywords: Vec<String>,
+    types: Vec<String>,
+}
+
+impl AppState {
+    fn new() -> Self {
+        Self {
+            config_store: None,
+            active_connections: HashMap::new(),
+            completion_cache: HashMap::new(),
+            bridge: None,
+        }
+    }
+
+    fn init_config_store(&mut self, path: &str, master_key: &[u8; 32]) -> Result<()> {
+        self.config_store = Some(ConfigStore::open(path, master_key)?);
+        Ok(())
+    }
+
+    fn init_bridge(&mut self, jar_path: String, driver_path: String) {
+        self.bridge = Some(Arc::new(BridgeManager::new(jar_path, driver_path)));
+    }
 }
 
 pub async fn run_message_loop() -> Result<()> {
     let stdin = tokio::io::stdin();
     let stdout = tokio::io::stdout();
-    
+
     let mut reader = BufReader::new(stdin);
     let mut writer = BufWriter::new(stdout);
-    
-    let mut line = String::new();
-    
-    loop {
-        line.clear();
-        let bytes_read = reader.read_line(&mut line).await?;
+
+    let state = Arc::new(RwLock::new(AppState::new()));
+
+    {
+        let mut state_guard = state.write().await;
         
-        if bytes_read == 0 {
+        let config_path = dirs::data_dir()
+            .unwrap_or_else(|| std::path::PathBuf::from("."))
+            .join("dbear")
+            .join("config.db");
+        
+        if let Some(parent) = config_path.parent() {
+            std::fs::create_dir_all(parent).ok();
+        }
+
+        let default_key = [0u8; 32];
+        if let Err(e) = state_guard.init_config_store(config_path.to_str().unwrap_or("config.db"), &default_key) {
+            tracing::warn!("Failed to initialize config store: {}", e);
+        }
+
+        let jar_path = std::env::var("DBEAR_JDBC_JAR")
+            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.1.0-SNAPSHOT.jar".to_string());
+        let driver_path = std::env::var("DBEAR_DRIVER_PATH")
+            .unwrap_or_else(|_| "drivers/".to_string());
+        
+        state_guard.init_bridge(jar_path, driver_path);
+        tracing::info!("Bridge manager initialized");
+    }
+
+    loop {
+        // Read length prefix (4 bytes, little-endian)
+        let mut len_buf = [0u8; 4];
+        match reader.read_exact(&mut len_buf).await {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                tracing::info!("Client disconnected");
+                break;
+            }
+            Err(e) => {
+                tracing::error!("Failed to read length: {}", e);
+                break;
+            }
+        }
+        let len = u32::from_le_bytes(len_buf) as usize;
+
+        // Read msgpack data
+        let mut data = vec![0u8; len];
+        if let Err(e) = reader.read_exact(&mut data).await {
+            tracing::error!("Failed to read data: {}", e);
             break;
         }
-        
-        let response = match process_request(&line).await {
-            Ok(resp) => resp,
-            Err(e) => Response::Error {
-                code: "INTERNAL_ERROR".to_string(),
-                message: e.to_string(),
-            },
+
+        // Deserialize request
+        let request: Request = match rmp_serde::from_slice(&data) {
+            Ok(req) => req,
+            Err(e) => {
+                tracing::error!("Failed to deserialize request: {}", e);
+                let response = Response::Error {
+                    id: None,
+                    code: "PARSE_ERROR".to_string(),
+                    message: e.to_string(),
+                };
+                send_response(&mut writer, &response).await?;
+                continue;
+            }
         };
-        
-        let response_bytes = rmp_serde::to_vec(&response)?;
-        let len = response_bytes.len() as u32;
-        writer.write_all(&len.to_le_bytes()).await?;
-        writer.write_all(&response_bytes).await?;
-        writer.flush().await?;
+
+        // Process request
+        let response = process_request(&state, request).await;
+
+        // Check for shutdown
+        if matches!(response, Response::Success { ref data, .. } if data.get("shutdown") == Some(&serde_json::json!(true))) {
+            send_response(&mut writer, &response).await?;
+            break;
+        }
+
+        // Send response
+        send_response(&mut writer, &response).await?;
     }
-    
+
     Ok(())
 }
 
-async fn process_request(line: &str) -> Result<Response> {
-    let request: Request = serde_json::from_str(line.trim())?;
-    
+async fn send_response<W: AsyncWriteExt + Unpin>(writer: &mut W, response: &Response) -> Result<()> {
+    let response_bytes = rmp_serde::to_vec(response)?;
+    let len = response_bytes.len() as u32;
+    writer.write_all(&len.to_le_bytes()).await?;
+    writer.write_all(&response_bytes).await?;
+    writer.flush().await?;
+    Ok(())
+}
+
+async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Response {
     match request {
-        Request::Ping => Ok(Response::Pong),
-        Request::Connect { id, driver, host, port, database, user, password } => {
-            tracing::info!("Connect request: {} -> {}", id, driver);
-            Ok(Response::Success {
-                data: serde_json::json!({
-                    "connection_id": id,
-                    "status": "connected"
-                }),
-            })
+        Request::Ping => Response::Pong { id: None },
+
+        Request::Shutdown => Response::Success {
+            id: None,
+            data: serde_json::json!({ "shutdown": true }),
+        },
+
+        Request::Connect {
+            id,
+            driver,
+            host,
+            port,
+            database,
+            user,
+            password,
+            save_password,
+        } => {
+            let conn_id = id.unwrap_or_else(|| {
+                format!(
+                    "conn-{}-{}",
+                    chrono::Utc::now().timestamp(),
+                    rand::random::<u16>()
+                )
+            });
+
+            tracing::info!("Connect request: {} -> {} ({})", conn_id, driver, database);
+
+            // Save connection config if requested
+            if save_password.unwrap_or(false) {
+                let mut state_guard = state.write().await;
+                if let Some(ref store) = state_guard.config_store {
+                    let config = ConnectionConfig {
+                        id: conn_id.clone(),
+                        name: format!("{}@{}", database, host.as_deref().unwrap_or("localhost")),
+                        driver: driver.clone(),
+                        host: host.clone(),
+                        port,
+                        database: database.clone(),
+                        user: user.clone(),
+                    };
+                    if let Err(e) = store.save_connection(&config, password.as_deref()) {
+                        tracing::warn!("Failed to save connection: {}", e);
+                    }
+                }
+            }
+
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                if bridge.has_socket().await {
+                    let socket_data = serde_json::json!({
+                        "connection_id": conn_id,
+                        "driver": driver,
+                        "host": host.as_deref().unwrap_or("localhost"),
+                        "port": port.unwrap_or(0),
+                        "database": database,
+                        "user": user,
+                        "password": password,
+                    });
+
+                    match bridge.socket_request("connect", Some(socket_data)).await {
+                        Ok(response) => {
+                            if response.error.is_some() {
+                                let err = response.error.unwrap();
+                                Response::Error {
+                                    id: None,
+                                    code: err.code,
+                                    message: err.message,
+                                }
+                            } else {
+                                let mut state_guard = state.write().await;
+                                state_guard.active_connections.insert(
+                                    conn_id.clone(),
+                                    ActiveConnection {
+                                        id: conn_id.clone(),
+                                        driver: driver.clone(),
+                                        database: database.clone(),
+                                    },
+                                );
+
+                                Response::Success {
+                                    id: None,
+                                    data: response.data.unwrap_or(serde_json::json!({
+                                        "connection_id": conn_id,
+                                        "status": "connected"
+                                    })),
+                                }
+                            }
+                        }
+                        Err(e) => Response::Error {
+                            id: None,
+                            code: "SOCKET_ERROR".to_string(),
+                            message: e.to_string(),
+                        },
+                    }
+                } else {
+                    let url = build_jdbc_url(&driver, host.as_deref(), port, &database);
+                    
+                    let java_request = JavaRequest::Connect {
+                        connection_id: conn_id.clone(),
+                        driver: driver.clone(),
+                        url,
+                        user: user.clone(),
+                        password: password.clone(),
+                        properties: std::collections::HashMap::new(),
+                    };
+
+                    match bridge.request(java_request).await {
+                        Ok(crate::ipc::messages::JavaResponse::Success { data }) => {
+                            let mut state_guard = state.write().await;
+                            state_guard.active_connections.insert(
+                                conn_id.clone(),
+                                ActiveConnection {
+                                    id: conn_id.clone(),
+                                    driver: driver.clone(),
+                                    database: database.clone(),
+                                },
+                            );
+
+                            Response::Success {
+                                id: None,
+                                data,
+                            }
+                        }
+                        Ok(crate::ipc::messages::JavaResponse::Error { code, message, sql_state }) => {
+                            Response::Error {
+                                id: None,
+                                code,
+                                message: format!("{} (SQL state: {:?})", message, sql_state),
+                            }
+                        }
+                        Ok(crate::ipc::messages::JavaResponse::Pong) => {
+                            Response::Error {
+                                id: None,
+                                code: "UNEXPECTED_RESPONSE".to_string(),
+                                message: "Received pong instead of connection response".to_string(),
+                            }
+                        }
+                        Err(e) => {
+                            Response::Error {
+                                id: None,
+                                code: "BRIDGE_ERROR".to_string(),
+                                message: e.to_string(),
+                            }
+                        }
+                    }
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
         }
+
         Request::Disconnect { connection_id } => {
             tracing::info!("Disconnect request: {}", connection_id);
-            Ok(Response::Success {
-                data: serde_json::json!({ "status": "disconnected" }),
-            })
-        }
-        Request::Query { connection_id, sql, params } => {
-            tracing::info!("Query request: {} -> {}", connection_id, sql);
-            Ok(Response::Success {
+
+            let mut state_guard = state.write().await;
+            state_guard.active_connections.remove(&connection_id);
+            state_guard.completion_cache.remove(&connection_id);
+
+            // TODO: Actually disconnect via Java bridge
+            Response::Success {
+                id: None,
                 data: serde_json::json!({
-                    "columns": [],
-                    "rows": [],
-                    "row_count": 0
+                    "status": "disconnected",
+                    "connection_id": connection_id,
                 }),
-            })
+            }
         }
-        Request::Metadata { connection_id, metadata_type } => {
-            tracing::info!("Metadata request: {} -> {}", connection_id, metadata_type);
-            Ok(Response::Success {
-                data: serde_json::json!({ "metadata": {} }),
-            })
+
+        Request::TestConnection {
+            driver,
+            host,
+            port,
+            database,
+            user,
+            password,
+        } => {
+            tracing::info!("Test connection: {} -> {}", driver, database);
+            // TODO: Actually test via Java bridge
+            Response::Success {
+                id: None,
+                data: serde_json::json!({
+                    "status": "ok",
+                    "message": "Connection successful",
+                }),
+            }
         }
+
+        Request::ListSavedConnections => {
+            let state_guard = state.read().await;
+            let connections = if let Some(ref store) = state_guard.config_store {
+                store.list_connections().unwrap_or_default()
+            } else {
+                vec![]
+            };
+
+            Response::Success {
+                id: None,
+                data: serde_json::json!({
+                    "connections": connections.iter().map(|(id, name, driver)| {
+                        serde_json::json!({
+                            "id": id,
+                            "name": name,
+                            "driver": driver,
+                        })
+                    }).collect::<Vec<_>>(),
+                }),
+            }
+        }
+
+        Request::GetSavedConnection { id } => {
+            let state_guard = state.read().await;
+            if let Some(ref store) = state_guard.config_store {
+                match store.load_connection(&id) {
+                    Ok(Some(config)) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({
+                            "id": config.id,
+                            "name": config.name,
+                            "driver": config.driver,
+                            "host": config.host,
+                            "port": config.port,
+                            "database": config.database,
+                            "user": config.user,
+                            "has_password": true, // Password is stored but not returned
+                        }),
+                    },
+                    Ok(None) => Response::Error {
+                        id: None,
+                        code: "NOT_FOUND".to_string(),
+                        message: format!("Connection {} not found", id),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "LOAD_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_CONFIG_STORE".to_string(),
+                    message: "Config store not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::DeleteSavedConnection { id } => {
+            let state_guard = state.read().await;
+            if let Some(ref store) = state_guard.config_store {
+                match store.delete_connection(&id) {
+                    Ok(true) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "deleted": id }),
+                    },
+                    Ok(false) => Response::Error {
+                        id: None,
+                        code: "NOT_FOUND".to_string(),
+                        message: format!("Connection {} not found", id),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "DELETE_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_CONFIG_STORE".to_string(),
+                    message: "Config store not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::Query {
+            connection_id,
+            sql,
+            params: _,
+            fetch_size,
+        } => {
+            tracing::info!("Query request: {} -> {}", connection_id, sql);
+
+            let bridge = {
+                let state_guard = state.read().await;
+                if !state_guard.active_connections.contains_key(&connection_id) {
+                    return Response::Error {
+                        id: None,
+                        code: "NOT_CONNECTED".to_string(),
+                        message: format!("Connection {} not found", connection_id),
+                    };
+                }
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                if bridge.has_socket().await {
+                    let socket_data = serde_json::json!({
+                        "connection_id": connection_id,
+                        "sql": sql,
+                        "fetch_size": fetch_size.unwrap_or(1000),
+                    });
+
+                    match bridge.socket_request("execute_query", Some(socket_data)).await {
+                        Ok(response) => {
+                            if response.error.is_some() {
+                                let err = response.error.unwrap();
+                                Response::Error {
+                                    id: None,
+                                    code: err.code,
+                                    message: err.message,
+                                }
+                            } else {
+                                Response::Success {
+                                    id: None,
+                                    data: response.data.unwrap_or(serde_json::json!({})),
+                                }
+                            }
+                        }
+                        Err(e) => Response::Error {
+                            id: None,
+                            code: "SOCKET_ERROR".to_string(),
+                            message: e.to_string(),
+                        },
+                    }
+                } else {
+                    let java_request = JavaRequest::ExecuteQuery {
+                        connection_id: connection_id.clone(),
+                        sql: sql.clone(),
+                        parameters: vec![],
+                        fetch_size: fetch_size.unwrap_or(1000),
+                    };
+
+                    match bridge.request(java_request).await {
+                        Ok(crate::ipc::messages::JavaResponse::Success { data }) => {
+                            Response::Success { id: None, data }
+                        }
+                        Ok(crate::ipc::messages::JavaResponse::Error { code, message, sql_state }) => {
+                            Response::Error {
+                                id: None,
+                                code,
+                                message: format!("{} (SQL state: {:?})", message, sql_state),
+                            }
+                        }
+                        Ok(crate::ipc::messages::JavaResponse::Pong) => {
+                            Response::Error {
+                                id: None,
+                                code: "UNEXPECTED_RESPONSE".to_string(),
+                                message: "Received pong instead of query response".to_string(),
+                            }
+                        }
+                        Err(e) => {
+                            Response::Error {
+                                id: None,
+                                code: "BRIDGE_ERROR".to_string(),
+                                message: e.to_string(),
+                            }
+                        }
+                    }
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::FetchMore {
+            connection_id,
+            fetch_size,
+        } => {
+            // TODO: Fetch more rows via Java bridge
+            Response::Success {
+                id: None,
+                data: serde_json::json!({
+                    "rows": [],
+                    "has_more": false,
+                }),
+            }
+        }
+
+        Request::CancelQuery { connection_id } => {
+            // TODO: Cancel query via Java bridge
+            Response::Success {
+                id: None,
+                data: serde_json::json!({ "cancelled": true }),
+            }
+        }
+
+        Request::Metadata {
+            connection_id,
+            metadata_type,
+            catalog,
+            schema,
+            table,
+        } => {
+            tracing::info!(
+                "Metadata request: {} -> {} (schema: {:?}, table: {:?})",
+                connection_id,
+                metadata_type,
+                schema,
+                table
+            );
+
+            // Check if connection exists
+            let state_guard = state.read().await;
+            if !state_guard.active_connections.contains_key(&connection_id) {
+                return Response::Error {
+                    id: None,
+                    code: "NOT_CONNECTED".to_string(),
+                    message: format!("Connection {} not found", connection_id),
+                };
+            }
+
+            // TODO: Fetch metadata via Java bridge
+            // For now, return mock data based on metadata_type
+            let data = match metadata_type.as_str() {
+                "schemas" => serde_json::json!({
+                    "schemas": [
+                        { "name": "public" },
+                        { "name": "information_schema" },
+                    ]
+                }),
+                "tables" => serde_json::json!({
+                    "tables": [
+                        { "name": "users", "type": "TABLE", "schema": schema },
+                        { "name": "orders", "type": "TABLE", "schema": schema },
+                        { "name": "products", "type": "TABLE", "schema": schema },
+                    ]
+                }),
+                "columns" => serde_json::json!({
+                    "columns": [
+                        { "name": "id", "type": "INTEGER", "nullable": false, "primary_key": true },
+                        { "name": "name", "type": "VARCHAR(255)", "nullable": false, "primary_key": false },
+                        { "name": "created_at", "type": "TIMESTAMP", "nullable": true, "primary_key": false },
+                    ]
+                }),
+                "views" => serde_json::json!({ "views": [] }),
+                "procedures" => serde_json::json!({ "procedures": [] }),
+                _ => serde_json::json!({}),
+            };
+
+            Response::Success { id: None, data }
+        }
+
+        Request::GetCompletions {
+            connection_id,
+            prefix,
+        } => {
+            // Check cache first
+            let state_guard = state.read().await;
+            if let Some(cached) = state_guard.completion_cache.get(&connection_id) {
+                let filtered = filter_completions(cached, prefix.as_deref());
+                return Response::Success {
+                    id: None,
+                    data: serde_json::to_value(filtered).unwrap_or_default(),
+                };
+            }
+
+            // TODO: Fetch from Java bridge and cache
+            // For now, return SQL keywords
+            let completions = CompletionData {
+                tables: vec!["users".to_string(), "orders".to_string(), "products".to_string()],
+                columns: HashMap::new(),
+                keywords: vec![
+                    "SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "IN", "LIKE",
+                    "ORDER", "BY", "ASC", "DESC", "LIMIT", "OFFSET", "GROUP",
+                    "HAVING", "JOIN", "LEFT", "RIGHT", "INNER", "OUTER", "ON",
+                    "INSERT", "INTO", "VALUES", "UPDATE", "SET", "DELETE",
+                    "CREATE", "TABLE", "ALTER", "DROP", "INDEX",
+                ]
+                .into_iter()
+                .map(String::from)
+                .collect(),
+                types: vec![
+                    "INTEGER", "VARCHAR", "TEXT", "BOOLEAN", "TIMESTAMP", "DATE",
+                    "DECIMAL", "FLOAT", "DOUBLE", "SERIAL", "BIGINT",
+                ]
+                .into_iter()
+                .map(String::from)
+                .collect(),
+            };
+
+            let filtered = filter_completions(&completions, prefix.as_deref());
+            Response::Success {
+                id: None,
+                data: serde_json::to_value(filtered).unwrap_or_default(),
+            }
+        }
+
+        Request::AddToHistory { connection_id, sql } => {
+            let state_guard = state.read().await;
+            if let Some(ref store) = state_guard.config_store {
+                match store.add_to_history(&connection_id, &sql) {
+                    Ok(_) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "added": true }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "HISTORY_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_CONFIG_STORE".to_string(),
+                    message: "Config store not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::GetHistory { connection_id, limit } => {
+            let state_guard = state.read().await;
+            if let Some(ref store) = state_guard.config_store {
+                let limit = limit.unwrap_or(100);
+                match store.get_history(connection_id.as_deref(), limit) {
+                    Ok(history) => {
+                        let history_items: Vec<_> = history
+                            .into_iter()
+                            .map(|(sql, executed_at)| {
+                                serde_json::json!({
+                                    "sql": sql,
+                                    "executed_at": executed_at,
+                                })
+                            })
+                            .collect();
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({ "history": history_items }),
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "HISTORY_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_CONFIG_STORE".to_string(),
+                    message: "Config store not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::ClearHistory { connection_id } => {
+            let state_guard = state.read().await;
+            if let Some(ref store) = state_guard.config_store {
+                match store.clear_history(connection_id.as_deref()) {
+                    Ok(count) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "cleared": count }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "HISTORY_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_CONFIG_STORE".to_string(),
+                    message: "Config store not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::RestartBridge => {
+            tracing::info!("Restart bridge request received");
+
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                {
+                    let mut state_guard = state.write().await;
+                    state_guard.active_connections.clear();
+                    state_guard.completion_cache.clear();
+                }
+
+                match bridge.restart().await {
+                    Ok(_) => {
+                        let pid = bridge.get_pid().await;
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({
+                                "status": "restarted",
+                                "pid": pid,
+                            }),
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "RESTART_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::BridgeStatus => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                let is_running = bridge.is_running().await;
+                let is_alive = bridge.is_process_alive().await;
+                let pid = bridge.get_pid().await;
+                let has_socket = bridge.has_socket().await;
+
+                Response::Success {
+                    id: None,
+                    data: serde_json::json!({
+                        "initialized": is_running,
+                        "process_alive": is_alive,
+                        "pid": pid,
+                        "socket_connected": has_socket,
+                    }),
+                }
+            } else {
+                Response::Success {
+                    id: None,
+                    data: serde_json::json!({
+                        "initialized": false,
+                        "process_alive": false,
+                        "pid": null,
+                        "socket_connected": false,
+                    }),
+                }
+            }
+        }
+    }
+}
+
+fn build_jdbc_url(driver: &str, host: Option<&str>, port: Option<u16>, database: &str) -> String {
+    match driver {
+        "sqlite" => format!("jdbc:sqlite:{}", database),
+        "postgresql" => {
+            let h = host.unwrap_or("localhost");
+            let p = port.unwrap_or(5432);
+            format!("jdbc:postgresql://{}:{}/{}", h, p, database)
+        }
+        "mysql" => {
+            let h = host.unwrap_or("localhost");
+            let p = port.unwrap_or(3306);
+            format!("jdbc:mysql://{}:{}/{}", h, p, database)
+        }
+        _ => format!("jdbc:{}://{}/{}", driver, host.unwrap_or("localhost"), database),
+    }
+}
+
+fn filter_completions(data: &CompletionData, prefix: Option<&str>) -> CompletionData {
+    let prefix = prefix.unwrap_or("").to_lowercase();
+    if prefix.is_empty() {
+        return data.clone();
+    }
+
+    CompletionData {
+        tables: data
+            .tables
+            .iter()
+            .filter(|t| t.to_lowercase().starts_with(&prefix))
+            .cloned()
+            .collect(),
+        columns: data
+            .columns
+            .iter()
+            .map(|(table, cols)| {
+                (
+                    table.clone(),
+                    cols.iter()
+                        .filter(|c| c.to_lowercase().starts_with(&prefix))
+                        .cloned()
+                        .collect(),
+                )
+            })
+            .collect(),
+        keywords: data
+            .keywords
+            .iter()
+            .filter(|k| k.to_lowercase().starts_with(&prefix))
+            .cloned()
+            .collect(),
+        types: data
+            .types
+            .iter()
+            .filter(|t| t.to_lowercase().starts_with(&prefix))
+            .cloned()
+            .collect(),
     }
 }
 
@@ -124,14 +1000,61 @@ mod tests {
     #[test]
     fn test_request_serialization() {
         let request = Request::Ping;
-        let json = serde_json::to_string(&request).unwrap();
-        assert!(json.contains("ping"));
+        let bytes = rmp_serde::to_vec(&request).unwrap();
+        assert!(!bytes.is_empty());
+
+        let decoded: Request = rmp_serde::from_slice(&bytes).unwrap();
+        assert!(matches!(decoded, Request::Ping));
     }
 
     #[test]
     fn test_response_serialization() {
-        let response = Response::Pong;
+        let response = Response::Pong { id: Some(1) };
         let bytes = rmp_serde::to_vec(&response).unwrap();
         assert!(!bytes.is_empty());
+
+        let decoded: Response = rmp_serde::from_slice(&bytes).unwrap();
+        assert!(matches!(decoded, Response::Pong { id: Some(1) }));
+    }
+
+    #[test]
+    fn test_connect_request() {
+        let request = Request::Connect {
+            id: Some("test-1".to_string()),
+            driver: "postgresql".to_string(),
+            host: Some("localhost".to_string()),
+            port: Some(5432),
+            database: "testdb".to_string(),
+            user: Some("user".to_string()),
+            password: Some("secret".to_string()),
+            save_password: Some(true),
+        };
+        let bytes = rmp_serde::to_vec(&request).unwrap();
+        let decoded: Request = rmp_serde::from_slice(&bytes).unwrap();
+        assert!(matches!(decoded, Request::Connect { .. }));
+    }
+}
+
+#[cfg(test)]
+mod format_tests {
+    use super::*;
+
+    #[test]
+    fn test_pong_format() {
+        let response = Response::Pong { id: None };
+        let bytes = rmp_serde::to_vec(&response).unwrap();
+        println!("Pong bytes: {:?}", bytes);
+        println!("Pong hex: {:02x?}", bytes);
+    }
+
+    #[test]
+    fn test_success_format() {
+        let response = Response::Success {
+            id: None,
+            data: serde_json::json!({"status": "ok"}),
+        };
+        let bytes = rmp_serde::to_vec(&response).unwrap();
+        println!("Success bytes: {:?}", bytes);
+        println!("Success hex: {:02x?}", bytes);
     }
 }

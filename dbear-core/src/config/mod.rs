@@ -98,6 +98,67 @@ impl ConfigStore {
         Ok(connections)
     }
 
+    pub fn delete_connection(&self, id: &str) -> Result<bool> {
+        let rows_affected = self
+            .conn
+            .execute("DELETE FROM connections WHERE id = ?", params![id])?;
+        Ok(rows_affected > 0)
+    }
+
+    pub fn add_to_history(&self, connection_id: &str, sql: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO query_history (connection_id, sql, executed_at) 
+             VALUES (?, ?, CURRENT_TIMESTAMP)",
+            params![connection_id, sql],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_history(
+        &self,
+        connection_id: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<(String, String)>> {
+        let mut history = Vec::new();
+
+        if let Some(conn_id) = connection_id {
+            let mut stmt = self.conn.prepare(
+                "SELECT sql, executed_at FROM query_history 
+                 WHERE connection_id = ? 
+                 ORDER BY executed_at DESC LIMIT ?",
+            )?;
+            let rows = stmt.query_map(params![conn_id, limit], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
+            for row in rows {
+                history.push(row?);
+            }
+        } else {
+            let mut stmt = self.conn.prepare(
+                "SELECT sql, executed_at FROM query_history 
+                 ORDER BY executed_at DESC LIMIT ?",
+            )?;
+            let rows = stmt.query_map(params![limit], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            for row in rows {
+                history.push(row?);
+            }
+        }
+
+        Ok(history)
+    }
+
+    pub fn clear_history(&self, connection_id: Option<&str>) -> Result<usize> {
+        let rows_affected = if let Some(conn_id) = connection_id {
+            self.conn.execute(
+                "DELETE FROM query_history WHERE connection_id = ?",
+                params![conn_id],
+            )?
+        } else {
+            self.conn.execute("DELETE FROM query_history", [])?
+        };
+        Ok(rows_affected)
+    }
+
     fn encrypt(&self, plaintext: &[u8]) -> Result<Vec<u8>> {
         let rng = SystemRandom::new();
         let mut nonce_bytes = [0u8; 12];

@@ -1,0 +1,693 @@
+;;; dbear-core.el --- DBear Core IPC Layer -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2024 DBear Team
+
+;;; Commentary:
+;;
+;; Msgpack-based IPC with Rust backend.
+;; Protocol: 4-byte length (little-endian) + msgpack data
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'bindat)
+
+(defgroup dbear-core nil
+  "DBear core IPC settings."
+  :group 'dbear
+  :prefix "dbear-core-")
+
+(defcustom dbear-core-binary-path nil
+  "Path to the dbear-core binary.
+If nil, searches in `exec-path' and the package directory."
+  :type '(choice (const :tag "Auto-detect" nil)
+                 (file :tag "Path"))
+  :group 'dbear-core)
+
+(defcustom dbear-core-log-level "info"
+  "Log level for the Rust backend."
+  :type '(choice (const "trace")
+                 (const "debug")
+                 (const "info")
+                 (const "warn")
+                 (const "error"))
+  :group 'dbear-core)
+
+(defcustom dbear-core-request-timeout 30
+  "Timeout in seconds for IPC requests."
+  :type 'integer
+  :group 'dbear-core)
+
+(defvar dbear-core--process nil)
+(defvar dbear-core--request-id 0)
+(defvar dbear-core--pending-requests (make-hash-table :test 'equal))
+(defvar dbear-core--response-buffer nil)
+(defvar dbear-core--expected-length nil)
+(defvar dbear-core--started-hook nil)
+(defvar dbear-core--stopped-hook nil)
+
+;;; Msgpack encoding/decoding
+
+(defun dbear-core--alistp (obj)
+  "Return t if OBJ is an alist (list of cons cells)."
+  (and (listp obj)
+       (consp obj)
+       (cl-every (lambda (x) (and (consp x) (not (listp (cdr x))))) obj)))
+
+(defun dbear-core--msgpack-encode (obj)
+  "Encode OBJ to msgpack bytes."
+  (cond
+   ((null obj) (unibyte-string #xc0))
+   ((eq obj t) (unibyte-string #xc3))
+   ((eq obj :false) (unibyte-string #xc2))
+   ((integerp obj) (dbear-core--msgpack-encode-int obj))
+   ((floatp obj) (dbear-core--msgpack-encode-float obj))
+   ((stringp obj) (dbear-core--msgpack-encode-string obj))
+   ((vectorp obj) (dbear-core--msgpack-encode-array obj))
+   ((dbear-core--alistp obj) (dbear-core--msgpack-encode-map obj))
+   ((listp obj) (dbear-core--msgpack-encode-array (vconcat obj)))
+   (t (error "Cannot encode type: %S" (type-of obj)))))
+
+(defun dbear-core--msgpack-encode-int (n)
+  "Encode integer N."
+  (cond
+   ((and (>= n 0) (< n 128))
+    (unibyte-string n))
+   ((and (>= n -32) (< n 0))
+    (unibyte-string (logand n #xff)))
+   ((and (>= n 0) (< n 256))
+    (unibyte-string #xcc n))
+   ((and (>= n 0) (< n 65536))
+    (unibyte-string #xcd (ash n -8) (logand n #xff)))
+   ((and (>= n 0) (< n #x100000000))
+    (unibyte-string #xce
+                    (logand (ash n -24) #xff)
+                    (logand (ash n -16) #xff)
+                    (logand (ash n -8) #xff)
+                    (logand n #xff)))
+   ((and (>= n -128) (< n 0))
+    (unibyte-string #xd0 (logand n #xff)))
+   ((and (>= n -32768) (< n 0))
+    (unibyte-string #xd1 (logand (ash n -8) #xff) (logand n #xff)))
+   ((and (>= n -2147483648) (< n 0))
+    (unibyte-string #xd2
+                    (logand (ash n -24) #xff)
+                    (logand (ash n -16) #xff)
+                    (logand (ash n -8) #xff)
+                    (logand n #xff)))
+   (t (error "Integer out of range: %d" n))))
+
+(defun dbear-core--msgpack-encode-float (f)
+  "Encode float F as 64-bit double."
+  (let ((bytes (bindat-pack '((f f64)) `((f . ,f)))))
+    (concat (unibyte-string #xcb) (nreverse bytes))))
+
+(defun dbear-core--msgpack-encode-string (s)
+  "Encode string S."
+  (let* ((bytes (encode-coding-string s 'utf-8))
+         (len (length bytes)))
+    (cond
+     ((< len 32)
+      (concat (unibyte-string (logior #xa0 len)) bytes))
+     ((< len 256)
+      (concat (unibyte-string #xd9 len) bytes))
+     ((< len 65536)
+      (concat (unibyte-string #xda (ash len -8) (logand len #xff)) bytes))
+     (t
+      (concat (unibyte-string #xdb
+                              (logand (ash len -24) #xff)
+                              (logand (ash len -16) #xff)
+                              (logand (ash len -8) #xff)
+                              (logand len #xff))
+              bytes)))))
+
+(defun dbear-core--msgpack-encode-array (arr)
+  "Encode array ARR."
+  (let* ((len (length arr))
+         (header (cond
+                  ((< len 16) (unibyte-string (logior #x90 len)))
+                  ((< len 65536) (unibyte-string #xdc (ash len -8) (logand len #xff)))
+                  (t (unibyte-string #xdd
+                                     (logand (ash len -24) #xff)
+                                     (logand (ash len -16) #xff)
+                                     (logand (ash len -8) #xff)
+                                     (logand len #xff))))))
+    (apply #'concat header
+           (mapcar #'dbear-core--msgpack-encode (append arr nil)))))
+
+(defun dbear-core--msgpack-encode-map (alist)
+  "Encode alist as msgpack map.
+ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
+  (let* ((len (length alist))
+         (header (cond
+                  ((< len 16) (unibyte-string (logior #x80 len)))
+                  ((< len 65536) (unibyte-string #xde (ash len -8) (logand len #xff)))
+                  (t (unibyte-string #xdf
+                                     (logand (ash len -24) #xff)
+                                     (logand (ash len -16) #xff)
+                                     (logand (ash len -8) #xff)
+                                     (logand len #xff))))))
+    (apply #'concat header
+           (cl-loop for pair in alist
+                    for k = (car pair)
+                    for v = (cdr pair)
+                    collect (dbear-core--msgpack-encode
+                             (cond
+                              ((keywordp k) (substring (symbol-name k) 1))
+                              ((symbolp k) (symbol-name k))
+                              ((stringp k) k)
+                              (t (format "%s" k))))
+                    collect (dbear-core--msgpack-encode v)))))
+
+(defun dbear-core--msgpack-decode (bytes)
+  "Decode msgpack BYTES to Lisp object. Returns (value . remaining-bytes)."
+  (when (= (length bytes) 0)
+    (error "Empty msgpack data"))
+  (let ((byte (aref bytes 0))
+        (rest (substring bytes 1)))
+    (cond
+     ((= byte #xc0) (cons nil rest))
+     ((= byte #xc2) (cons :false rest))
+     ((= byte #xc3) (cons t rest))
+     ((< byte #x80) (cons byte rest))
+     ((>= byte #xe0) (cons (- byte 256) rest))
+     ((and (>= byte #x80) (< byte #x90))
+      (dbear-core--msgpack-decode-map (logand byte #x0f) rest))
+     ((and (>= byte #x90) (< byte #xa0))
+      (dbear-core--msgpack-decode-array (logand byte #x0f) rest))
+     ((and (>= byte #xa0) (< byte #xc0))
+      (dbear-core--msgpack-decode-string (logand byte #x1f) rest))
+     ((= byte #xc4) (dbear-core--msgpack-decode-bin 1 rest))
+     ((= byte #xc5) (dbear-core--msgpack-decode-bin 2 rest))
+     ((= byte #xc6) (dbear-core--msgpack-decode-bin 4 rest))
+     ((= byte #xcc) (cons (aref rest 0) (substring rest 1)))
+     ((= byte #xcd) (cons (logior (ash (aref rest 0) 8) (aref rest 1))
+                          (substring rest 2)))
+     ((= byte #xce) (cons (logior (ash (aref rest 0) 24)
+                                  (ash (aref rest 1) 16)
+                                  (ash (aref rest 2) 8)
+                                  (aref rest 3))
+                          (substring rest 4)))
+     ((= byte #xd0) (let ((v (aref rest 0)))
+                      (cons (if (>= v 128) (- v 256) v) (substring rest 1))))
+     ((= byte #xd1) (let ((v (logior (ash (aref rest 0) 8) (aref rest 1))))
+                      (cons (if (>= v 32768) (- v 65536) v) (substring rest 2))))
+     ((= byte #xd9) (dbear-core--msgpack-decode-string (aref rest 0) (substring rest 1)))
+     ((= byte #xda) (dbear-core--msgpack-decode-string
+                     (logior (ash (aref rest 0) 8) (aref rest 1))
+                     (substring rest 2)))
+     ((= byte #xdb) (dbear-core--msgpack-decode-string
+                     (logior (ash (aref rest 0) 24)
+                             (ash (aref rest 1) 16)
+                             (ash (aref rest 2) 8)
+                             (aref rest 3))
+                     (substring rest 4)))
+     ((= byte #xdc) (dbear-core--msgpack-decode-array
+                     (logior (ash (aref rest 0) 8) (aref rest 1))
+                     (substring rest 2)))
+     ((= byte #xdd) (dbear-core--msgpack-decode-array
+                     (logior (ash (aref rest 0) 24)
+                             (ash (aref rest 1) 16)
+                             (ash (aref rest 2) 8)
+                             (aref rest 3))
+                     (substring rest 4)))
+     ((= byte #xde) (dbear-core--msgpack-decode-map
+                     (logior (ash (aref rest 0) 8) (aref rest 1))
+                     (substring rest 2)))
+     ((= byte #xdf) (dbear-core--msgpack-decode-map
+                     (logior (ash (aref rest 0) 24)
+                             (ash (aref rest 1) 16)
+                             (ash (aref rest 2) 8)
+                             (aref rest 3))
+                     (substring rest 4)))
+     (t (error "Unknown msgpack byte: %x" byte)))))
+
+(defun dbear-core--msgpack-decode-string (len bytes)
+  "Decode string of LEN from BYTES."
+  (cons (decode-coding-string (substring bytes 0 len) 'utf-8)
+        (substring bytes len)))
+
+(defun dbear-core--msgpack-decode-bin (size-bytes bytes)
+  "Decode binary with SIZE-BYTES length prefix from BYTES."
+  (let ((len (cl-case size-bytes
+               (1 (aref bytes 0))
+               (2 (logior (ash (aref bytes 0) 8) (aref bytes 1)))
+               (4 (logior (ash (aref bytes 0) 24)
+                          (ash (aref bytes 1) 16)
+                          (ash (aref bytes 2) 8)
+                          (aref bytes 3))))))
+    (cons (substring bytes size-bytes (+ size-bytes len))
+          (substring bytes (+ size-bytes len)))))
+
+(defun dbear-core--msgpack-decode-array (len bytes)
+  "Decode array of LEN elements from BYTES."
+  (let ((result nil)
+        (remaining bytes))
+    (dotimes (_ len)
+      (let ((decoded (dbear-core--msgpack-decode remaining)))
+        (push (car decoded) result)
+        (setq remaining (cdr decoded))))
+    (cons (nreverse result) remaining)))
+
+(defun dbear-core--msgpack-decode-map (len bytes)
+  "Decode map of LEN pairs from BYTES."
+  (let ((result nil)
+        (remaining bytes))
+    (dotimes (_ len)
+      (let* ((key-decoded (dbear-core--msgpack-decode remaining))
+             (val-decoded (dbear-core--msgpack-decode (cdr key-decoded))))
+        (push (cons (intern (car key-decoded)) (car val-decoded)) result)
+        (setq remaining (cdr val-decoded))))
+    (cons (nreverse result) remaining)))
+
+;;; Process Management
+
+(defun dbear-core--find-binary ()
+  "Find the dbear-core binary."
+  (or dbear-core-binary-path
+      (executable-find "dbear")
+      (let ((pkg-dir (file-name-directory (or load-file-name buffer-file-name "."))))
+        (cl-some (lambda (name)
+                   (let ((path (expand-file-name name pkg-dir)))
+                     (when (file-executable-p path) path)))
+                 '("../dbear-core/target/release/dbear"
+                   "../dbear-core/target/debug/dbear"
+                   "../target/release/dbear"
+                   "../target/debug/dbear")))))
+
+(defun dbear-core-running-p ()
+  "Return non-nil if the dbear-core process is running."
+  (and dbear-core--process (process-live-p dbear-core--process)))
+
+(defun dbear-core-start ()
+  "Start the dbear-core process."
+  (interactive)
+  (when (dbear-core-running-p)
+    (user-error "DBear core is already running"))
+  (let ((binary (dbear-core--find-binary)))
+    (unless binary
+      (user-error "Cannot find dbear binary. Build with: cd dbear-core && cargo build --release"))
+    (let* ((process-connection-type nil)
+           (project-root (locate-dominating-file binary "AGENTS.md"))
+           (jdbc-jar (or (getenv "DBEAR_JDBC_JAR")
+                         (when project-root
+                           (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.1.0-SNAPSHOT.jar"
+                                             project-root))))
+           (driver-path (or (getenv "DBEAR_DRIVER_PATH")
+                            (when project-root
+                              (expand-file-name "drivers/" project-root))))
+           (process-environment (append (list (format "RUST_LOG=%s" dbear-core-log-level)
+                                              (format "DBEAR_JDBC_JAR=%s" jdbc-jar)
+                                              (format "DBEAR_DRIVER_PATH=%s" driver-path))
+                                        process-environment))
+           (proc (make-process
+                  :name "dbear-core"
+                  :buffer " *dbear-core*"
+                  :command (list binary)
+                  :connection-type 'pipe
+                  :coding 'binary
+                  :noquery t
+                  :filter #'dbear-core--process-filter
+                  :sentinel #'dbear-core--process-sentinel
+                  :stderr (get-buffer-create " *dbear-core-stderr*"))))
+      (setq dbear-core--process proc)
+      (setq dbear-core--response-buffer nil)
+      (setq dbear-core--expected-length nil)
+      (setq dbear-core--request-id 0)
+      (clrhash dbear-core--pending-requests)
+      (message "DBear core started (pid: %d)" (process-id proc))
+      (run-hooks 'dbear-core--started-hook)
+      proc)))
+
+(defun dbear-core-stop ()
+  "Stop the dbear-core process."
+  (interactive)
+  (when (dbear-core-running-p)
+    (maphash (lambda (_id callbacks)
+               (when (cdr callbacks)
+                 (funcall (cdr callbacks) "Process stopped")))
+             dbear-core--pending-requests)
+    (clrhash dbear-core--pending-requests)
+    (delete-process dbear-core--process)
+    (setq dbear-core--process nil)
+    (message "DBear core stopped")))
+
+(defun dbear-core-restart ()
+  "Restart the dbear-core process."
+  (interactive)
+  (dbear-core-stop)
+  (sit-for 0.5)
+  (dbear-core-start))
+
+(defun dbear-core--process-sentinel (process event)
+  "Handle PROCESS state changes (EVENT)."
+  (when (memq (process-status process) '(exit signal))
+    (setq dbear-core--process nil)
+    (maphash (lambda (_id callbacks)
+               (when (cdr callbacks)
+                 (funcall (cdr callbacks)
+                          (format "Process terminated: %s" (string-trim event)))))
+             dbear-core--pending-requests)
+    (clrhash dbear-core--pending-requests)
+    (run-hooks 'dbear-core--stopped-hook)
+    (message "DBear core process %s" (string-trim event))))
+
+(defun dbear-core--process-filter (process output)
+  "Handle OUTPUT from PROCESS."
+  (setq dbear-core--response-buffer
+        (concat dbear-core--response-buffer output))
+  (dbear-core--process-pending-data))
+
+(defun dbear-core--process-pending-data ()
+  "Process any complete messages in the response buffer."
+  (while (and dbear-core--response-buffer
+              (>= (length dbear-core--response-buffer) 4))
+    (unless dbear-core--expected-length
+      (setq dbear-core--expected-length
+            (logior (aref dbear-core--response-buffer 0)
+                    (ash (aref dbear-core--response-buffer 1) 8)
+                    (ash (aref dbear-core--response-buffer 2) 16)
+                    (ash (aref dbear-core--response-buffer 3) 24)))
+      (setq dbear-core--response-buffer (substring dbear-core--response-buffer 4)))
+    (when (>= (length dbear-core--response-buffer) dbear-core--expected-length)
+      (let ((msg-bytes (substring dbear-core--response-buffer 0 dbear-core--expected-length)))
+        (setq dbear-core--response-buffer
+              (substring dbear-core--response-buffer dbear-core--expected-length))
+        (setq dbear-core--expected-length nil)
+        (condition-case err
+            (let ((response (car (dbear-core--msgpack-decode msg-bytes))))
+              (dbear-core--handle-response response))
+          (error
+           (message "DBear: Failed to decode response: %s" (error-message-string err))))))))
+
+(defun dbear-core--handle-response (response)
+  "Handle a decoded RESPONSE from the backend.
+RESPONSE can be either:
+- An alist with 'type key (JSON-style)
+- A list/vector where first element is the type (msgpack internally-tagged enum)"
+  (let* ((type (cond
+                ((and (listp response) (alist-get 'type response))
+                 (alist-get 'type response))
+                ((and (listp response) (stringp (car response)))
+                 (car response))
+                ((and (vectorp response) (stringp (aref response 0)))
+                 (aref response 0))
+                (t nil)))
+         (data (cond
+                ((and (listp response) (alist-get 'data response))
+                 (alist-get 'data response))
+                ((and (listp response) (> (length response) 2))
+                 (nth 2 response))
+                ((and (vectorp response) (> (length response) 2))
+                 (aref response 2))
+                (t nil)))
+         (id (or (and (listp response) (alist-get 'id response))
+                 (and (listp response) (> (length response) 1) (nth 1 response))
+                 (and (vectorp response) (> (length response) 1) (aref response 1))
+                 dbear-core--last-request-id))
+         (callbacks (gethash id dbear-core--pending-requests)))
+    (unless callbacks
+      (setq callbacks (gethash dbear-core--last-request-id dbear-core--pending-requests))
+      (setq id dbear-core--last-request-id))
+    (when callbacks
+      (remhash id dbear-core--pending-requests)
+      (cond
+       ((equal type "error")
+        (let ((message (or (and (listp response) (alist-get 'message response))
+                           (and (listp response) (> (length response) 2) (nth 2 response))
+                           "Unknown error")))
+          (when (cdr callbacks)
+            (funcall (cdr callbacks) message))))
+       ((equal type "pong")
+        (when (car callbacks)
+          (funcall (car callbacks) `((type . "pong")))))
+       ((equal type "success")
+        (when (car callbacks)
+          (funcall (car callbacks) `((type . "success") (data . ,data)))))
+       (t
+        (when (car callbacks)
+          (funcall (car callbacks) response)))))))
+
+(defun dbear-core--next-request-id ()
+  "Generate the next request ID."
+  (cl-incf dbear-core--request-id))
+
+(defun dbear-core--send-raw (data)
+  "Send msgpack-encoded DATA to the backend."
+  (unless (dbear-core-running-p)
+    (dbear-core-start))
+  (let* ((msgpack-bytes (dbear-core--msgpack-encode data))
+         (len (length msgpack-bytes))
+         (len-bytes (unibyte-string (logand len #xff)
+                                    (logand (ash len -8) #xff)
+                                    (logand (ash len -16) #xff)
+                                    (logand (ash len -24) #xff))))
+    (process-send-string dbear-core--process (concat len-bytes msgpack-bytes))))
+
+;;; Public API
+
+(defvar dbear-core--last-request-id nil
+  "ID of the last request sent, for matching responses.")
+
+(cl-defun dbear-core-request (type params &key callback error-callback sync)
+  "Send a request of TYPE with PARAMS to the backend.
+CALLBACK is called with the response on success.
+ERROR-CALLBACK is called with error message on failure.
+If SYNC is non-nil, wait synchronously for response."
+  (unless (dbear-core-running-p)
+    (dbear-core-start)
+    (sit-for 0.1))
+  (let* ((id (dbear-core--next-request-id))
+         (request `((type . ,type) ,@params)))
+    (setq dbear-core--last-request-id id)
+    (puthash id (cons callback error-callback) dbear-core--pending-requests)
+    (dbear-core--send-raw request)
+    (if sync
+        (let ((result nil) (error-result nil) (done nil))
+          (puthash id
+                   (cons (lambda (r) (setq result r done t))
+                         (lambda (e) (setq error-result e done t)))
+                   dbear-core--pending-requests)
+          (let ((timeout-time (+ (float-time) dbear-core-request-timeout)))
+            (while (and (not done)
+                        (< (float-time) timeout-time)
+                        (dbear-core-running-p))
+              (accept-process-output dbear-core--process 0.1)))
+          (when error-result
+            (error "DBear request failed: %s" error-result))
+          (unless done
+            (remhash id dbear-core--pending-requests)
+            (error "DBear request timed out"))
+          result)
+      id)))
+
+(defun dbear-core-ping (&optional callback)
+  "Send a ping request. CALLBACK receives the response."
+  (dbear-core-request "ping" nil
+                      :callback (or callback (lambda (_) (message "DBear: pong")))
+                      :error-callback (lambda (e) (message "DBear: ping failed: %s" e))))
+
+(defun dbear-core-ping-sync ()
+  "Send a synchronous ping request."
+  (interactive)
+  (let ((response (dbear-core-request "ping" nil :sync t)))
+    (message "DBear: %s" (alist-get 'type response))
+    response))
+
+;;; Connection Management (delegated to Rust backend)
+
+(cl-defun dbear-core-connect (&key id driver host port database user password
+                                   save-password callback error-callback)
+  "Connect to a database. All params stored securely in Rust backend."
+  (dbear-core-request
+   "connect"
+   `((id . ,id)
+     (driver . ,driver)
+     (host . ,host)
+     (port . ,port)
+     (database . ,database)
+     (user . ,user)
+     (password . ,password)
+     (save_password . ,save-password))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-disconnect (connection-id &key callback error-callback)
+  "Disconnect CONNECTION-ID."
+  (dbear-core-request
+   "disconnect"
+   `((connection_id . ,connection-id))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-test-connection (&key driver host port database user password
+                                           callback error-callback)
+  "Test a database connection without saving."
+  (dbear-core-request
+   "test_connection"
+   `((driver . ,driver)
+     (host . ,host)
+     (port . ,port)
+     (database . ,database)
+     (user . ,user)
+     (password . ,password))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-list-saved-connections (&key callback error-callback)
+  "List saved connections from Rust backend."
+  (dbear-core-request
+   "list_saved_connections" nil
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-get-saved-connection (id &key callback error-callback)
+  "Get saved connection ID from Rust backend (password not returned)."
+  (dbear-core-request
+   "get_saved_connection"
+   `((id . ,id))
+   :callback callback
+   :error-callback error-callback))
+
+;;; Query Execution
+
+(cl-defun dbear-core-query (connection-id sql &key params fetch-size
+                                          callback error-callback)
+  "Execute SQL on CONNECTION-ID."
+  (dbear-core-request
+   "query"
+   `((connection_id . ,connection-id)
+     (sql . ,sql)
+     (params . ,(or params []))
+     (fetch_size . ,(or fetch-size 1000)))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-fetch-more (connection-id &key fetch-size callback error-callback)
+  "Fetch more rows for CONNECTION-ID."
+  (dbear-core-request
+   "fetch_more"
+   `((connection_id . ,connection-id)
+     (fetch_size . ,(or fetch-size 1000)))
+   :callback callback
+   :error-callback error-callback))
+
+;;; Metadata
+
+(cl-defun dbear-core-metadata (connection-id metadata-type &key
+                                             catalog schema table
+                                             callback error-callback)
+  "Fetch metadata of METADATA-TYPE for CONNECTION-ID."
+  (dbear-core-request
+   "metadata"
+   `((connection_id . ,connection-id)
+     (metadata_type . ,metadata-type)
+     ,@(when catalog `((catalog . ,catalog)))
+     ,@(when schema `((schema . ,schema)))
+     ,@(when table `((table . ,table))))
+   :callback callback
+   :error-callback error-callback))
+
+;;; Autocompletion (from Java bridge via Rust)
+
+(cl-defun dbear-core-get-completions (connection-id &key prefix callback error-callback)
+  "Get SQL completions for CONNECTION-ID with optional PREFIX filter."
+  (dbear-core-request
+   "get_completions"
+   `((connection_id . ,connection-id)
+     ,@(when prefix `((prefix . ,prefix))))
+   :callback callback
+   :error-callback error-callback))
+
+;;; Query History (stored in Rust backend)
+
+(cl-defun dbear-core-add-to-history (connection-id sql &key callback error-callback)
+  "Add SQL query to history for CONNECTION-ID."
+  (dbear-core-request
+   "add_to_history"
+   `((connection_id . ,connection-id)
+     (sql . ,sql))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-get-history (&key connection-id limit callback error-callback)
+  "Get query history, optionally filtered by CONNECTION-ID with LIMIT."
+  (dbear-core-request
+   "get_history"
+   `(,@(when connection-id `((connection_id . ,connection-id)))
+     ,@(when limit `((limit . ,limit))))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-clear-history (&key connection-id callback error-callback)
+  "Clear query history, optionally for specific CONNECTION-ID."
+  (dbear-core-request
+   "clear_history"
+   `(,@(when connection-id `((connection_id . ,connection-id))))
+   :callback callback
+   :error-callback error-callback))
+
+;;; Bridge Management
+
+(cl-defun dbear-core-restart-bridge (&key callback error-callback)
+  "Restart the Java bridge process (kills and restarts Java, clears connections)."
+  (dbear-core-request
+   "restart_bridge" nil
+   :callback callback
+   :error-callback error-callback))
+
+(defun dbear-core-restart-bridge-sync ()
+  "Restart the Java bridge synchronously."
+  (interactive)
+  (message "Restarting Java bridge...")
+  (let ((response (dbear-core-request "restart_bridge" nil :sync t)))
+    (if (equal (alist-get 'type response) "success")
+        (let* ((data (alist-get 'data response))
+               (pid (alist-get 'pid data)))
+          (message "Java bridge restarted (pid: %s)" pid))
+      (message "Failed to restart bridge: %s" response))
+    response))
+
+(cl-defun dbear-core-bridge-status (&key callback error-callback)
+  "Get the status of the Java bridge process."
+  (dbear-core-request
+   "bridge_status" nil
+   :callback callback
+   :error-callback error-callback))
+
+(defun dbear-core-bridge-status-sync ()
+  "Get the Java bridge status synchronously."
+  (interactive)
+  (let ((response (dbear-core-request "bridge_status" nil :sync t)))
+    (if (equal (alist-get 'type response) "success")
+        (let* ((data (alist-get 'data response))
+               (initialized (alist-get 'initialized data))
+               (alive (alist-get 'process_alive data))
+               (pid (alist-get 'pid data))
+               (socket (alist-get 'socket_connected data)))
+          (message "Java bridge: %s, process: %s (pid: %s), socket: %s"
+                   (if initialized "initialized" "not initialized")
+                   (if alive "alive" "dead")
+                   (or pid "N/A")
+                   (if socket "connected" "disconnected")))
+      (message "Failed to get bridge status: %s" response))
+    response))
+
+;;; Utility
+
+(defun dbear-core-ensure-started ()
+  "Ensure the dbear-core process is running."
+  (unless (dbear-core-running-p)
+    (dbear-core-start)))
+
+(defun dbear-core-status ()
+  "Display the status of the dbear-core process."
+  (interactive)
+  (if (dbear-core-running-p)
+      (message "DBear core: running (pid: %d, pending: %d)"
+               (process-id dbear-core--process)
+               (hash-table-count dbear-core--pending-requests))
+    (message "DBear core: not running")))
+
+(provide 'dbear-core)
+;;; dbear-core.el ends here

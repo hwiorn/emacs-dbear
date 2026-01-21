@@ -1,0 +1,341 @@
+;;; dbear-tabledef.el --- DBear Table Definition Viewer -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2024 DBear Team
+
+;; Author: DBear Team
+;; Keywords: database, tools
+
+;;; Commentary:
+;;
+;; This file implements the table definition viewer for DBear.
+;; It displays detailed information about table structure including
+;; columns, indexes, constraints, and foreign keys.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'vtable)
+(require 'dbear-core)
+(require 'dbear-faces)
+(require 'dbear-connect)
+
+;;; Customization
+
+(defgroup dbear-tabledef nil
+  "DBear table definition viewer settings."
+  :group 'dbear
+  :prefix "dbear-tabledef-")
+
+;;; Variables
+
+(defvar-local dbear-tabledef--connection-id nil
+  "Connection ID for this buffer.")
+
+(defvar-local dbear-tabledef--schema-name nil
+  "Schema name for the current table.")
+
+(defvar-local dbear-tabledef--table-name nil
+  "Table name being displayed.")
+
+(defvar-local dbear-tabledef--columns nil
+  "Column information for the table.")
+
+(defvar-local dbear-tabledef--indexes nil
+  "Index information for the table.")
+
+(defvar-local dbear-tabledef--constraints nil
+  "Constraint information for the table.")
+
+;;; Mode Definition
+
+(defvar dbear-tabledef-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map "n" #'forward-line)
+    (define-key map "p" #'previous-line)
+    (define-key map "j" #'forward-line)
+    (define-key map "k" #'previous-line)
+    (define-key map "V" #'dbear-tabledef-view-data)
+    (define-key map "c" #'dbear-tabledef-open-query)
+    (define-key map "g" #'dbear-tabledef-refresh)
+    (define-key map "d" #'dbear-tabledef-show-ddl)
+    (define-key map "q" #'quit-window)
+    map)
+  "Keymap for DBear table definition mode.")
+
+(define-derived-mode dbear-tabledef-mode special-mode "DBear-TableDef"
+  "Major mode for viewing table definitions.
+
+\\{dbear-tabledef-mode-map}"
+  :group 'dbear-tabledef
+  (setq-local truncate-lines t)
+  (setq-local buffer-read-only t))
+
+;;; Buffer Management
+
+(defun dbear-tabledef--buffer-name (conn-id schema table)
+  "Generate buffer name for table definition."
+  (format "*DBear Table: %s.%s*"
+          (or schema "")
+          table))
+
+(defun dbear-tabledef-open (conn-id schema-name table-name)
+  "Open table definition viewer for TABLE-NAME in SCHEMA-NAME."
+  (let* ((buf-name (dbear-tabledef--buffer-name conn-id schema-name table-name))
+         (buf (get-buffer-create buf-name)))
+    (with-current-buffer buf
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (dbear-tabledef-mode)
+        (setq dbear-tabledef--connection-id conn-id)
+        (setq dbear-tabledef--schema-name schema-name)
+        (setq dbear-tabledef--table-name table-name)
+        ;; Initial render with loading state
+        (dbear-tabledef--render-loading)
+        ;; Fetch data
+        (dbear-tabledef--fetch-data)))
+    (pop-to-buffer buf)
+    buf))
+
+;;; Data Fetching
+
+(defun dbear-tabledef--fetch-data ()
+  "Fetch table definition data."
+  (let ((conn-id dbear-tabledef--connection-id)
+        (schema dbear-tabledef--schema-name)
+        (table dbear-tabledef--table-name))
+    ;; Fetch columns
+    (dbear-core-metadata
+     conn-id "columns"
+     :schema schema
+     :table table
+     :callback (lambda (response)
+                 (let ((data (alist-get 'data response)))
+                   (setq dbear-tabledef--columns
+                         (or (alist-get 'columns data) data))
+                   (dbear-tabledef--maybe-render)))
+     :error-callback (lambda (err)
+                       (message "Failed to fetch columns: %s" err)))))
+
+(defun dbear-tabledef--maybe-render ()
+  "Render if we have all the data we need."
+  (when dbear-tabledef--columns
+    (dbear-tabledef--render)))
+
+;;; Rendering
+
+(defun dbear-tabledef--render-loading ()
+  "Render loading state."
+  (let ((inhibit-read-only t))
+    (erase-buffer)
+    (insert (propertize (format "Table: %s\n"
+                                (if dbear-tabledef--schema-name
+                                    (format "%s.%s"
+                                            dbear-tabledef--schema-name
+                                            dbear-tabledef--table-name)
+                                  dbear-tabledef--table-name))
+                        'face 'dbear-title))
+    (insert "\n")
+    (insert (propertize "[Loading...]\n" 'face 'dbear-info))))
+
+(defun dbear-tabledef--render ()
+  "Render the table definition."
+  (let ((inhibit-read-only t)
+        (info (dbear-connect-get-active dbear-tabledef--connection-id)))
+    (erase-buffer)
+    ;; Header
+    (insert (propertize (format "Table: %s\n"
+                                (if dbear-tabledef--schema-name
+                                    (format "%s.%s"
+                                            dbear-tabledef--schema-name
+                                            dbear-tabledef--table-name)
+                                  dbear-tabledef--table-name))
+                        'face 'dbear-title))
+    (insert (format "Database: %s@%s\n"
+                    (or (alist-get 'database info) "?")
+                    (or (alist-get 'host info) "localhost")))
+    (insert "\n")
+    ;; Columns section
+    (dbear-tabledef--render-columns)
+    ;; Indexes section
+    (when dbear-tabledef--indexes
+      (insert "\n")
+      (dbear-tabledef--render-indexes))
+    ;; Constraints section
+    (when dbear-tabledef--constraints
+      (insert "\n")
+      (dbear-tabledef--render-constraints))
+    ;; Footer
+    (insert "\n")
+    (insert (propertize "[V]View Data [c]Query [d]DDL [g]Refresh [q]Quit\n"
+                        'face 'dbear-info))
+    (goto-char (point-min))))
+
+(defun dbear-tabledef--render-columns ()
+  "Render the columns section."
+  (insert (propertize (format "Columns (%d)\n"
+                              (length dbear-tabledef--columns))
+                      'face 'dbear-header))
+  (insert "\n")
+  (if (null dbear-tabledef--columns)
+      (insert (propertize "  No column information available.\n" 'face 'dbear-info))
+    ;; Create a simple table display
+    (let ((columns '("Name" "Type" "Size" "Nullable" "Default" "PK")))
+      ;; Header
+      (insert "  ")
+      (insert (propertize
+               (format "%-25s %-15s %-8s %-10s %-15s %-4s\n"
+                       "Name" "Type" "Size" "Nullable" "Default" "PK")
+               'face 'dbear-result-header))
+      (insert "  ")
+      (insert (make-string 80 ?-))
+      (insert "\n")
+      ;; Rows
+      (dolist (col dbear-tabledef--columns)
+        (let ((name (or (alist-get 'name col)
+                        (alist-get 'column_name col)
+                        "?"))
+              (type (or (alist-get 'type col)
+                        (alist-get 'type_name col)
+                        "?"))
+              (size (or (alist-get 'size col)
+                        (alist-get 'column_size col)
+                        ""))
+              (nullable (if (alist-get 'nullable col) "YES" "NO"))
+              (default (or (alist-get 'default col)
+                           (alist-get 'default_value col)
+                           ""))
+              (pk (if (alist-get 'primary_key col) "✓" "")))
+          (insert "  ")
+          (insert (format "%-25s "
+                          (propertize (truncate-string-to-width name 25)
+                                      'face 'dbear-column-name)))
+          (insert (format "%-15s "
+                          (propertize (truncate-string-to-width (format "%s" type) 15)
+                                      'face 'dbear-column-type)))
+          (insert (format "%-8s " (truncate-string-to-width (format "%s" size) 8)))
+          (insert (format "%-10s "
+                          (propertize nullable
+                                      'face (if (string= nullable "NO")
+                                                'dbear-not-null
+                                              'dbear-nullable))))
+          (insert (format "%-15s " (truncate-string-to-width (format "%s" default) 15)))
+          (insert (format "%-4s"
+                          (propertize pk 'face 'dbear-primary-key)))
+          (insert "\n"))))))
+
+(defun dbear-tabledef--render-indexes ()
+  "Render the indexes section."
+  (insert (propertize (format "Indexes (%d)\n"
+                              (length dbear-tabledef--indexes))
+                      'face 'dbear-header))
+  (insert "\n")
+  (dolist (idx dbear-tabledef--indexes)
+    (let ((name (or (alist-get 'name idx) "?"))
+          (columns (or (alist-get 'columns idx) "?"))
+          (unique (alist-get 'unique idx)))
+      (insert (format "  %s %s (%s)\n"
+                      dbear-icon-index
+                      (propertize name 'face 'dbear-column-name)
+                      (if unique "UNIQUE" "INDEX")))
+      (insert (format "    Columns: %s\n" columns)))))
+
+(defun dbear-tabledef--render-constraints ()
+  "Render the constraints section."
+  (insert (propertize (format "Constraints (%d)\n"
+                              (length dbear-tabledef--constraints))
+                      'face 'dbear-header))
+  (insert "\n")
+  (dolist (con dbear-tabledef--constraints)
+    (let ((name (or (alist-get 'name con) "?"))
+          (type (or (alist-get 'type con) "?"))
+          (columns (or (alist-get 'columns con) "?")))
+      (insert (format "  %s %s (%s)\n"
+                      (cond
+                       ((string= type "PRIMARY KEY") dbear-icon-primary-key)
+                       ((string= type "FOREIGN KEY") dbear-icon-foreign-key)
+                       (t "•"))
+                      (propertize name 'face 'dbear-column-name)
+                      type))
+      (insert (format "    Columns: %s\n" columns)))))
+
+;;; Commands
+
+(defun dbear-tabledef-view-data ()
+  "View data for this table."
+  (interactive)
+  (require 'dbear-query)
+  (let ((sql (if dbear-tabledef--schema-name
+                 (format "SELECT * FROM %s.%s LIMIT 100"
+                         dbear-tabledef--schema-name
+                         dbear-tabledef--table-name)
+               (format "SELECT * FROM %s LIMIT 100"
+                       dbear-tabledef--table-name))))
+    (dbear-query-execute-sql dbear-tabledef--connection-id sql)))
+
+(defun dbear-tabledef-open-query ()
+  "Open a query editor for this connection."
+  (interactive)
+  (require 'dbear-query)
+  (dbear-query-open dbear-tabledef--connection-id))
+
+(defun dbear-tabledef-refresh ()
+  "Refresh the table definition."
+  (interactive)
+  (setq dbear-tabledef--columns nil)
+  (setq dbear-tabledef--indexes nil)
+  (setq dbear-tabledef--constraints nil)
+  (dbear-tabledef--render-loading)
+  (dbear-tabledef--fetch-data))
+
+(defun dbear-tabledef-show-ddl ()
+  "Show the DDL (CREATE TABLE statement) for this table."
+  (interactive)
+  (let ((buf (get-buffer-create "*DBear DDL*")))
+    (with-current-buffer buf
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (propertize "CREATE TABLE Statement\n\n" 'face 'dbear-title))
+        (insert (dbear-tabledef--generate-ddl))
+        (sql-mode)
+        (goto-char (point-min)))
+      (setq buffer-read-only t)
+      (local-set-key "q" #'quit-window))
+    (pop-to-buffer buf)))
+
+(defun dbear-tabledef--generate-ddl ()
+  "Generate a CREATE TABLE statement from the current table definition."
+  (let ((table-name (if dbear-tabledef--schema-name
+                        (format "%s.%s"
+                                dbear-tabledef--schema-name
+                                dbear-tabledef--table-name)
+                      dbear-tabledef--table-name)))
+    (with-temp-buffer
+      (insert (format "CREATE TABLE %s (\n" table-name))
+      (let ((first t))
+        (dolist (col dbear-tabledef--columns)
+          (unless first (insert ",\n"))
+          (setq first nil)
+          (let ((name (or (alist-get 'name col)
+                          (alist-get 'column_name col)))
+                (type (or (alist-get 'type col)
+                          (alist-get 'type_name col)))
+                (size (alist-get 'size col))
+                (nullable (alist-get 'nullable col))
+                (default (alist-get 'default col))
+                (pk (alist-get 'primary_key col)))
+            (insert (format "    %s %s"
+                            name
+                            (if (and size (> size 0))
+                                (format "%s(%d)" type size)
+                              type)))
+            (unless nullable
+              (insert " NOT NULL"))
+            (when default
+              (insert (format " DEFAULT %s" default)))
+            (when pk
+              (insert " PRIMARY KEY")))))
+      (insert "\n);\n")
+      (buffer-string))))
+
+(provide 'dbear-tabledef)
+;;; dbear-tabledef.el ends here

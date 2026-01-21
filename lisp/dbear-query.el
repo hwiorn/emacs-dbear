@@ -1,78 +1,365 @@
-;;; dbear-query.el --- SQL query editor for DBear -*- lexical-binding: t; -*-
+;;; dbear-query.el --- DBear SQL Query Editor -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2024 DBear Team
+
+;; Author: DBear Team
+;; Keywords: database, sql
+
+;;; Commentary:
+;;
+;; This file implements the SQL query editor for DBear.
+;; It provides SQL syntax highlighting, query execution, and history.
 
 ;;; Code:
 
-(require 'dbear)
+(require 'cl-lib)
 (require 'sql)
+(require 'ring)
+(require 'dbear-core)
+(require 'dbear-faces)
+(require 'dbear-connect)
+
+;;; Customization
+
+(defgroup dbear-query nil
+  "DBear SQL query editor settings."
+  :group 'dbear
+  :prefix "dbear-query-")
+
+(defcustom dbear-query-history-size 100
+  "Maximum number of queries to fetch from history."
+  :type 'integer
+  :group 'dbear-query)
+
+(defcustom dbear-query-default-limit 1000
+  "Default LIMIT for SELECT queries without explicit limit."
+  :type 'integer
+  :group 'dbear-query)
+
+(defcustom dbear-query-confirm-large-results t
+  "Whether to confirm before fetching large result sets."
+  :type 'boolean
+  :group 'dbear-query)
+
+;;; Variables
+
+(defvar-local dbear-query--history-cache nil
+  "Cached query history from backend.")
+
+(defvar-local dbear-query--history-index 0
+  "Current position in query history.")
+
+(defvar-local dbear-query--connection-id nil
+  "Connection ID for this query buffer.")
+
+(defvar-local dbear-query--result-buffer nil
+  "Associated result buffer.")
+
+(defvar-local dbear-query--executing nil
+  "Non-nil when a query is being executed.")
+
+;;; Mode Definition
 
 (defvar dbear-query-mode-map
   (let ((map (make-sparse-keymap)))
     (set-keymap-parent map sql-mode-map)
+    ;; Execution
     (define-key map (kbd "C-c C-c") #'dbear-query-execute)
     (define-key map (kbd "C-c C-e") #'dbear-query-explain)
+    (define-key map (kbd "C-c C-r") #'dbear-query-execute-region)
+    ;; History
+    (define-key map (kbd "M-p") #'dbear-query-history-previous)
+    (define-key map (kbd "M-n") #'dbear-query-history-next)
+    ;; Buffer management
+    (define-key map (kbd "C-c C-k") #'dbear-query-clear)
+    (define-key map (kbd "C-c q") #'dbear-query-quit)
     (define-key map (kbd "C-c C-q") #'dbear-query-quit)
-    map))
+    ;; Formatting
+    (define-key map (kbd "C-c C-f") #'dbear-query-format)
+    map)
+  "Keymap for DBear query mode.")
 
 (define-derived-mode dbear-query-mode sql-mode "DBear-SQL"
-  "Major mode for DBear SQL queries."
-  :group 'dbear)
+  "Major mode for editing SQL queries in DBear.
 
-(defvar-local dbear-query--connection nil)
+\\{dbear-query-mode-map}"
+  :group 'dbear-query
+  (setq-local comment-start "-- ")
+  (setq-local comment-end "")
+  ;; Add completion support
+  (add-hook 'completion-at-point-functions
+            #'dbear-query--completion-at-point nil t))
 
-(defun dbear-query-open (connection)
-  "Open a query editor for CONNECTION."
+;;; Buffer Management
+
+(defvar dbear-query--buffer-counter 0
+  "Counter for generating unique buffer names.")
+
+(defun dbear-query--generate-buffer-name (conn-id)
+  "Generate a unique buffer name for connection CONN-ID."
+  (let ((info (dbear-connect-get-active conn-id)))
+    (cl-incf dbear-query--buffer-counter)
+    (format "*DBear Query %d: %s*"
+            dbear-query--buffer-counter
+            (or (alist-get 'database info) conn-id))))
+
+(defun dbear-query-open (conn-id &optional new-buffer)
+  "Open a query editor for connection CONN-ID.
+If NEW-BUFFER is non-nil, always create a new buffer."
   (interactive
-   (list (dbear-select-connection)))
-  (let ((buf (generate-new-buffer
-              (format "*DBear Query: %s*" (oref connection name)))))
+   (list (completing-read "Connection: "
+                          (dbear-connect-list-active)
+                          nil t)))
+  (let* ((existing (and (not new-buffer)
+                        (dbear-query--find-buffer conn-id)))
+         (buf (or existing
+                  (generate-new-buffer (dbear-query--generate-buffer-name conn-id)))))
     (with-current-buffer buf
-      (dbear-query-mode)
-      (setq dbear-query--connection connection)
+      (unless (eq major-mode 'dbear-query-mode)
+        (dbear-query-mode))
+      (setq dbear-query--connection-id conn-id)
       (setq header-line-format
-            (format " Connection: %s" (oref connection name))))
-    (pop-to-buffer buf)))
+            (dbear-query--header-line)))
+    (pop-to-buffer buf)
+    buf))
 
-(defun dbear-select-connection ()
-  "Prompt user to select a connection."
-  (let ((connections nil))
-    (maphash (lambda (id conn)
-               (push (cons (oref conn name) conn) connections))
-             dbear--connections)
-    (if connections
-        (let ((name (completing-read "Connection: " connections nil t)))
-          (cdr (assoc name connections)))
-      (user-error "No connections available. Use M-x dbear-connect"))))
+(defun dbear-query--find-buffer (conn-id)
+  "Find an existing query buffer for CONN-ID."
+  (cl-find-if (lambda (buf)
+                (with-current-buffer buf
+                  (and (eq major-mode 'dbear-query-mode)
+                       (equal dbear-query--connection-id conn-id))))
+              (buffer-list)))
+
+(defun dbear-query--header-line ()
+  "Generate the header line for the query buffer."
+  (let ((info (dbear-connect-get-active dbear-query--connection-id)))
+    (format " %s %s@%s/%s | [C-c C-c] Execute  [M-p/n] History  [C-c q] Quit"
+            (if dbear-query--executing
+                (propertize "⏳" 'face 'dbear-connecting)
+              (propertize "●" 'face 'dbear-connected))
+            (or (alist-get 'user info) "?")
+            (or (alist-get 'host info) "localhost")
+            (or (alist-get 'database info) "?"))))
+
+;;; Query Execution
+
+(defun dbear-query--get-sql ()
+  "Get the SQL to execute.
+If region is active, return the region.
+Otherwise, return the entire buffer content."
+  (if (use-region-p)
+      (buffer-substring-no-properties (region-beginning) (region-end))
+    (buffer-substring-no-properties (point-min) (point-max))))
 
 (defun dbear-query-execute ()
-  "Execute the current query."
+  "Execute the current SQL query."
   (interactive)
-  (unless dbear-query--connection
-    (user-error "No connection for this buffer"))
-  (let ((sql (if (use-region-p)
-                 (buffer-substring-no-properties (region-beginning) (region-end))
-               (buffer-substring-no-properties (point-min) (point-max)))))
-    (message "Executing: %s" (truncate-string-to-width sql 50))
-    (dbear--execute-query dbear-query--connection sql)))
+  (let ((sql (string-trim (dbear-query--get-sql))))
+    (when (string-empty-p sql)
+      (user-error "No SQL to execute"))
+    (dbear-query-execute-sql dbear-query--connection-id sql)))
 
-(defun dbear--execute-query (connection sql)
-  "Execute SQL on CONNECTION and display results."
-  (message "Executing query on %s..." (oref connection name))
-  (let ((columns '("id" "name" "value"))
-        (rows '((1 "test1" "value1")
-                (2 "test2" "value2")
-                (3 "test3" "value3"))))
-    (require 'dbear-result)
-    (dbear-display-results columns rows)))
+(defun dbear-query-execute-region ()
+  "Execute the SQL in the current region."
+  (interactive)
+  (unless (use-region-p)
+    (user-error "No region selected"))
+  (let ((sql (string-trim (buffer-substring-no-properties
+                           (region-beginning) (region-end)))))
+    (when (string-empty-p sql)
+      (user-error "No SQL in region"))
+    (dbear-query-execute-sql dbear-query--connection-id sql)))
+
+(defun dbear-query-execute-sql (conn-id sql)
+  "Execute SQL on connection CONN-ID and display results."
+  (let ((query-buf (current-buffer)))
+    ;; Add to history
+    (dbear-query--add-to-history sql)
+    ;; Update UI
+    (setq dbear-query--executing t)
+    (force-mode-line-update)
+    (message "Executing query...")
+    ;; Execute
+    (dbear-core-query
+     conn-id sql
+     :callback (lambda (response)
+                 (with-current-buffer query-buf
+                   (setq dbear-query--executing nil)
+                   (force-mode-line-update))
+                 (dbear-query--handle-result conn-id sql response))
+     :error-callback (lambda (err)
+                       (with-current-buffer query-buf
+                         (setq dbear-query--executing nil)
+                         (force-mode-line-update))
+                       (message "Query failed: %s" err)))))
+
+(defun dbear-query--handle-result (conn-id sql response)
+  "Handle query RESPONSE for SQL on CONN-ID."
+  (let* ((data (alist-get 'data response))
+         (columns (alist-get 'columns data))
+         (rows (alist-get 'rows data))
+         (row-count (alist-get 'row_count data)))
+    (cond
+     ;; SELECT result
+     ((and columns rows)
+      (require 'dbear-result)
+      (dbear-result-display columns rows
+                            :title (format "Query Results (%d rows)" (length rows))
+                            :sql sql
+                            :connection-id conn-id))
+     ;; UPDATE/INSERT/DELETE result
+     (row-count
+      (message "Query OK: %d rows affected" row-count))
+     ;; Empty result
+     (t
+      (message "Query executed successfully (no results)")))))
 
 (defun dbear-query-explain ()
-  "Explain the current query."
+  "Explain the current SQL query."
   (interactive)
-  (message "Explain not yet implemented"))
+  (let* ((sql (string-trim (dbear-query--get-sql)))
+         (explain-sql (format "EXPLAIN %s" sql)))
+    (when (string-empty-p sql)
+      (user-error "No SQL to explain"))
+    (dbear-query-execute-sql dbear-query--connection-id explain-sql)))
+
+;;; History
+
+(defun dbear-query--add-to-history (sql)
+  "Add SQL to query history in backend."
+  (let ((trimmed (string-trim sql)))
+    (unless (string-empty-p trimmed)
+      (when dbear-query--connection-id
+        (dbear-core-add-to-history
+         dbear-query--connection-id
+         trimmed
+         :error-callback (lambda (err)
+                          (message "Failed to save query to history: %s" err)))))))
+
+(defun dbear-query--load-history ()
+  "Load query history from backend."
+  (when dbear-query--connection-id
+    (dbear-core-get-history
+     :connection-id dbear-query--connection-id
+     :limit dbear-query-history-size
+     :callback (lambda (response)
+                 (let ((data (alist-get 'data response)))
+                   (setq dbear-query--history-cache
+                         (mapcar (lambda (item)
+                                   (alist-get 'sql item))
+                                 (alist-get 'history data)))
+                   (setq dbear-query--history-index 0)))
+     :error-callback (lambda (err)
+                      (message "Failed to load history: %s" err)))))
+
+(defun dbear-query-history-previous ()
+  "Insert the previous query from history."
+  (interactive)
+  (unless dbear-query--history-cache
+    (dbear-query--load-history)
+    (user-error "Loading history from backend..."))
+  (when (null dbear-query--history-cache)
+    (user-error "Query history is empty"))
+  (let ((len (length dbear-query--history-cache)))
+    (when (>= dbear-query--history-index len)
+      (user-error "End of history"))
+    (erase-buffer)
+    (insert (nth dbear-query--history-index dbear-query--history-cache))
+    (cl-incf dbear-query--history-index)
+    (message "History: %d/%d" dbear-query--history-index len)))
+
+(defun dbear-query-history-next ()
+  "Insert the next query from history."
+  (interactive)
+  (unless dbear-query--history-cache
+    (user-error "No history loaded"))
+  (cond
+   ((zerop dbear-query--history-index)
+    (user-error "Beginning of history"))
+   ((= dbear-query--history-index 1)
+    (erase-buffer)
+    (setq dbear-query--history-index 0)
+    (message "Current query"))
+   (t
+    (cl-decf dbear-query--history-index)
+    (erase-buffer)
+    (insert (nth (1- dbear-query--history-index) dbear-query--history-cache))
+    (message "History: %d/%d"
+             dbear-query--history-index
+             (length dbear-query--history-cache)))))
+
+;;; Buffer Commands
+
+(defun dbear-query-clear ()
+  "Clear the query buffer."
+  (interactive)
+  (erase-buffer)
+  (setq dbear-query--history-index 0))
 
 (defun dbear-query-quit ()
   "Quit the query editor."
   (interactive)
+  (when (and dbear-query--result-buffer
+             (buffer-live-p dbear-query--result-buffer)
+             (yes-or-no-p "Also close result buffer? "))
+    (kill-buffer dbear-query--result-buffer))
   (kill-buffer))
+
+(defun dbear-query-format ()
+  "Format the SQL in the buffer (basic formatting)."
+  (interactive)
+  (let ((sql (buffer-substring-no-properties (point-min) (point-max))))
+    (erase-buffer)
+    (insert (dbear-query--format-sql sql))))
+
+(defun dbear-query--format-sql (sql)
+  "Basic SQL formatting for SQL string."
+  ;; Very basic formatting - uppercase keywords, add newlines
+  (let ((keywords '("SELECT" "FROM" "WHERE" "AND" "OR" "ORDER BY"
+                    "GROUP BY" "HAVING" "LIMIT" "OFFSET" "JOIN"
+                    "LEFT JOIN" "RIGHT JOIN" "INNER JOIN" "OUTER JOIN"
+                    "ON" "AS" "INSERT INTO" "VALUES" "UPDATE" "SET"
+                    "DELETE FROM" "CREATE TABLE" "ALTER TABLE" "DROP TABLE")))
+    (with-temp-buffer
+      (insert sql)
+      ;; Uppercase keywords
+      (dolist (kw keywords)
+        (goto-char (point-min))
+        (while (re-search-forward (format "\\b%s\\b" (regexp-quote kw)) nil t)
+          (replace-match (upcase kw))))
+      ;; Add newlines before major clauses
+      (dolist (clause '("FROM" "WHERE" "AND" "OR" "ORDER BY" "GROUP BY"
+                        "HAVING" "LIMIT" "JOIN" "LEFT JOIN" "RIGHT JOIN"
+                        "INNER JOIN" "ON"))
+        (goto-char (point-min))
+        (while (re-search-forward (format "\\s-+\\(%s\\)\\b" clause) nil t)
+          (replace-match (format "\n%s" (match-string 1)))))
+      (buffer-string))))
+
+;;; Completion
+
+(defun dbear-query--completion-at-point ()
+  "Completion at point function for SQL."
+  (let ((bounds (bounds-of-thing-at-point 'symbol)))
+    (when bounds
+      (list (car bounds)
+            (cdr bounds)
+            (dbear-query--get-completions)
+            :exclusive 'no))))
+
+(defun dbear-query--get-completions ()
+  "Get completion candidates."
+  ;; Basic SQL keywords for now
+  ;; TODO: Add table/column names from metadata
+  '("SELECT" "FROM" "WHERE" "AND" "OR" "NOT" "IN" "LIKE" "BETWEEN"
+    "IS" "NULL" "TRUE" "FALSE" "ORDER" "BY" "ASC" "DESC" "LIMIT"
+    "OFFSET" "GROUP" "HAVING" "JOIN" "LEFT" "RIGHT" "INNER" "OUTER"
+    "ON" "AS" "DISTINCT" "COUNT" "SUM" "AVG" "MIN" "MAX" "CASE"
+    "WHEN" "THEN" "ELSE" "END" "INSERT" "INTO" "VALUES" "UPDATE"
+    "SET" "DELETE" "CREATE" "TABLE" "ALTER" "DROP" "INDEX" "VIEW"
+    "PRIMARY" "KEY" "FOREIGN" "REFERENCES" "UNIQUE" "NOT NULL"
+    "DEFAULT" "AUTO_INCREMENT" "SERIAL"))
 
 (provide 'dbear-query)
 ;;; dbear-query.el ends here

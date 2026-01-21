@@ -1,11 +1,11 @@
-//! DBear Core - Rust binary communicating with Emacs via msgpack
-//! and managing the Java JDBC bridge process.
-
 mod emacs;
 mod ipc;
-mod flight;
 mod config;
 mod driver;
+
+mod dbear_capnp {
+    include!(concat!(env!("OUT_DIR"), "/dbear_capnp.rs"));
+}
 
 use anyhow::Result;
 use tracing::Level;
