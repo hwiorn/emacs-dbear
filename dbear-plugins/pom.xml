@@ -78,6 +78,17 @@
         <module>dbear-plugin-nuodb</module>
         <module>dbear-plugin-ignite</module>
         <module>dbear-plugin-questdb</module>
+        <!-- Phase 9 - Analytics & Search -->
+        <module>dbear-plugin-druid</module>
+        <module>dbear-plugin-pinot</module>
+        <module>dbear-plugin-solr</module>
+        <module>dbear-plugin-couchbase</module>
+        <module>dbear-plugin-redis</module>
+        <module>dbear-plugin-kylin</module>
+        <module>dbear-plugin-doris</module>
+        <module>dbear-plugin-starrocks</module>
+        <module>dbear-plugin-firebolt</module>
+        <module>dbear-plugin-yellowbrick</module>
     </modules>
 
     <properties>
