@@ -18,6 +18,7 @@
 (require 'dbear-core)
 (require 'dbear-faces)
 (require 'dbear-connect)
+(require 'dbear-notify)
 
 ;;; Customization
 
@@ -57,6 +58,9 @@
 
 (defvar-local dbear-query--executing nil
   "Non-nil when a query is being executed.")
+
+(defvar-local dbear-query--start-time nil
+  "Start time of the current query execution.")
 
 ;;; Mode Definition
 
@@ -173,33 +177,42 @@ Otherwise, return the entire buffer content."
 
 (defun dbear-query-execute-sql (conn-id sql)
   "Execute SQL on connection CONN-ID and display results."
-  (let ((query-buf (current-buffer)))
+  (let ((query-buf (current-buffer))
+        (start-time (float-time)))
     ;; Add to history
     (dbear-query--add-to-history sql)
     ;; Update UI
     (setq dbear-query--executing t)
+    (setq dbear-query--start-time start-time)
     (force-mode-line-update)
     (message "Executing query...")
     ;; Execute
     (dbear-core-query
      conn-id sql
      :callback (lambda (response)
-                 (with-current-buffer query-buf
-                   (setq dbear-query--executing nil)
-                   (force-mode-line-update))
-                 (dbear-query--handle-result conn-id sql response))
+                 (let ((duration (- (float-time) start-time)))
+                   (with-current-buffer query-buf
+                     (setq dbear-query--executing nil)
+                     (setq dbear-query--start-time nil)
+                     (force-mode-line-update))
+                   (dbear-query--handle-result conn-id sql response duration)))
      :error-callback (lambda (err)
-                       (with-current-buffer query-buf
-                         (setq dbear-query--executing nil)
-                         (force-mode-line-update))
-                       (message "Query failed: %s" err)))))
+                       (let ((duration (- (float-time) start-time)))
+                         (with-current-buffer query-buf
+                           (setq dbear-query--executing nil)
+                           (setq dbear-query--start-time nil)
+                           (force-mode-line-update))
+                         (message "Query failed: %s" err)
+                         (dbear-notify-query-error sql (format "%s" err)))))))
 
-(defun dbear-query--handle-result (conn-id sql response)
-  "Handle query RESPONSE for SQL on CONN-ID."
+(defun dbear-query--handle-result (conn-id sql response &optional duration)
+  "Handle query RESPONSE for SQL on CONN-ID.
+DURATION is the query execution time in seconds."
   (let* ((data (alist-get 'data response))
          (columns (alist-get 'columns data))
          (rows (alist-get 'rows data))
-         (row-count (alist-get 'row_count data)))
+         (row-count (or (alist-get 'row_count data) (length rows) 0))
+         (duration (or duration 0)))
     (cond
      ;; SELECT result
      ((and columns rows)
@@ -207,13 +220,16 @@ Otherwise, return the entire buffer content."
       (dbear-result-display columns rows
                             :title (format "Query Results (%d rows)" (length rows))
                             :sql sql
-                            :connection-id conn-id))
+                            :connection-id conn-id)
+      (dbear-notify-query-complete sql (length rows) duration))
      ;; UPDATE/INSERT/DELETE result
      (row-count
-      (message "Query OK: %d rows affected" row-count))
+      (message "Query OK: %d rows affected" row-count)
+      (dbear-notify-query-complete sql row-count duration))
      ;; Empty result
      (t
-      (message "Query executed successfully (no results)")))))
+      (message "Query executed successfully (no results)")
+      (dbear-notify-query-complete sql 0 duration)))))
 
 (defun dbear-query-explain ()
   "Explain the current SQL query."

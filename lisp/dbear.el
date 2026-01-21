@@ -89,6 +89,10 @@
 ;; Table Definition
 (autoload 'dbear-tabledef-open "dbear-tabledef" "Open table definition viewer.")
 
+;; Notifications
+(autoload 'dbear-notify "dbear-notify" "Show a desktop notification.")
+(autoload 'dbear-notify-test "dbear-notify" "Test the notification system." t)
+
 ;;; Main Entry Points
 
 ;;;###autoload
