@@ -593,11 +593,29 @@
              (push (dbear-make-procedure proc-name schema
                                          :procedure-type proc-type)
                    procedures)))
-         (setf (dbear-schema-procedures schema) (nreverse procedures))
-         (setf (dbear-entity-loaded-p schema) t)))
+         (setf (dbear-schema-procedures schema) (nreverse procedures))))
      :error-callback
      (lambda (err)
-       (message "Failed to load procedures: %s" err)))))
+       (message "Failed to load procedures: %s" err)))
+    
+    ;; Load materialized views (PostgreSQL specific)
+    (dbear-core-metadata
+     conn-id "materialized_views"
+     :catalog catalog
+     :schema schema-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (mv-list (alist-get 'materialized_views data)))
+         (when mv-list
+           (dolist (mv-data mv-list)
+             (let ((mv-name (alist-get 'name mv-data)))
+               (push (dbear-make-view mv-name schema :materialized-p t)
+                     (dbear-schema-views schema))))))
+       (setf (dbear-entity-loaded-p schema) t))
+     :error-callback
+     (lambda (_err)
+       (setf (dbear-entity-loaded-p schema) t)))))
 
 (cl-defmethod dbear-entity-refresh ((schema dbear-schema))
   "Refresh schema metadata."
@@ -671,7 +689,55 @@
          (setf (dbear-table-indexes table) (nreverse indexes))))
      :error-callback
      (lambda (err)
-       (message "Failed to load indexes: %s" err)))))
+       (message "Failed to load indexes: %s" err)))
+    
+    ;; Load primary keys
+    (dbear-core-metadata
+     conn-id "primary_keys"
+     :catalog catalog
+     :schema schema-name
+     :table table-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (pk-list (alist-get 'primary_keys data)))
+         (when pk-list
+           (let ((pk-name (alist-get 'pk_name (car pk-list)))
+                 (pk-columns (mapcar (lambda (pk) (alist-get 'column pk)) pk-list)))
+             (push (dbear-make-constraint (or pk-name "PRIMARY")
+                                          table
+                                          :constraint-type "PRIMARY KEY"
+                                          :columns pk-columns)
+                   (dbear-table-constraints table))))))
+     :error-callback
+     (lambda (_err) nil))
+    
+    ;; Load foreign keys
+    (dbear-core-metadata
+     conn-id "foreign_keys"
+     :catalog catalog
+     :schema schema-name
+     :table table-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (fk-list (alist-get 'foreign_keys data))
+              (fk-groups (make-hash-table :test 'equal)))
+         (dolist (fk fk-list)
+           (let ((fk-name (alist-get 'fk_name fk)))
+             (push fk (gethash fk-name fk-groups))))
+         (maphash
+          (lambda (fk-name fks)
+            (let ((ref-table (alist-get 'pk_table (car fks)))
+                  (columns (mapcar (lambda (fk) (alist-get 'fk_column fk)) fks)))
+              (push (dbear-make-constraint fk-name table
+                                           :constraint-type "FOREIGN KEY"
+                                           :columns columns
+                                           :ref-table ref-table)
+                    (dbear-table-constraints table))))
+          fk-groups)))
+     :error-callback
+     (lambda (_err) nil))))
 
 (cl-defmethod dbear-entity-refresh ((table dbear-table))
   "Refresh table metadata."

@@ -22,10 +22,18 @@ impl Drop for JavaBridge {
 }
 
 impl JavaBridge {
-    pub async fn spawn(jar_path: &str, driver_path: &str, socket_path: &PathBuf) -> Result<Self> {
+    pub async fn spawn(
+        jar_path: &str, 
+        driver_path: &str, 
+        socket_path: &PathBuf,
+        dbeaver_plugins_path: Option<&str>,
+    ) -> Result<Self> {
         tracing::info!("Spawning Java bridge with JAR: {}", jar_path);
         tracing::info!("Driver path: {}", driver_path);
         tracing::info!("Socket path: {:?}", socket_path);
+        if let Some(plugins) = dbeaver_plugins_path {
+            tracing::info!("DBeaver plugins path: {}", plugins);
+        }
         
         if !std::path::Path::new(jar_path).exists() {
             return Err(anyhow::anyhow!("JAR file not found: {}", jar_path));
@@ -34,12 +42,19 @@ impl JavaBridge {
         let socket_path_str = socket_path.to_str()
             .ok_or_else(|| anyhow::anyhow!("Invalid socket path"))?;
         
+        let mut args = vec![
+            "-jar".to_string(), jar_path.to_string(), 
+            "--driver-path".to_string(), driver_path.to_string(),
+            "--socket-path".to_string(), socket_path_str.to_string(),
+        ];
+        
+        if let Some(plugins) = dbeaver_plugins_path {
+            args.push("--dbeaver-plugins".to_string());
+            args.push(plugins.to_string());
+        }
+        
         let mut child = Command::new("java")
-            .args([
-                "-jar", jar_path, 
-                "--driver-path", driver_path,
-                "--socket-path", socket_path_str,
-            ])
+            .args(&args)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -149,7 +164,8 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_java_bridge_spawn() {
-        let result = JavaBridge::spawn("target/dbear-jdbc.jar", "drivers/").await;
+        let socket_path = std::env::temp_dir().join("test.sock");
+        let result = JavaBridge::spawn("target/dbear-jdbc.jar", "drivers/", &socket_path, None).await;
         assert!(result.is_err());
     }
 }

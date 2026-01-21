@@ -18,17 +18,24 @@ public class Main {
 
         String driverPath = "drivers/";
         String socketPath = null;
+        String dbeaverPluginsPath = null;
 
         for (int i = 0; i < args.length; i++) {
             if ("--driver-path".equals(args[i]) && i + 1 < args.length) {
                 driverPath = args[++i];
             } else if ("--socket-path".equals(args[i]) && i + 1 < args.length) {
                 socketPath = args[++i];
+            } else if ("--dbeaver-plugins".equals(args[i]) && i + 1 < args.length) {
+                dbeaverPluginsPath = args[++i];
             }
         }
 
         DriverRegistry driverRegistry = new DriverRegistry();
         driverRegistry.loadDriverDefinitions(driverPath);
+        
+        if (dbeaverPluginsPath != null) {
+            driverRegistry.loadDBeaverPlugins(dbeaverPluginsPath);
+        }
 
         ConnectionRegistry connectionRegistry = new ConnectionRegistry(driverRegistry);
         RequestHandler requestHandler = new RequestHandler(connectionRegistry);

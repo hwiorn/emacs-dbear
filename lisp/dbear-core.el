@@ -38,6 +38,13 @@ If nil, searches in `exec-path' and the package directory."
   :type 'integer
   :group 'dbear-core)
 
+(defcustom dbear-core-dbeaver-plugins-path nil
+  "Path to DBeaver plugins directory for loading driver definitions.
+If nil, searches in the project's references/dbeaver/plugins directory."
+  :type '(choice (const :tag "Auto-detect" nil)
+                 (directory :tag "Path"))
+  :group 'dbear-core)
+
 (defvar dbear-core--process nil)
 (defvar dbear-core--request-id 0)
 (defvar dbear-core--pending-requests (make-hash-table :test 'equal))
@@ -296,9 +303,16 @@ ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
            (driver-path (or (getenv "DBEAR_DRIVER_PATH")
                             (when project-root
                               (expand-file-name "drivers/" project-root))))
+           (dbeaver-plugins (or dbear-core-dbeaver-plugins-path
+                                (getenv "DBEAR_DBEAVER_PLUGINS")
+                                (when project-root
+                                  (let ((path (expand-file-name "references/dbeaver/plugins" project-root)))
+                                    (when (file-directory-p path) path)))))
            (process-environment (append (list (format "RUST_LOG=%s" dbear-core-log-level)
                                               (format "DBEAR_JDBC_JAR=%s" jdbc-jar)
                                               (format "DBEAR_DRIVER_PATH=%s" driver-path))
+                                        (when dbeaver-plugins
+                                          (list (format "DBEAR_DBEAVER_PLUGINS=%s" dbeaver-plugins)))
                                         process-environment))
            (proc (make-process
                   :name "dbear-core"
@@ -624,6 +638,44 @@ If SYNC is non-nil, wait synchronously for response."
   (dbear-core-request
    "clear_history"
    `(,@(when connection-id `((connection_id . ,connection-id))))
+   :callback callback
+   :error-callback error-callback))
+
+;;; Driver Management
+
+(cl-defun dbear-core-list-drivers (&key callback error-callback)
+  "List available database drivers from the backend."
+  (dbear-core-request
+   "list_drivers" nil
+   :callback callback
+   :error-callback error-callback))
+
+(defun dbear-core-list-drivers-sync ()
+  "List available database drivers synchronously."
+  (interactive)
+  (let ((response (dbear-core-request "list_drivers" nil :sync t)))
+    (if (equal (alist-get 'type response) "success")
+        (let* ((data (alist-get 'data response))
+               (drivers (alist-get 'drivers data)))
+          (message "Available drivers: %s"
+                   (mapconcat (lambda (d) (alist-get 'name d)) drivers ", "))
+          drivers)
+      (message "Failed to list drivers: %s" response)
+      nil)))
+
+(cl-defun dbear-core-check-driver (driver-id &key callback error-callback)
+  "Check if DRIVER-ID is installed and available."
+  (dbear-core-request
+   "check_driver"
+   `((driver_id . ,driver-id))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-download-driver (driver-id &key callback error-callback)
+  "Download and install DRIVER-ID."
+  (dbear-core-request
+   "download_driver"
+   `((driver_id . ,driver-id))
    :callback callback
    :error-callback error-callback))
 

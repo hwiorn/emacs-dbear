@@ -16,6 +16,7 @@ public class DriverRegistry {
     private final Map<String, DriverDescriptor> drivers = new HashMap<>();
     private final Map<String, Driver> loadedDrivers = new HashMap<>();
     private Path driverPath;
+    private Path dbeaverPluginsPath;
 
     public DriverRegistry() {
         registerBuiltinDrivers();
@@ -48,6 +49,29 @@ public class DriverRegistry {
             0,
             List.of("org.xerial:sqlite-jdbc:3.45.0.0")
         ));
+    }
+    
+    public void loadDBeaverPlugins(String pluginsPath) {
+        this.dbeaverPluginsPath = Paths.get(pluginsPath);
+        
+        if (!Files.exists(dbeaverPluginsPath)) {
+            log.warn("DBeaver plugins path does not exist: {}", pluginsPath);
+            return;
+        }
+        
+        DBeaverPluginLoader loader = new DBeaverPluginLoader(dbeaverPluginsPath);
+        List<DriverDescriptor> dbeaverDrivers = loader.loadAll();
+        
+        for (DriverDescriptor driver : dbeaverDrivers) {
+            if (!drivers.containsKey(driver.id())) {
+                register(driver);
+            } else {
+                log.debug("Skipping duplicate driver: {}", driver.id());
+            }
+        }
+        
+        log.info("Registered {} drivers from DBeaver plugins (total: {})", 
+                 dbeaverDrivers.size(), drivers.size());
     }
 
     public void register(DriverDescriptor descriptor) {
@@ -123,6 +147,27 @@ public class DriverRegistry {
 
     public void setDriverPath(String path) {
         this.driverPath = Paths.get(path);
+    }
+
+    public boolean isDriverAvailable(String driverId) {
+        if (loadedDrivers.containsKey(driverId)) {
+            return true;
+        }
+        
+        DriverDescriptor desc = drivers.get(driverId);
+        if (desc == null) {
+            return false;
+        }
+        
+        if (driverPath == null) {
+            return false;
+        }
+        
+        try (var stream = Files.list(driverPath)) {
+            return stream.anyMatch(p -> p.toString().endsWith(".jar") && matchesDriver(p, driverId));
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     public Driver loadDriver(String driverId) throws Exception {

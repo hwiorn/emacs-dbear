@@ -103,6 +103,14 @@ pub enum Request {
         connection_id: Option<String>,
     },
 
+    // Driver management
+    #[serde(rename = "list_drivers")]
+    ListDrivers,
+    #[serde(rename = "check_driver")]
+    CheckDriver { driver_id: String },
+    #[serde(rename = "download_driver")]
+    DownloadDriver { driver_id: String },
+
     // System
     #[serde(rename = "ping")]
     Ping,
@@ -169,8 +177,12 @@ impl AppState {
         Ok(())
     }
 
-    fn init_bridge(&mut self, jar_path: String, driver_path: String) {
-        self.bridge = Some(Arc::new(BridgeManager::new(jar_path, driver_path)));
+    fn init_bridge(&mut self, jar_path: String, driver_path: String, dbeaver_plugins_path: Option<String>) {
+        let mut bridge = BridgeManager::new(jar_path, driver_path);
+        if let Some(plugins_path) = dbeaver_plugins_path {
+            bridge = bridge.with_dbeaver_plugins(plugins_path);
+        }
+        self.bridge = Some(Arc::new(bridge));
     }
 }
 
@@ -204,8 +216,9 @@ pub async fn run_message_loop() -> Result<()> {
             .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.1.0-SNAPSHOT.jar".to_string());
         let driver_path = std::env::var("DBEAR_DRIVER_PATH")
             .unwrap_or_else(|_| "drivers/".to_string());
+        let dbeaver_plugins_path = std::env::var("DBEAR_DBEAVER_PLUGINS").ok();
         
-        state_guard.init_bridge(jar_path, driver_path);
+        state_guard.init_bridge(jar_path, driver_path, dbeaver_plugins_path);
         tracing::info!("Bridge manager initialized");
     }
 
@@ -934,6 +947,98 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                         "pid": null,
                         "socket_connected": false,
                     }),
+                }
+            }
+        }
+
+        Request::ListDrivers => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge.list_drivers().await {
+                    Ok(drivers) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "drivers": drivers }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "DRIVER_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                use crate::driver::DriverRegistry;
+                let registry = DriverRegistry::new();
+                let drivers: Vec<_> = registry.list().iter().map(|d| {
+                    serde_json::json!({
+                        "id": d.id,
+                        "name": d.name,
+                        "source": "builtin",
+                        "installed": false,
+                        "default_port": d.default_port,
+                        "url_template": d.url_template,
+                    })
+                }).collect();
+                Response::Success {
+                    id: None,
+                    data: serde_json::json!({ "drivers": drivers }),
+                }
+            }
+        }
+
+        Request::CheckDriver { driver_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge.check_driver(&driver_id).await {
+                    Ok(status) => Response::Success {
+                        id: None,
+                        data: status,
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "DRIVER_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::DownloadDriver { driver_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge.download_driver(&driver_id).await {
+                    Ok(result) => Response::Success {
+                        id: None,
+                        data: result,
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "DOWNLOAD_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
                 }
             }
         }

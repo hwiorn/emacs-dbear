@@ -123,6 +123,9 @@ public class UnixSocketHandler implements AutoCloseable {
                 case "begin_transaction" -> requestHandler.handleBeginTransaction(data);
                 case "commit" -> requestHandler.handleCommit(data);
                 case "rollback" -> requestHandler.handleRollback(data);
+                case "check_driver" -> requestHandler.handleCheckDriver(data);
+                case "download_driver" -> requestHandler.handleDownloadDriver(data);
+                case "list_drivers" -> requestHandler.handleListDrivers();
                 default -> throw new IllegalArgumentException("Unknown request type: " + type);
             };
             

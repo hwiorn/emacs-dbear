@@ -26,6 +26,19 @@
 (defvar dbear-connect--saved-connections-cache nil
   "Cache of saved connections from Rust backend.")
 
+(defvar dbear-connect--drivers-cache nil
+  "Cache of available drivers from Rust backend.")
+
+(defun dbear-connect--load-drivers ()
+  "Load available drivers from Rust backend."
+  (dbear-core-list-drivers
+   :callback (lambda (response)
+               (let ((data (alist-get 'data response)))
+                 (setq dbear-connect--drivers-cache
+                       (alist-get 'drivers data))))
+   :error-callback (lambda (err)
+                     (message "Failed to load drivers: %s" err))))
+
 ;;; Transient Infixes
 
 (defclass dbear-connect--option (transient-option)
@@ -69,7 +82,8 @@
   ["Database Type"
    ("p" "PostgreSQL" dbear-connect-postgresql)
    ("m" "MySQL/MariaDB" dbear-connect-mysql)
-   ("s" "SQLite" dbear-connect-sqlite)]
+   ("s" "SQLite" dbear-connect-sqlite)
+   ("o" "Other..." dbear-connect-select-driver)]
   ["Saved Connections"
    :if (lambda () dbear-connect--saved-connections-cache)
    :class transient-row
@@ -77,10 +91,11 @@
    ("2" dbear-connect--saved-2 :if (lambda () (nth 1 dbear-connect--saved-connections-cache)))
    ("3" dbear-connect--saved-3 :if (lambda () (nth 2 dbear-connect--saved-connections-cache)))]
   ["Actions"
-   ("r" "Refresh Saved" dbear-connect-refresh-saved)
+   ("r" "Refresh" dbear-connect-refresh-all)
    ("q" "Quit" transient-quit-one)]
   (interactive)
   (dbear-connect--load-saved-connections)
+  (dbear-connect--load-drivers)
   (transient-setup 'dbear-connect))
 
 (defun dbear-connect--load-saved-connections ()
@@ -162,12 +177,36 @@
      :error-callback (lambda (err)
                        (message "Connection failed: %s" err)))))
 
-(transient-define-suffix dbear-connect-refresh-saved ()
-  "Refresh saved connections from backend."
+(transient-define-suffix dbear-connect-refresh-all ()
+  "Refresh saved connections and drivers from backend."
   :transient t
   (interactive)
   (dbear-connect--load-saved-connections)
-  (message "Refreshing saved connections..."))
+  (dbear-connect--load-drivers)
+  (message "Refreshing..."))
+
+(transient-define-suffix dbear-connect-select-driver ()
+  "Select from available drivers."
+  :transient nil
+  (interactive)
+  (unless dbear-connect--drivers-cache
+    (message "Loading drivers...")
+    (let ((response (dbear-core-request "list_drivers" nil :sync t)))
+      (when (equal (alist-get 'type response) "success")
+        (setq dbear-connect--drivers-cache
+              (alist-get 'drivers (alist-get 'data response))))))
+  (if (not dbear-connect--drivers-cache)
+      (message "No drivers available")
+    (let* ((driver-names (mapcar (lambda (d)
+                                   (cons (format "%s (%s)"
+                                                 (alist-get 'name d)
+                                                 (alist-get 'id d))
+                                         d))
+                                 dbear-connect--drivers-cache))
+           (selection (completing-read "Select driver: " driver-names nil t))
+           (driver (cdr (assoc selection driver-names))))
+      (when driver
+        (dbear-connect-generic-driver driver)))))
 
 ;;; PostgreSQL
 
@@ -227,6 +266,40 @@
    ("t" "Test Connection" dbear-connect--test-connection)
    ("q" "Back" transient-quit-one)])
 
+;;; Generic Driver
+
+(defun dbear-connect-generic-driver (driver-info)
+  "Open connection dialog for DRIVER-INFO."
+  (let* ((driver-id (alist-get 'id driver-info))
+         (driver-name (alist-get 'name driver-info))
+         (default-port (alist-get 'default_port driver-info))
+         (url-template (alist-get 'url_template driver-info)))
+    (setq dbear-connect--current-params
+          `((driver . ,driver-id)
+            (name . "")
+            (host . "localhost")
+            (port . ,(or default-port 0))
+            (database . "")
+            (user . "")))
+    (dbear-connect-generic)))
+
+(transient-define-prefix dbear-connect-generic ()
+  "Generic database connection options."
+  :value (lambda () dbear-connect--current-params)
+  ["Connection"
+   ("n" "Name" "--name=" :class dbear-connect--option)
+   ("h" "Host" "--host=" :class dbear-connect--option)
+   ("P" "Port" "--port=" :class dbear-connect--option)
+   ("d" "Database" "--database=" :class dbear-connect--option)
+   ("u" "User" "--user=" :class dbear-connect--option)
+   ("p" "Password" "--password=" :class dbear-connect--option)]
+  ["Options"
+   ("s" "Save password" "--save-password" :class transient-switch)]
+  ["Actions"
+   ("c" "Connect" dbear-connect--do-connect)
+   ("t" "Test Connection" dbear-connect--test-connection)
+   ("q" "Back" transient-quit-one)])
+
 ;;; SQLite
 
 (transient-define-prefix dbear-connect-sqlite ()
@@ -266,6 +339,33 @@
     ("sqlite" (format "jdbc:sqlite:%s" database))
     (_ (format "%s://%s:%s/%s" driver host port database))))
 
+(defun dbear-connect--handle-driver-required (data conn-id display-name)
+  "Handle driver_required response DATA for CONN-ID with DISPLAY-NAME."
+  (let* ((driver-id (alist-get 'driver_id data))
+         (driver-name (alist-get 'driver_name data))
+         (artifacts (alist-get 'maven_artifacts data)))
+    (if (yes-or-no-p (format "Driver '%s' not installed. Download it? " driver-name))
+        (progn
+          (message "Downloading driver %s (this may take a moment)..." driver-name)
+          (dbear-core-download-driver
+           driver-id
+           :callback (lambda (response)
+                       (let* ((dl-data (alist-get 'data response))
+                              (status (alist-get 'status dl-data))
+                              (driver-path (alist-get 'driver_path dl-data)))
+                         (cond
+                          ((equal status "success")
+                           (message "Driver %s installed to %s. Retrying connection..." 
+                                    driver-name driver-path)
+                           (run-with-timer 0.5 nil #'dbear-connect--do-connect))
+                          ((equal status "partial_failure")
+                           (message "Some artifacts failed to download. Check logs."))
+                          (t
+                           (message "Driver download status: %s" status)))))
+           :error-callback (lambda (err)
+                             (message "Driver download failed: %s" err))))
+      (message "Connection cancelled - driver not available"))))
+
 (transient-define-suffix dbear-connect--do-connect ()
   "Connect to the database."
   :transient nil
@@ -296,20 +396,27 @@
      :password password
      :save-password save-password
      :callback (lambda (response)
-                 (let ((data (alist-get 'data response)))
-                   (puthash conn-id
-                            `((name . ,display-name)
-                              (driver . ,driver)
-                              (host . ,host)
-                              (port . ,port)
-                              (database . ,database)
-                              (user . ,user)
-                              (url . ,url)
-                              ,@data)
-                            dbear-connect--active-connections)
-                   (message "Connected to %s" display-name)
-                   (require 'dbear-browser)
-                   (dbear-browser-open conn-id)))
+                 (let* ((data (alist-get 'data response))
+                        (status (alist-get 'status data)))
+                   (cond
+                    ((equal status "driver_required")
+                     (dbear-connect--handle-driver-required data conn-id display-name))
+                    ((equal status "connected")
+                     (puthash conn-id
+                              `((name . ,display-name)
+                                (driver . ,driver)
+                                (host . ,host)
+                                (port . ,port)
+                                (database . ,database)
+                                (user . ,user)
+                                (url . ,url)
+                                ,@data)
+                              dbear-connect--active-connections)
+                     (message "Connected to %s" display-name)
+                     (require 'dbear-browser)
+                     (dbear-browser-open conn-id))
+                    (t
+                     (message "Connection response: %s" status)))))
      :error-callback (lambda (err)
                        (message "Connection failed: %s" err)))))
 
@@ -402,6 +509,59 @@
                                       (message "Connection failed: %s" err))))))
    :error-callback (lambda (err)
                      (message "Failed to load saved connection: %s" err))))
+
+;;; Connection Switching
+
+(defvar dbear-connect--current-connection nil
+  "Currently active connection ID for the current buffer context.")
+
+(defun dbear-connect-switch ()
+  "Switch to a different active connection."
+  (interactive)
+  (let ((connections (dbear-connect-list-active)))
+    (if (null connections)
+        (message "No active connections. Use M-x dbear-connect to create one.")
+      (let* ((choices (mapcar (lambda (id)
+                                (let ((info (dbear-connect-get-active id)))
+                                  (cons (format "%s [%s] %s"
+                                                (or (alist-get 'name info) id)
+                                                (upcase (or (alist-get 'driver info) "?"))
+                                                (or (alist-get 'database info) ""))
+                                        id)))
+                              connections))
+             (selection (completing-read "Switch to connection: " choices nil t))
+             (conn-id (cdr (assoc selection choices))))
+        (when conn-id
+          (setq dbear-connect--current-connection conn-id)
+          (message "Switched to: %s" (car (assoc selection choices)))
+          (require 'dbear-browser)
+          (dbear-browser-open conn-id))))))
+
+(defun dbear-connect-list ()
+  "Display a list of all active connections."
+  (interactive)
+  (let ((connections (dbear-connect-list-active)))
+    (if (null connections)
+        (message "No active connections")
+      (with-current-buffer (get-buffer-create "*DBear Connections*")
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (insert (propertize "Active Database Connections\n\n" 'face 'bold))
+          (dolist (id connections)
+            (let ((info (dbear-connect-get-active id)))
+              (insert (format "  %s %s\n"
+                              (if (equal id dbear-connect--current-connection)
+                                  "*" " ")
+                              (or (alist-get 'name info) id)))
+              (insert (format "    Driver: %s\n" (or (alist-get 'driver info) "?")))
+              (insert (format "    Host: %s:%s\n"
+                              (or (alist-get 'host info) "?")
+                              (or (alist-get 'port info) "?")))
+              (insert (format "    Database: %s\n" (or (alist-get 'database info) "?")))
+              (insert (format "    User: %s\n\n" (or (alist-get 'user info) "?")))))
+          (goto-char (point-min))
+          (special-mode))
+        (pop-to-buffer (current-buffer))))))
 
 (provide 'dbear-connect)
 ;;; dbear-connect.el ends here

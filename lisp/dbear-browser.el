@@ -110,6 +110,10 @@
     (define-key map "C" #'dbear-browser-open-query-new)
     (define-key map "g" #'dbear-browser-refresh)
     (define-key map "q" #'dbear-browser-quit)
+    ;; Connection management
+    (define-key map "s" #'dbear-browser-switch-connection)
+    (define-key map "d" #'dbear-browser-disconnect)
+    (define-key map "l" #'dbear-browser-list-connections)
     ;; Expand/collapse
     (define-key map (kbd "TAB") #'magit-section-toggle)
     map)
@@ -429,6 +433,26 @@
   (interactive)
   (require 'dbear-query)
   (dbear-query-open dbear-browser--connection-id t))
+
+;;; Connection Management
+
+(defun dbear-browser-switch-connection ()
+  "Switch to a different active connection."
+  (interactive)
+  (dbear-connect-switch))
+
+(defun dbear-browser-disconnect ()
+  "Disconnect the current connection."
+  (interactive)
+  (when (yes-or-no-p (format "Disconnect from %s? "
+                             (dbear-connection-database dbear-browser--connection-entity)))
+    (dbear-connect-disconnect dbear-browser--connection-id)
+    (kill-buffer)))
+
+(defun dbear-browser-list-connections ()
+  "List all active connections."
+  (interactive)
+  (dbear-connect-list))
 
 ;;; Bookmark Support
 

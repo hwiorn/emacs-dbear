@@ -6,14 +6,19 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.dbear.connection.ConnectionContext;
 import org.dbear.connection.ConnectionContext.ConnectionInfo;
+import org.dbear.driver.DriverDescriptor;
+import org.dbear.driver.MavenDownloader;
 import org.msgpack.jackson.dataformat.MessagePackFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.*;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class RequestHandler {
     private static final Logger log = LoggerFactory.getLogger(RequestHandler.class);
@@ -38,6 +43,26 @@ public class RequestHandler {
         String database = data.get("database").asText();
         String user = optionalString(data, "user");
         String password = optionalString(data, "password");
+        
+        DriverDescriptor driverDesc = connectionRegistry.driverRegistry().get(driver);
+        if (driverDesc == null) {
+            throw new SQLException("Unknown driver: " + driver);
+        }
+        
+        if (!connectionRegistry.driverRegistry().isDriverAvailable(driver)) {
+            ObjectNode result = mapper.createObjectNode();
+            result.put("status", "driver_required");
+            result.put("driver_id", driver);
+            result.put("driver_name", driverDesc.name());
+            
+            ArrayNode artifacts = mapper.createArrayNode();
+            for (String artifact : driverDesc.mavenArtifacts()) {
+                artifacts.add(artifact);
+            }
+            result.set("maven_artifacts", artifacts);
+            result.put("message", "Driver not installed: " + driverDesc.name());
+            return result;
+        }
         
         Map<String, String> properties = new HashMap<>();
         if (data.has("properties")) {
@@ -303,6 +328,110 @@ public class RequestHandler {
                 }
                 result.set("indexes", items);
             }
+            case "views" -> {
+                ArrayNode items = mapper.createArrayNode();
+                try (ResultSet rs = meta.getTables(catalog, schema, "%", new String[]{"VIEW"})) {
+                    while (rs.next()) {
+                        ObjectNode item = mapper.createObjectNode();
+                        item.put("catalog", rs.getString("TABLE_CAT"));
+                        item.put("schema", rs.getString("TABLE_SCHEM"));
+                        item.put("name", rs.getString("TABLE_NAME"));
+                        item.put("remarks", rs.getString("REMARKS"));
+                        items.add(item);
+                    }
+                }
+                result.set("views", items);
+            }
+            case "materialized_views" -> {
+                ArrayNode items = mapper.createArrayNode();
+                try (ResultSet rs = meta.getTables(catalog, schema, "%", new String[]{"MATERIALIZED VIEW"})) {
+                    while (rs.next()) {
+                        ObjectNode item = mapper.createObjectNode();
+                        item.put("catalog", rs.getString("TABLE_CAT"));
+                        item.put("schema", rs.getString("TABLE_SCHEM"));
+                        item.put("name", rs.getString("TABLE_NAME"));
+                        item.put("remarks", rs.getString("REMARKS"));
+                        items.add(item);
+                    }
+                }
+                result.set("materialized_views", items);
+            }
+            case "primary_keys" -> {
+                ArrayNode items = mapper.createArrayNode();
+                try (ResultSet rs = meta.getPrimaryKeys(catalog, schema, table)) {
+                    while (rs.next()) {
+                        ObjectNode item = mapper.createObjectNode();
+                        item.put("catalog", rs.getString("TABLE_CAT"));
+                        item.put("schema", rs.getString("TABLE_SCHEM"));
+                        item.put("table", rs.getString("TABLE_NAME"));
+                        item.put("column", rs.getString("COLUMN_NAME"));
+                        item.put("key_seq", rs.getInt("KEY_SEQ"));
+                        item.put("pk_name", rs.getString("PK_NAME"));
+                        items.add(item);
+                    }
+                }
+                result.set("primary_keys", items);
+            }
+            case "foreign_keys" -> {
+                ArrayNode items = mapper.createArrayNode();
+                try (ResultSet rs = meta.getImportedKeys(catalog, schema, table)) {
+                    while (rs.next()) {
+                        ObjectNode item = mapper.createObjectNode();
+                        item.put("pk_catalog", rs.getString("PKTABLE_CAT"));
+                        item.put("pk_schema", rs.getString("PKTABLE_SCHEM"));
+                        item.put("pk_table", rs.getString("PKTABLE_NAME"));
+                        item.put("pk_column", rs.getString("PKCOLUMN_NAME"));
+                        item.put("fk_catalog", rs.getString("FKTABLE_CAT"));
+                        item.put("fk_schema", rs.getString("FKTABLE_SCHEM"));
+                        item.put("fk_table", rs.getString("FKTABLE_NAME"));
+                        item.put("fk_column", rs.getString("FKCOLUMN_NAME"));
+                        item.put("key_seq", rs.getInt("KEY_SEQ"));
+                        item.put("fk_name", rs.getString("FK_NAME"));
+                        item.put("pk_name", rs.getString("PK_NAME"));
+                        items.add(item);
+                    }
+                }
+                result.set("foreign_keys", items);
+            }
+            case "procedures" -> {
+                ArrayNode items = mapper.createArrayNode();
+                try (ResultSet rs = meta.getProcedures(catalog, schema, "%")) {
+                    while (rs.next()) {
+                        ObjectNode item = mapper.createObjectNode();
+                        item.put("catalog", rs.getString("PROCEDURE_CAT"));
+                        item.put("schema", rs.getString("PROCEDURE_SCHEM"));
+                        item.put("name", rs.getString("PROCEDURE_NAME"));
+                        item.put("remarks", rs.getString("REMARKS"));
+                        int type = rs.getInt("PROCEDURE_TYPE");
+                        item.put("type", type == DatabaseMetaData.procedureReturnsResult ? "function" : "procedure");
+                        items.add(item);
+                    }
+                }
+                result.set("procedures", items);
+            }
+            case "functions" -> {
+                ArrayNode items = mapper.createArrayNode();
+                try (ResultSet rs = meta.getFunctions(catalog, schema, "%")) {
+                    while (rs.next()) {
+                        ObjectNode item = mapper.createObjectNode();
+                        item.put("catalog", rs.getString("FUNCTION_CAT"));
+                        item.put("schema", rs.getString("FUNCTION_SCHEM"));
+                        item.put("name", rs.getString("FUNCTION_NAME"));
+                        item.put("remarks", rs.getString("REMARKS"));
+                        items.add(item);
+                    }
+                }
+                result.set("functions", items);
+            }
+            case "table_types" -> {
+                ArrayNode items = mapper.createArrayNode();
+                try (ResultSet rs = meta.getTableTypes()) {
+                    while (rs.next()) {
+                        items.add(rs.getString("TABLE_TYPE"));
+                    }
+                }
+                result.set("table_types", items);
+            }
         }
         
         return result;
@@ -503,5 +632,121 @@ public class RequestHandler {
     
     private String optionalString(JsonNode data, String field) {
         return data.has(field) && !data.get(field).isNull() ? data.get(field).asText() : null;
+    }
+    
+    public JsonNode handleCheckDriver(JsonNode data) {
+        String driverId = data.get("driver_id").asText();
+        DriverDescriptor driver = connectionRegistry.driverRegistry().get(driverId);
+        
+        ObjectNode result = mapper.createObjectNode();
+        result.put("driver_id", driverId);
+        
+        if (driver == null) {
+            result.put("found", false);
+            result.put("installed", false);
+            return result;
+        }
+        
+        result.put("found", true);
+        result.put("name", driver.name());
+        result.put("installed", driver.isLoaded());
+        result.put("version", driver.version());
+        
+        ArrayNode artifacts = mapper.createArrayNode();
+        for (String artifact : driver.mavenArtifacts()) {
+            ObjectNode artifactNode = mapper.createObjectNode();
+            artifactNode.put("coordinate", artifact);
+            artifacts.add(artifactNode);
+        }
+        result.set("maven_artifacts", artifacts);
+        
+        return result;
+    }
+    
+    public JsonNode handleDownloadDriver(JsonNode data) throws Exception {
+        String driverId = data.get("driver_id").asText();
+        DriverDescriptor driver = connectionRegistry.driverRegistry().get(driverId);
+        
+        if (driver == null) {
+            throw new IllegalArgumentException("Unknown driver: " + driverId);
+        }
+        
+        Path driverPath = Paths.get(System.getProperty("user.home"), ".dbear", "drivers");
+        MavenDownloader downloader = new MavenDownloader(driverPath);
+        
+        ObjectNode result = mapper.createObjectNode();
+        result.put("driver_id", driverId);
+        
+        ArrayNode downloadedArtifacts = mapper.createArrayNode();
+        AtomicReference<Exception> downloadError = new AtomicReference<>();
+        
+        for (String artifact : driver.mavenArtifacts()) {
+            if (downloader.isDownloaded(artifact)) {
+                ObjectNode artifactNode = mapper.createObjectNode();
+                artifactNode.put("coordinate", artifact);
+                artifactNode.put("status", "already_exists");
+                downloadedArtifacts.add(artifactNode);
+                continue;
+            }
+            
+            Path downloaded = downloader.download(artifact, (progress, error) -> {
+                if (error != null) {
+                    downloadError.set(error);
+                }
+                log.info("Download progress: {} - {}%", progress.artifact(), progress.percent());
+            });
+            
+            ObjectNode artifactNode = mapper.createObjectNode();
+            artifactNode.put("coordinate", artifact);
+            if (downloaded != null) {
+                artifactNode.put("status", "downloaded");
+                artifactNode.put("path", downloaded.toString());
+            } else {
+                artifactNode.put("status", "failed");
+                if (downloadError.get() != null) {
+                    artifactNode.put("error", downloadError.get().getMessage());
+                }
+            }
+            downloadedArtifacts.add(artifactNode);
+        }
+        
+        result.set("artifacts", downloadedArtifacts);
+        
+        boolean allSuccess = true;
+        for (int i = 0; i < downloadedArtifacts.size(); i++) {
+            String status = downloadedArtifacts.get(i).get("status").asText();
+            if (!"downloaded".equals(status) && !"already_exists".equals(status)) {
+                allSuccess = false;
+                break;
+            }
+        }
+        
+        result.put("status", allSuccess ? "success" : "partial_failure");
+        result.put("driver_path", driverPath.toString());
+        
+        if (allSuccess) {
+            connectionRegistry.driverRegistry().setDriverPath(driverPath.toString());
+        }
+        
+        return result;
+    }
+    
+    public JsonNode handleListDrivers() {
+        ArrayNode drivers = mapper.createArrayNode();
+        for (DriverDescriptor driver : connectionRegistry.driverRegistry().list()) {
+            ObjectNode driverNode = mapper.createObjectNode();
+            driverNode.put("id", driver.id());
+            driverNode.put("name", driver.name());
+            driverNode.put("version", driver.version());
+            driverNode.put("class_name", driver.className());
+            driverNode.put("default_port", driver.defaultPort());
+            driverNode.put("url_template", driver.urlTemplate());
+            driverNode.put("installed", driver.isLoaded());
+            drivers.add(driverNode);
+        }
+        
+        ObjectNode result = mapper.createObjectNode();
+        result.set("drivers", drivers);
+        return result;
     }
 }

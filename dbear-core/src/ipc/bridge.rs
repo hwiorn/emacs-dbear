@@ -15,6 +15,7 @@ pub struct BridgeManager {
     socket_client: Arc<RwLock<Option<SocketClient>>>,
     jar_path: String,
     driver_path: String,
+    dbeaver_plugins_path: Option<String>,
     socket_path: PathBuf,
     request_counter: Arc<RwLock<u64>>,
 }
@@ -28,9 +29,15 @@ impl BridgeManager {
             socket_client: Arc::new(RwLock::new(None)),
             jar_path,
             driver_path,
+            dbeaver_plugins_path: None,
             socket_path,
             request_counter: Arc::new(RwLock::new(0)),
         }
+    }
+    
+    pub fn with_dbeaver_plugins(mut self, path: String) -> Self {
+        self.dbeaver_plugins_path = Some(path);
+        self
     }
 
     pub fn socket_path(&self) -> &PathBuf {
@@ -48,8 +55,12 @@ impl BridgeManager {
         if bridge_guard.is_none() {
             tracing::info!("Starting Java bridge: {}", self.jar_path);
 
-            let bridge =
-                JavaBridge::spawn(&self.jar_path, &self.driver_path, &self.socket_path).await?;
+            let bridge = JavaBridge::spawn(
+                &self.jar_path, 
+                &self.driver_path, 
+                &self.socket_path,
+                self.dbeaver_plugins_path.as_deref(),
+            ).await?;
 
             *bridge_guard = Some(bridge);
             tracing::info!("Java bridge started successfully");
@@ -150,6 +161,28 @@ impl BridgeManager {
             }
             _ => Err(anyhow::anyhow!("Unexpected response type")),
         }
+    }
+
+    pub async fn check_driver(&self, driver_id: &str) -> Result<serde_json::Value> {
+        let data = serde_json::json!({ "driver_id": driver_id });
+        let response = self.database_request("check_driver", data).await?;
+        
+        if let Some(error) = response.error {
+            return Err(anyhow::anyhow!("{}: {}", error.code, error.message));
+        }
+        
+        Ok(response.data.unwrap_or(serde_json::json!({})))
+    }
+
+    pub async fn download_driver(&self, driver_id: &str) -> Result<serde_json::Value> {
+        let data = serde_json::json!({ "driver_id": driver_id });
+        let response = self.database_request("download_driver", data).await?;
+        
+        if let Some(error) = response.error {
+            return Err(anyhow::anyhow!("{}: {}", error.code, error.message));
+        }
+        
+        Ok(response.data.unwrap_or(serde_json::json!({})))
     }
 
     pub async fn connect(
