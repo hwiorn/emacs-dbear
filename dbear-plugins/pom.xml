@@ -49,6 +49,24 @@
         <module>dbear-plugin-denodo</module>
         <module>dbear-plugin-phoenix</module>
         <module>dbear-plugin-ocient</module>
+        <!-- Phase 3 - DB2 variants -->
+        <module>dbear-plugin-db2i</module>
+        <module>dbear-plugin-db2zos</module>
+        <!-- Phase 4 - Cloud & Analytics -->
+        <module>dbear-plugin-athena</module>
+        <module>dbear-plugin-databricks</module>
+        <module>dbear-plugin-spanner</module>
+        <module>dbear-plugin-hive</module>
+        <module>dbear-plugin-trino</module>
+        <!-- Phase 5 - Additional RDBMS -->
+        <module>dbear-plugin-hsqldb</module>
+        <module>dbear-plugin-firebird</module>
+        <module>dbear-plugin-informix</module>
+        <module>dbear-plugin-hana</module>
+        <module>dbear-plugin-teradata</module>
+        <module>dbear-plugin-vertica</module>
+        <module>dbear-plugin-netezza</module>
+        <module>dbear-plugin-exasol</module>
     </modules>
 
     <properties>
