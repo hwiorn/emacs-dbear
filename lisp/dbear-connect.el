@@ -177,6 +177,7 @@
            (unless dbear-connect--current-params
              (setq dbear-connect--current-params
                    '((driver . "postgresql")
+                     (name . "")
                      (host . "localhost")
                      (port . 5432)
                      (database . "postgres")
@@ -184,6 +185,7 @@
            (setf (alist-get 'driver dbear-connect--current-params) "postgresql")
            dbear-connect--current-params)
   ["PostgreSQL Connection"
+   ("n" "Name" "--name=" :class dbear-connect--option)
    ("h" "Host" "--host=" :class dbear-connect--option)
    ("P" "Port" "--port=" :class dbear-connect--option)
    ("d" "Database" "--database=" :class dbear-connect--option)
@@ -204,6 +206,7 @@
            (unless dbear-connect--current-params
              (setq dbear-connect--current-params
                    '((driver . "mysql")
+                     (name . "")
                      (host . "localhost")
                      (port . 3306)
                      (database . "mysql")
@@ -211,6 +214,7 @@
            (setf (alist-get 'driver dbear-connect--current-params) "mysql")
            dbear-connect--current-params)
   ["MySQL Connection"
+   ("n" "Name" "--name=" :class dbear-connect--option)
    ("h" "Host" "--host=" :class dbear-connect--option)
    ("P" "Port" "--port=" :class dbear-connect--option)
    ("d" "Database" "--database=" :class dbear-connect--option)
@@ -231,10 +235,12 @@
            (unless dbear-connect--current-params
              (setq dbear-connect--current-params
                    '((driver . "sqlite")
+                     (name . "")
                      (database . ":memory:"))))
            (setf (alist-get 'driver dbear-connect--current-params) "sqlite")
            dbear-connect--current-params)
   ["SQLite Connection"
+   ("n" "Name" "--name=" :class dbear-connect--option)
    ("f" "Database File" "--database=" :class dbear-connect--option
     :reader (lambda (_prompt _initial _history)
               (read-file-name "SQLite database: " nil nil nil
@@ -252,6 +258,14 @@
           (format-time-string "%Y%m%d%H%M%S")
           (random #xffff)))
 
+(defun dbear-connect--build-jdbc-url (driver host port database)
+  "Build JDBC URL from DRIVER, HOST, PORT, DATABASE."
+  (pcase driver
+    ("postgresql" (format "jdbc:postgresql://%s:%s/%s" host (or port 5432) database))
+    ("mysql" (format "jdbc:mysql://%s:%s/%s" host (or port 3306) database))
+    ("sqlite" (format "jdbc:sqlite:%s" database))
+    (_ (format "%s://%s:%s/%s" driver host port database))))
+
 (transient-define-suffix dbear-connect--do-connect ()
   "Connect to the database."
   :transient nil
@@ -260,13 +274,18 @@
          (save-password (member "--save-password" args))
          (params dbear-connect--current-params)
          (driver (alist-get 'driver params))
+         (name (alist-get 'name params))
          (host (alist-get 'host params))
          (port (alist-get 'port params))
          (database (alist-get 'database params))
          (user (alist-get 'user params))
          (password (alist-get 'password params))
-         (conn-id (dbear-connect--generate-id)))
-    (message "Connecting to %s..." database)
+         (conn-id (dbear-connect--generate-id))
+         (url (dbear-connect--build-jdbc-url driver host port database))
+         (display-name (if (and name (not (string-empty-p name)))
+                           name
+                         (or database conn-id))))
+    (message "Connecting to %s..." display-name)
     (dbear-core-connect
      :id conn-id
      :driver driver
@@ -278,8 +297,17 @@
      :save-password save-password
      :callback (lambda (response)
                  (let ((data (alist-get 'data response)))
-                   (puthash conn-id data dbear-connect--active-connections)
-                   (message "Connected to %s (id: %s)" database conn-id)
+                   (puthash conn-id
+                            `((name . ,display-name)
+                              (driver . ,driver)
+                              (host . ,host)
+                              (port . ,port)
+                              (database . ,database)
+                              (user . ,user)
+                              (url . ,url)
+                              ,@data)
+                            dbear-connect--active-connections)
+                   (message "Connected to %s" display-name)
                    (require 'dbear-browser)
                    (dbear-browser-open conn-id)))
      :error-callback (lambda (err)

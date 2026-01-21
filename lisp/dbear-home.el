@@ -239,14 +239,27 @@ If nil, uses the default logo in the assets directory."
         (insert "\n"))
       (insert "\n"))))
 
+(defun dbear-home--build-display-url (driver host port database)
+  "Build display URL from DRIVER, HOST, PORT, DATABASE."
+  (pcase driver
+    ("sqlite" database)
+    (_ (format "%s%s/%s"
+               host
+               (if (and port (not (equal port 0)) (not (equal port "")))
+                   (format ":%s" port)
+                 "")
+               database))))
+
 (defun dbear-home--insert-connection (conn-id)
   "Insert a connection entry for CONN-ID."
   (let* ((info (dbear-connect-get-active conn-id))
+         (name (or (alist-get 'name info) conn-id))
          (driver (or (alist-get 'driver info) "unknown"))
          (database (or (alist-get 'database info) "?"))
          (host (or (alist-get 'host info) "localhost"))
-         (port (or (alist-get 'port info) ""))
-         (user (or (alist-get 'user info) "")))
+         (port (alist-get 'port info))
+         (url (or (alist-get 'url info)
+                  (dbear-home--build-display-url driver host port database))))
     (magit-insert-section (dbear-home-connection-section conn-id
                            :connection-id conn-id
                            :driver driver
@@ -254,15 +267,11 @@ If nil, uses the default logo in the assets directory."
                            :host host
                            :port port)
       (magit-insert-heading
-        (format "  %s %s %s@%s%s/%s\n"
+        (format "  %s %s  %s  %s\n"
                 (propertize dbear-icon-connected 'face 'dbear-connected)
-                (propertize (upcase driver) 'face 'dbear-driver-face)
-                (if (string-empty-p user) "" user)
-                host
-                (if (or (null port) (equal port "") (equal port 0))
-                    ""
-                  (format ":%s" port))
-                (propertize database 'face 'dbear-database-name))))))
+                (propertize name 'face 'dbear-database-name)
+                (propertize (format "[%s]" (upcase driver)) 'face 'dbear-driver-face)
+                (propertize url 'face 'dbear-info))))))
 
 (defun dbear-home--insert-saved-connections ()
   "Insert the saved connections section."
@@ -284,18 +293,19 @@ If nil, uses the default logo in the assets directory."
          (name (or (alist-get 'name conn) id))
          (driver (or (alist-get 'driver conn) "unknown"))
          (host (or (alist-get 'host conn) "localhost"))
-         (database (or (alist-get 'database conn) "")))
+         (port (alist-get 'port conn))
+         (database (or (alist-get 'database conn) ""))
+         (url (dbear-home--build-display-url driver host port database)))
     (magit-insert-section (dbear-home-saved-connection-section id
                            :saved-id id
                            :name name
                            :driver driver)
       (magit-insert-heading
-        (format "  %s %s %s (%s/%s)\n"
+        (format "  %s %s  %s  %s\n"
                 (propertize dbear-icon-disconnected 'face 'dbear-disconnected)
-                (propertize (upcase driver) 'face 'dbear-driver-face)
                 (propertize name 'face 'dbear-database-name)
-                host
-                database)))))
+                (propertize (format "[%s]" (upcase driver)) 'face 'dbear-driver-face)
+                (propertize url 'face 'dbear-info))))))
 
 (defun dbear-home--insert-query-history ()
   "Insert the query history section."
