@@ -200,7 +200,7 @@ public interface DriverProvider {
 | Amazon Redshift | ⏳ Pending | Medium | PostgreSQL-based |
 | Google BigQuery | ⏳ Pending | Medium | ext.bigquery |
 | Snowflake | ⏳ Pending | Medium | ext.snowflake |
-| ClickHouse | ⏳ Pending | Medium | ext.clickhouse |
+| ClickHouse | ✅ Complete | Medium | ext.clickhouse |
 | Amazon Athena | ⏳ Pending | Medium | ext.athena |
 | Databricks | ⏳ Pending | Medium | ext.databricks |
 | Google Spanner | ⏳ Pending | Medium | ext.spanner |

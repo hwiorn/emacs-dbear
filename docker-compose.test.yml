@@ -90,9 +90,33 @@ services:
     volumes:
       - mssql_data:/var/opt/mssql
 
+  clickhouse:
+    image: clickhouse/clickhouse-server:24-alpine
+    container_name: dbear-test-clickhouse
+    environment:
+      CLICKHOUSE_DB: dbear_test
+      CLICKHOUSE_USER: dbear
+      CLICKHOUSE_PASSWORD: dbear_test
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8123/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+
 volumes:
   postgres_data:
   mysql_data:
   mariadb_data:
   oracle_data:
   mssql_data:
+  clickhouse_data:

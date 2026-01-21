@@ -63,7 +63,7 @@ start_containers() {
     while [ $attempt -le $max_attempts ]; do
         local all_healthy=true
         
-        for service in postgres mysql mariadb oracle mssql; do
+        for service in postgres mysql mariadb oracle mssql clickhouse; do
             local status=$(docker-compose -f docker-compose.test.yml ps -q $service 2>/dev/null)
             if [ -z "$status" ]; then
                 all_healthy=false
@@ -148,6 +148,9 @@ run_tests() {
                 ;;
             mssql)
                 test_mssql "$jdbc_jar" "$plugin_dir"
+                ;;
+            clickhouse)
+                test_clickhouse "$jdbc_jar" "$plugin_dir"
                 ;;
             *)
                 log_warn "Unknown plugin: $plugin"
@@ -267,7 +270,24 @@ test_mssql() {
     return ${PIPESTATUS[0]}
 }
 
-PLUGINS="sqlite,postgresql,mysql,oracle,mssql"
+test_clickhouse() {
+    local jdbc_jar="$1"
+    local plugin_dir="$2"
+    
+    log_info "  Testing ClickHouse..."
+    
+    java -jar "$jdbc_jar" \
+        --plugin-path "$plugin_dir" \
+        --test-connection "jdbc:clickhouse://localhost:8123/dbear_test" \
+        --test-user "dbear" \
+        --test-password "dbear_test" \
+        --test-query "SELECT version()" \
+        2>&1 | while read line; do echo "    $line"; done
+    
+    return ${PIPESTATUS[0]}
+}
+
+PLUGINS="sqlite,postgresql,mysql,oracle,mssql,clickhouse"
 KEEP_CONTAINERS=false
 VERBOSE=false
 
