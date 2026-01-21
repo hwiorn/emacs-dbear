@@ -12,7 +12,7 @@
                 embedded="true"
                 categories="sql,embedded"
                 description="SQLite JDBC driver">
-            <maven group="org.xerial" artifact="sqlite-jdbc" version="RELEASE"/>
+            <maven group="org.xerial" artifact="sqlite-jdbc" version="3.47.1.0"/>
             <parameters>
                 <parameter name="supports-references" value="true"/>
                 <parameter name="supports-struct-cache" value="false"/>

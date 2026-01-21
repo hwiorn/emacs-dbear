@@ -25,7 +25,7 @@
                 icon="icons/spanner_icon.png"
                 categories="sql,bigdata,cloud"
                 description="Google Spanner JDBC community (Topicus) driver (Deprecated, use the officially supported driver instead)">
-            <maven group="nl.topicus" artifact="spanner-jdbc" version="RELEASE"/>
+            <maven group="nl.topicus" artifact="spanner-jdbc" version="3.4.2"/>
             <parameters>
                 <parameter name="omit-catalog" value="true"/>
                 <parameter name="omit-schema" value="true"/>

@@ -201,7 +201,7 @@
                 categories="sql,cloud"
                 description="%driver.gcloudpg.description">
             <maven group="org.postgresql" artifact="postgresql" version="42.7.2"/>
-            <maven group="com.google.cloud.sql" artifact="postgres-socket-factory" version="RELEASE"/>
+            <maven group="com.google.cloud.sql" artifact="postgres-socket-factory" version="1.21.0"/>
             <properties>
                 <property name="loginTimeout" value="20"/>
                 <property name="connectTimeout" value="20"/>

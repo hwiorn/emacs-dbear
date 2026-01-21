@@ -36,7 +36,7 @@
         <dependency>
             <groupId>com.vertica.jdbc</groupId>
             <artifactId>vertica-jdbc</artifactId>
-            <version>RELEASE</version>
+            <version>24.3.0-0</version>
         </dependency>
 
         <!-- Logging -->

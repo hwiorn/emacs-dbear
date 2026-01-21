@@ -114,7 +114,7 @@
                 icon="icons/hsqldb_icon.png"
                 categories="sql"
                 description="HyperSQL DataBase - Server Mode">
-            <maven group="org.hsqldb" artifact="hsqldb" version="RELEASE"/>
+            <maven group="org.hsqldb" artifact="hsqldb" version="2.7.4"/>
             <parameters>
                 <parameter name="supports-scroll" value="true"/>
                 <parameter name="supports-limits" value="true"/>
@@ -132,7 +132,7 @@
                 embedded="true"
                 categories="sql,embedded"
                 description="HyperSQL DataBase - Embedded Mode">
-            <maven group="org.hsqldb" artifact="hsqldb" version="RELEASE"/>
+            <maven group="org.hsqldb" artifact="hsqldb" version="2.7.4"/>
             <properties>
                 <property name="shutdown" value="true"/>
             </properties>
@@ -162,7 +162,7 @@
                 icon="icons/intersystems_icon.png"
                 categories="sql,object"
                 description="InterSystems IRIS.">
-            <maven group="com.intersystems" artifact="intersystems-jdbc" version="RELEASE"/>
+            <maven group="com.intersystems" artifact="intersystems-jdbc" version="3.8.4"/>
         </driver>
 
         <driver id="ingres"
@@ -186,7 +186,7 @@
                 icon="icons/teradata_icon.png"
                 categories="sql,analytic"
                 description="Teradata JDBC Type 4 driver">
-            <maven group="com.teradata.jdbc" artifact="terajdbc" version="RELEASE"/>
+            <maven group="com.teradata.jdbc" artifact="terajdbc" version="20.00.00.15"/>
             <parameters>
                 <parameter name="supports-truncate" value="false"/>
                 <parameter name="supports-multiple-results" value="true"/>
@@ -204,7 +204,7 @@
                 embedded="true"
                 categories="embedded,file"
                 description="CsvJdbc driver for handling CSV files. Included in DBeaver Community Edition.">
-            <maven group="net.sourceforge.csvjdbc" artifact="csvjdbc" version="RELEASE"/>
+            <maven group="net.sourceforge.csvjdbc" artifact="csvjdbc" version="1.0.41"/>
             <properties>
                 <property name="separator" value=","/>
                 <property name="quotechar" value="&quot;"/>
@@ -233,7 +233,7 @@
                 embedded="true"
                 categories="embedded,file"
                 description="CsvJdbc driver for DBF files">
-            <maven group="net.sourceforge.csvjdbc" artifact="csvjdbc" version="RELEASE"/>
+            <maven group="net.sourceforge.csvjdbc" artifact="csvjdbc" version="1.0.41"/>
             <properties>
                 <property name="fileExtension" value=".dbf"/>
             </properties>
@@ -257,7 +257,7 @@
                 icon="icons/jdbcx_icon.png"
                 categories="codeql,graphql,prompt,prql,rest,script,shell,sql"
                 description="Extended JDBC driver for dynamic multi-language queries with optional bridge server for federated datasource connectivity.">
-            <maven group="io.github.jdbcx" artifact="jdbcx-driver" version="RELEASE"/>
+            <maven group="io.github.jdbcx" artifact="jdbcx-driver" version="0.7.0"/>
         </driver>
 
         <driver id="msaccess_ucanaccess"
@@ -268,7 +268,7 @@
                 embedded="true"
                 categories="sql,embedded,file"
                 description="Microsoft Access driver">
-            <maven group="net.sf.ucanaccess" artifact="ucanaccess" version="RELEASE"/>
+            <maven group="net.sf.ucanaccess" artifact="ucanaccess" version="5.0.1"/>
             <parameters>
                 <parameter name="identifier-quotes" value="[:]"/>
             </parameters>
@@ -291,7 +291,7 @@
                 icon="icons/nuodb_icon.png"
                 categories="sql,cloud"
                 description="NuoDB">
-            <maven group="com.nuodb.jdbc" artifact="nuodb-jdbc" version="RELEASE"/>
+            <maven group="com.nuodb.jdbc" artifact="nuodb-jdbc" version="24.0.0"/>
         </driver>
 
         <driver id="phoenix_hbase"
@@ -316,7 +316,7 @@
                 icon="icons/gemfire_icon.png"
                 categories="hadoop"
                 description="Pivotal GemfireXD">
-            <maven group="io.snappydata" artifact="gemfirexd-client" version="RELEASE"/>
+            <maven group="io.snappydata" artifact="gemfirexd-client" version="1.6.1"/>
         </driver>
 
         <driver id="snappydata_store_client"
@@ -337,8 +337,8 @@
                 icon="icons/spark_hive_icon.png"
                 categories="hadoop"
                 description="Spark Thrift Server connector">
-            <maven group="org.spark-project.hive" artifact="hive-jdbc" version="RELEASE"/>
-            <maven group="org.apache.hadoop" artifact="hadoop-core" version="RELEASE"/>
+            <maven group="org.spark-project.hive" artifact="hive-jdbc" version="1.2.1.spark2"/>
+            <maven group="org.apache.hadoop" artifact="hadoop-core" version="1.2.1"/>
             <parameters>
                 <parameter name="supports-truncate" value="false"/>
                 <parameter name="supports-references" value="false"/>
@@ -353,7 +353,7 @@
                 icon="icons/kyuubi_hive_icon.png"
                 categories="hadoop"
                 description="Kyuubi Thrift Server connector">
-            <maven group="org.apache.kyuubi" artifact="kyuubi-hive-jdbc-shaded" version="RELEASE"/>
+            <maven group="org.apache.kyuubi" artifact="kyuubi-hive-jdbc-shaded" version="1.10.0"/>
             <parameters>
                 <parameter name="supports-truncate" value="false"/>
                 <parameter name="supports-references" value="false"/>
@@ -367,7 +367,7 @@
                 icon="icons/drill_icon.png"
                 categories="hadoop"
                 description="Apache Drill JDBC">
-            <maven group="org.apache.drill.exec" artifact="drill-jdbc-all" version="RELEASE"/>
+            <maven group="org.apache.drill.exec" artifact="drill-jdbc-all" version="1.21.2"/>
             <parameters>
                 <parameter name="supports-truncate" value="false"/>
                 <parameter name="supports-references" value="false"/>
@@ -400,7 +400,7 @@
                 icon="icons/virtuoso_icon.png"
                 categories="sql,object"
                 description="OpenLink Virtuoso open source driver">
-            <maven group="com.openlinksw" artifact="virtjdbc4_3" version="RELEASE"/>
+            <maven group="com.openlinksw" artifact="virtjdbc4_3" version="3.124"/>
         </driver>
 
         <driver id="machbase"
@@ -410,7 +410,7 @@
                 default-port="5656"
                 categories="timeseries"
                 description="MACHBASE standard driver">
-            <maven group="com.machbase" artifact="machjdbc" version="RELEASE"/>
+            <maven group="com.machbase" artifact="machjdbc" version="8.0.0"/>
             <parameters>
                 <parameter name="supports-truncate" value="false"/>
             </parameters>
@@ -424,7 +424,7 @@
                 icon="icons/tdengine_icon.png"
                 categories="timeseries"
                 description="TDengine driver">
-            <maven group="com.taosdata.jdbc" artifact="taos-jdbcdriver" version="RELEASE"/>
+            <maven group="com.taosdata.jdbc" artifact="taos-jdbcdriver" version="3.3.5"/>
             <properties>
                 <property name="varcharAsString" value="true"/>
                 <property name="conmode" value="1"/>
@@ -444,7 +444,7 @@
                 icon="icons/tdengine_icon.png"
                 categories="timeseries"
                 description="TDengine Cloud driver">
-            <maven group="com.taosdata.jdbc" artifact="taos-jdbcdriver" version="RELEASE"/>
+            <maven group="com.taosdata.jdbc" artifact="taos-jdbcdriver" version="3.3.5"/>
             <parameters>
                 <parameter name="supports-truncate" value="false"/>
                 <parameter name="stored-quoted-case" value="lower"/>
@@ -479,7 +479,7 @@
                 icon="icons/orientdb_icon.png"
                 categories="graph"
                 description="OrientDB JDBC driver">
-            <maven group="com.orientechnologies" artifact="orientdb-jdbc" version="RELEASE"/>
+            <maven group="com.orientechnologies" artifact="orientdb-jdbc" version="3.2.32"/>
             <parameters>
                 <parameter name="supports-truncate" value="false"/>
             </parameters>
@@ -493,7 +493,7 @@
                 icon="icons/presto_icon.png"
                 categories="sql,bigdata,hadoop"
                 description="Facebook Presto (prestodb) JDBC driver">
-            <maven group="com.facebook.presto" artifact="presto-jdbc" version="RELEASE"/>
+            <maven group="com.facebook.presto" artifact="presto-jdbc" version="0.289"/>
             <parameters>
                 <parameter name="use-search-string-escape" value="true"/>
                 <parameter name="supports-ddl-transactions" value="false"/>
@@ -513,7 +513,7 @@
                 icon="icons/presto_icon.png"
                 categories="sql,bigdata,hadoop"
                 description="Community Presto (prestosql) JDBC driver, use Trino for newer releases">
-            <maven group="io.prestosql" artifact="presto-jdbc" version="RELEASE"/>
+            <maven group="io.prestosql" artifact="presto-jdbc" version="350"/>
             <parameters>
                 <parameter name="use-search-string-escape" value="true"/>
                 <parameter name="krb5.show-service" value="true"/>
@@ -529,7 +529,7 @@
                 icon="icons/trino_icon.png"
                 categories="sql,bigdata,hadoop"
                 description="Trino JDBC driver, newer replacement for PrestoSQL">
-            <maven group="io.trino" artifact="trino-jdbc" version="RELEASE"/>
+            <maven group="io.trino" artifact="trino-jdbc" version="465"/>
             <parameters>
                 <parameter name="read-only-meta-data" value="true"/>
                 <parameter name="use-search-string-escape" value="true"/>
@@ -557,7 +557,7 @@
                 icon="icons/solr_icon.png"
                 categories="fulltext"
                 description="Apache SolrJ JDBC driver">
-            <maven group="org.apache.solr" artifact="solr-solrj" version="RELEASE"/>
+            <maven group="org.apache.solr" artifact="solr-solrj" version="9.7.0"/>
             <parameters>
                 <parameter name="supports-truncate" value="false"/>
             </parameters>
@@ -587,7 +587,7 @@
                 icon="icons/monetdb_icon.png"
                 categories="sql,columns"
                 description="MonetDB JDBC driver">
-            <maven group="monetdb" artifact="monetdb-jdbc" version="RELEASE"/>
+            <maven group="monetdb" artifact="monetdb-jdbc" version="3.4"/>
         </driver>
 
         <driver id="dremio"
@@ -621,7 +621,7 @@
                 icon="icons/omnisci_icon.png"
                 categories="analytics,sql"
                 description="OmniSci (formerly MapD) SQL Analytics Engine">
-            <maven group="com.omnisci" artifact="omnisci-jdbc" version="RELEASE"/>
+            <maven group="com.omnisci" artifact="omnisci-jdbc" version="5.11.1"/>
         </driver>
 
         <driver id="cratedb"
@@ -632,7 +632,7 @@
                 icon="icons/cratedb_icon.png"
                 categories="sql"
                 description="CrateDB JDBC driver">
-            <maven group="io.crate" artifact="crate-jdbc" version="RELEASE"/>
+            <maven group="io.crate" artifact="crate-jdbc" version="2.7.0"/>
         </driver>
 
         <driver id="pervasive_jdbc"
@@ -652,7 +652,7 @@
                 icon="icons/sqream_icon.png"
                 categories="sql,analytic,columns"
                 description="SQream DB - SQL Data Warehouse">
-            <maven group="com.sqream" artifact="sqream-jdbc" version="RELEASE"/>
+            <maven group="com.sqream" artifact="sqream-jdbc" version="4.5.10"/>
         </driver>
 
         <driver id="apache_calcite_avatica"
@@ -682,8 +682,8 @@
                 icon="icons/apache_icon.png"
                 categories="sql"
                 description="Apache Kylin JDBC driver">
-            <maven group="org.apache.kylin" artifact="kylin-jdbc" version="RELEASE"/>
-            <maven group="javax.xml.bind" artifact="jaxb-api" version="RELEASE"/>
+            <maven group="org.apache.kylin" artifact="kylin-jdbc" version="5.0.1"/>
+            <maven group="javax.xml.bind" artifact="jaxb-api" version="2.3.1"/>
             <parameters>
                 <parameter name="stored-unquoted-case" value="mixed"/>
                 <parameter name="omit-catalog-name" value="true"/>

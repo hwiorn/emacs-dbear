@@ -29,7 +29,7 @@
                 icon="icons/h2gis_icon.png"
                 categories="spatial,sql,server"
                 description="H2GIS Server">
-            <maven group="org.orbisgis" artifact="h2gis" version="RELEASE"/>
+            <maven group="org.orbisgis" artifact="h2gis" version="2.2.0"/>
             <parameters>
                 <parameter name="query-get-active-db" value="SELECT SCHEMA()"/>
                 <parameter name="query-set-active-db" value="SET SCHEMA = ?"/>

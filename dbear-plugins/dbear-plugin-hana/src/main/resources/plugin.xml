@@ -12,7 +12,7 @@
                 icon="icons/sap_hana_icon.png"
                 categories="sql"
                 description="">
-            <maven group="com.sap.cloud.db.jdbc" artifact="ngdbc" version="RELEASE"/>
+            <maven group="com.sap.cloud.db.jdbc" artifact="ngdbc" version="2.21.16"/>
             <parameters>
                 <parameter name="split-procedures-and-functions" value="true"/>
                 <parameter name="query-get-active-db" value="SELECT CURRENT_SCHEMA FROM DUMMY"/>

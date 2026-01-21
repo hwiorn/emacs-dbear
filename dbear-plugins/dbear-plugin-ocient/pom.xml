@@ -36,7 +36,7 @@
         <dependency>
             <groupId>com.ocient</groupId>
             <artifactId>ocient-jdbc4</artifactId>
-            <version>RELEASE</version>
+            <version>3.1.0</version>
         </dependency>
 
         <!-- Logging -->

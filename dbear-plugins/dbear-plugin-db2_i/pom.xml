@@ -36,7 +36,7 @@
         <dependency>
             <groupId>net.sf.jt400</groupId>
             <artifactId>jt400</artifactId>
-            <version>RELEASE</version>
+            <version>20.0.7</version>
         </dependency>
 
         <!-- Logging -->

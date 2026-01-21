@@ -12,7 +12,7 @@
                 icon="icons/db2_i_icon.png"
                 categories="sql"
                 description="IBM Db2 driver for IBM i (replacement for iSeries and AS/400)">
-            <maven group="net.sf.jt400" artifact="jt400" version="RELEASE"/>
+            <maven group="net.sf.jt400" artifact="jt400" version="20.0.7"/>
             <properties>
                 <property name="translate binary" value="true"/>
             </properties>

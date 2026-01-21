@@ -12,7 +12,7 @@
                 icon="icons/cubrid_icon.png"
                 categories="sql"
                 description="CUBRID JDBC driver">
-            <maven group="cubrid" artifact="cubrid-jdbc" version="RELEASE"/>
+            <maven group="cubrid" artifact="cubrid-jdbc" version="11.3.0.0206"/>
             <properties>
                 <property name="altHosts" value=""/>
                 <property name="rcTime" value="600"/>

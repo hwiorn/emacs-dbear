@@ -13,7 +13,7 @@
                 icon="icons/tidb_icon.png"
                 categories="sql"
                 description="TiDB Driver (MySQL Connector/J 8.0)">
-            <maven group="com.mysql" artifact="mysql-connector-j" version="RELEASE"/>
+            <maven group="com.mysql" artifact="mysql-connector-j" version="9.1.0"/>
             <properties>
                 <property name="rewriteBatchedStatements" value="true"/>
                 <property name="loginTimeout" value="20000"/>

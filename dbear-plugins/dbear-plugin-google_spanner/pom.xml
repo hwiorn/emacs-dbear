@@ -41,7 +41,7 @@
         <dependency>
             <groupId>nl.topicus</groupId>
             <artifactId>spanner-jdbc</artifactId>
-            <version>RELEASE</version>
+            <version>3.4.2</version>
         </dependency>
 
         <!-- Logging -->
