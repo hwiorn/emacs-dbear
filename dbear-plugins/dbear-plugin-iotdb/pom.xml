@@ -1,47 +1,48 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+                             http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
         <groupId>org.dbear</groupId>
         <artifactId>dbear-plugins</artifactId>
         <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>dbear-plugin-iotdb</artifactId>
     <packaging>jar</packaging>
 
-    <name>DBear Apache IoTDB Plugin</name>
-    <description>Apache IoTDB time-series database plugin for DBear</description>
-
-    <properties>
-        <plugin.id>iotdb</plugin.id>
-        <plugin.class>org.dbear.plugin.iotdb.IoTDBPlugin</plugin.class>
-        <plugin.version>${project.version}</plugin.version>
-        <plugin.provider>DBear</plugin.provider>
-    </properties>
+    <name>DBear Plugin - IoTDB</name>
+    <description>Generic IoTDB JDBC connector</description>
 
     <dependencies>
+        <!-- DBear Plugin API -->
         <dependency>
             <groupId>org.dbear</groupId>
             <artifactId>dbear-plugin-api</artifactId>
+            <version>${project.version}</version>
         </dependency>
+
+        <!-- PF4J -->
         <dependency>
             <groupId>org.pf4j</groupId>
             <artifactId>pf4j</artifactId>
-            <scope>provided</scope>
         </dependency>
+
+        <!-- JDBC Drivers -->
+        <dependency>
+            <groupId>org.apache.iotdb</groupId>
+            <artifactId>iotdb-jdbc</artifactId>
+            <version>2.0.4</version>
+        </dependency>
+
+        <!-- Logging -->
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
-        </dependency>
-        
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
         </dependency>
     </dependencies>
 
@@ -49,14 +50,18 @@
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <configuration>
                     <archive>
                         <manifestEntries>
-                            <Plugin-Id>${plugin.id}</Plugin-Id>
-                            <Plugin-Class>${plugin.class}</Plugin-Class>
-                            <Plugin-Version>${plugin.version}</Plugin-Version>
-                            <Plugin-Provider>${plugin.provider}</Plugin-Provider>
+                            <Plugin-Id>iotdb</Plugin-Id>
+                            <Plugin-Version>${project.version}</Plugin-Version>
+                            <Plugin-Provider>DBear</Plugin-Provider>
+                            <Plugin-Class>org.dbear.plugin.iotdb.IoTDBPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

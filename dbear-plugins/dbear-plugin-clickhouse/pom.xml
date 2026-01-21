@@ -1,54 +1,58 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+                             http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
         <groupId>org.dbear</groupId>
         <artifactId>dbear-plugins</artifactId>
         <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>dbear-plugin-clickhouse</artifactId>
     <packaging>jar</packaging>
 
-    <name>DBear ClickHouse Plugin</name>
-    <description>ClickHouse plugin for DBear using system.* metadata tables</description>
-
-    <properties>
-        <plugin.id>clickhouse</plugin.id>
-        <plugin.class>org.dbear.plugin.clickhouse.ClickHousePlugin</plugin.class>
-        <plugin.version>${project.version}</plugin.version>
-        <plugin.provider>DBear</plugin.provider>
-    </properties>
+    <name>DBear Plugin - ClickHouse</name>
+    <description>Clickhouse</description>
 
     <dependencies>
+        <!-- DBear Plugin API -->
         <dependency>
             <groupId>org.dbear</groupId>
             <artifactId>dbear-plugin-api</artifactId>
+            <version>${project.version}</version>
         </dependency>
+
+        <!-- PF4J -->
         <dependency>
             <groupId>org.pf4j</groupId>
             <artifactId>pf4j</artifactId>
-            <scope>provided</scope>
         </dependency>
+
+        <!-- JDBC Drivers -->
         <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
+            <groupId>ru.yandex.clickhouse</groupId>
+            <artifactId>clickhouse-jdbc</artifactId>
+            <version>0.3.2</version>
         </dependency>
-        
         <dependency>
             <groupId>com.clickhouse</groupId>
             <artifactId>clickhouse-jdbc</artifactId>
-            <version>0.6.0</version>
-            <classifier>all</classifier>
-            <scope>test</scope>
+            <version>0.9.5</version>
         </dependency>
         <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
+            <groupId>org.apache.httpcomponents.client5</groupId>
+            <artifactId>httpclient5</artifactId>
+            <version>5.4.4</version>
+        </dependency>
+
+        <!-- Logging -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
         </dependency>
     </dependencies>
 
@@ -56,14 +60,18 @@
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <configuration>
                     <archive>
                         <manifestEntries>
-                            <Plugin-Id>${plugin.id}</Plugin-Id>
-                            <Plugin-Class>${plugin.class}</Plugin-Class>
-                            <Plugin-Version>${plugin.version}</Plugin-Version>
-                            <Plugin-Provider>${plugin.provider}</Plugin-Provider>
+                            <Plugin-Id>clickhouse</Plugin-Id>
+                            <Plugin-Version>${project.version}</Plugin-Version>
+                            <Plugin-Provider>DBear</Plugin-Provider>
+                            <Plugin-Class>org.dbear.plugin.clickhouse.ClickHousePlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

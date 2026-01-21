@@ -1,53 +1,48 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+                             http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
         <groupId>org.dbear</groupId>
         <artifactId>dbear-plugins</artifactId>
         <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>dbear-plugin-sqlite</artifactId>
     <packaging>jar</packaging>
 
-    <name>DBear SQLite Plugin</name>
-    <description>SQLite database plugin for DBear using sqlite_master metadata</description>
-
-    <properties>
-        <plugin.id>sqlite</plugin.id>
-        <plugin.class>org.dbear.plugin.sqlite.SQLitePlugin</plugin.class>
-        <plugin.version>${project.version}</plugin.version>
-        <plugin.provider>DBear</plugin.provider>
-    </properties>
+    <name>DBear Plugin - SQLite</name>
+    <description>SQLite</description>
 
     <dependencies>
+        <!-- DBear Plugin API -->
         <dependency>
             <groupId>org.dbear</groupId>
             <artifactId>dbear-plugin-api</artifactId>
+            <version>${project.version}</version>
         </dependency>
+
+        <!-- PF4J -->
         <dependency>
             <groupId>org.pf4j</groupId>
             <artifactId>pf4j</artifactId>
-            <scope>provided</scope>
         </dependency>
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-        </dependency>
-        
+
+        <!-- JDBC Drivers -->
         <dependency>
             <groupId>org.xerial</groupId>
             <artifactId>sqlite-jdbc</artifactId>
-            <version>3.45.0.0</version>
-            <scope>test</scope>
+            <version>RELEASE</version>
         </dependency>
+
+        <!-- Logging -->
         <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
         </dependency>
     </dependencies>
 
@@ -55,14 +50,18 @@
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <configuration>
                     <archive>
                         <manifestEntries>
-                            <Plugin-Id>${plugin.id}</Plugin-Id>
-                            <Plugin-Class>${plugin.class}</Plugin-Class>
-                            <Plugin-Version>${plugin.version}</Plugin-Version>
-                            <Plugin-Provider>${plugin.provider}</Plugin-Provider>
+                            <Plugin-Id>sqlite</Plugin-Id>
+                            <Plugin-Version>${project.version}</Plugin-Version>
+                            <Plugin-Provider>DBear</Plugin-Provider>
+                            <Plugin-Class>org.dbear.plugin.sqlite.SQLitePlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>
