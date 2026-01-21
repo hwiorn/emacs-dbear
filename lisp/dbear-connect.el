@@ -333,5 +333,47 @@
    :error-callback (lambda (err)
                      (message "Disconnect failed: %s" err))))
 
+(defun dbear-connect-from-saved (saved-id)
+  "Connect using saved connection SAVED-ID."
+  (interactive
+   (list (completing-read "Connect saved: "
+                          (mapcar (lambda (c) (alist-get 'id c))
+                                  dbear-connect--saved-connections-cache)
+                          nil t)))
+  (dbear-core-get-saved-connection
+   saved-id
+   :callback (lambda (response)
+               (let* ((data (alist-get 'data response))
+                      (driver (alist-get 'driver data))
+                      (host (alist-get 'host data))
+                      (port (alist-get 'port data))
+                      (database (alist-get 'database data))
+                      (user (alist-get 'user data)))
+                 (setq dbear-connect--current-params
+                       `((driver . ,driver)
+                         (host . ,host)
+                         (port . ,port)
+                         (database . ,database)
+                         (user . ,user)))
+                 (let ((password (read-passwd (format "Password for %s@%s: " user host))))
+                   (dbear-core-connect
+                    :id saved-id
+                    :driver driver
+                    :host host
+                    :port port
+                    :database database
+                    :user user
+                    :password password
+                    :callback (lambda (resp)
+                                (let ((conn-data (alist-get 'data resp)))
+                                  (puthash saved-id conn-data dbear-connect--active-connections)
+                                  (message "Connected to %s" database)
+                                  (require 'dbear-browser)
+                                  (dbear-browser-open saved-id)))
+                    :error-callback (lambda (err)
+                                      (message "Connection failed: %s" err))))))
+   :error-callback (lambda (err)
+                     (message "Failed to load saved connection: %s" err))))
+
 (provide 'dbear-connect)
 ;;; dbear-connect.el ends here

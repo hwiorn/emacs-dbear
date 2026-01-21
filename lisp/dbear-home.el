@@ -22,6 +22,10 @@
 (declare-function dbear-connect-disconnect "dbear-connect")
 (declare-function dbear-browser-open "dbear-browser")
 (declare-function dbear-core-running-p "dbear-core")
+(declare-function dbear-core-list-saved-connections "dbear-core")
+(declare-function dbear-core-get-history "dbear-core")
+(declare-function dbear-query-open "dbear-query")
+(declare-function dbear-query-execute-sql "dbear-query")
 
 ;;; Customization
 
@@ -40,6 +44,21 @@
 If nil, uses the default logo in the assets directory."
   :type '(choice (const :tag "Default" nil)
                  (file :tag "Custom path"))
+  :group 'dbear-home)
+
+(defcustom dbear-home-history-limit 10
+  "Maximum number of recent queries to show on home screen."
+  :type 'integer
+  :group 'dbear-home)
+
+(defcustom dbear-home-show-saved-connections t
+  "Whether to show saved connections section."
+  :type 'boolean
+  :group 'dbear-home)
+
+(defcustom dbear-home-show-query-history t
+  "Whether to show query history section."
+  :type 'boolean
   :group 'dbear-home)
 
 ;;; ASCII Logo
@@ -85,10 +104,28 @@ If nil, uses the default logo in the assets directory."
    (driver :initarg :driver))
   "Section representing a saved connection.")
 
+(defclass dbear-home-history-section (magit-section)
+  ()
+  "Section containing query history.")
+
+(defclass dbear-home-history-item-section (magit-section)
+  ((query-id :initarg :query-id)
+   (sql :initarg :sql)
+   (connection-id :initarg :connection-id)
+   (executed-at :initarg :executed-at)
+   (duration-ms :initarg :duration-ms))
+  "Section representing a query history item.")
+
 ;;; Buffer Variables
 
 (defvar-local dbear-home--refresh-timer nil
   "Timer for auto-refresh.")
+
+(defvar dbear-home--saved-connections-cache nil
+  "Cache of saved connections from backend.")
+
+(defvar dbear-home--history-cache nil
+  "Cache of query history from backend.")
 
 ;;; Mode Definition
 
@@ -229,13 +266,78 @@ If nil, uses the default logo in the assets directory."
 
 (defun dbear-home--insert-saved-connections ()
   "Insert the saved connections section."
-  ;; TODO: Implement saved connections from backend
-  (magit-insert-section (dbear-home-saved-section)
-    (magit-insert-heading
-      (propertize "Saved Connections" 'face 'dbear-header))
-    (insert "  ")
-    (insert (propertize "No saved connections" 'face 'dbear-info))
-    (insert "\n\n")))
+  (when dbear-home-show-saved-connections
+    (magit-insert-section (dbear-home-saved-section)
+      (magit-insert-heading
+        (propertize "Saved Connections" 'face 'dbear-header))
+      (if dbear-home--saved-connections-cache
+          (dolist (conn dbear-home--saved-connections-cache)
+            (dbear-home--insert-saved-connection conn))
+        (insert "  ")
+        (insert (propertize "No saved connections" 'face 'dbear-info))
+        (insert "\n"))
+      (insert "\n"))))
+
+(defun dbear-home--insert-saved-connection (conn)
+  "Insert a saved connection entry for CONN."
+  (let* ((id (alist-get 'id conn))
+         (name (or (alist-get 'name conn) id))
+         (driver (or (alist-get 'driver conn) "unknown"))
+         (host (or (alist-get 'host conn) "localhost"))
+         (database (or (alist-get 'database conn) "")))
+    (magit-insert-section (dbear-home-saved-connection-section id
+                           :saved-id id
+                           :name name
+                           :driver driver)
+      (magit-insert-heading
+        (format "  %s %s %s (%s/%s)\n"
+                (propertize dbear-icon-disconnected 'face 'dbear-disconnected)
+                (propertize (upcase driver) 'face 'dbear-driver-face)
+                (propertize name 'face 'dbear-database-name)
+                host
+                database)))))
+
+(defun dbear-home--insert-query-history ()
+  "Insert the query history section."
+  (when dbear-home-show-query-history
+    (magit-insert-section (dbear-home-history-section)
+      (magit-insert-heading
+        (propertize "Recent Queries" 'face 'dbear-header))
+      (if dbear-home--history-cache
+          (let ((count 0))
+            (dolist (item dbear-home--history-cache)
+              (when (< count dbear-home-history-limit)
+                (dbear-home--insert-history-item item)
+                (cl-incf count))))
+        (insert "  ")
+        (insert (propertize "No query history" 'face 'dbear-info))
+        (insert "\n"))
+      (insert "\n"))))
+
+(defun dbear-home--insert-history-item (item)
+  "Insert a query history ITEM."
+  (let* ((id (alist-get 'id item))
+         (sql (alist-get 'sql item))
+         (conn-id (alist-get 'connection_id item))
+         (executed-at (alist-get 'executed_at item))
+         (duration-ms (alist-get 'duration_ms item))
+         (truncated-sql (if (> (length sql) 60)
+                            (concat (substring sql 0 57) "...")
+                          sql))
+         (single-line-sql (replace-regexp-in-string "[\n\r\t]+" " " truncated-sql)))
+    (magit-insert-section (dbear-home-history-item-section id
+                           :query-id id
+                           :sql sql
+                           :connection-id conn-id
+                           :executed-at executed-at
+                           :duration-ms duration-ms)
+      (magit-insert-heading
+        (format "  %s %s %s\n"
+                (propertize (or conn-id "?") 'face 'dbear-info)
+                (propertize single-line-sql 'face 'font-lock-string-face)
+                (if duration-ms
+                    (propertize (format "(%dms)" duration-ms) 'face 'dbear-info)
+                  ""))))))
 
 ;;; Footer / Commands
 
@@ -288,12 +390,12 @@ If nil, uses the default logo in the assets directory."
     (dbear-home--insert-logo)
     (dbear-home--insert-header)
     (dbear-home--insert-connections)
-    ;; (dbear-home--insert-saved-connections)
+    (dbear-home--insert-saved-connections)
+    (dbear-home--insert-query-history)
     (dbear-home--insert-status)
     (dbear-home--insert-commands)
     (goto-char (point-min))
-    ;; Move to first connection if available
-    (when (re-search-forward "^  ●" nil t)
+    (when (re-search-forward "^  [●○]" nil t)
       (beginning-of-line))))
 
 (defun dbear-home--revert (_ignore-auto _noconfirm)
@@ -310,7 +412,9 @@ If nil, uses the default logo in the assets directory."
     (with-current-buffer buf
       (unless (eq major-mode 'dbear-home-mode)
         (dbear-home-mode))
-      (dbear-home--render))
+      (dbear-home--render)
+      (dbear-home--load-saved-connections)
+      (dbear-home--load-query-history))
     (pop-to-buffer-same-window buf)))
 
 (defun dbear-home-refresh ()
@@ -320,11 +424,40 @@ If nil, uses the default logo in the assets directory."
     (dbear-home--render)))
 
 (defun dbear-home-hard-refresh ()
-  "Hard refresh - reload connections from backend."
+  "Hard refresh - reload connections and history from backend."
   (interactive)
-  ;; TODO: Reload saved connections from backend
-  (dbear-home-refresh)
-  (message "Refreshed"))
+  (dbear-home--load-saved-connections)
+  (dbear-home--load-query-history)
+  (message "Loading data from backend..."))
+
+(defun dbear-home--load-saved-connections ()
+  "Load saved connections from Rust backend."
+  (require 'dbear-core)
+  (when (ignore-errors (dbear-core-running-p))
+    (dbear-core-list-saved-connections
+     :callback (lambda (response)
+                 (let ((data (alist-get 'data response)))
+                   (setq dbear-home--saved-connections-cache
+                         (alist-get 'connections data))
+                   (when (eq major-mode 'dbear-home-mode)
+                     (dbear-home-refresh))))
+     :error-callback (lambda (err)
+                       (message "Failed to load saved connections: %s" err)))))
+
+(defun dbear-home--load-query-history ()
+  "Load query history from Rust backend."
+  (require 'dbear-core)
+  (when (ignore-errors (dbear-core-running-p))
+    (dbear-core-get-history
+     :limit dbear-home-history-limit
+     :callback (lambda (response)
+                 (let ((data (alist-get 'data response)))
+                   (setq dbear-home--history-cache
+                         (alist-get 'history data))
+                   (when (eq major-mode 'dbear-home-mode)
+                     (dbear-home-refresh))))
+     :error-callback (lambda (err)
+                       (message "Failed to load query history: %s" err)))))
 
 ;;; Commands
 
@@ -341,13 +474,25 @@ If nil, uses the default logo in the assets directory."
   (dbear-connect))
 
 (defun dbear-home-open-connection ()
-  "Open the selected connection in the browser."
+  "Open the selected connection in the browser or connect saved connection."
   (interactive)
-  (when-let* ((section (magit-current-section))
-              (conn-id (and (cl-typep section 'dbear-home-connection-section)
-                            (oref section connection-id))))
-    (require 'dbear-browser)
-    (dbear-browser-open conn-id)))
+  (when-let* ((section (magit-current-section)))
+    (cond
+     ((cl-typep section 'dbear-home-connection-section)
+      (require 'dbear-browser)
+      (dbear-browser-open (oref section connection-id)))
+     ((cl-typep section 'dbear-home-saved-connection-section)
+      (dbear-home--connect-saved (oref section saved-id)))
+     ((cl-typep section 'dbear-home-history-item-section)
+      (dbear-home--execute-history-item section))
+     (t
+      (message "Select a connection or saved connection first")))))
+
+(defun dbear-home--connect-saved (saved-id)
+  "Connect to saved connection SAVED-ID."
+  (require 'dbear-connect)
+  (message "Connecting to %s..." saved-id)
+  (dbear-connect-from-saved saved-id))
 
 (defun dbear-home-disconnect ()
   "Disconnect the selected connection."
@@ -384,13 +529,30 @@ If nil, uses the default logo in the assets directory."
       (message "No connection selected")))))
 
 (defun dbear-home-open-sql ()
-  "Open SQL editor for the selected connection."
+  "Open SQL editor for the selected connection or re-execute history item."
   (interactive)
-  (when-let* ((section (magit-current-section))
-              (conn-id (and (cl-typep section 'dbear-home-connection-section)
-                            (oref section connection-id))))
-    (require 'dbear-query)
-    (dbear-query-open conn-id)))
+  (when-let* ((section (magit-current-section)))
+    (cond
+     ((cl-typep section 'dbear-home-connection-section)
+      (require 'dbear-query)
+      (dbear-query-open (oref section connection-id)))
+     ((cl-typep section 'dbear-home-history-item-section)
+      (dbear-home--execute-history-item section))
+     (t
+      (message "Select a connection or history item first")))))
+
+(defun dbear-home--execute-history-item (section)
+  "Execute the SQL from history SECTION."
+  (let ((sql (oref section sql))
+        (conn-id (oref section connection-id)))
+    (if conn-id
+        (progn
+          (require 'dbear-query)
+          (dbear-query-open conn-id)
+          (with-current-buffer (current-buffer)
+            (goto-char (point-max))
+            (insert sql)))
+      (message "No connection associated with this query"))))
 
 (defun dbear-home-help ()
   "Show help for DBear home screen."
