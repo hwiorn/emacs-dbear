@@ -1,44 +1,44 @@
 package org.dbear.plugin.questdb;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
 import org.pf4j.Extension;
 
+import java.util.Map;
+
 @Extension
 public class QuestDBDriverProvider implements DriverProvider {
+
     @Override
     public String getDriverId() {
         return "questdb";
     }
 
     @Override
-    public String getDriverName() {
-        return "QuestDB";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("questdb")
+            .name("QuestDB")
+            .driverClass("io.questdb.jdbc.QuestDBDriver")
+            .defaultPort(8812)
+            .urlTemplate("jdbc:questdb://{host}:{port}/{database}")
+            .sampleUrl("jdbc:questdb://localhost:8812/mydb")
+            .category("TimeSeries")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public String getDriverClassName() {
-        return "org.postgresql.Driver";
-    }
-
-    @Override
-    public String getUrlTemplate() {
-        return "jdbc:postgresql://{host}:{port}/{database}";
-    }
-
-    @Override
-    public int getDefaultPort() {
-        return 8812;
-    }
-
-    @Override
-    public String getSampleUrl() {
-        return "jdbc:postgresql://localhost:8812/qdb";
-    }
-
-    @Override
-    public String[] getMavenCoordinates() {
-        return new String[]{
-            "org.postgresql:postgresql:RELEASE[42.7.2]"
-        };
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }

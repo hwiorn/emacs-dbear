@@ -1,44 +1,44 @@
 package org.dbear.plugin.nuodb;
 
+import org.dbear.plugin.api.DriverInfo;
 import org.dbear.plugin.api.DriverProvider;
 import org.pf4j.Extension;
 
+import java.util.Map;
+
 @Extension
 public class NuoDBDriverProvider implements DriverProvider {
+
     @Override
     public String getDriverId() {
         return "nuodb";
     }
 
     @Override
-    public String getDriverName() {
-        return "NuoDB";
+    public DriverInfo getDriverInfo() {
+        return DriverInfo.builder()
+            .id("nuodb")
+            .name("NuoDB")
+            .driverClass("com.nuodb.jdbc.Driver")
+            .defaultPort(48004)
+            .urlTemplate("jdbc:com.nuodb://{host}:{port}/{database}")
+            .sampleUrl("jdbc:com.nuodb://localhost:48004/mydb")
+            .category("NewSQL")
+            .supportsSchemas(true)
+            .supportsCatalogs(false)
+            .build();
     }
 
     @Override
-    public String getDriverClassName() {
-        return "com.nuodb.jdbc.Driver";
-    }
-
-    @Override
-    public String getUrlTemplate() {
-        return "jdbc:com.nuodb://{host}:{port}/{database}";
-    }
-
-    @Override
-    public int getDefaultPort() {
-        return 48004;
-    }
-
-    @Override
-    public String getSampleUrl() {
-        return "jdbc:com.nuodb://localhost:48004/test";
-    }
-
-    @Override
-    public String[] getMavenCoordinates() {
-        return new String[]{
-            "com.nuodb.jdbc:nuodb-jdbc:RELEASE[24.1.0]"
-        };
+    public String buildJdbcUrl(Map<String, String> params) {
+        DriverInfo info = getDriverInfo();
+        String host = params.getOrDefault("host", "localhost");
+        String port = params.getOrDefault("port", String.valueOf(info.getDefaultPort()));
+        String database = params.getOrDefault("database", info.getDefaultDatabase());
+        
+        return info.getUrlTemplate()
+            .replace("{host}", host)
+            .replace("{port}", port)
+            .replace("{database}", database);
     }
 }
