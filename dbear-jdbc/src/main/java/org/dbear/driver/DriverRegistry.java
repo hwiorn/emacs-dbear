@@ -15,13 +15,14 @@ public class DriverRegistry {
 
     private final Map<String, DriverDescriptor> drivers = new HashMap<>();
     private final Map<String, Driver> loadedDrivers = new HashMap<>();
+    private Path driverPath;
 
     public DriverRegistry() {
         registerBuiltinDrivers();
     }
 
     private void registerBuiltinDrivers() {
-        register(new DriverDescriptor(
+        register(DriverDescriptor.create(
             "postgresql",
             "PostgreSQL",
             "org.postgresql.Driver",
@@ -30,7 +31,7 @@ public class DriverRegistry {
             List.of("org.postgresql:postgresql:42.7.2")
         ));
 
-        register(new DriverDescriptor(
+        register(DriverDescriptor.create(
             "mysql",
             "MySQL",
             "com.mysql.cj.jdbc.Driver",
@@ -39,7 +40,7 @@ public class DriverRegistry {
             List.of("com.mysql:mysql-connector-j:8.2.0")
         ));
 
-        register(new DriverDescriptor(
+        register(DriverDescriptor.create(
             "sqlite",
             "SQLite",
             "org.sqlite.JDBC",
@@ -117,10 +118,8 @@ public class DriverRegistry {
             }
         }
 
-        return new DriverDescriptor(id, label, driverClass, sampleUrl, defaultPort, mavenArtifacts);
+        return DriverDescriptor.create(id, label, driverClass, sampleUrl, defaultPort, mavenArtifacts);
     }
-
-    private Path driverPath;
 
     public void setDriverPath(String path) {
         this.driverPath = Paths.get(path);
@@ -137,13 +136,17 @@ public class DriverRegistry {
         }
 
         ClassLoader classLoader = findOrCreateClassLoader(driverId, desc);
-        Class<?> driverClass = classLoader.loadClass(desc.driverClass());
+        Class<?> driverClass = classLoader.loadClass(desc.className());
         Driver driver = (Driver) driverClass.getDeclaredConstructor().newInstance();
         
         DriverManager.registerDriver(new DriverShim(driver));
         
         loadedDrivers.put(driverId, driver);
-        log.info("Loaded and registered driver: {} ({})", driverId, desc.driverClass());
+        
+        String version = driver.getMajorVersion() + "." + driver.getMinorVersion();
+        drivers.put(driverId, desc.withLoaded(true, version));
+        
+        log.info("Loaded driver: {} v{} ({})", driverId, version, desc.className());
         return driver;
     }
     

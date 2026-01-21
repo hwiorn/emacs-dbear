@@ -165,6 +165,34 @@ impl SocketClient {
     pub async fn ping(&mut self) -> Result<SocketMessage> {
         self.send_request("ping", None).await
     }
+
+    pub async fn send_raw(&mut self, data: &[u8]) -> Result<()> {
+        let stream = self
+            .stream
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("Not connected"))?;
+
+        let len = data.len() as u32;
+        stream.write_all(&len.to_le_bytes()).await?;
+        stream.write_all(data).await?;
+        stream.flush().await?;
+        Ok(())
+    }
+
+    pub async fn receive_raw(&mut self) -> Result<Vec<u8>> {
+        let stream = self
+            .stream
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("Not connected"))?;
+
+        let mut len_buf = [0u8; 4];
+        stream.read_exact(&mut len_buf).await?;
+        let len = u32::from_le_bytes(len_buf) as usize;
+
+        let mut data = vec![0u8; len];
+        stream.read_exact(&mut data).await?;
+        Ok(data)
+    }
 }
 
 #[cfg(test)]

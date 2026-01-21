@@ -16,7 +16,7 @@ use tokio::sync::RwLock;
 
 use crate::config::{ConfigStore, ConnectionConfig};
 use crate::ipc::bridge::BridgeManager;
-use crate::ipc::messages::{JavaRequest, MetadataType as JavaMetadataType};
+use crate::ipc::messages::ConnectionInfo;
 
 /// Request types from Emacs
 #[derive(Debug, Serialize, Deserialize)]
@@ -133,18 +133,14 @@ pub enum Response {
     Pong { id: Option<u64> },
 }
 
-/// Active connection state
-struct ActiveConnection {
-    id: String,
-    driver: String,
-    database: String,
-    // In real implementation, this would hold Java bridge connection handle
+struct ConnectionState {
+    info: ConnectionInfo,
+    cursor_id: Option<String>,
 }
 
-/// Application state
 struct AppState {
     config_store: Option<ConfigStore>,
-    active_connections: HashMap<String, ActiveConnection>,
+    connections: HashMap<String, ConnectionState>,
     completion_cache: HashMap<String, CompletionData>,
     bridge: Option<Arc<BridgeManager>>,
 }
@@ -162,7 +158,7 @@ impl AppState {
     fn new() -> Self {
         Self {
             config_store: None,
-            active_connections: HashMap::new(),
+            connections: HashMap::new(),
             completion_cache: HashMap::new(),
             bridge: None,
         }
@@ -330,103 +326,42 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
             };
 
             if let Some(bridge) = bridge {
-                if bridge.has_socket().await {
-                    let socket_data = serde_json::json!({
-                        "connection_id": conn_id,
-                        "driver": driver,
-                        "host": host.as_deref().unwrap_or("localhost"),
-                        "port": port.unwrap_or(0),
-                        "database": database,
-                        "user": user,
-                        "password": password,
-                    });
+                match bridge.connect(
+                    &conn_id,
+                    &driver,
+                    host.as_deref().unwrap_or("localhost"),
+                    port.unwrap_or(0) as i32,
+                    &database,
+                    user.as_deref(),
+                    password.as_deref(),
+                ).await {
+                    Ok(info) => {
+                        let mut state_guard = state.write().await;
+                        state_guard.connections.insert(
+                            conn_id.clone(),
+                            ConnectionState {
+                                info: info.clone(),
+                                cursor_id: None,
+                            },
+                        );
 
-                    match bridge.socket_request("connect", Some(socket_data)).await {
-                        Ok(response) => {
-                            if response.error.is_some() {
-                                let err = response.error.unwrap();
-                                Response::Error {
-                                    id: None,
-                                    code: err.code,
-                                    message: err.message,
-                                }
-                            } else {
-                                let mut state_guard = state.write().await;
-                                state_guard.active_connections.insert(
-                                    conn_id.clone(),
-                                    ActiveConnection {
-                                        id: conn_id.clone(),
-                                        driver: driver.clone(),
-                                        database: database.clone(),
-                                    },
-                                );
-
-                                Response::Success {
-                                    id: None,
-                                    data: response.data.unwrap_or(serde_json::json!({
-                                        "connection_id": conn_id,
-                                        "status": "connected"
-                                    })),
-                                }
-                            }
-                        }
-                        Err(e) => Response::Error {
+                        Response::Success {
                             id: None,
-                            code: "SOCKET_ERROR".to_string(),
-                            message: e.to_string(),
-                        },
-                    }
-                } else {
-                    let url = build_jdbc_url(&driver, host.as_deref(), port, &database);
-                    
-                    let java_request = JavaRequest::Connect {
-                        connection_id: conn_id.clone(),
-                        driver: driver.clone(),
-                        url,
-                        user: user.clone(),
-                        password: password.clone(),
-                        properties: std::collections::HashMap::new(),
-                    };
-
-                    match bridge.request(java_request).await {
-                        Ok(crate::ipc::messages::JavaResponse::Success { data }) => {
-                            let mut state_guard = state.write().await;
-                            state_guard.active_connections.insert(
-                                conn_id.clone(),
-                                ActiveConnection {
-                                    id: conn_id.clone(),
-                                    driver: driver.clone(),
-                                    database: database.clone(),
-                                },
-                            );
-
-                            Response::Success {
-                                id: None,
-                                data,
-                            }
-                        }
-                        Ok(crate::ipc::messages::JavaResponse::Error { code, message, sql_state }) => {
-                            Response::Error {
-                                id: None,
-                                code,
-                                message: format!("{} (SQL state: {:?})", message, sql_state),
-                            }
-                        }
-                        Ok(crate::ipc::messages::JavaResponse::Pong) => {
-                            Response::Error {
-                                id: None,
-                                code: "UNEXPECTED_RESPONSE".to_string(),
-                                message: "Received pong instead of connection response".to_string(),
-                            }
-                        }
-                        Err(e) => {
-                            Response::Error {
-                                id: None,
-                                code: "BRIDGE_ERROR".to_string(),
-                                message: e.to_string(),
-                            }
+                            data: serde_json::json!({
+                                "connection_id": info.connection_id,
+                                "status": "connected",
+                                "driver": info.driver,
+                                "database": info.database,
+                                "database_product_name": info.database_product_name,
+                                "database_product_version": info.database_product_version,
+                            }),
                         }
                     }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "CONNECT_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
                 }
             } else {
                 Response::Error {
@@ -440,17 +375,42 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
         Request::Disconnect { connection_id } => {
             tracing::info!("Disconnect request: {}", connection_id);
 
-            let mut state_guard = state.write().await;
-            state_guard.active_connections.remove(&connection_id);
-            state_guard.completion_cache.remove(&connection_id);
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
 
-            // TODO: Actually disconnect via Java bridge
-            Response::Success {
-                id: None,
-                data: serde_json::json!({
-                    "status": "disconnected",
-                    "connection_id": connection_id,
-                }),
+            if let Some(bridge) = bridge {
+                match bridge.disconnect(&connection_id).await {
+                    Ok(_) => {
+                        let mut state_guard = state.write().await;
+                        state_guard.connections.remove(&connection_id);
+                        state_guard.completion_cache.remove(&connection_id);
+
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({
+                                "status": "disconnected",
+                                "connection_id": connection_id,
+                            }),
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "DISCONNECT_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                let mut state_guard = state.write().await;
+                state_guard.connections.remove(&connection_id);
+                Response::Success {
+                    id: None,
+                    data: serde_json::json!({
+                        "status": "disconnected",
+                        "connection_id": connection_id,
+                    }),
+                }
             }
         }
 
@@ -570,7 +530,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
 
             let bridge = {
                 let state_guard = state.read().await;
-                if !state_guard.active_connections.contains_key(&connection_id) {
+                if !state_guard.connections.contains_key(&connection_id) {
                     return Response::Error {
                         id: None,
                         code: "NOT_CONNECTED".to_string(),
@@ -581,69 +541,37 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
             };
 
             if let Some(bridge) = bridge {
-                if bridge.has_socket().await {
-                    let socket_data = serde_json::json!({
-                        "connection_id": connection_id,
-                        "sql": sql,
-                        "fetch_size": fetch_size.unwrap_or(1000),
-                    });
-
-                    match bridge.socket_request("execute_query", Some(socket_data)).await {
-                        Ok(response) => {
-                            if response.error.is_some() {
-                                let err = response.error.unwrap();
-                                Response::Error {
-                                    id: None,
-                                    code: err.code,
-                                    message: err.message,
-                                }
-                            } else {
-                                Response::Success {
-                                    id: None,
-                                    data: response.data.unwrap_or(serde_json::json!({})),
+                match bridge.execute_query(&connection_id, &sql, fetch_size.unwrap_or(1000) as i32).await {
+                    Ok(response) => {
+                        if let Some(error) = response.error {
+                            Response::Error {
+                                id: None,
+                                code: error.code,
+                                message: error.message,
+                            }
+                        } else if let Some(data) = response.data {
+                            if let Some(cursor_id) = data.get("query_result")
+                                .and_then(|qr| qr.get("cursor_id"))
+                                .and_then(|c| c.as_str()) 
+                            {
+                                let mut state_guard = state.write().await;
+                                if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
+                                    conn_state.cursor_id = Some(cursor_id.to_string());
                                 }
                             }
-                        }
-                        Err(e) => Response::Error {
-                            id: None,
-                            code: "SOCKET_ERROR".to_string(),
-                            message: e.to_string(),
-                        },
-                    }
-                } else {
-                    let java_request = JavaRequest::ExecuteQuery {
-                        connection_id: connection_id.clone(),
-                        sql: sql.clone(),
-                        parameters: vec![],
-                        fetch_size: fetch_size.unwrap_or(1000),
-                    };
-
-                    match bridge.request(java_request).await {
-                        Ok(crate::ipc::messages::JavaResponse::Success { data }) => {
                             Response::Success { id: None, data }
-                        }
-                        Ok(crate::ipc::messages::JavaResponse::Error { code, message, sql_state }) => {
-                            Response::Error {
+                        } else {
+                            Response::Success {
                                 id: None,
-                                code,
-                                message: format!("{} (SQL state: {:?})", message, sql_state),
-                            }
-                        }
-                        Ok(crate::ipc::messages::JavaResponse::Pong) => {
-                            Response::Error {
-                                id: None,
-                                code: "UNEXPECTED_RESPONSE".to_string(),
-                                message: "Received pong instead of query response".to_string(),
-                            }
-                        }
-                        Err(e) => {
-                            Response::Error {
-                                id: None,
-                                code: "BRIDGE_ERROR".to_string(),
-                                message: e.to_string(),
+                                data: serde_json::json!({}),
                             }
                         }
                     }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "QUERY_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
                 }
             } else {
                 Response::Error {
@@ -658,21 +586,91 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
             connection_id,
             fetch_size,
         } => {
-            // TODO: Fetch more rows via Java bridge
-            Response::Success {
-                id: None,
-                data: serde_json::json!({
-                    "rows": [],
-                    "has_more": false,
-                }),
+            let (bridge, cursor_id) = {
+                let state_guard = state.read().await;
+                let cursor = state_guard.connections.get(&connection_id)
+                    .and_then(|c| c.cursor_id.clone());
+                (state_guard.bridge.clone(), cursor)
+            };
+
+            let cursor_id = match cursor_id {
+                Some(c) => c,
+                None => return Response::Error {
+                    id: None,
+                    code: "NO_CURSOR".to_string(),
+                    message: "No active result set".to_string(),
+                },
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge.fetch_more(&connection_id, &cursor_id, fetch_size.unwrap_or(1000) as i32).await {
+                    Ok(response) => {
+                        if let Some(error) = response.error {
+                            Response::Error {
+                                id: None,
+                                code: error.code,
+                                message: error.message,
+                            }
+                        } else {
+                            let data = response.data.unwrap_or(serde_json::json!({}));
+                            let has_more = data.get("has_more").and_then(|v| v.as_bool()).unwrap_or(false);
+                            
+                            if !has_more {
+                                let mut state_guard = state.write().await;
+                                if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
+                                    conn_state.cursor_id = None;
+                                }
+                            }
+                            
+                            Response::Success { id: None, data }
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "FETCH_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
             }
         }
 
         Request::CancelQuery { connection_id } => {
-            // TODO: Cancel query via Java bridge
-            Response::Success {
-                id: None,
-                data: serde_json::json!({ "cancelled": true }),
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                let data = serde_json::json!({ "connection_id": connection_id });
+                match bridge.database_request("cancel_query", data).await {
+                    Ok(response) => {
+                        let mut state_guard = state.write().await;
+                        if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
+                            conn_state.cursor_id = None;
+                        }
+                        
+                        Response::Success {
+                            id: None,
+                            data: response.data.unwrap_or(serde_json::json!({ "cancelled": true })),
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "CANCEL_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Success {
+                    id: None,
+                    data: serde_json::json!({ "cancelled": true }),
+                }
             }
         }
 
@@ -691,45 +689,52 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                 table
             );
 
-            // Check if connection exists
-            let state_guard = state.read().await;
-            if !state_guard.active_connections.contains_key(&connection_id) {
-                return Response::Error {
-                    id: None,
-                    code: "NOT_CONNECTED".to_string(),
-                    message: format!("Connection {} not found", connection_id),
-                };
-            }
-
-            // TODO: Fetch metadata via Java bridge
-            // For now, return mock data based on metadata_type
-            let data = match metadata_type.as_str() {
-                "schemas" => serde_json::json!({
-                    "schemas": [
-                        { "name": "public" },
-                        { "name": "information_schema" },
-                    ]
-                }),
-                "tables" => serde_json::json!({
-                    "tables": [
-                        { "name": "users", "type": "TABLE", "schema": schema },
-                        { "name": "orders", "type": "TABLE", "schema": schema },
-                        { "name": "products", "type": "TABLE", "schema": schema },
-                    ]
-                }),
-                "columns" => serde_json::json!({
-                    "columns": [
-                        { "name": "id", "type": "INTEGER", "nullable": false, "primary_key": true },
-                        { "name": "name", "type": "VARCHAR(255)", "nullable": false, "primary_key": false },
-                        { "name": "created_at", "type": "TIMESTAMP", "nullable": true, "primary_key": false },
-                    ]
-                }),
-                "views" => serde_json::json!({ "views": [] }),
-                "procedures" => serde_json::json!({ "procedures": [] }),
-                _ => serde_json::json!({}),
+            let bridge = {
+                let state_guard = state.read().await;
+                if !state_guard.connections.contains_key(&connection_id) {
+                    return Response::Error {
+                        id: None,
+                        code: "NOT_CONNECTED".to_string(),
+                        message: format!("Connection {} not found", connection_id),
+                    };
+                }
+                state_guard.bridge.clone()
             };
 
-            Response::Success { id: None, data }
+            if let Some(bridge) = bridge {
+                match bridge.get_metadata(
+                    &connection_id,
+                    &metadata_type,
+                    schema.as_deref(),
+                    table.as_deref(),
+                ).await {
+                    Ok(response) => {
+                        if let Some(error) = response.error {
+                            Response::Error {
+                                id: None,
+                                code: error.code,
+                                message: error.message,
+                            }
+                        } else {
+                            Response::Success {
+                                id: None,
+                                data: response.data.unwrap_or(serde_json::json!({})),
+                            }
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "METADATA_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
         }
 
         Request::GetCompletions {
@@ -869,7 +874,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
             if let Some(bridge) = bridge {
                 {
                     let mut state_guard = state.write().await;
-                    state_guard.active_connections.clear();
+                    state_guard.connections.clear();
                     state_guard.completion_cache.clear();
                 }
 

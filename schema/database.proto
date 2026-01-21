@@ -1,0 +1,320 @@
+// DBear Database Protocol
+// Transport: Unix socket (asynchronous, parallel operations)
+// Purpose: All database operations, connection_id required for every request
+
+syntax = "proto3";
+
+package dbear.database;
+
+option java_package = "org.dbear.protocol.database";
+option java_outer_classname = "DatabaseProto";
+
+// ============================================================================
+// Common Types
+// ============================================================================
+
+message Error {
+  string code = 1;
+  string message = 2;
+  optional string sql_state = 3;
+}
+
+// ============================================================================
+// Connection Management
+// ============================================================================
+
+message ConnectRequest {
+  string connection_id = 1;
+  string driver = 2;
+  string host = 3;
+  int32 port = 4;
+  string database = 5;
+  optional string user = 6;
+  optional string password = 7;
+  map<string, string> properties = 8;
+}
+
+message ConnectResponse {
+  string connection_id = 1;
+  string status = 2;
+  ConnectionInfo info = 3;
+}
+
+message DisconnectRequest {
+  string connection_id = 1;
+}
+
+message DisconnectResponse {
+  string connection_id = 1;
+  bool success = 2;
+}
+
+message GetConnectionInfoRequest {
+  string connection_id = 1;
+}
+
+message ConnectionInfo {
+  string connection_id = 1;
+  string driver = 2;
+  string database = 3;
+  string host = 4;
+  int32 port = 5;
+  string user = 6;
+  string state = 7;
+  int64 connected_at = 8;
+  int64 last_used_at = 9;
+  
+  // Database metadata
+  string database_product_name = 10;
+  string database_product_version = 11;
+  
+  // Transaction state
+  bool auto_commit = 12;
+  string transaction_isolation = 13;
+  
+  // Active operations
+  int32 active_statements = 14;
+  bool has_result_set = 15;
+}
+
+// ============================================================================
+// Query Execution
+// ============================================================================
+
+message ExecuteQueryRequest {
+  string connection_id = 1;
+  string sql = 2;
+  repeated SqlValue parameters = 3;
+  int32 fetch_size = 4;
+  optional int32 timeout_seconds = 5;
+}
+
+message ExecuteQueryResponse {
+  string connection_id = 1;
+  oneof result {
+    QueryResult query_result = 2;
+    UpdateResult update_result = 3;
+    Error error = 4;
+  }
+}
+
+message QueryResult {
+  repeated ColumnMeta columns = 1;
+  repeated Row rows = 2;
+  int32 row_count = 3;
+  bool has_more = 4;
+  string cursor_id = 5;
+}
+
+message UpdateResult {
+  int64 affected_rows = 1;
+  repeated int64 generated_keys = 2;
+}
+
+message FetchMoreRequest {
+  string connection_id = 1;
+  string cursor_id = 2;
+  int32 fetch_size = 3;
+}
+
+message FetchMoreResponse {
+  string connection_id = 1;
+  repeated Row rows = 2;
+  int32 row_count = 3;
+  bool has_more = 4;
+}
+
+message CancelQueryRequest {
+  string connection_id = 1;
+  optional string cursor_id = 2;
+}
+
+message CancelQueryResponse {
+  string connection_id = 1;
+  bool cancelled = 2;
+}
+
+// ============================================================================
+// Data Types
+// ============================================================================
+
+message ColumnMeta {
+  string name = 1;
+  string label = 2;
+  string type_name = 3;
+  int32 sql_type = 4;
+  bool nullable = 5;
+  int32 precision = 6;
+  int32 scale = 7;
+  bool auto_increment = 8;
+}
+
+message Row {
+  repeated SqlValue values = 1;
+}
+
+message SqlValue {
+  oneof value {
+    bool is_null = 1;
+    bool bool_value = 2;
+    int32 int_value = 3;
+    int64 long_value = 4;
+    float float_value = 5;
+    double double_value = 6;
+    string string_value = 7;
+    bytes bytes_value = 8;
+    string date_value = 9;      // ISO 8601
+    string time_value = 10;     // ISO 8601
+    string timestamp_value = 11; // ISO 8601
+  }
+}
+
+// ============================================================================
+// Metadata
+// ============================================================================
+
+message GetMetadataRequest {
+  string connection_id = 1;
+  MetadataType metadata_type = 2;
+  optional string catalog = 3;
+  optional string schema = 4;
+  optional string table = 5;
+}
+
+enum MetadataType {
+  METADATA_TYPE_UNSPECIFIED = 0;
+  METADATA_TYPE_CATALOGS = 1;
+  METADATA_TYPE_SCHEMAS = 2;
+  METADATA_TYPE_TABLES = 3;
+  METADATA_TYPE_COLUMNS = 4;
+  METADATA_TYPE_PRIMARY_KEYS = 5;
+  METADATA_TYPE_FOREIGN_KEYS = 6;
+  METADATA_TYPE_INDEXES = 7;
+  METADATA_TYPE_PROCEDURES = 8;
+  METADATA_TYPE_FUNCTIONS = 9;
+}
+
+message GetMetadataResponse {
+  string connection_id = 1;
+  MetadataType metadata_type = 2;
+  oneof result {
+    CatalogList catalogs = 3;
+    SchemaList schemas = 4;
+    TableList tables = 5;
+    ColumnList columns = 6;
+    IndexList indexes = 7;
+    Error error = 8;
+  }
+}
+
+message CatalogList {
+  repeated CatalogInfo items = 1;
+}
+
+message CatalogInfo {
+  string name = 1;
+}
+
+message SchemaList {
+  repeated SchemaInfo items = 1;
+}
+
+message SchemaInfo {
+  string catalog = 1;
+  string name = 2;
+}
+
+message TableList {
+  repeated TableInfo items = 1;
+}
+
+message TableInfo {
+  string catalog = 1;
+  string schema = 2;
+  string name = 3;
+  string table_type = 4;
+  string remarks = 5;
+}
+
+message ColumnList {
+  repeated ColumnInfo items = 1;
+}
+
+message ColumnInfo {
+  string catalog = 1;
+  string schema = 2;
+  string table = 3;
+  string name = 4;
+  string type_name = 5;
+  int32 sql_type = 6;
+  int32 size = 7;
+  int32 decimal_digits = 8;
+  bool nullable = 9;
+  string default_value = 10;
+  bool auto_increment = 11;
+  int32 ordinal_position = 12;
+}
+
+message IndexList {
+  repeated IndexInfo items = 1;
+}
+
+message IndexInfo {
+  string catalog = 1;
+  string schema = 2;
+  string table = 3;
+  string name = 4;
+  bool unique = 5;
+  repeated string columns = 6;
+}
+
+// ============================================================================
+// Completions (for SQL editor)
+// ============================================================================
+
+message GetCompletionsRequest {
+  string connection_id = 1;
+  optional string catalog = 2;
+  optional string schema = 3;
+}
+
+message GetCompletionsResponse {
+  string connection_id = 1;
+  repeated string tables = 2;
+  repeated string views = 3;
+  repeated string columns = 4;
+  repeated string keywords = 5;
+  repeated string functions = 6;
+}
+
+// ============================================================================
+// Transaction Control
+// ============================================================================
+
+message BeginTransactionRequest {
+  string connection_id = 1;
+  optional string isolation_level = 2;
+}
+
+message BeginTransactionResponse {
+  string connection_id = 1;
+  string transaction_id = 2;
+}
+
+message CommitRequest {
+  string connection_id = 1;
+}
+
+message CommitResponse {
+  string connection_id = 1;
+  bool success = 2;
+}
+
+message RollbackRequest {
+  string connection_id = 1;
+}
+
+message RollbackResponse {
+  string connection_id = 1;
+  bool success = 2;
+}

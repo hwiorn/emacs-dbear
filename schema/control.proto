@@ -1,0 +1,75 @@
+// DBear Control Protocol
+// Transport: stdin/stdout (synchronous, process lifecycle)
+// Purpose: Process control, bridge status, no DB operations
+
+syntax = "proto3";
+
+package dbear.control;
+
+option java_package = "org.dbear.protocol.control";
+option java_outer_classname = "ControlProto";
+
+// ============================================================================
+// Control Service (Stdio only)
+// ============================================================================
+
+// Ping - health check
+message PingRequest {}
+
+message PingResponse {
+  int64 timestamp = 1;
+}
+
+// Shutdown - graceful termination
+message ShutdownRequest {
+  bool force = 1;  // force close even with active connections
+}
+
+message ShutdownResponse {
+  bool success = 1;
+  int32 closed_connections = 2;
+}
+
+// GetBridgeStatus - overview of Java bridge state
+message GetBridgeStatusRequest {}
+
+message GetBridgeStatusResponse {
+  // Process info
+  int64 pid = 1;
+  int64 uptime_seconds = 2;
+  int64 memory_used_bytes = 3;
+  
+  // Driver info
+  repeated DriverInfo loaded_drivers = 4;
+  
+  // Connection summary
+  repeated ConnectionSummary active_connections = 5;
+  
+  // Socket status
+  bool socket_listening = 6;
+  string socket_path = 7;
+}
+
+message DriverInfo {
+  string id = 1;           // e.g., "sqlite", "postgresql"
+  string name = 2;         // e.g., "SQLite JDBC"
+  string version = 3;      // e.g., "3.45.0"
+  string class_name = 4;   // e.g., "org.sqlite.JDBC"
+  bool available = 5;      // JAR loaded successfully
+}
+
+message ConnectionSummary {
+  string connection_id = 1;
+  string driver = 2;
+  string database = 3;
+  string state = 4;        // "connected", "busy", "idle", "error"
+  int64 connected_at = 5;  // unix timestamp
+  int64 last_used_at = 6;  // unix timestamp
+}
+
+// ListDrivers - available JDBC drivers
+message ListDriversRequest {}
+
+message ListDriversResponse {
+  repeated DriverInfo drivers = 1;
+}

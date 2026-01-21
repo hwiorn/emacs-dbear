@@ -117,6 +117,24 @@ impl JavaBridge {
         self.receive_response().await
     }
 
+    pub async fn send_raw(&mut self, data: &[u8]) -> Result<()> {
+        let len = data.len() as u32;
+        self.stdin.write_all(&len.to_le_bytes()).await?;
+        self.stdin.write_all(data).await?;
+        self.stdin.flush().await?;
+        Ok(())
+    }
+
+    pub async fn receive_raw(&mut self) -> Result<Vec<u8>> {
+        let mut len_buf = [0u8; 4];
+        self.stdout.read_exact(&mut len_buf).await?;
+        let len = u32::from_le_bytes(len_buf) as usize;
+
+        let mut buffer = vec![0u8; len];
+        self.stdout.read_exact(&mut buffer).await?;
+        Ok(buffer)
+    }
+
     pub async fn shutdown(mut self) -> Result<()> {
         let _ = self.send_request(&JavaRequest::Shutdown).await;
         self.child.kill().await?;

@@ -3,11 +3,11 @@ package org.dbear;
 import org.dbear.ipc.StdioTransport;
 import org.dbear.ipc.UnixSocketHandler;
 import org.dbear.driver.DriverRegistry;
-import org.dbear.connection.ConnectionManager;
+import org.dbear.handler.ConnectionRegistry;
+import org.dbear.handler.RequestHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.file.Path;
 import java.nio.file.Paths;
 
 public class Main {
@@ -30,17 +30,16 @@ public class Main {
         DriverRegistry driverRegistry = new DriverRegistry();
         driverRegistry.loadDriverDefinitions(driverPath);
 
-        ConnectionManager connectionManager = new ConnectionManager(driverRegistry);
+        ConnectionRegistry connectionRegistry = new ConnectionRegistry(driverRegistry);
+        RequestHandler requestHandler = new RequestHandler(connectionRegistry);
 
         UnixSocketHandler socketHandler = null;
         Thread socketThread = null;
         
         if (socketPath != null) {
             log.info("Starting Unix socket handler on: {}", socketPath);
-            socketHandler = new UnixSocketHandler(
-                Paths.get(socketPath), 
-                connectionManager
-            );
+            socketHandler = new UnixSocketHandler(Paths.get(socketPath), requestHandler);
+            
             final UnixSocketHandler handler = socketHandler;
             socketThread = new Thread(() -> {
                 try {
@@ -51,45 +50,22 @@ public class Main {
             }, "UnixSocket-Handler");
             socketThread.start();
             
-            try {
-                Thread.sleep(200);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            Thread.sleep(200);
         }
 
-        StdioTransport transport = new StdioTransport(connectionManager);
+        StdioTransport transport = new StdioTransport(connectionRegistry, socketPath);
         
-        if (socketThread != null) {
-            final Thread st = socketThread;
-            final UnixSocketHandler sh = socketHandler;
-            
-            Thread stdinThread = new Thread(() -> {
-                try {
-                    transport.run();
-                } catch (Exception e) {
-                    log.error("StdioTransport error", e);
-                }
-            }, "Stdio-Transport");
-            stdinThread.start();
-            
-            try {
-                st.join();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            
-            if (sh != null) {
-                try {
-                    sh.close();
-                } catch (Exception e) {
-                    log.warn("Error closing socket handler", e);
-                }
-            }
-        } else {
-            transport.run();
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            log.info("Shutdown hook triggered");
+            connectionRegistry.closeAll();
+        }));
+        
+        transport.run();
+        
+        if (socketHandler != null) {
+            socketHandler.close();
         }
 
-        log.info("DBear JDBC Bridge shutting down...");
+        log.info("DBear JDBC Bridge shutdown complete");
     }
 }
