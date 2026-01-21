@@ -19,6 +19,7 @@
 (require 'dbear-core)
 (require 'dbear-faces)
 (require 'dbear-connect)
+(require 'dbear-eieio)
 
 ;;; Customization
 
@@ -39,12 +40,21 @@
 
 ;;; Section Classes
 
-(defclass dbear-browser-connection-section (magit-section)
-  ((connection-id :initarg :connection-id))
+(defclass dbear-browser-entity-section (magit-section)
+  ((entity :initarg :entity
+           :documentation "The dbear-entity object for this section."))
+  "Base section class that holds a dbear-entity object.")
+
+(defclass dbear-browser-connection-section (dbear-browser-entity-section)
+  ()
   "Section representing a database connection.")
 
-(defclass dbear-browser-schema-section (magit-section)
-  ((schema-name :initarg :schema-name))
+(defclass dbear-browser-database-section (dbear-browser-entity-section)
+  ()
+  "Section representing a database/catalog.")
+
+(defclass dbear-browser-schema-section (dbear-browser-entity-section)
+  ()
   "Section representing a database schema.")
 
 (defclass dbear-browser-tables-section (magit-section)
@@ -59,26 +69,20 @@
   ()
   "Section containing procedures.")
 
-(defclass dbear-browser-table-section (magit-section)
-  ((table-name :initarg :table-name)
-   (schema-name :initarg :schema-name))
+(defclass dbear-browser-table-section (dbear-browser-entity-section)
+  ()
   "Section representing a table.")
 
-(defclass dbear-browser-view-section (magit-section)
-  ((view-name :initarg :view-name)
-   (schema-name :initarg :schema-name))
+(defclass dbear-browser-view-section (dbear-browser-entity-section)
+  ()
   "Section representing a view.")
 
-(defclass dbear-browser-procedure-section (magit-section)
-  ((procedure-name :initarg :procedure-name)
-   (schema-name :initarg :schema-name))
+(defclass dbear-browser-procedure-section (dbear-browser-entity-section)
+  ()
   "Section representing a procedure.")
 
-(defclass dbear-browser-column-section (magit-section)
-  ((column-name :initarg :column-name)
-   (column-type :initarg :column-type)
-   (nullable :initarg :nullable)
-   (primary-key :initarg :primary-key))
+(defclass dbear-browser-column-section (dbear-browser-entity-section)
+  ()
   "Section representing a column.")
 
 ;;; Buffer-local Variables
@@ -86,8 +90,8 @@
 (defvar-local dbear-browser--connection-id nil
   "The connection ID for this browser buffer.")
 
-(defvar-local dbear-browser--metadata-cache nil
-  "Cache of metadata for this connection.")
+(defvar-local dbear-browser--connection-entity nil
+  "The dbear-connection entity for this browser buffer.")
 
 ;;; Mode Definition
 
@@ -131,12 +135,23 @@
 (defun dbear-browser-open (conn-id)
   "Open a database browser for connection CONN-ID."
   (let* ((buf-name (dbear-browser--buffer-name conn-id))
-         (buf (get-buffer-create buf-name)))
+         (buf (get-buffer-create buf-name))
+         (info (dbear-connect-get-active conn-id)))
     (with-current-buffer buf
       (unless (eq major-mode 'dbear-browser-mode)
         (dbear-browser-mode))
       (setq dbear-browser--connection-id conn-id)
-      (setq dbear-browser--metadata-cache (make-hash-table :test 'equal))
+      ;; Create connection entity from active connection info
+      (setq dbear-browser--connection-entity
+            (dbear-make-connection
+             conn-id
+             :name (or (alist-get 'database info) conn-id)
+             :driver (or (alist-get 'driver info) "unknown")
+             :host (or (alist-get 'host info) "localhost")
+             :port (alist-get 'port info)
+             :database (or (alist-get 'database info) "")
+             :user (alist-get 'user info)
+             :state 'connected))
       (dbear-browser--refresh-content))
     (pop-to-buffer buf)))
 
@@ -149,8 +164,7 @@
 (defun dbear-browser--refresh-content ()
   "Refresh the browser content."
   (let ((inhibit-read-only t)
-        (conn-id dbear-browser--connection-id)
-        (info (dbear-connect-get-active dbear-browser--connection-id)))
+        (conn dbear-browser--connection-entity))
     (erase-buffer)
     ;; Header
     (insert (propertize "DBear Database Browser\n" 'face 'dbear-title))
@@ -158,148 +172,185 @@
     ;; Connection info
     (insert (propertize (format "%s %s\n"
                                 dbear-icon-connected
-                                (or (alist-get 'database info) "Unknown"))
+                                (dbear-connection-database conn))
                         'face 'dbear-connected))
     (insert (format "Driver: %s | Host: %s:%s | User: %s\n"
-                    (or (alist-get 'driver info) "?")
-                    (or (alist-get 'host info) "localhost")
-                    (or (alist-get 'port info) "?")
-                    (or (alist-get 'user info) "?")))
+                    (dbear-connection-driver conn)
+                    (dbear-connection-host conn)
+                    (or (dbear-connection-port conn) "?")
+                    (or (dbear-connection-user conn) "?")))
     (insert "\n")
-    ;; Fetch and display schemas
-    (insert (propertize "[Loading...]\n" 'face 'dbear-info))
-    (dbear-browser--fetch-schemas conn-id)))
+    ;; Load and display databases
+    (insert (propertize "[Loading databases...]\n" 'face 'dbear-info))
+    (dbear-browser--load-databases conn)))
 
-(defun dbear-browser--fetch-schemas (conn-id)
-  "Fetch schemas for connection CONN-ID."
-  (dbear-core-metadata
-   conn-id "schemas"
-   :callback (lambda (response)
-               (let ((data (alist-get 'data response)))
-                 (dbear-browser--render-schemas conn-id data)))
-   :error-callback (lambda (err)
-                     (dbear-browser--render-error err))))
+(defun dbear-browser--load-databases (conn)
+  "Load databases for connection entity CONN."
+  (dbear-entity-load-children conn)
+  ;; Wait a bit for async load, then render
+  (run-with-timer
+   0.5 nil
+   (lambda ()
+     (when (buffer-live-p (current-buffer))
+       (dbear-browser--render-databases conn)))))
 
-(defun dbear-browser--render-schemas (conn-id schemas-data)
-  "Render SCHEMAS-DATA for connection CONN-ID."
-  (with-current-buffer (dbear-browser--buffer-name conn-id)
-    (let ((inhibit-read-only t)
-          (pos (point)))
+(defun dbear-browser--render-databases (conn)
+  "Render databases for connection entity CONN."
+  (with-current-buffer (dbear-browser--buffer-name (dbear-connection-id conn))
+    (let ((inhibit-read-only t))
       ;; Remove loading message
       (goto-char (point-min))
-      (when (search-forward "[Loading...]" nil t)
+      (when (search-forward "[Loading databases...]" nil t)
         (delete-region (line-beginning-position) (1+ (line-end-position))))
-      ;; Insert schemas
+      ;; Insert databases
       (goto-char (point-max))
-      (magit-insert-section (dbear-browser-connection-section conn-id)
-        ;; For now, show a default schema structure
-        ;; In real implementation, this would come from metadata
-        (let ((schemas (or (alist-get 'schemas schemas-data)
-                           '(((name . "public"))))))
-          (if schemas
-              (dolist (schema schemas)
-                (dbear-browser--insert-schema conn-id schema))
-            ;; No schemas - show tables directly
-            (dbear-browser--insert-tables-section conn-id nil))))
+      (let ((databases (dbear-connection-databases conn)))
+        (if databases
+            (dolist (db databases)
+              (dbear-browser--insert-database db))
+          (insert (propertize "No databases found\n" 'face 'dbear-info))))
       ;; Help line
       (insert "\n")
       (insert (propertize "[g]Refresh [c]Query [RET]Data [SPC]Definition [q]Quit\n"
                           'face 'dbear-info))
       (goto-char (point-min)))))
 
-(defun dbear-browser--insert-schema (conn-id schema)
-  "Insert a schema section for SCHEMA in connection CONN-ID."
-  (let ((schema-name (alist-get 'name schema)))
-    (magit-insert-section (dbear-browser-schema-section schema-name
-                           :schema-name schema-name)
-      (magit-insert-heading
-        (format "%s %s\n"
-                (propertize dbear-icon-schema 'face 'dbear-schema-name)
-                (propertize schema-name 'face 'dbear-schema-name)))
-      ;; Tables section
-      (dbear-browser--insert-tables-section conn-id schema-name)
-      ;; Views section
-      (dbear-browser--insert-views-section conn-id schema-name)
-      ;; Procedures section
-      (dbear-browser--insert-procedures-section conn-id schema-name))))
-
-(defun dbear-browser--insert-tables-section (conn-id schema-name)
-  "Insert tables section for SCHEMA-NAME in connection CONN-ID."
-  (magit-insert-section (dbear-browser-tables-section)
+(defun dbear-browser--insert-database (db)
+  "Insert a database section for entity DB."
+  (magit-insert-section (dbear-browser-database-section (dbear-entity-name db)
+                         :entity db)
     (magit-insert-heading
-      (format "  %s Tables\n"
-              (propertize dbear-icon-table 'face 'dbear-table-name)))
-    ;; Placeholder tables - will be fetched lazily
-    (let ((tables (dbear-browser--get-cached-tables conn-id schema-name)))
-      (if tables
-          (dolist (table tables)
-            (dbear-browser--insert-table conn-id schema-name table))
-        ;; Show loading or fetch
-        (insert "    ")
-        (insert (propertize "(loading...)\n" 'face 'dbear-info))
-        (dbear-browser--fetch-tables conn-id schema-name)))))
+      (format "%s %s\n"
+              (propertize dbear-icon-database 'face 'dbear-database-name)
+              (propertize (dbear-entity-name db) 'face 'dbear-database-name)))
+    (magit-insert-section-body
+      ;; Load schemas on expand
+      (unless (dbear-entity-loaded-p db)
+        (dbear-entity-load-children db)
+        (run-with-timer 0.3 nil
+                        (lambda ()
+                          (when (buffer-live-p (current-buffer))
+                            (dbear-browser-refresh)))))
+      (let ((schemas (dbear-database-schemas db)))
+        (if schemas
+            (dolist (schema schemas)
+              (dbear-browser--insert-schema schema))
+          (insert "  ")
+          (insert (propertize "(loading schemas...)\n" 'face 'dbear-info)))))))
 
-(defun dbear-browser--insert-views-section (conn-id schema-name)
-  "Insert views section for SCHEMA-NAME in connection CONN-ID."
-  (magit-insert-section (dbear-browser-views-section)
+(defun dbear-browser--insert-schema (schema)
+  "Insert a schema section for entity SCHEMA."
+  (magit-insert-section (dbear-browser-schema-section (dbear-entity-name schema)
+                         :entity schema)
     (magit-insert-heading
-      (format "  %s Views\n"
-              (propertize dbear-icon-view 'face 'dbear-view-name)))
+      (format "  %s %s\n"
+              (propertize dbear-icon-schema 'face 'dbear-schema-name)
+              (propertize (dbear-entity-name schema) 'face 'dbear-schema-name)))
+    (magit-insert-section-body
+      ;; Load tables/views/procedures on expand
+      (unless (dbear-entity-loaded-p schema)
+        (dbear-entity-load-children schema)
+        (run-with-timer 0.3 nil
+                        (lambda ()
+                          (when (buffer-live-p (current-buffer))
+                            (dbear-browser-refresh)))))
+      ;; Tables
+      (dbear-browser--insert-tables-group schema)
+      ;; Views
+      (dbear-browser--insert-views-group schema)
+      ;; Procedures
+      (dbear-browser--insert-procedures-group schema))))
+
+(defun dbear-browser--insert-tables-group (schema)
+  "Insert tables group for SCHEMA entity."
+  (let ((tables (dbear-schema-tables schema)))
+    (when tables
+      (magit-insert-section (dbear-browser-tables-section)
+        (magit-insert-heading
+          (format "    %s Tables (%d)\n"
+                  (propertize dbear-icon-table 'face 'dbear-table-name)
+                  (length tables)))
+        (dolist (table tables)
+          (dbear-browser--insert-table table))))))
+
+(defun dbear-browser--insert-views-group (schema)
+  "Insert views group for SCHEMA entity."
+  (let ((views (dbear-schema-views schema)))
+    (when views
+      (magit-insert-section (dbear-browser-views-section)
+        (magit-insert-heading
+          (format "    %s Views (%d)\n"
+                  (propertize dbear-icon-view 'face 'dbear-view-name)
+                  (length views)))
+        (dolist (view views)
+          (dbear-browser--insert-view view))))))
+
+(defun dbear-browser--insert-procedures-group (schema)
+  "Insert procedures group for SCHEMA entity."
+  (let ((procedures (dbear-schema-procedures schema)))
+    (when procedures
+      (magit-insert-section (dbear-browser-procedures-section)
+        (magit-insert-heading
+          (format "    %s Procedures (%d)\n"
+                  (propertize dbear-icon-procedure 'face 'dbear-procedure-name)
+                  (length procedures)))
+        (dolist (proc procedures)
+          (dbear-browser--insert-procedure proc))))))
     (insert "    ")
     (insert (propertize "(none)\n" 'face 'dbear-info))))
 
-(defun dbear-browser--insert-procedures-section (conn-id schema-name)
-  "Insert procedures section for SCHEMA-NAME in connection CONN-ID."
-  (magit-insert-section (dbear-browser-procedures-section)
+(defun dbear-browser--insert-table (table)
+  "Insert a table entry for TABLE entity."
+  (magit-insert-section (dbear-browser-table-section (dbear-entity-name table)
+                         :entity table)
     (magit-insert-heading
-      (format "  %s Procedures\n"
-              (propertize dbear-icon-procedure 'face 'dbear-procedure-name)))
-    (insert "    ")
-    (insert (propertize "(none)\n" 'face 'dbear-info))))
+      (format "      %s %s\n"
+              dbear-icon-table
+              (propertize (dbear-entity-name table) 'face 'dbear-table-name)))
+    (magit-insert-section-body
+      ;; Load columns on expand
+      (unless (dbear-entity-loaded-p table)
+        (dbear-entity-load-children table)
+        (run-with-timer 0.3 nil
+                        (lambda ()
+                          (when (buffer-live-p (current-buffer))
+                            (dbear-browser-refresh)))))
+      (let ((columns (dbear-table-columns table)))
+        (when columns
+          (dolist (col columns)
+            (dbear-browser--insert-column col)))))))
 
-(defun dbear-browser--insert-table (conn-id schema-name table)
-  "Insert a table entry for TABLE in SCHEMA-NAME."
-  (let ((table-name (if (stringp table) table (alist-get 'name table))))
-    (magit-insert-section (dbear-browser-table-section table-name
-                           :table-name table-name
-                           :schema-name schema-name)
-      (magit-insert-heading
-        (format "    %s %s\n"
-                dbear-icon-table
-                (propertize table-name 'face 'dbear-table-name))))))
+(defun dbear-browser--insert-view (view)
+  "Insert a view entry for VIEW entity."
+  (magit-insert-section (dbear-browser-view-section (dbear-entity-name view)
+                         :entity view)
+    (magit-insert-heading
+      (format "      %s %s\n"
+              dbear-icon-view
+              (propertize (dbear-entity-name view) 'face 'dbear-view-name)))))
 
-(defun dbear-browser--fetch-tables (conn-id schema-name)
-  "Fetch tables for SCHEMA-NAME in connection CONN-ID."
-  (dbear-core-metadata
-   conn-id "tables"
-   :schema schema-name
-   :callback (lambda (response)
-               (let ((data (alist-get 'data response)))
-                 (dbear-browser--cache-tables conn-id schema-name data)
-                 (dbear-browser--update-tables-section conn-id schema-name data)))
-   :error-callback (lambda (err)
-                     (message "Failed to fetch tables: %s" err))))
+(defun dbear-browser--insert-procedure (proc)
+  "Insert a procedure entry for PROC entity."
+  (magit-insert-section (dbear-browser-procedure-section (dbear-entity-name proc)
+                         :entity proc)
+    (magit-insert-heading
+      (format "      %s %s\n"
+              dbear-icon-procedure
+              (propertize (dbear-entity-name proc) 'face 'dbear-procedure-name)))))
 
-(defun dbear-browser--cache-tables (conn-id schema-name tables)
-  "Cache TABLES for SCHEMA-NAME in connection CONN-ID."
-  (with-current-buffer (dbear-browser--buffer-name conn-id)
-    (puthash (format "tables:%s" (or schema-name ""))
-             tables
-             dbear-browser--metadata-cache)))
+(defun dbear-browser--insert-column (col)
+  "Insert a column entry for COL entity."
+  (magit-insert-section (dbear-browser-column-section (dbear-entity-name col)
+                         :entity col)
+    (insert (format "        %s %s %s%s\n"
+                    (if (dbear-column-primary-key-p col)
+                        (propertize "🔑" 'face 'dbear-key)
+                      "  ")
+                    (propertize (dbear-entity-name col) 'face 'dbear-column-name)
+                    (propertize (dbear-column-type-display col) 'face 'dbear-type)
+                    (if (dbear-column-nullable-p col) "" " NOT NULL")))))
 
-(defun dbear-browser--get-cached-tables (conn-id schema-name)
-  "Get cached tables for SCHEMA-NAME in connection CONN-ID."
-  (when-let ((buf (get-buffer (dbear-browser--buffer-name conn-id))))
-    (with-current-buffer buf
-      (gethash (format "tables:%s" (or schema-name ""))
-               dbear-browser--metadata-cache))))
 
-(defun dbear-browser--update-tables-section (conn-id schema-name tables-data)
-  "Update tables section with TABLES-DATA."
-  (with-current-buffer (dbear-browser--buffer-name conn-id)
-    ;; For now, just refresh the whole buffer
-    ;; A more sophisticated implementation would update just the tables section
-    (dbear-browser--refresh-content)))
 
 (defun dbear-browser--render-error (err)
   "Render an error message ERR."
@@ -312,9 +363,12 @@
 (defun dbear-browser-refresh ()
   "Refresh the database browser."
   (interactive)
-  (when dbear-browser--connection-id
-    (clrhash dbear-browser--metadata-cache)
-    (dbear-browser--refresh-content)))
+  (when dbear-browser--connection-entity
+    (dbear-entity-refresh dbear-browser--connection-entity)
+    (run-with-timer 0.5 nil
+                    (lambda ()
+                      (when (buffer-live-p (current-buffer))
+                        (dbear-browser--refresh-content))))))
 
 (defun dbear-browser-quit ()
   "Quit the database browser and optionally disconnect."
@@ -324,27 +378,45 @@
   (quit-window t))
 
 (defun dbear-browser-show-data ()
-  "Show data for the selected table."
+  "Show data for the selected table or view."
   (interactive)
   (when-let* ((section (magit-current-section))
-              (table-name (and (cl-typep section 'dbear-browser-table-section)
-                               (oref section table-name)))
-              (schema-name (oref section schema-name)))
-    (require 'dbear-query)
-    (let ((sql (if schema-name
-                   (format "SELECT * FROM %s.%s LIMIT 100" schema-name table-name)
-                 (format "SELECT * FROM %s LIMIT 100" table-name))))
-      (dbear-query-execute-sql dbear-browser--connection-id sql))))
+              (entity (and (cl-typep section 'dbear-browser-entity-section)
+                           (oref section entity))))
+    (cond
+     ((or (cl-typep entity 'dbear-table)
+          (cl-typep entity 'dbear-view))
+      (require 'dbear-query)
+      (let ((sql (format "SELECT * FROM %s LIMIT 100"
+                         (dbear-entity-full-name entity))))
+        (dbear-query-execute-sql dbear-browser--connection-id sql)))
+     (t
+      (message "Cannot show data for this object type")))))
 
 (defun dbear-browser-show-definition ()
-  "Show definition for the selected object."
+  "Show DDL definition for the selected object."
   (interactive)
   (when-let* ((section (magit-current-section))
-              (table-name (and (cl-typep section 'dbear-browser-table-section)
-                               (oref section table-name)))
-              (schema-name (oref section schema-name)))
-    (require 'dbear-tabledef)
-    (dbear-tabledef-open dbear-browser--connection-id schema-name table-name)))
+              (entity (and (cl-typep section 'dbear-browser-entity-section)
+                           (oref section entity))))
+    (cond
+     ((or (cl-typep entity 'dbear-table)
+          (cl-typep entity 'dbear-view))
+      (dbear-entity-get-ddl entity
+                            :callback
+                            (lambda (response)
+                              (let ((ddl (alist-get 'data response)))
+                                (with-current-buffer (get-buffer-create "*DBear DDL*")
+                                  (erase-buffer)
+                                  (sql-mode)
+                                  (insert ddl)
+                                  (goto-char (point-min))
+                                  (pop-to-buffer (current-buffer)))))
+                            :error-callback
+                            (lambda (err)
+                              (message "Failed to get DDL: %s" err))))
+     (t
+      (message "Cannot show definition for this object type")))))
 
 (defun dbear-browser-open-query ()
   "Open a query editor for this connection."
