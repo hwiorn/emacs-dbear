@@ -63,7 +63,7 @@ start_containers() {
     while [ $attempt -le $max_attempts ]; do
         local all_healthy=true
         
-        for service in postgres mysql mariadb oracle; do
+        for service in postgres mysql mariadb oracle mssql; do
             local status=$(docker-compose -f docker-compose.test.yml ps -q $service 2>/dev/null)
             if [ -z "$status" ]; then
                 all_healthy=false
@@ -103,7 +103,7 @@ show_status() {
 }
 
 run_tests() {
-    local plugins="${1:-sqlite,postgresql,mysql,oracle}"
+    local plugins="${1:-sqlite,postgresql,mysql,oracle,mssql}"
     
     log_info "Running plugin tests for: $plugins"
     
@@ -145,6 +145,9 @@ run_tests() {
                 ;;
             oracle)
                 test_oracle "$jdbc_jar" "$plugin_dir"
+                ;;
+            mssql)
+                test_mssql "$jdbc_jar" "$plugin_dir"
                 ;;
             *)
                 log_warn "Unknown plugin: $plugin"
@@ -247,7 +250,24 @@ test_oracle() {
     return ${PIPESTATUS[0]}
 }
 
-PLUGINS="sqlite,postgresql,mysql,oracle"
+test_mssql() {
+    local jdbc_jar="$1"
+    local plugin_dir="$2"
+    
+    log_info "  Testing SQL Server..."
+    
+    java -jar "$jdbc_jar" \
+        --plugin-path "$plugin_dir" \
+        --test-connection "jdbc:sqlserver://localhost:1433;databaseName=master;encrypt=false;trustServerCertificate=true" \
+        --test-user "sa" \
+        --test-password "DBear_Test123!" \
+        --test-query "SELECT @@VERSION" \
+        2>&1 | while read line; do echo "    $line"; done
+    
+    return ${PIPESTATUS[0]}
+}
+
+PLUGINS="sqlite,postgresql,mysql,oracle,mssql"
 KEEP_CONTAINERS=false
 VERBOSE=false
 

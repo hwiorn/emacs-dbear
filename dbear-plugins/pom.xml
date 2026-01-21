@@ -19,6 +19,7 @@
         <module>dbear-plugin-postgresql</module>
         <module>dbear-plugin-mysql</module>
         <module>dbear-plugin-oracle</module>
+        <module>dbear-plugin-mssql</module>
     </modules>
 
     <properties>

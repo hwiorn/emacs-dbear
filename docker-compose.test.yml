@@ -73,8 +73,26 @@ services:
       - oracle_data:/opt/oracle/oradata
     shm_size: 1g
 
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: dbear-test-mssql
+    environment:
+      ACCEPT_EULA: Y
+      MSSQL_SA_PASSWORD: DBear_Test123!
+      MSSQL_PID: Developer
+    ports:
+      - "1433:1433"
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "DBear_Test123!" -C -Q "SELECT 1" || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - mssql_data:/var/opt/mssql
+
 volumes:
   postgres_data:
   mysql_data:
   mariadb_data:
   oracle_data:
+  mssql_data:

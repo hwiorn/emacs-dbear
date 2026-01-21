@@ -189,7 +189,7 @@ public interface DriverProvider {
 | Plugin | Status | Complexity | DBeaver Reference |
 |--------|--------|------------|-------------------|
 | Oracle | ✅ Complete | Very High | ext.oracle (200+ files) |
-| SQL Server | ⏳ Pending | High | ext.mssql (100+ files) |
+| SQL Server | ✅ Complete | High | ext.mssql (100+ files) |
 | IBM DB2 | ⏳ Pending | High | ext.db2 (80+ files) |
 | DB2 iSeries | ⏳ Pending | Medium | ext.db2.i |
 | DB2 z/OS | ⏳ Pending | Medium | ext.db2.zos |
@@ -564,8 +564,10 @@ esac
   - dbear-plugin-mysql: information_schema queries, supports 8 MySQL-compatible DBs
   - docker-compose.test.yml: PostgreSQL 16, MySQL 8.0, MariaDB 11
   - scripts/test-plugins.sh: Build, start, test, stop automation
-- **Phase 3 (Partial)**: Oracle plugin complete
+- **Phase 3 (Partial)**: Oracle and SQL Server plugins complete
   - dbear-plugin-oracle: ALL_*/DBA_*/USER_* queries, supports 5 Oracle variants
+  - dbear-plugin-mssql: sys.* queries, supports 5 SQL Server variants (Azure SQL, Synapse, etc.)
   - 40+ comprehensive SQL queries for Oracle metadata
-  - docker-compose.test.yml: Added Oracle Free 23c
-  - scripts/test-plugins.sh: Added Oracle test support
+  - 35+ comprehensive SQL queries for SQL Server metadata
+  - docker-compose.test.yml: Added Oracle Free 23c, SQL Server 2022
+  - scripts/test-plugins.sh: Added Oracle and SQL Server test support
