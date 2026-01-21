@@ -92,10 +92,10 @@ impl JavaBridge {
     }
 
     pub async fn send_request(&mut self, request: &JavaRequest) -> Result<()> {
-        let json = serde_json::to_vec(request)?;
-        let len = json.len() as u32;
+        let msgpack = rmp_serde::to_vec(request)?;
+        let len = msgpack.len() as u32;
         self.stdin.write_all(&len.to_le_bytes()).await?;
-        self.stdin.write_all(&json).await?;
+        self.stdin.write_all(&msgpack).await?;
         self.stdin.flush().await?;
         Ok(())
     }
@@ -108,7 +108,7 @@ impl JavaBridge {
         let mut buffer = vec![0u8; len];
         self.stdout.read_exact(&mut buffer).await?;
         
-        let response: JavaResponse = serde_json::from_slice(&buffer)?;
+        let response: JavaResponse = rmp_serde::from_slice(&buffer)?;
         Ok(response)
     }
 

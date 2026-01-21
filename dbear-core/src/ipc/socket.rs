@@ -6,6 +6,7 @@ use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{oneshot, RwLock};
+use rmp_serde;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SocketMessage {
@@ -91,12 +92,12 @@ where
         let mut data = vec![0u8; len];
         reader.read_exact(&mut data).await?;
 
-        let request: SocketMessage = serde_json::from_slice(&data)?;
+        let request: SocketMessage = rmp_serde::from_slice(&data)?;
         tracing::debug!("Received request {}: {}", request.id, request.msg_type);
 
         let response = handler(request);
 
-        let response_bytes = serde_json::to_vec(&response)?;
+        let response_bytes = rmp_serde::to_vec(&response)?;
         let len = response_bytes.len() as u32;
         writer.write_all(&len.to_le_bytes()).await?;
         writer.write_all(&response_bytes).await?;
@@ -145,7 +146,7 @@ impl SocketClient {
             error: None,
         };
 
-        let request_bytes = serde_json::to_vec(&request)?;
+        let request_bytes = rmp_serde::to_vec(&request)?;
         let len = request_bytes.len() as u32;
         stream.write_all(&len.to_le_bytes()).await?;
         stream.write_all(&request_bytes).await?;
@@ -158,7 +159,7 @@ impl SocketClient {
         let mut response_bytes = vec![0u8; len];
         stream.read_exact(&mut response_bytes).await?;
 
-        let response: SocketMessage = serde_json::from_slice(&response_bytes)?;
+        let response: SocketMessage = rmp_serde::from_slice(&response_bytes)?;
         Ok(response)
     }
 

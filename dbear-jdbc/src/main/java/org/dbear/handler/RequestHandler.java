@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.dbear.connection.ConnectionContext;
 import org.dbear.connection.ConnectionContext.ConnectionInfo;
+import org.msgpack.jackson.dataformat.MessagePackFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,7 +23,7 @@ public class RequestHandler {
     
     public RequestHandler(ConnectionRegistry connectionRegistry) {
         this.connectionRegistry = connectionRegistry;
-        this.mapper = new ObjectMapper();
+        this.mapper = new ObjectMapper(new MessagePackFactory());
     }
     
     public ObjectMapper mapper() {

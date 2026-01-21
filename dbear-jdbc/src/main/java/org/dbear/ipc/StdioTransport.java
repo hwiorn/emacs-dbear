@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.dbear.connection.ConnectionContext.ConnectionInfo;
 import org.dbear.driver.DriverDescriptor;
 import org.dbear.handler.ConnectionRegistry;
+import org.msgpack.jackson.dataformat.MessagePackFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,7 +32,7 @@ public class StdioTransport {
         this.socketPath = socketPath;
         this.input = new DataInputStream(new BufferedInputStream(System.in));
         this.output = new DataOutputStream(new BufferedOutputStream(System.out));
-        this.mapper = new ObjectMapper();
+        this.mapper = new ObjectMapper(new MessagePackFactory());
         this.startTime = Instant.now();
     }
     

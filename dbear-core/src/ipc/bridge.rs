@@ -76,10 +76,10 @@ impl BridgeManager {
 
         let mut bridge_guard = self.bridge.write().await;
         if let Some(ref mut bridge) = *bridge_guard {
-            let json = serde_json::to_vec(&request)?;
-            bridge.send_raw(&json).await?;
+            let msgpack = rmp_serde::to_vec(&request)?;
+            bridge.send_raw(&msgpack).await?;
             let response_bytes = bridge.receive_raw().await?;
-            let response: ControlResponse = serde_json::from_slice(&response_bytes)?;
+            let response: ControlResponse = rmp_serde::from_slice(&response_bytes)?;
             Ok(response)
         } else {
             Err(anyhow::anyhow!("Java bridge not started"))
@@ -102,10 +102,10 @@ impl BridgeManager {
                 data,
             };
 
-            let json = serde_json::to_vec(&request)?;
-            client.send_raw(&json).await?;
+            let msgpack = rmp_serde::to_vec(&request)?;
+            client.send_raw(&msgpack).await?;
             let response_bytes = client.receive_raw().await?;
-            let response: SocketResponse = serde_json::from_slice(&response_bytes)?;
+            let response: SocketResponse = rmp_serde::from_slice(&response_bytes)?;
 
             if response.id != request_id {
                 tracing::warn!(

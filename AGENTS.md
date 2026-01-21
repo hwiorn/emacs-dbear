@@ -7,11 +7,16 @@ DBear is a modern database management tool for Emacs, inspired by DBeaver and em
 ### Architecture Pipeline
 
 ```
-Emacs (dbear.el) <--msgpack--> dbear (Rust binary/module) <--Cap'n Proto (stdin/stdout)--> Java Process (JDBC)
+Emacs (dbear.el) <--msgpack--> dbear (Rust binary/module) <--msgpack (stdin/stdout + Unix socket)--> Java Process (JDBC)
                                       |                              |
                                       +------ Arrow Flight ----------+
                                       (Large dataset transfer)
 ```
+
+**IPC Protocol**: All inter-process communication uses MessagePack for serialization.
+- **Emacs ↔ Rust**: msgpack over stdin/stdout
+- **Rust ↔ Java (control)**: msgpack over stdin/stdout (ping, shutdown, status)
+- **Rust ↔ Java (database)**: msgpack over Unix socket (connect, query, metadata)
 
 ---
 
@@ -179,8 +184,10 @@ dbear-core/
 │   │   └── msgpack.rs       # msgpack communication
 │   ├── ipc/
 │   │   ├── mod.rs
-│   │   ├── capnp.rs         # Cap'n Proto schemas
-│   │   └── process.rs       # Java process management
+│   │   ├── bridge.rs        # Bridge manager (control + database)
+│   │   ├── socket.rs        # Unix socket client
+│   │   ├── process.rs       # Java process management
+│   │   └── messages.rs      # Message types (msgpack serialized)
 │   ├── flight/
 │   │   ├── mod.rs
 │   │   └── client.rs        # Arrow Flight client
@@ -191,110 +198,50 @@ dbear-core/
 │   └── driver/
 │       ├── mod.rs
 │       └── registry.rs      # Driver registry
-├── schemas/
-│   └── dbear.capnp          # Cap'n Proto schema
+├── schema/
+│   ├── control.proto        # Control messages (Stdio) - documentation only
+│   └── database.proto       # Database operations (Socket) - documentation only
 └── tests/
 ```
 
-### 2.3 Cap'n Proto Schema
+### 2.3 MessagePack Message Format
 
-```capnp
-@0xabcdef1234567890;
+All IPC uses MessagePack with length-prefixed framing: `[4-byte little-endian length][msgpack payload]`
 
-struct ConnectionRequest {
-  id @0 :Text;
-  driver @1 :Text;
-  host @2 :Text;
-  port @3 :UInt16;
-  database @4 :Text;
-  user @5 :Text;
-  password @6 :Text;
-  properties @7 :List(Property);
-}
-
-struct Property {
-  key @0 :Text;
-  value @1 :Text;
-}
-
-struct QueryRequest {
-  connectionId @0 :Text;
-  sql @1 :Text;
-  parameters @2 :List(Parameter);
-  fetchSize @3 :UInt32 = 1000;
-  timeout @4 :UInt32 = 30000;
-}
-
-struct Parameter {
-  union {
-    null @0 :Void;
-    boolean @1 :Bool;
-    int32 @2 :Int32;
-    int64 @3 :Int64;
-    float64 @4 :Float64;
-    text @5 :Text;
-    bytes @6 :Data;
-  }
-}
-
-struct QueryResult {
-  union {
-    rows @0 :RowSet;
-    updateCount @1 :Int64;
-    error @2 :Error;
-  }
-}
-
-struct RowSet {
-  columns @0 :List(ColumnMeta);
-  rows @1 :List(Row);
-  hasMore @2 :Bool;
-}
-
-struct ColumnMeta {
-  name @0 :Text;
-  type @1 :Text;
-  nullable @2 :Bool;
-}
-
-struct Row {
-  values @0 :List(Value);
-}
-
-struct Value {
-  union {
-    null @0 :Void;
-    boolean @1 :Bool;
-    int32 @2 :Int32;
-    int64 @3 :Int64;
-    float64 @4 :Float64;
-    text @5 :Text;
-    bytes @6 :Data;
-  }
-}
-
-struct Error {
-  code @0 :Text;
-  message @1 :Text;
-  sqlState @2 :Text;
-}
-
-interface DbearService {
-  connect @0 (request :ConnectionRequest) -> (result :ConnectionResult);
-  disconnect @1 (connectionId :Text) -> (success :Bool);
-  execute @2 (request :QueryRequest) -> (result :QueryResult);
-  fetchMore @3 (connectionId :Text) -> (result :RowSet);
-  getMetadata @4 (connectionId :Text, type :MetadataType) -> (result :MetadataResult);
-  cancelQuery @5 (connectionId :Text) -> (success :Bool);
-}
+**Control Messages (Stdio - Rust ↔ Java)**:
 ```
+// Request
+{ "type": "ping" | "shutdown" | "get_bridge_status" | "list_drivers",
+  "force": bool (optional, for shutdown) }
+
+// Response
+{ "type": "pong" | "success" | "error",
+  "data": { ... },
+  "code": string (for errors),
+  "message": string (for errors) }
+```
+
+**Database Messages (Unix Socket - Rust ↔ Java)**:
+```
+// Request
+{ "id": u64,
+  "type": "connect" | "disconnect" | "execute_query" | "fetch_more" | "get_metadata" | ...,
+  "data": { connection_id, sql, ... } }
+
+// Response  
+{ "id": u64,
+  "type": "connect_response" | "error" | ...,
+  "data": { ... },
+  "error": { "code": string, "message": string, "sql_state": string } (optional) }
+```
+
+See `schema/control.proto` and `schema/database.proto` for full message definitions.
 
 ### 2.4 Tokio Process Management
 
 ```rust
 use tokio::process::{Command, Child};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader, BufWriter};
-use capnp::serialize_packed;
 
 pub struct JavaBridge {
     child: Child,
@@ -317,9 +264,8 @@ impl JavaBridge {
         Ok(Self { child, stdin, stdout })
     }
 
-    pub async fn send_request<T: capnp::traits::Owned>(&mut self, msg: &T) -> Result<()> {
-        let mut buffer = Vec::new();
-        serialize_packed::write_message(&mut buffer, msg)?;
+    pub async fn send_request<T: Serialize>(&mut self, msg: &T) -> Result<()> {
+        let buffer = rmp_serde::to_vec(msg)?;
         
         // Write length prefix
         let len = buffer.len() as u32;
@@ -329,7 +275,7 @@ impl JavaBridge {
         Ok(())
     }
 
-    pub async fn receive_response<T: capnp::traits::Owned>(&mut self) -> Result<T::Reader<'_>> {
+    pub async fn receive_response<T: DeserializeOwned>(&mut self) -> Result<T> {
         // Read length prefix
         let mut len_buf = [0u8; 4];
         self.stdout.read_exact(&mut len_buf).await?;
@@ -339,12 +285,8 @@ impl JavaBridge {
         let mut buffer = vec![0u8; len];
         self.stdout.read_exact(&mut buffer).await?;
 
-        let reader = serialize_packed::read_message(
-            &mut buffer.as_slice(),
-            capnp::message::ReaderOptions::default()
-        )?;
-        
-        Ok(reader.get_root()?)
+        let response: T = rmp_serde::from_slice(&buffer)?;
+        Ok(response)
     }
 }
 ```
@@ -838,22 +780,24 @@ async fn test_config_encryption() {
 }
 
 #[test]
-fn test_capnp_serialization() {
-    let mut message = capnp::message::Builder::new_default();
-    let mut request = message.init_root::<query_request::Builder>();
-    request.set_connection_id("test-1");
-    request.set_sql("SELECT * FROM users");
+fn test_msgpack_roundtrip() {
+    use serde::{Serialize, Deserialize};
     
-    let mut buffer = Vec::new();
-    capnp::serialize_packed::write_message(&mut buffer, &message).unwrap();
+    #[derive(Serialize, Deserialize, PartialEq, Debug)]
+    struct QueryRequest {
+        connection_id: String,
+        sql: String,
+    }
     
-    let reader = capnp::serialize_packed::read_message(
-        &mut buffer.as_slice(),
-        capnp::message::ReaderOptions::default()
-    ).unwrap();
+    let request = QueryRequest {
+        connection_id: "test-1".to_string(),
+        sql: "SELECT * FROM users".to_string(),
+    };
     
-    let request_reader = reader.get_root::<query_request::Reader>().unwrap();
-    assert_eq!(request_reader.get_sql().unwrap(), "SELECT * FROM users");
+    let buffer = rmp_serde::to_vec(&request).unwrap();
+    let decoded: QueryRequest = rmp_serde::from_slice(&buffer).unwrap();
+    
+    assert_eq!(request, decoded);
 }
 ```
 
@@ -897,10 +841,10 @@ public class DriverRegistryTest {
 ## Phase 6: Development Roadmap
 
 ### Milestone 1: Foundation (Week 1-2)
-- [ ] Set up project structure (Rust, Java, Elisp)
-- [ ] Implement basic msgpack communication (Emacs <-> Rust)
-- [ ] Create Cap'n Proto schema and code generation
-- [ ] Basic Java process spawning from Rust
+- [x] Set up project structure (Rust, Java, Elisp)
+- [x] Implement basic msgpack communication (Emacs <-> Rust)
+- [x] Implement msgpack IPC (Rust <-> Java via stdio and Unix socket)
+- [x] Basic Java process spawning from Rust
 
 ### Milestone 2: Core Connectivity (Week 3-4)
 - [ ] Implement SQLite driver (simplest case)
@@ -938,15 +882,16 @@ public class DriverRegistryTest {
 
 ### Rust
 - tokio (async runtime)
-- capnp (Cap'n Proto)
+- rmp-serde (msgpack)
+- serde, serde_json
 - arrow-flight (Arrow Flight client)
 - duckdb (configuration storage)
 - ring (encryption)
-- rmp-serde (msgpack)
 - emacs-module (optional, for .so module)
 
 ### Java
-- Cap'n Proto Java
+- jackson-dataformat-msgpack (msgpack)
+- junixsocket (Unix socket)
 - Apache Arrow Flight
 - JDBC drivers (PostgreSQL, MySQL, SQLite, etc.)
 
