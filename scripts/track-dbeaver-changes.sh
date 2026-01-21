@@ -14,6 +14,7 @@ print_usage() {
     echo "  update        Update tracking file to current DBeaver HEAD"
     echo "  report        Generate detailed change report"
     echo "  list-plugins  List all tracked DBeaver plugins"
+    echo "  discover      Discover new/removed plugins in DBeaver"
 }
 
 get_dbeaver_plugins() {
@@ -228,6 +229,100 @@ list_plugins() {
     done < <(get_dbeaver_plugins)
 }
 
+discover_plugins() {
+    echo "🔍 Discovering DBeaver plugins..."
+    echo ""
+    
+    echo "Fetching DBeaver plugin directories..."
+    
+    local dbeaver_plugins=""
+    if command -v gh &> /dev/null; then
+        dbeaver_plugins=$(gh api "repos/$DBEAVER_REPO/contents/plugins" --jq '.[].name' 2>/dev/null | grep "^org.jkiss.dbeaver.ext\." | sed 's/org.jkiss.dbeaver.ext.//' | grep -v '\.ui$' | grep -v '\.test$' || echo "")
+    else
+        dbeaver_plugins=$(curl -s "https://api.github.com/repos/$DBEAVER_REPO/contents/plugins" | grep '"name"' | grep 'org.jkiss.dbeaver.ext\.' | sed 's/.*"name": "org.jkiss.dbeaver.ext.\([^"]*\)".*/\1/' | grep -v '\.ui$' | grep -v '\.test$' || echo "")
+    fi
+    
+    if [ -z "$dbeaver_plugins" ]; then
+        echo "❌ Failed to fetch DBeaver plugins (check network connection)"
+        exit 1
+    fi
+    
+    local dbear_plugins=$(ls -1 "$PLUGINS_DIR" 2>/dev/null | grep "^dbear-plugin-" | sed 's/dbear-plugin-//' || echo "")
+    
+    declare -A tracked_plugins
+    while IFS=: read -r plugin path; do
+        tracked_plugins["$plugin"]=1
+    done < <(get_dbeaver_plugins)
+    
+    echo "📊 Analysis:"
+    echo ""
+    
+    echo "=== New Plugins in DBeaver (not tracked) ==="
+    local new_count=0
+    while IFS= read -r dbeaver_plugin; do
+        if [ -z "${tracked_plugins[$dbeaver_plugin]}" ]; then
+            echo "  🆕 $dbeaver_plugin"
+            echo "      Path: plugins/org.jkiss.dbeaver.ext.$dbeaver_plugin"
+            new_count=$((new_count + 1))
+        fi
+    done <<< "$dbeaver_plugins"
+    
+    if [ $new_count -eq 0 ]; then
+        echo "  ✅ No new plugins found"
+    fi
+    echo ""
+    
+    echo "=== Plugins in DBear but not in DBeaver ==="
+    local removed_count=0
+    while IFS= read -r dbear_plugin; do
+        if ! echo "$dbeaver_plugins" | grep -q "^$dbear_plugin$"; then
+            local is_tracked=false
+            for tracked in "${!tracked_plugins[@]}"; do
+                if [ "$tracked" = "$dbear_plugin" ]; then
+                    is_tracked=true
+                    break
+                fi
+            done
+            
+            if [ "$is_tracked" = true ]; then
+                echo "  ⚠️  $dbear_plugin (tracked but not in DBeaver)"
+                removed_count=$((removed_count + 1))
+            fi
+        fi
+    done <<< "$dbear_plugins"
+    
+    if [ $removed_count -eq 0 ]; then
+        echo "  ✅ All tracked plugins exist in DBeaver"
+    fi
+    echo ""
+    
+    echo "=== DBear-only Plugins (not from DBeaver) ==="
+    local dbear_only_count=0
+    while IFS= read -r dbear_plugin; do
+        if [ "$dbear_plugin" = "api" ] || [ "$dbear_plugin" = "generic" ]; then
+            continue
+        fi
+        
+        if ! echo "$dbeaver_plugins" | grep -q "^$dbear_plugin$" && [ -z "${tracked_plugins[$dbear_plugin]}" ]; then
+            echo "  ℹ️  $dbear_plugin (DBear-specific plugin)"
+            dbear_only_count=$((dbear_only_count + 1))
+        fi
+    done <<< "$dbear_plugins"
+    
+    if [ $dbear_only_count -eq 0 ]; then
+        echo "  ✅ No DBear-specific plugins"
+    fi
+    echo ""
+    
+    echo "📈 Summary:"
+    echo "  DBeaver plugins: $(echo "$dbeaver_plugins" | wc -l)"
+    echo "  Tracked plugins: ${#tracked_plugins[@]}"
+    echo "  DBear plugins: $(echo "$dbear_plugins" | wc -l)"
+    echo "  New in DBeaver: $new_count"
+    echo "  Removed from DBeaver: $removed_count"
+    echo "  DBear-specific: $dbear_only_count"
+}
+
 case "${1:-}" in
     init)
         init_tracking
@@ -243,6 +338,9 @@ case "${1:-}" in
         ;;
     list-plugins)
         list_plugins
+        ;;
+    discover)
+        discover_plugins
         ;;
     *)
         print_usage

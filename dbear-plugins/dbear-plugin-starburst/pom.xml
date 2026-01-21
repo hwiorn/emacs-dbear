@@ -14,6 +14,13 @@
     <packaging>jar</packaging>
     <name>DBear Starburst Plugin</name>
     <description>Starburst (Trino Enterprise) support for DBear</description>
+    <properties>
+        <plugin.id>starburst</plugin.id>
+        <plugin.class>org.dbear.plugin.starburst.StarburstPlugin</plugin.class>
+        <plugin.version>${project.version}</plugin.version>
+        <plugin.provider>DBear</plugin.provider>
+    </properties>
+
 
     <dependencies>
         <dependency>
@@ -23,4 +30,23 @@
             <scope>provided</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifestEntries>
+                            <Plugin-Id>${plugin.id}</Plugin-Id>
+                            <Plugin-Class>${plugin.class}</Plugin-Class>
+                            <Plugin-Version>${plugin.version}</Plugin-Version>
+                            <Plugin-Provider>${plugin.provider}</Plugin-Provider>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>
