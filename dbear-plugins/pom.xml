@@ -20,6 +20,7 @@
         <module>dbear-plugin-mysql</module>
         <module>dbear-plugin-oracle</module>
         <module>dbear-plugin-mssql</module>
+        <module>dbear-plugin-db2</module>
     </modules>
 
     <properties>
