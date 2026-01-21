@@ -1,0 +1,571 @@
+# DBear Database Plugin System
+
+## Overview
+
+DBear uses a PF4J-based plugin architecture to support multiple database systems with isolated ClassLoaders. Each database plugin provides:
+- JDBC driver loading and management
+- Database-specific metadata queries
+- DDL generation capabilities
+- Server type detection (e.g., PostgreSQL vs Redshift vs CockroachDB)
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           DBear JDBC Bridge (Core JAR)                       │
+│  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────────────────┐  │
+│  │  PF4J Plugin    │  │  Driver Manager │  │     Request Handler         │  │
+│  │    Manager      │  │  (Extension)    │  │  (Delegates to plugins)     │  │
+│  └────────┬────────┘  └────────┬────────┘  └──────────────┬──────────────┘  │
+│           │                    │                          │                  │
+│           └────────────────────┴──────────────────────────┘                  │
+│                                    │                                         │
+│                    ┌───────────────┴───────────────┐                         │
+│                    │     Extension Points          │                         │
+│                    │  - DatabasePlugin             │                         │
+│                    │  - MetadataProvider           │                         │
+│                    │  - DriverProvider             │                         │
+│                    └───────────────────────────────┘                         │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                     │
+        ┌────────────────────────────┼────────────────────────────┐
+        │                            │                            │
+        ▼                            ▼                            ▼
+┌───────────────────┐    ┌───────────────────┐    ┌───────────────────┐
+│  PostgreSQL Plugin │    │    MySQL Plugin   │    │   SQLite Plugin   │
+│  (Isolated CL)     │    │  (Isolated CL)    │    │  (Isolated CL)    │
+├───────────────────┤    ├───────────────────┤    ├───────────────────┤
+│ - plugin.properties│    │ - plugin.properties│    │ - plugin.properties│
+│ - PostgresProvider│    │ - MySQLProvider   │    │ - SQLiteProvider  │
+│ - PostgresMetadata│    │ - MySQLMetadata   │    │ - SQLiteMetadata  │
+│ - pg_catalog SQL  │    │ - info_schema SQL │    │ - sqlite_master   │
+├───────────────────┤    ├───────────────────┤    ├───────────────────┤
+│ JDBC Driver JAR   │    │ JDBC Driver JAR   │    │ JDBC Driver JAR   │
+│ (org.postgresql)  │    │ (mysql-connector) │    │ (sqlite-jdbc)     │
+└───────────────────┘    └───────────────────┘    └───────────────────┘
+```
+
+## Project Structure
+
+```
+emacs-dbear/
+├── dbear-jdbc/                      # Core Java Bridge
+│   ├── pom.xml                      # + PF4J dependency
+│   └── src/main/java/org/dbear/
+│       ├── Main.java                # + PluginManager initialization
+│       ├── plugin/
+│       │   ├── PluginManagerFactory.java
+│       │   └── PluginRequestHandler.java
+│       └── ...
+│
+├── dbear-plugins/                   # Plugin Projects
+│   ├── pom.xml                      # Parent POM
+│   │
+│   ├── dbear-plugin-api/            # Shared API (Extension Points)
+│   │   ├── pom.xml
+│   │   └── src/main/java/org/dbear/plugin/
+│   │       ├── DatabasePlugin.java
+│   │       ├── MetadataProvider.java
+│   │       ├── DriverProvider.java
+│   │       └── model/
+│   │           ├── Catalog.java
+│   │           ├── Schema.java
+│   │           ├── Table.java
+│   │           ├── Column.java
+│   │           ├── Index.java
+│   │           ├── Constraint.java
+│   │           ├── Procedure.java
+│   │           ├── Sequence.java
+│   │           └── Trigger.java
+│   │
+│   ├── dbear-plugin-generic/        # Generic JDBC (fallback)
+│   ├── dbear-plugin-sqlite/         # SQLite
+│   ├── dbear-plugin-postgresql/     # PostgreSQL family
+│   ├── dbear-plugin-mysql/          # MySQL/MariaDB
+│   ├── dbear-plugin-oracle/         # Oracle
+│   ├── dbear-plugin-mssql/          # SQL Server
+│   ├── dbear-plugin-db2/            # IBM DB2
+│   └── ...                          # 40+ more plugins
+│
+├── docker-compose.test.yml          # Test databases
+└── scripts/
+    └── test-plugins.sh              # Plugin test script
+```
+
+## Extension Points
+
+### DatabasePlugin (Main Extension Point)
+
+```java
+public interface DatabasePlugin extends ExtensionPoint {
+    // Plugin identification
+    String getId();
+    String getName();
+    String getDescription();
+    
+    // Driver information
+    DriverProvider getDriverProvider();
+    
+    // Metadata access
+    MetadataProvider getMetadataProvider();
+    
+    // Server type detection (e.g., PostgreSQL vs Redshift)
+    List<String> getSupportedServerTypes();
+    String detectServerType(Connection conn);
+}
+```
+
+### MetadataProvider
+
+```java
+public interface MetadataProvider {
+    // Catalog/Database level
+    List<Catalog> getCatalogs(Connection conn);
+    
+    // Schema level
+    List<Schema> getSchemas(Connection conn, String catalog);
+    
+    // Table level
+    List<Table> getTables(Connection conn, String catalog, String schema);
+    List<Column> getColumns(Connection conn, String catalog, String schema, String table);
+    List<Index> getIndexes(Connection conn, String catalog, String schema, String table);
+    List<Constraint> getConstraints(Connection conn, String catalog, String schema, String table);
+    
+    // Routines
+    List<Procedure> getProcedures(Connection conn, String catalog, String schema);
+    List<Sequence> getSequences(Connection conn, String catalog, String schema);
+    List<Trigger> getTriggers(Connection conn, String catalog, String schema, String table);
+    
+    // DDL generation
+    String getTableDDL(Connection conn, String catalog, String schema, String table);
+    String getViewDDL(Connection conn, String catalog, String schema, String view);
+    String getProcedureDDL(Connection conn, String catalog, String schema, String procedure);
+}
+```
+
+### DriverProvider
+
+```java
+public interface DriverProvider {
+    String getDriverId();
+    String getDriverClass();
+    String getSampleUrl();
+    int getDefaultPort();
+    String getDefaultDatabase();
+    String getDefaultUser();
+    
+    // Maven artifacts for driver download
+    List<MavenArtifact> getMavenArtifacts();
+    
+    // Load driver with isolated ClassLoader
+    Driver loadDriver(Path driverPath) throws Exception;
+    
+    // Connection properties
+    Map<String, String> getDefaultProperties();
+}
+```
+
+---
+
+## Implementation Status
+
+### Phase 1: Foundation (Week 1-2)
+| Component | Status | Notes |
+|-----------|--------|-------|
+| DB_PLUGINS.md documentation | ✅ Complete | This document |
+| dbear-plugin-api module | ✅ Complete | Extension Points + Model classes |
+| PF4J integration in dbear-jdbc | ✅ Complete | PluginManagerFactory, PluginRequestHandler |
+| dbear-plugin-generic | ✅ Complete | Fallback JDBC metadata |
+
+### Phase 2: Core Plugins (Week 3-4)
+| Plugin | Status | Complexity | DBeaver Reference |
+|--------|--------|------------|-------------------|
+| SQLite | ✅ Complete | Low | ext.sqlite (15 files) |
+| PostgreSQL | ✅ Complete | High | ext.postgresql (235 files) |
+| MySQL | ✅ Complete | Medium | ext.mysql (120 files) |
+| Test Infrastructure | ✅ Complete | - | docker-compose.test.yml + scripts/test-plugins.sh |
+
+### Phase 3: Enterprise Plugins (Week 5-7)
+| Plugin | Status | Complexity | DBeaver Reference |
+|--------|--------|------------|-------------------|
+| Oracle | ✅ Complete | Very High | ext.oracle (200+ files) |
+| SQL Server | ⏳ Pending | High | ext.mssql (100+ files) |
+| IBM DB2 | ⏳ Pending | High | ext.db2 (80+ files) |
+| DB2 iSeries | ⏳ Pending | Medium | ext.db2.i |
+| DB2 z/OS | ⏳ Pending | Medium | ext.db2.zos |
+
+### Phase 4: Cloud & Analytics Plugins (Week 8-10)
+| Plugin | Status | Complexity | DBeaver Reference |
+|--------|--------|------------|-------------------|
+| Amazon Redshift | ⏳ Pending | Medium | PostgreSQL-based |
+| Google BigQuery | ⏳ Pending | Medium | ext.bigquery |
+| Snowflake | ⏳ Pending | Medium | ext.snowflake |
+| ClickHouse | ⏳ Pending | Medium | ext.clickhouse |
+| Amazon Athena | ⏳ Pending | Medium | ext.athena |
+| Databricks | ⏳ Pending | Medium | ext.databricks |
+| Google Spanner | ⏳ Pending | Medium | ext.spanner |
+| Apache Hive | ⏳ Pending | Medium | ext.hive |
+| Trino/Presto | ⏳ Pending | Medium | ext.trino |
+
+### Phase 5: Additional RDBMS Plugins (Week 11-13)
+| Plugin | Status | Complexity | DBeaver Reference |
+|--------|--------|------------|-------------------|
+| MariaDB | ⏳ Pending | Low | MySQL-based |
+| H2 | ⏳ Pending | Low | ext.h2 |
+| HSQLDB | ⏳ Pending | Low | ext.hsqldb |
+| Derby | ⏳ Pending | Low | ext.derby |
+| DuckDB | ⏳ Pending | Low | ext.duckdb |
+| Firebird | ⏳ Pending | Medium | ext.firebird |
+| Informix | ⏳ Pending | Medium | ext.informix |
+| SAP HANA | ⏳ Pending | High | ext.hana |
+| Teradata | ⏳ Pending | High | ext.teradata |
+| Vertica | ⏳ Pending | Medium | ext.vertica |
+| Netezza | ⏳ Pending | Medium | ext.netezza |
+| Exasol | ⏳ Pending | Medium | ext.exasol |
+
+### Phase 6: PostgreSQL-Compatible Plugins (Week 14-15)
+| Plugin | Status | Complexity | DBeaver Reference |
+|--------|--------|------------|-------------------|
+| Greenplum | ⏳ Pending | Low | ext.greenplum (PG-based) |
+| CockroachDB | ⏳ Pending | Low | PostgreSQL serverType |
+| YugabyteDB | ⏳ Pending | Low | PostgreSQL serverType |
+| TimescaleDB | ⏳ Pending | Low | PostgreSQL serverType |
+| Materialize | ⏳ Pending | Low | PostgreSQL serverType |
+| CrateDB | ⏳ Pending | Low | PostgreSQL serverType |
+| RisingWave | ⏳ Pending | Low | PostgreSQL serverType |
+
+### Phase 7: Regional & Specialized Plugins (Week 16-18)
+| Plugin | Status | Complexity | DBeaver Reference |
+|--------|--------|------------|-------------------|
+| Altibase | ⏳ Pending | Medium | ext.altibase |
+| CUBRID | ⏳ Pending | Medium | ext.cubrid |
+| Dameng | ⏳ Pending | Medium | ext.dameng |
+| GaussDB | ⏳ Pending | Medium | ext.gaussdb |
+| GBase 8s | ⏳ Pending | Medium | ext.gbase8s |
+| Kingbase | ⏳ Pending | Medium | ext.kingbase |
+| OceanBase | ⏳ Pending | Medium | ext.oceanbase |
+| TiDB | ⏳ Pending | Low | MySQL-based |
+| IoTDB | ⏳ Pending | Medium | ext.iotdb |
+| Databend | ⏳ Pending | Medium | ext.databend |
+| Denodo | ⏳ Pending | Medium | ext.denodo |
+| Phoenix | ⏳ Pending | Medium | ext.phoenix |
+| Ocient | ⏳ Pending | Medium | ext.ocient |
+
+---
+
+## Plugin Porting Guide
+
+### Step 1: Analyze DBeaver Plugin
+
+1. Locate plugin in `references/dbeaver/plugins/org.jkiss.dbeaver.ext.{database}/`
+2. Read `plugin.xml` for driver definitions and tree structure
+3. Identify key model classes in `model/` directory
+4. Extract metadata queries (system catalog queries)
+5. Note Eclipse/OSGi dependencies to remove
+
+### Step 2: Create Plugin Structure
+
+```
+dbear-plugin-{database}/
+├── pom.xml
+├── src/main/resources/
+│   └── plugin.properties          # PF4J metadata
+└── src/main/java/org/dbear/plugin/{database}/
+    ├── {Database}Plugin.java      # @Extension main class
+    ├── {Database}MetadataProvider.java
+    ├── {Database}DriverProvider.java
+    └── sql/
+        └── {Database}Queries.java # SQL query constants
+```
+
+### Step 3: Implement Extension Classes
+
+```java
+// {Database}Plugin.java
+@Extension
+public class PostgreSQLPlugin implements DatabasePlugin {
+    @Override
+    public String getId() { return "postgresql"; }
+    
+    @Override
+    public MetadataProvider getMetadataProvider() {
+        return new PostgreSQLMetadataProvider();
+    }
+    
+    @Override
+    public DriverProvider getDriverProvider() {
+        return new PostgreSQLDriverProvider();
+    }
+}
+```
+
+### Step 4: Port Metadata Queries
+
+Extract queries from DBeaver model classes and adapt for DBear:
+
+```java
+// PostgreSQLQueries.java
+public final class PostgreSQLQueries {
+    public static final String GET_SCHEMAS = """
+        SELECT nspname, pg_catalog.obj_description(oid) as description
+        FROM pg_catalog.pg_namespace
+        WHERE nspname NOT LIKE 'pg_%' AND nspname != 'information_schema'
+        ORDER BY nspname
+        """;
+    
+    public static final String GET_TABLES = """
+        SELECT c.relname, c.relkind, d.description,
+               pg_catalog.pg_table_size(c.oid) as table_size
+        FROM pg_catalog.pg_class c
+        LEFT JOIN pg_catalog.pg_description d ON d.objoid = c.oid AND d.objsubid = 0
+        WHERE c.relnamespace = (SELECT oid FROM pg_namespace WHERE nspname = ?)
+          AND c.relkind IN ('r', 'p', 'f', 'v', 'm')
+        ORDER BY c.relname
+        """;
+    
+    // ... more queries
+}
+```
+
+### Step 5: Test Plugin
+
+1. Build plugin JAR
+2. Deploy to plugins directory
+3. Run integration tests with Docker database
+4. Verify CRUD operations and metadata retrieval
+
+---
+
+## Database-Specific Query Patterns
+
+### PostgreSQL (pg_catalog)
+```sql
+-- Schemas
+SELECT nspname FROM pg_catalog.pg_namespace
+
+-- Tables
+SELECT c.relname, c.relkind FROM pg_catalog.pg_class c
+WHERE c.relnamespace = ?::regnamespace
+
+-- Columns
+SELECT a.attname, a.atttypid, a.attnotnull
+FROM pg_catalog.pg_attribute a WHERE a.attrelid = ?::regclass
+
+-- Constraints
+SELECT c.conname, c.contype, pg_get_constraintdef(c.oid)
+FROM pg_catalog.pg_constraint c WHERE c.conrelid = ?::regclass
+
+-- Indexes
+SELECT i.relname, pg_get_indexdef(i.oid)
+FROM pg_catalog.pg_index x JOIN pg_class i ON i.oid = x.indexrelid
+WHERE x.indrelid = ?::regclass
+```
+
+### MySQL (information_schema)
+```sql
+-- Schemas
+SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA
+
+-- Tables
+SELECT TABLE_NAME, TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES
+WHERE TABLE_SCHEMA = ?
+
+-- Columns
+SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT
+FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
+
+-- Constraints
+SELECT CONSTRAINT_NAME, CONSTRAINT_TYPE
+FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
+
+-- Indexes
+SELECT INDEX_NAME, COLUMN_NAME, NON_UNIQUE
+FROM INFORMATION_SCHEMA.STATISTICS
+WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
+```
+
+### SQLite (sqlite_master)
+```sql
+-- Tables
+SELECT name, type, sql FROM sqlite_master
+WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'
+
+-- Columns (PRAGMA)
+PRAGMA table_info('table_name')
+
+-- Indexes
+SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ?
+
+-- Triggers
+SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ?
+```
+
+### Oracle (ALL_*/DBA_*/USER_*)
+```sql
+-- Schemas
+SELECT USERNAME FROM ALL_USERS
+
+-- Tables
+SELECT TABLE_NAME, TABLESPACE_NAME FROM ALL_TABLES WHERE OWNER = ?
+
+-- Columns
+SELECT COLUMN_NAME, DATA_TYPE, NULLABLE, DATA_DEFAULT
+FROM ALL_TAB_COLUMNS WHERE OWNER = ? AND TABLE_NAME = ?
+
+-- Constraints
+SELECT CONSTRAINT_NAME, CONSTRAINT_TYPE, SEARCH_CONDITION
+FROM ALL_CONSTRAINTS WHERE OWNER = ? AND TABLE_NAME = ?
+
+-- Indexes
+SELECT INDEX_NAME, INDEX_TYPE, UNIQUENESS
+FROM ALL_INDEXES WHERE OWNER = ? AND TABLE_NAME = ?
+```
+
+### SQL Server (sys.*/INFORMATION_SCHEMA)
+```sql
+-- Schemas
+SELECT name FROM sys.schemas
+
+-- Tables
+SELECT name, type_desc FROM sys.tables WHERE schema_id = SCHEMA_ID(?)
+
+-- Columns
+SELECT c.name, t.name as type_name, c.is_nullable, dc.definition
+FROM sys.columns c
+JOIN sys.types t ON c.user_type_id = t.user_type_id
+LEFT JOIN sys.default_constraints dc ON c.default_object_id = dc.object_id
+WHERE c.object_id = OBJECT_ID(?)
+
+-- Constraints
+SELECT name, type_desc FROM sys.objects
+WHERE parent_object_id = OBJECT_ID(?) AND type IN ('PK', 'UQ', 'F', 'C')
+
+-- Indexes
+SELECT name, type_desc, is_unique FROM sys.indexes
+WHERE object_id = OBJECT_ID(?) AND index_id > 0
+```
+
+---
+
+## Testing Infrastructure
+
+### Docker Compose (docker-compose.test.yml)
+
+```yaml
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: dbear
+      POSTGRES_PASSWORD: dbear_test
+      POSTGRES_DB: dbear_test
+    ports:
+      - "5432:5432"
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: dbear_test
+      MYSQL_DATABASE: dbear_test
+      MYSQL_USER: dbear
+      MYSQL_PASSWORD: dbear_test
+    ports:
+      - "3306:3306"
+
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: dbear_test
+      MARIADB_DATABASE: dbear_test
+      MARIADB_USER: dbear
+      MARIADB_PASSWORD: dbear_test
+    ports:
+      - "3307:3306"
+
+  oracle:
+    image: gvenzl/oracle-xe:21-slim
+    environment:
+      ORACLE_PASSWORD: dbear_test
+    ports:
+      - "1521:1521"
+
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: Y
+      SA_PASSWORD: DBear_Test123!
+    ports:
+      - "1433:1433"
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+
+  duckdb:
+    # DuckDB is embedded, no container needed
+    # Tests use in-memory database
+
+  # Add more databases as needed...
+```
+
+### Test Script (scripts/test-plugins.sh)
+
+```bash
+#!/bin/bash
+# Usage: ./scripts/test-plugins.sh [build|start|test|stop|all]
+
+set -e
+
+case "${1:-all}" in
+  build)
+    mvn -f dbear-jdbc/pom.xml clean package -DskipTests
+    mvn -f dbear-plugins/pom.xml clean package -DskipTests
+    ;;
+  start)
+    docker-compose -f docker-compose.test.yml up -d
+    sleep 10  # Wait for databases
+    ;;
+  test)
+    shift
+    for plugin in "${@:-sqlite postgresql mysql}"; do
+      echo "Testing $plugin plugin..."
+      java -jar dbear-jdbc/target/dbear-jdbc-*.jar \
+        --plugin-path dbear-plugins/target/plugins \
+        --test-plugin "$plugin"
+    done
+    ;;
+  stop)
+    docker-compose -f docker-compose.test.yml down -v
+    ;;
+  all)
+    $0 build && $0 start && $0 test && $0 stop
+    ;;
+esac
+```
+
+---
+
+## Changelog
+
+### 2026-01-21
+- Initial documentation created
+- Architecture design completed
+- Porting plan for 44 database plugins defined
+- Phase breakdown: 7 phases over 18 weeks
+- **Phase 1 Complete**: Plugin API, PF4J integration, Generic plugin
+- **Phase 2 Complete**: SQLite, PostgreSQL, MySQL plugins + test infrastructure
+  - dbear-plugin-sqlite: sqlite_master + PRAGMA queries
+  - dbear-plugin-postgresql: pg_catalog queries, supports 9 PostgreSQL-compatible DBs
+  - dbear-plugin-mysql: information_schema queries, supports 8 MySQL-compatible DBs
+  - docker-compose.test.yml: PostgreSQL 16, MySQL 8.0, MariaDB 11
+  - scripts/test-plugins.sh: Build, start, test, stop automation
+- **Phase 3 (Partial)**: Oracle plugin complete
+  - dbear-plugin-oracle: ALL_*/DBA_*/USER_* queries, supports 5 Oracle variants
+  - 40+ comprehensive SQL queries for Oracle metadata
+  - docker-compose.test.yml: Added Oracle Free 23c
+  - scripts/test-plugins.sh: Added Oracle test support

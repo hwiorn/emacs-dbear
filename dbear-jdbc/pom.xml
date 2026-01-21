@@ -16,9 +16,23 @@
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <pf4j.version>3.12.0</pf4j.version>
     </properties>
 
     <dependencies>
+        <!-- PF4J Plugin Framework -->
+        <dependency>
+            <groupId>org.pf4j</groupId>
+            <artifactId>pf4j</artifactId>
+            <version>${pf4j.version}</version>
+        </dependency>
+
+        <!-- DBear Plugin API -->
+        <dependency>
+            <groupId>org.dbear</groupId>
+            <artifactId>dbear-plugin-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>

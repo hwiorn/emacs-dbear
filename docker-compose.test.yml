@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: dbear-test-postgres
+    environment:
+      POSTGRES_USER: dbear
+      POSTGRES_PASSWORD: dbear_test
+      POSTGRES_DB: dbear_test
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dbear -d dbear_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  mysql:
+    image: mysql:8.0
+    container_name: dbear-test-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: dbear_root
+      MYSQL_DATABASE: dbear_test
+      MYSQL_USER: dbear
+      MYSQL_PASSWORD: dbear_test
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "dbear", "-pdbear_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - mysql_data:/var/lib/mysql
+    command: --default-authentication-plugin=mysql_native_password
+
+  mariadb:
+    image: mariadb:11
+    container_name: dbear-test-mariadb
+    environment:
+      MARIADB_ROOT_PASSWORD: dbear_root
+      MARIADB_DATABASE: dbear_test
+      MARIADB_USER: dbear
+      MARIADB_PASSWORD: dbear_test
+    ports:
+      - "3307:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - mariadb_data:/var/lib/mysql
+
+  oracle:
+    image: gvenzl/oracle-free:23-slim
+    container_name: dbear-test-oracle
+    environment:
+      ORACLE_PASSWORD: dbear_test
+      APP_USER: dbear
+      APP_USER_PASSWORD: dbear_test
+    ports:
+      - "1521:1521"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - oracle_data:/opt/oracle/oradata
+    shm_size: 1g
+
+volumes:
+  postgres_data:
+  mysql_data:
+  mariadb_data:
+  oracle_data:
