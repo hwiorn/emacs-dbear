@@ -37,6 +37,10 @@
         <module>dbear-plugin-materialize</module>
         <module>dbear-plugin-cratedb</module>
         <module>dbear-plugin-risingwave</module>
+        <module>dbear-plugin-oceanbase</module>
+        <module>dbear-plugin-altibase</module>
+        <module>dbear-plugin-cubrid</module>
+        <module>dbear-plugin-iotdb</module>
     </modules>
 
     <properties>

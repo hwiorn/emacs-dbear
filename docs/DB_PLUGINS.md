@@ -238,15 +238,15 @@ public interface DriverProvider {
 ### Phase 7: Regional & Specialized Plugins (Week 16-18)
 | Plugin | Status | Complexity | DBeaver Reference |
 |--------|--------|------------|-------------------|
-| Altibase | ⏳ Pending | Medium | ext.altibase |
-| CUBRID | ⏳ Pending | Medium | ext.cubrid |
+| Altibase | ✅ Complete | Medium | SYSTEM_.SYS_* tables |
+| CUBRID | ✅ Complete | Medium | db_* system tables |
 | Dameng | ⏳ Pending | Medium | ext.dameng |
 | GaussDB | ⏳ Pending | Medium | ext.gaussdb |
 | GBase 8s | ⏳ Pending | Medium | ext.gbase8s |
 | Kingbase | ⏳ Pending | Medium | ext.kingbase |
-| OceanBase | ⏳ Pending | Medium | ext.oceanbase |
+| OceanBase | ✅ Complete | Medium | information_schema + DBA_OB_* |
 | TiDB | ✅ Complete | Low | information_schema + TiDB extensions |
-| IoTDB | ⏳ Pending | Medium | ext.iotdb |
+| IoTDB | ✅ Complete | Medium | SHOW commands + time-series metadata |
 | Databend | ⏳ Pending | Medium | ext.databend |
 | Denodo | ⏳ Pending | Medium | ext.denodo |
 | Phoenix | ⏳ Pending | Medium | ext.phoenix |
@@ -580,6 +580,10 @@ esac
   - dbear-plugin-materialize: mz_catalog queries for streaming database
   - dbear-plugin-cratedb: information_schema + sys schema for distributed SQL
   - dbear-plugin-risingwave: rw_catalog + pg_catalog for streaming database
-- **Phase 7 Partial**: TiDB plugin added
+- **Phase 7 Partial**: Regional & Specialized plugins
   - dbear-plugin-tidb: information_schema + TiDB-specific extensions (TIDB_*, TIKV_*, cluster info)
-- Total plugins: 24 (20 existing + 4 new)
+  - dbear-plugin-oceanbase: information_schema + DBA_OB_* (tenants, zones, servers, units)
+  - dbear-plugin-altibase: SYSTEM_.SYS_* tables (Korean in-memory DB)
+  - dbear-plugin-cubrid: db_* system tables (Korean open-source DB)
+  - dbear-plugin-iotdb: SHOW commands for time-series metadata (Apache IoTDB)
+- Total plugins: 28 (20 existing + 8 new)
