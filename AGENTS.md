@@ -172,7 +172,7 @@ Flexible network path chaining for secure database access.
 - [x] Support for: `SSH → SSH → DB`, `Proxy → SSH → DB`, `SSH → Proxy → SSH → DB`
 - [x] Emacs UI for network path configuration (N key in connection wizard)
 
-### 📋 Milestone 5: Query Intelligence Research
+### ✅ Milestone 5: Query Intelligence Research (Complete)
 Research and plan LSP/language support for all database query languages.
 
 #### Phase 1: Query Language Inventory
@@ -181,9 +181,10 @@ Research and plan LSP/language support for all database query languages.
 - [x] Identify existing LSP servers and language tools
 
 #### Phase 2: LSP Integration Architecture
-- [ ] Design pluggable LSP adapter interface
-- [ ] Evaluate LSP server options per language category
-- [ ] Plan Emacs lsp-mode/eglot integration
+- [x] Design pluggable LSP adapter interface
+- [x] Evaluate LSP server options per language category (sqls selected)
+- [x] Implement dbear-lsp.el with eglot integration
+- [x] Auto-generate sqls config from connection info
 
 > 📖 **Details**: See [docs/QUERY_LANGUAGES.md](docs/QUERY_LANGUAGES.md)
 
