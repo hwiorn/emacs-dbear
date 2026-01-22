@@ -599,6 +599,41 @@
 
 ;;; SSH Configuration
 
+(defclass dbear-ssh-jump-host ()
+  ((host :initarg :host
+         :type (or null string)
+         :initform nil
+         :accessor dbear-ssh-jump-host-host)
+   (port :initarg :port
+         :type integer
+         :initform 22
+         :accessor dbear-ssh-jump-host-port)
+   (user :initarg :user
+         :type (or null string)
+         :initform nil
+         :accessor dbear-ssh-jump-host-user)
+   (auth-type :initarg :auth-type
+              :type symbol
+              :initform 'password
+              :accessor dbear-ssh-jump-host-auth-type)
+   (password :initarg :password
+             :type (or null string)
+             :initform nil
+             :accessor dbear-ssh-jump-host-password)
+   (private-key-path :initarg :private-key-path
+                     :type (or null string)
+                     :initform nil
+                     :accessor dbear-ssh-jump-host-private-key-path)
+   (passphrase :initarg :passphrase
+               :type (or null string)
+               :initform nil
+               :accessor dbear-ssh-jump-host-passphrase))
+  "SSH jump host (bastion) configuration for multi-hop tunneling.")
+
+(defun dbear-make-ssh-jump-host (&rest args)
+  "Create a new SSH jump host with ARGS."
+  (apply #'make-instance 'dbear-ssh-jump-host args))
+
 (defclass dbear-ssh-config ()
   ((enabled :initarg :enabled
             :type boolean
@@ -609,17 +644,17 @@
          :type (or null string)
          :initform nil
          :accessor dbear-ssh-config-host
-         :documentation "SSH server hostname.")
+         :documentation "Final SSH server hostname (closest to database).")
    (port :initarg :port
          :type integer
          :initform 22
          :accessor dbear-ssh-config-port
-         :documentation "SSH server port.")
+         :documentation "Final SSH server port.")
    (user :initarg :user
          :type (or null string)
          :initform nil
          :accessor dbear-ssh-config-user
-         :documentation "SSH username.")
+         :documentation "Final SSH username.")
    (auth-type :initarg :auth-type
               :type symbol
               :initform 'password
@@ -654,7 +689,12 @@
                        :type integer
                        :initform 30000
                        :accessor dbear-ssh-config-connection-timeout
-                       :documentation "Connection timeout in milliseconds."))
+                       :documentation "Connection timeout in milliseconds.")
+   (jump-hosts :initarg :jump-hosts
+               :type list
+               :initform nil
+               :accessor dbear-ssh-config-jump-hosts
+               :documentation "List of dbear-ssh-jump-host objects for multi-hop."))
   "SSH tunnel configuration for database connections.")
 
 (cl-defmethod dbear-ssh-config-to-properties ((config dbear-ssh-config))
@@ -678,6 +718,26 @@
         (push `("ssh.localPort" . ,(number-to-string (dbear-ssh-config-local-port config))) props))
       (push `("ssh.keepAliveInterval" . ,(number-to-string (dbear-ssh-config-keep-alive-interval config))) props)
       (push `("ssh.connectionTimeout" . ,(number-to-string (dbear-ssh-config-connection-timeout config))) props)
+      
+      (let ((jump-hosts (dbear-ssh-config-jump-hosts config)))
+        (when jump-hosts
+          (push `("ssh.jumpHosts.count" . ,(number-to-string (length jump-hosts))) props)
+          (cl-loop for jump in jump-hosts
+                   for i from 0
+                   do (let ((prefix (format "ssh.jumpHosts.%d." i)))
+                        (push `(,(concat prefix "host") . ,(or (dbear-ssh-jump-host-host jump) "")) props)
+                        (push `(,(concat prefix "port") . ,(number-to-string (dbear-ssh-jump-host-port jump))) props)
+                        (push `(,(concat prefix "user") . ,(or (dbear-ssh-jump-host-user jump) "")) props)
+                        (push `(,(concat prefix "authType") . ,(pcase (dbear-ssh-jump-host-auth-type jump)
+                                                                 ('public-key "publicKey")
+                                                                 ('agent "agent")
+                                                                 (_ "password"))) props)
+                        (when (dbear-ssh-jump-host-password jump)
+                          (push `(,(concat prefix "password") . ,(dbear-ssh-jump-host-password jump)) props))
+                        (when (dbear-ssh-jump-host-private-key-path jump)
+                          (push `(,(concat prefix "privateKeyPath") . ,(expand-file-name (dbear-ssh-jump-host-private-key-path jump))) props))
+                        (when (dbear-ssh-jump-host-passphrase jump)
+                          (push `(,(concat prefix "passphrase") . ,(dbear-ssh-jump-host-passphrase jump)) props))))))
       props)))
 
 (defun dbear-make-ssh-config (&rest args)

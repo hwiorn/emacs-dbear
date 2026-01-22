@@ -23,6 +23,10 @@
 (defvar dbear-connect--ssh-params nil
   "Current SSH tunnel parameters being edited.")
 
+(defvar dbear-connect--ssh-jump-hosts nil
+  "List of jump hosts for multi-hop SSH tunneling.
+Each element is an alist with keys: host, port, user, auth-type, password, private-key-path, passphrase.")
+
 (defvar dbear-connect--active-connections (make-hash-table :test 'equal)
   "Hash table of active connections: id -> connection-info.")
 
@@ -94,6 +98,7 @@
    ("2" dbear-connect--saved-2 :if (lambda () (nth 1 dbear-connect--saved-connections-cache)))
    ("3" dbear-connect--saved-3 :if (lambda () (nth 2 dbear-connect--saved-connections-cache)))]
   ["Actions"
+   ("e" "Edit Connection" dbear-connect-edit)
    ("r" "Refresh" dbear-connect-refresh-all)
    ("q" "Quit" transient-quit-one)]
   (interactive)
@@ -188,6 +193,90 @@
   (dbear-connect--load-drivers)
   (message "Refreshing..."))
 
+(transient-define-suffix dbear-connect-edit ()
+  "Edit an existing saved or active connection."
+  :transient nil
+  (interactive)
+  (let* ((saved (mapcar (lambda (c)
+                          (cons (format "[saved] %s (%s)"
+                                        (alist-get 'name c)
+                                        (upcase (alist-get 'driver c)))
+                                (cons 'saved (alist-get 'id c))))
+                        (or dbear-connect--saved-connections-cache '())))
+         (active (let (result)
+                   (maphash (lambda (id info)
+                              (push (cons (format "[active] %s (%s)"
+                                                  (or (alist-get 'name info) id)
+                                                  (upcase (or (alist-get 'driver info) "?")))
+                                          (cons 'active id))
+                                    result))
+                            dbear-connect--active-connections)
+                   result))
+         (all-connections (append saved active)))
+    (if (null all-connections)
+        (message "No connections to edit. Create a new connection first.")
+      (let* ((selection (completing-read "Edit connection: " all-connections nil t))
+             (conn-data (cdr (assoc selection all-connections)))
+             (conn-type (car conn-data))
+             (conn-id (cdr conn-data)))
+        (pcase conn-type
+          ('saved (dbear-connect--edit-saved-connection conn-id))
+          ('active (dbear-connect--edit-active-connection conn-id)))))))
+
+(defun dbear-connect--edit-saved-connection (conn-id)
+  "Edit saved connection CONN-ID."
+  (dbear-core-get-saved-connection
+   conn-id
+   :callback (lambda (response)
+               (let* ((data (alist-get 'data response))
+                      (driver (alist-get 'driver data)))
+                 (setq dbear-connect--current-params
+                       `((driver . ,driver)
+                         (name . ,(alist-get 'name data))
+                         (host . ,(alist-get 'host data))
+                         (port . ,(alist-get 'port data))
+                         (database . ,(alist-get 'database data))
+                         (user . ,(alist-get 'user data))
+                         (editing-id . ,conn-id)))
+                 (setq dbear-connect--ssh-params nil)
+                 (setq dbear-connect--ssh-jump-hosts nil)
+                 (pcase driver
+                   ("postgresql" (dbear-connect-postgresql))
+                   ("mysql" (dbear-connect-mysql))
+                   ("sqlite" (dbear-connect-sqlite))
+                   (_ (dbear-connect-generic)))))
+   :error-callback (lambda (err)
+                     (message "Failed to load connection: %s" err))))
+
+(defun dbear-connect--edit-active-connection (conn-id)
+  "Edit active connection CONN-ID."
+  (let* ((info (gethash conn-id dbear-connect--active-connections))
+         (driver (alist-get 'driver info)))
+    (setq dbear-connect--current-params
+          `((driver . ,driver)
+            (name . ,(alist-get 'name info))
+            (host . ,(alist-get 'host info))
+            (port . ,(alist-get 'port info))
+            (database . ,(alist-get 'database info))
+            (user . ,(alist-get 'user info))
+            (editing-id . ,conn-id)))
+    (if (alist-get 'ssh-enabled info)
+        (progn
+          (setq dbear-connect--ssh-params
+                `((enabled . t)
+                  (host . ,(alist-get 'ssh-host info))
+                  (port . ,(or (alist-get 'ssh-port info) 22))
+                  (user . ,(alist-get 'ssh-user info))
+                  (auth-type . ,(or (alist-get 'ssh-auth-type info) "password"))))
+          (setq dbear-connect--ssh-jump-hosts (alist-get 'ssh-jump-hosts info)))
+      (setq dbear-connect--ssh-params nil)
+      (setq dbear-connect--ssh-jump-hosts nil))
+    (pcase driver
+      ("postgresql" (dbear-connect-postgresql))
+      ("mysql" (dbear-connect-mysql))
+      ("sqlite" (dbear-connect-sqlite))
+      (_ (dbear-connect-generic)))))
+
 (transient-define-suffix dbear-connect-select-driver ()
   "Select from available drivers."
   :transient nil
@@ -267,7 +356,7 @@
                      (user . "")
                      (auth-type . "password"))))
            dbear-connect--ssh-params)
-  ["SSH Tunnel Settings"
+  ["Final SSH Host (closest to database)"
    ("e" "Enable SSH Tunnel" "--ssh-enabled"
     :class transient-switch
     :init-value (lambda (obj)
@@ -277,7 +366,7 @@
    ("h" "SSH Host" "--ssh-host=" :class dbear-connect--ssh-option)
    ("P" "SSH Port" "--ssh-port=" :class dbear-connect--ssh-option)
    ("u" "SSH User" "--ssh-user=" :class dbear-connect--ssh-option)]
-  ["Authentication"
+  ["Final Host Authentication"
    ("a" "Auth Type" "--ssh-auth-type=" :class dbear-connect--ssh-option)
    ("p" "Password" "--ssh-password=" :class dbear-connect--ssh-option
     :if (lambda () (equal (alist-get 'auth-type dbear-connect--ssh-params) "password")))
@@ -285,25 +374,130 @@
     :if (lambda () (equal (alist-get 'auth-type dbear-connect--ssh-params) "public-key")))
    ("s" "Passphrase" "--ssh-passphrase=" :class dbear-connect--ssh-option
     :if (lambda () (equal (alist-get 'auth-type dbear-connect--ssh-params) "public-key")))]
+  ["Jump Hosts (Multi-hop)"
+   ("j" dbear-connect-ssh--jump-hosts-suffix)
+   ("+" "Add Jump Host" dbear-connect-ssh--add-jump-host)]
   ["Actions"
    ("RET" "Apply" dbear-connect-ssh--apply)
-   ("c" "Clear" dbear-connect-ssh--clear)
+   ("c" "Clear All" dbear-connect-ssh--clear)
    ("q" "Back" transient-quit-one)])
+
+(transient-define-suffix dbear-connect-ssh--jump-hosts-suffix ()
+  "Show jump hosts status."
+  :description (lambda ()
+                 (let ((count (length dbear-connect--ssh-jump-hosts)))
+                   (if (> count 0)
+                       (format "Jump Hosts: %d configured" count)
+                     "Jump Hosts: none")))
+  :transient t
+  (interactive)
+  (if dbear-connect--ssh-jump-hosts
+      (dbear-connect-ssh--list-jump-hosts)
+    (message "No jump hosts configured. Press '+' to add one.")))
+
+(transient-define-suffix dbear-connect-ssh--add-jump-host ()
+  "Add a new jump host."
+  :transient t
+  (interactive)
+  (let ((host (read-string "Jump host: "))
+        (port (read-number "Port: " 22))
+        (user (read-string "User: " (user-login-name)))
+        (auth-type (completing-read "Auth type: " '("password" "public-key" "agent") nil t "password")))
+    (let ((jump `((host . ,host)
+                  (port . ,port)
+                  (user . ,user)
+                  (auth-type . ,auth-type))))
+      (pcase auth-type
+        ("password"
+         (setf (alist-get 'password jump) (read-passwd "Password: ")))
+        ("public-key"
+         (setf (alist-get 'private-key-path jump)
+               (read-file-name "Private key: " "~/.ssh/" nil nil "id_rsa"))
+         (let ((passphrase (read-passwd "Passphrase (empty if none): ")))
+           (unless (string-empty-p passphrase)
+             (setf (alist-get 'passphrase jump) passphrase)))))
+      (push jump dbear-connect--ssh-jump-hosts)
+      (setq dbear-connect--ssh-jump-hosts (nreverse dbear-connect--ssh-jump-hosts))
+      (message "Added jump host: %s@%s:%d (total: %d)"
+               user host port (length dbear-connect--ssh-jump-hosts)))))
+
+(defun dbear-connect-ssh--list-jump-hosts ()
+  "Display list of configured jump hosts."
+  (with-current-buffer (get-buffer-create "*DBear SSH Jump Hosts*")
+    (let ((inhibit-read-only t))
+      (erase-buffer)
+      (insert (propertize "SSH Jump Hosts (Multi-hop)\n\n" 'face 'bold))
+      (insert "Connection path:\n")
+      (insert "  [Your Machine]\n")
+      (cl-loop for jump in dbear-connect--ssh-jump-hosts
+               for i from 1
+               do (insert (format "    ↓ hop %d\n  [%s@%s:%d]\n"
+                                  i
+                                  (alist-get 'user jump)
+                                  (alist-get 'host jump)
+                                  (alist-get 'port jump))))
+      (insert "    ↓ final\n")
+      (insert (format "  [%s@%s:%d] (SSH to database network)\n"
+                      (or (alist-get 'user dbear-connect--ssh-params) "?")
+                      (or (alist-get 'host dbear-connect--ssh-params) "?")
+                      (or (alist-get 'port dbear-connect--ssh-params) 22)))
+      (insert "    ↓\n")
+      (insert "  [Database]\n\n")
+      (insert "Commands:\n")
+      (insert "  d - Delete jump host at point\n")
+      (insert "  q - Close this buffer\n")
+      (goto-char (point-min))
+      (special-mode)
+      (local-set-key (kbd "d") #'dbear-connect-ssh--delete-jump-host-interactive)
+      (local-set-key (kbd "q") #'quit-window))
+    (pop-to-buffer (current-buffer))))
+
+(defun dbear-connect-ssh--delete-jump-host-interactive ()
+  "Delete a jump host interactively."
+  (interactive)
+  (if (null dbear-connect--ssh-jump-hosts)
+      (message "No jump hosts to delete")
+    (let* ((choices (cl-loop for jump in dbear-connect--ssh-jump-hosts
+                             for i from 0
+                             collect (cons (format "%d: %s@%s:%d"
+                                                   (1+ i)
+                                                   (alist-get 'user jump)
+                                                   (alist-get 'host jump)
+                                                   (alist-get 'port jump))
+                                           i)))
+           (selection (completing-read "Delete jump host: " choices nil t))
+           (index (cdr (assoc selection choices))))
+      (when index
+        (setq dbear-connect--ssh-jump-hosts
+              (cl-remove-if (lambda (_) nil)
+                            dbear-connect--ssh-jump-hosts
+                            :start index :end (1+ index) :count 1))
+        (setq dbear-connect--ssh-jump-hosts
+              (append (cl-subseq dbear-connect--ssh-jump-hosts 0 index)
+                      (cl-subseq dbear-connect--ssh-jump-hosts (1+ index))))
+        (message "Deleted jump host %d" (1+ index))
+        (dbear-connect-ssh--list-jump-hosts)))))
 
 (transient-define-suffix dbear-connect-ssh--apply ()
   "Apply SSH settings and return to connection wizard."
   :transient nil
   (interactive)
-  (message "SSH tunnel %s"
-           (if (alist-get 'enabled dbear-connect--ssh-params)
-               (format "enabled: %s@%s:%s"
-                       (or (alist-get 'user dbear-connect--ssh-params) "?")
-                       (or (alist-get 'host dbear-connect--ssh-params) "?")
-                       (or (alist-get 'port dbear-connect--ssh-params) 22))
-             "disabled")))
+  (let ((jump-count (length dbear-connect--ssh-jump-hosts)))
+    (message "SSH tunnel %s"
+             (if (alist-get 'enabled dbear-connect--ssh-params)
+                 (format "enabled: %s@%s:%s%s"
+                         (or (alist-get 'user dbear-connect--ssh-params) "?")
+                         (or (alist-get 'host dbear-connect--ssh-params) "?")
+                         (or (alist-get 'port dbear-connect--ssh-params) 22)
+                         (if (> jump-count 0)
+                             (format " (via %d jump host%s)"
+                                     jump-count
+                                     (if (> jump-count 1) "s" ""))
+                           ""))
+               "disabled"))))
 
 (transient-define-suffix dbear-connect-ssh--clear ()
-  "Clear SSH settings."
+  "Clear all SSH settings including jump hosts."
   :transient t
   (interactive)
   (setq dbear-connect--ssh-params
@@ -312,35 +506,56 @@
           (port . 22)
           (user . "")
           (auth-type . "password")))
-  (message "SSH settings cleared"))
+  (setq dbear-connect--ssh-jump-hosts nil)
+  (message "SSH settings cleared (including jump hosts)"))
 
 (defun dbear-connect--build-ssh-config ()
   "Build a dbear-ssh-config object from current SSH params."
   (when (and dbear-connect--ssh-params
              (alist-get 'enabled dbear-connect--ssh-params))
     (require 'dbear-eieio)
-    (dbear-make-ssh-config
-     :enabled t
-     :host (alist-get 'host dbear-connect--ssh-params)
-     :port (let ((p (alist-get 'port dbear-connect--ssh-params)))
-             (if (stringp p) (string-to-number p) (or p 22)))
-     :user (alist-get 'user dbear-connect--ssh-params)
-     :auth-type (pcase (alist-get 'auth-type dbear-connect--ssh-params)
-                  ("public-key" 'public-key)
-                  ("agent" 'agent)
-                  (_ 'password))
-     :password (alist-get 'password dbear-connect--ssh-params)
-     :private-key-path (alist-get 'private-key-path dbear-connect--ssh-params)
-     :passphrase (alist-get 'passphrase dbear-connect--ssh-params))))
+    (let ((jump-host-objects
+           (mapcar (lambda (jump)
+                     (dbear-make-ssh-jump-host
+                      :host (alist-get 'host jump)
+                      :port (let ((p (alist-get 'port jump)))
+                              (if (stringp p) (string-to-number p) (or p 22)))
+                      :user (alist-get 'user jump)
+                      :auth-type (pcase (alist-get 'auth-type jump)
+                                   ("public-key" 'public-key)
+                                   ("agent" 'agent)
+                                   (_ 'password))
+                      :password (alist-get 'password jump)
+                      :private-key-path (alist-get 'private-key-path jump)
+                      :passphrase (alist-get 'passphrase jump)))
+                   dbear-connect--ssh-jump-hosts)))
+      (dbear-make-ssh-config
+       :enabled t
+       :host (alist-get 'host dbear-connect--ssh-params)
+       :port (let ((p (alist-get 'port dbear-connect--ssh-params)))
+               (if (stringp p) (string-to-number p) (or p 22)))
+       :user (alist-get 'user dbear-connect--ssh-params)
+       :auth-type (pcase (alist-get 'auth-type dbear-connect--ssh-params)
+                    ("public-key" 'public-key)
+                    ("agent" 'agent)
+                    (_ 'password))
+       :password (alist-get 'password dbear-connect--ssh-params)
+       :private-key-path (alist-get 'private-key-path dbear-connect--ssh-params)
+       :passphrase (alist-get 'passphrase dbear-connect--ssh-params)
+       :jump-hosts jump-host-objects))))
 
 (defun dbear-connect--ssh-status ()
   "Return SSH tunnel status string for display."
   (if (and dbear-connect--ssh-params
            (alist-get 'enabled dbear-connect--ssh-params))
-      (format "SSH: %s@%s:%s"
-              (or (alist-get 'user dbear-connect--ssh-params) "?")
-              (or (alist-get 'host dbear-connect--ssh-params) "?")
-              (or (alist-get 'port dbear-connect--ssh-params) 22))
+      (let ((jump-count (length dbear-connect--ssh-jump-hosts)))
+        (format "SSH: %s@%s:%s%s"
+                (or (alist-get 'user dbear-connect--ssh-params) "?")
+                (or (alist-get 'host dbear-connect--ssh-params) "?")
+                (or (alist-get 'port dbear-connect--ssh-params) 22)
+                (if (> jump-count 0)
+                    (format " [%d hop%s]" jump-count (if (> jump-count 1) "s" ""))
+                  "")))
     "SSH: disabled"))
 
 (transient-define-suffix dbear-connect--ssh-suffix ()

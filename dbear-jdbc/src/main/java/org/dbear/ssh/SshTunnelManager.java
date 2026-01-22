@@ -7,6 +7,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -25,15 +27,24 @@ public class SshTunnelManager {
                 log.info("Reusing existing tunnel for connection: {}", connectionId);
                 return existing;
             } else {
-                tunnels.remove(connectionId);
+                closeTunnel(connectionId);
             }
         }
 
-        log.info("Creating SSH tunnel: {}@{}:{} -> {}:{}",
+        if (config.hasJumpHosts()) {
+            return createMultiHopTunnel(connectionId, config, remoteHost, remotePort);
+        } else {
+            return createDirectTunnel(connectionId, config, remoteHost, remotePort);
+        }
+    }
+
+    private SshTunnel createDirectTunnel(String connectionId, SshConfig config,
+                                          String remoteHost, int remotePort) throws JSchException {
+        log.info("Creating direct SSH tunnel: {}@{}:{} -> {}:{}",
                 config.getUser(), config.getHost(), config.getPort(),
                 remoteHost, remotePort);
 
-        configureAuthentication(config);
+        configureAuthentication(config.getAuthType(), config.getPrivateKeyPath(), config.getPassphrase());
 
         Session session = jsch.getSession(config.getUser(), config.getHost(), config.getPort());
 
@@ -41,16 +52,7 @@ public class SshTunnelManager {
             session.setPassword(config.getPassword());
         }
 
-        java.util.Properties sessionConfig = new java.util.Properties();
-        sessionConfig.put("StrictHostKeyChecking", "no");
-        sessionConfig.put("PreferredAuthentications", getPreferredAuthentications(config));
-        session.setConfig(sessionConfig);
-
-        session.setServerAliveInterval(config.getKeepAliveInterval() * 1000);
-        session.setServerAliveCountMax(3);
-
-        log.debug("Connecting to SSH server: {}@{}:{}",
-                config.getUser(), config.getHost(), config.getPort());
+        configureSession(session, config.getAuthType(), config.getKeepAliveInterval());
         session.connect(config.getConnectionTimeout());
 
         int localPort = config.getLocalPort() != null ? config.getLocalPort() : 0;
@@ -64,13 +66,97 @@ public class SshTunnelManager {
         return tunnel;
     }
 
-    private void configureAuthentication(SshConfig config) throws JSchException {
-        switch (config.getAuthType()) {
+    private SshTunnel createMultiHopTunnel(String connectionId, SshConfig config,
+                                            String remoteHost, int remotePort) throws JSchException {
+        List<SshConfig.JumpHost> jumpHosts = config.getJumpHosts();
+        List<Session> sessions = new ArrayList<>();
+        
+        log.info("Creating multi-hop SSH tunnel with {} jump host(s)", jumpHosts.size());
+
+        try {
+            String currentHost = jumpHosts.get(0).getHost();
+            int currentPort = jumpHosts.get(0).getPort();
+
+            for (int i = 0; i < jumpHosts.size(); i++) {
+                SshConfig.JumpHost jump = jumpHosts.get(i);
+                
+                configureAuthentication(jump.getAuthType(), jump.getPrivateKeyPath(), jump.getPassphrase());
+                
+                Session session;
+                if (i == 0) {
+                    log.info("Hop {}: Connecting to {}@{}:{}", i + 1, jump.getUser(), jump.getHost(), jump.getPort());
+                    session = jsch.getSession(jump.getUser(), jump.getHost(), jump.getPort());
+                } else {
+                    Session prevSession = sessions.get(i - 1);
+                    int forwardPort = prevSession.setPortForwardingL(0, jump.getHost(), jump.getPort());
+                    log.info("Hop {}: Forwarding localhost:{} -> {}:{}", i + 1, forwardPort, jump.getHost(), jump.getPort());
+                    session = jsch.getSession(jump.getUser(), "127.0.0.1", forwardPort);
+                }
+
+                if (jump.getAuthType() == SshConfig.AuthType.PASSWORD) {
+                    session.setPassword(jump.getPassword());
+                }
+
+                configureSession(session, jump.getAuthType(), config.getKeepAliveInterval());
+                session.connect(config.getConnectionTimeout());
+                sessions.add(session);
+                
+                log.info("Hop {} established: {}@{}:{}", i + 1, jump.getUser(), jump.getHost(), jump.getPort());
+            }
+
+            Session lastJumpSession = sessions.get(sessions.size() - 1);
+            
+            configureAuthentication(config.getAuthType(), config.getPrivateKeyPath(), config.getPassphrase());
+            
+            int forwardToFinal = lastJumpSession.setPortForwardingL(0, config.getHost(), config.getPort());
+            log.info("Final hop: Forwarding localhost:{} -> {}:{}", forwardToFinal, config.getHost(), config.getPort());
+            
+            Session finalSession = jsch.getSession(config.getUser(), "127.0.0.1", forwardToFinal);
+            if (config.getAuthType() == SshConfig.AuthType.PASSWORD) {
+                finalSession.setPassword(config.getPassword());
+            }
+            configureSession(finalSession, config.getAuthType(), config.getKeepAliveInterval());
+            finalSession.connect(config.getConnectionTimeout());
+            sessions.add(finalSession);
+
+            int localPort = config.getLocalPort() != null ? config.getLocalPort() : 0;
+            int assignedPort = finalSession.setPortForwardingL(localPort, remoteHost, remotePort);
+
+            log.info("Multi-hop SSH tunnel established: localhost:{} -> {}:{} (via {} hops)",
+                    assignedPort, remoteHost, remotePort, jumpHosts.size());
+
+            SshTunnel tunnel = new SshTunnel(sessions, assignedPort, remoteHost, remotePort);
+            tunnels.put(connectionId, tunnel);
+
+            return tunnel;
+        } catch (JSchException e) {
+            for (Session session : sessions) {
+                try {
+                    if (session.isConnected()) {
+                        session.disconnect();
+                    }
+                } catch (Exception ignored) {}
+            }
+            throw e;
+        }
+    }
+
+    private void configureSession(Session session, SshConfig.AuthType authType, int keepAliveInterval) throws JSchException {
+        java.util.Properties sessionConfig = new java.util.Properties();
+        sessionConfig.put("StrictHostKeyChecking", "no");
+        sessionConfig.put("PreferredAuthentications", getPreferredAuthentications(authType));
+        session.setConfig(sessionConfig);
+        session.setServerAliveInterval(keepAliveInterval * 1000);
+        session.setServerAliveCountMax(3);
+    }
+
+    private void configureAuthentication(SshConfig.AuthType authType, String privateKeyPath, String passphrase) throws JSchException {
+        switch (authType) {
             case PUBLIC_KEY:
-                String keyPath = expandPath(config.getPrivateKeyPath());
+                String keyPath = expandPath(privateKeyPath);
                 if (keyPath != null && new File(keyPath).exists()) {
-                    if (config.getPassphrase() != null && !config.getPassphrase().isEmpty()) {
-                        jsch.addIdentity(keyPath, config.getPassphrase());
+                    if (passphrase != null && !passphrase.isEmpty()) {
+                        jsch.addIdentity(keyPath, passphrase);
                     } else {
                         jsch.addIdentity(keyPath);
                     }
@@ -89,8 +175,8 @@ public class SshTunnelManager {
         }
     }
 
-    private String getPreferredAuthentications(SshConfig config) {
-        switch (config.getAuthType()) {
+    private String getPreferredAuthentications(SshConfig.AuthType authType) {
+        switch (authType) {
             case PUBLIC_KEY:
                 return "publickey";
             case AGENT:
