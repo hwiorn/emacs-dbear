@@ -1,8 +1,14 @@
 use std::sync::Arc;
+use std::collections::HashMap;
 use anyhow::Result;
 
 use super::cache::SchemaCache;
-use super::types::{ColumnInfo, SchemaInfo, TableInfo, TableType};
+use super::types::{
+    ColumnInfo, SchemaInfo, TableInfo, TableType,
+    IndexInfo, ConstraintInfo, ConstraintType,
+    TriggerInfo, ProcedureInfo, ProcedureType, SequenceInfo,
+    ExtensionInfo, RoleInfo, TablespaceInfo, SessionInfo, LockInfo,
+};
 use crate::ipc::thrift_bridge::ThriftBridgeManager;
 
 pub struct SchemaProvider {
@@ -262,6 +268,590 @@ impl SchemaProvider {
         let upper = type_name.to_uppercase();
         upper.contains("CHAR") || upper.contains("BINARY") || 
         upper.contains("DECIMAL") || upper.contains("NUMERIC")
+    }
+
+    pub async fn get_indexes(
+        &self,
+        connection_id: &str,
+        schema: Option<&str>,
+        table: &str,
+    ) -> Result<Vec<IndexInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "indexes", schema, Some(table)).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_indexes(&query_result.columns, &query_result.rows))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    pub async fn get_primary_keys(
+        &self,
+        connection_id: &str,
+        schema: Option<&str>,
+        table: &str,
+    ) -> Result<Vec<ConstraintInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "primary_keys", schema, Some(table)).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_primary_keys(&query_result.columns, &query_result.rows, table))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    pub async fn get_foreign_keys(
+        &self,
+        connection_id: &str,
+        schema: Option<&str>,
+        table: &str,
+    ) -> Result<Vec<ConstraintInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "foreign_keys", schema, Some(table)).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_foreign_keys(&query_result.columns, &query_result.rows, table))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    pub async fn get_triggers(
+        &self,
+        connection_id: &str,
+        schema: Option<&str>,
+        table: Option<&str>,
+    ) -> Result<Vec<TriggerInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "triggers", schema, table).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_triggers(&query_result.columns, &query_result.rows))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    pub async fn get_procedures(
+        &self,
+        connection_id: &str,
+        schema: Option<&str>,
+    ) -> Result<Vec<ProcedureInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "procedures", schema, None).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_procedures(&query_result.columns, &query_result.rows))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    pub async fn get_functions(
+        &self,
+        connection_id: &str,
+        schema: Option<&str>,
+    ) -> Result<Vec<ProcedureInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "functions", schema, None).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_functions(&query_result.columns, &query_result.rows))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    pub async fn get_sequences(
+        &self,
+        connection_id: &str,
+        schema: Option<&str>,
+    ) -> Result<Vec<SequenceInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "sequences", schema, None).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_sequences(&query_result.columns, &query_result.rows))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    pub async fn get_extensions(&self, connection_id: &str) -> Result<Vec<ExtensionInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "extensions", None, None).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_extensions(&query_result.columns, &query_result.rows))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    pub async fn get_roles(&self, connection_id: &str) -> Result<Vec<RoleInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "roles", None, None).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_roles(&query_result.columns, &query_result.rows))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    pub async fn get_tablespaces(&self, connection_id: &str) -> Result<Vec<TablespaceInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "tablespaces", None, None).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_tablespaces(&query_result.columns, &query_result.rows))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    pub async fn get_sessions(&self, connection_id: &str) -> Result<Vec<SessionInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "sessions", None, None).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_sessions(&query_result.columns, &query_result.rows))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    pub async fn get_locks(&self, connection_id: &str) -> Result<Vec<LockInfo>> {
+        let result = self.bridge.get_metadata(connection_id, "locks", None, None).await?;
+        
+        if let Some(query_result) = result.query_result {
+            Ok(self.parse_locks(&query_result.columns, &query_result.rows))
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    fn parse_indexes(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+    ) -> Vec<IndexInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "INDEX_NAME", "TABLE_NAME", "TABLE_SCHEM", "NON_UNIQUE", "TYPE", "COLUMN_NAME", "ORDINAL_POSITION"
+        ]);
+
+        let mut index_map: HashMap<String, IndexInfo> = HashMap::new();
+
+        for row in rows {
+            let name = match self.get_cell_opt(row, col_indices.get("INDEX_NAME")) {
+                Some(n) if !n.is_empty() => n,
+                _ => continue,
+            };
+
+            let table_name = self.get_cell_opt(row, col_indices.get("TABLE_NAME"))
+                .unwrap_or_default();
+            let schema = self.get_cell_opt(row, col_indices.get("TABLE_SCHEM"));
+            let is_unique = self.get_cell_opt(row, col_indices.get("NON_UNIQUE"))
+                .map(|s| s == "0" || s.to_uppercase() == "FALSE")
+                .unwrap_or(false);
+            let index_type = self.get_cell_opt(row, col_indices.get("TYPE"));
+            let column_name = self.get_cell_opt(row, col_indices.get("COLUMN_NAME"))
+                .unwrap_or_default();
+
+            let key = format!("{}.{}", table_name, name);
+            
+            index_map.entry(key)
+                .and_modify(|idx| {
+                    if !column_name.is_empty() {
+                        idx.columns.push(column_name.clone());
+                    }
+                })
+                .or_insert_with(|| IndexInfo {
+                    name: name.clone(),
+                    table_name: table_name.clone(),
+                    schema,
+                    is_unique,
+                    is_primary: false,
+                    index_type,
+                    columns: if column_name.is_empty() { vec![] } else { vec![column_name] },
+                });
+        }
+
+        index_map.into_values().collect()
+    }
+
+    fn parse_primary_keys(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+        table: &str,
+    ) -> Vec<ConstraintInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "PK_NAME", "COLUMN_NAME", "KEY_SEQ", "TABLE_SCHEM"
+        ]);
+
+        let mut pk_columns: Vec<(i32, String)> = vec![];
+        let mut pk_name = None;
+        let mut schema = None;
+
+        for row in rows {
+            let col_name = match self.get_cell_opt(row, col_indices.get("COLUMN_NAME")) {
+                Some(n) => n,
+                None => continue,
+            };
+            
+            if pk_name.is_none() {
+                pk_name = self.get_cell_opt(row, col_indices.get("PK_NAME"));
+                schema = self.get_cell_opt(row, col_indices.get("TABLE_SCHEM"));
+            }
+
+            let seq = self.get_cell_opt(row, col_indices.get("KEY_SEQ"))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(pk_columns.len() as i32);
+
+            pk_columns.push((seq, col_name));
+        }
+
+        if pk_columns.is_empty() {
+            return vec![];
+        }
+
+        pk_columns.sort_by_key(|(seq, _)| *seq);
+        let columns: Vec<String> = pk_columns.into_iter().map(|(_, c)| c).collect();
+
+        vec![ConstraintInfo {
+            name: pk_name.unwrap_or_else(|| format!("{}_pkey", table)),
+            table_name: table.to_string(),
+            schema,
+            constraint_type: ConstraintType::PrimaryKey,
+            columns,
+            ref_table: None,
+            ref_columns: vec![],
+            check_clause: None,
+        }]
+    }
+
+    fn parse_foreign_keys(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+        table: &str,
+    ) -> Vec<ConstraintInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "FK_NAME", "FKCOLUMN_NAME", "PKTABLE_NAME", "PKCOLUMN_NAME", "KEY_SEQ", "FKTABLE_SCHEM"
+        ]);
+
+        let mut fk_map: HashMap<String, ConstraintInfo> = HashMap::new();
+
+        for row in rows {
+            let fk_name = match self.get_cell_opt(row, col_indices.get("FK_NAME")) {
+                Some(n) => n,
+                None => continue,
+            };
+
+            let fk_column = self.get_cell_opt(row, col_indices.get("FKCOLUMN_NAME"))
+                .unwrap_or_default();
+            let pk_table = self.get_cell_opt(row, col_indices.get("PKTABLE_NAME"));
+            let pk_column = self.get_cell_opt(row, col_indices.get("PKCOLUMN_NAME"))
+                .unwrap_or_default();
+            let schema = self.get_cell_opt(row, col_indices.get("FKTABLE_SCHEM"));
+
+            fk_map.entry(fk_name.clone())
+                .and_modify(|fk| {
+                    if !fk_column.is_empty() {
+                        fk.columns.push(fk_column.clone());
+                    }
+                    if !pk_column.is_empty() {
+                        fk.ref_columns.push(pk_column.clone());
+                    }
+                })
+                .or_insert_with(|| ConstraintInfo {
+                    name: fk_name,
+                    table_name: table.to_string(),
+                    schema,
+                    constraint_type: ConstraintType::ForeignKey,
+                    columns: if fk_column.is_empty() { vec![] } else { vec![fk_column] },
+                    ref_table: pk_table,
+                    ref_columns: if pk_column.is_empty() { vec![] } else { vec![pk_column] },
+                    check_clause: None,
+                });
+        }
+
+        fk_map.into_values().collect()
+    }
+
+    fn parse_triggers(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+    ) -> Vec<TriggerInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "TRIGGER_NAME", "TABLE_NAME", "TABLE_SCHEMA", "EVENT_MANIPULATION", 
+            "ACTION_TIMING", "ACTION_STATEMENT"
+        ]);
+
+        rows.iter()
+            .filter_map(|row| {
+                let name = self.get_cell_opt(row, col_indices.get("TRIGGER_NAME"))?;
+                if name.is_empty() {
+                    return None;
+                }
+
+                Some(TriggerInfo {
+                    name,
+                    table_name: self.get_cell_opt(row, col_indices.get("TABLE_NAME"))
+                        .unwrap_or_default(),
+                    schema: self.get_cell_opt(row, col_indices.get("TABLE_SCHEMA")),
+                    event: self.get_cell_opt(row, col_indices.get("EVENT_MANIPULATION"))
+                        .unwrap_or_else(|| "UNKNOWN".to_string()),
+                    timing: self.get_cell_opt(row, col_indices.get("ACTION_TIMING"))
+                        .unwrap_or_else(|| "BEFORE".to_string()),
+                    definition: self.get_cell_opt(row, col_indices.get("ACTION_STATEMENT")),
+                })
+            })
+            .collect()
+    }
+
+    fn parse_procedures(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+    ) -> Vec<ProcedureInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "PROCEDURE_NAME", "PROCEDURE_SCHEM", "PROCEDURE_TYPE", "REMARKS"
+        ]);
+
+        rows.iter()
+            .filter_map(|row| {
+                let name = self.get_cell_opt(row, col_indices.get("PROCEDURE_NAME"))?;
+                if name.is_empty() {
+                    return None;
+                }
+
+                let proc_type = self.get_cell_opt(row, col_indices.get("PROCEDURE_TYPE"))
+                    .map(|s| {
+                        if s == "1" || s.to_uppercase() == "PROCEDURE" {
+                            ProcedureType::Procedure
+                        } else if s == "2" || s.to_uppercase() == "FUNCTION" {
+                            ProcedureType::Function
+                        } else {
+                            ProcedureType::Unknown
+                        }
+                    })
+                    .unwrap_or(ProcedureType::Procedure);
+
+                Some(ProcedureInfo {
+                    name,
+                    schema: self.get_cell_opt(row, col_indices.get("PROCEDURE_SCHEM")),
+                    procedure_type: proc_type,
+                    return_type: None,
+                    definition: self.get_cell_opt(row, col_indices.get("REMARKS")),
+                    parameters: vec![],
+                })
+            })
+            .collect()
+    }
+
+    fn parse_functions(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+    ) -> Vec<ProcedureInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "FUNCTION_NAME", "FUNCTION_SCHEM", "FUNCTION_TYPE", "REMARKS"
+        ]);
+
+        rows.iter()
+            .filter_map(|row| {
+                let name = self.get_cell_opt(row, col_indices.get("FUNCTION_NAME"))?;
+                if name.is_empty() {
+                    return None;
+                }
+
+                Some(ProcedureInfo {
+                    name,
+                    schema: self.get_cell_opt(row, col_indices.get("FUNCTION_SCHEM")),
+                    procedure_type: ProcedureType::Function,
+                    return_type: None,
+                    definition: self.get_cell_opt(row, col_indices.get("REMARKS")),
+                    parameters: vec![],
+                })
+            })
+            .collect()
+    }
+
+    fn parse_sequences(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+    ) -> Vec<SequenceInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "SEQUENCE_NAME", "SEQUENCE_SCHEMA", "DATA_TYPE", "START_VALUE",
+            "MINIMUM_VALUE", "MAXIMUM_VALUE", "INCREMENT", "CYCLE_OPTION"
+        ]);
+
+        rows.iter()
+            .filter_map(|row| {
+                let name = self.get_cell_opt(row, col_indices.get("SEQUENCE_NAME"))?;
+                if name.is_empty() {
+                    return None;
+                }
+
+                Some(SequenceInfo {
+                    name,
+                    schema: self.get_cell_opt(row, col_indices.get("SEQUENCE_SCHEMA")),
+                    data_type: self.get_cell_opt(row, col_indices.get("DATA_TYPE")),
+                    start_value: self.get_cell_opt(row, col_indices.get("START_VALUE"))
+                        .and_then(|s| s.parse().ok()),
+                    min_value: self.get_cell_opt(row, col_indices.get("MINIMUM_VALUE"))
+                        .and_then(|s| s.parse().ok()),
+                    max_value: self.get_cell_opt(row, col_indices.get("MAXIMUM_VALUE"))
+                        .and_then(|s| s.parse().ok()),
+                    increment: self.get_cell_opt(row, col_indices.get("INCREMENT"))
+                        .and_then(|s| s.parse().ok()),
+                    is_cyclic: self.get_cell_opt(row, col_indices.get("CYCLE_OPTION"))
+                        .map(|s| s.to_uppercase() == "YES" || s == "1")
+                        .unwrap_or(false),
+                    current_value: None,
+                })
+            })
+            .collect()
+    }
+
+    fn parse_extensions(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+    ) -> Vec<ExtensionInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "EXTNAME", "EXTVERSION", "NSPNAME", "EXTRELOCATABLE"
+        ]);
+
+        rows.iter()
+            .filter_map(|row| {
+                let name = self.get_cell_opt(row, col_indices.get("EXTNAME"))?;
+                if name.is_empty() {
+                    return None;
+                }
+
+                Some(ExtensionInfo {
+                    name,
+                    version: self.get_cell_opt(row, col_indices.get("EXTVERSION")),
+                    schema: self.get_cell_opt(row, col_indices.get("NSPNAME")),
+                    relocatable: self.get_cell_opt(row, col_indices.get("EXTRELOCATABLE"))
+                        .map(|s| s.to_uppercase() == "TRUE" || s == "t" || s == "1")
+                        .unwrap_or(false),
+                })
+            })
+            .collect()
+    }
+
+    fn parse_roles(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+    ) -> Vec<RoleInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "ROLNAME", "ROLSUPER", "ROLCREATEDB", "ROLCREATEROLE", 
+            "ROLCANLOGIN", "ROLREPLICATION", "ROLCONNLIMIT"
+        ]);
+
+        rows.iter()
+            .filter_map(|row| {
+                let name = self.get_cell_opt(row, col_indices.get("ROLNAME"))?;
+                if name.is_empty() {
+                    return None;
+                }
+
+                let parse_bool = |s: Option<String>| -> bool {
+                    s.map(|v| v.to_uppercase() == "TRUE" || v == "t" || v == "1")
+                        .unwrap_or(false)
+                };
+
+                Some(RoleInfo {
+                    name,
+                    is_superuser: parse_bool(self.get_cell_opt(row, col_indices.get("ROLSUPER"))),
+                    can_create_db: parse_bool(self.get_cell_opt(row, col_indices.get("ROLCREATEDB"))),
+                    can_create_role: parse_bool(self.get_cell_opt(row, col_indices.get("ROLCREATEROLE"))),
+                    can_login: parse_bool(self.get_cell_opt(row, col_indices.get("ROLCANLOGIN"))),
+                    is_replication: parse_bool(self.get_cell_opt(row, col_indices.get("ROLREPLICATION"))),
+                    connection_limit: self.get_cell_opt(row, col_indices.get("ROLCONNLIMIT"))
+                        .and_then(|s| s.parse().ok()),
+                })
+            })
+            .collect()
+    }
+
+    fn parse_tablespaces(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+    ) -> Vec<TablespaceInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "SPCNAME", "SPCLOCATION", "SPCOWNER", "SIZE"
+        ]);
+
+        rows.iter()
+            .filter_map(|row| {
+                let name = self.get_cell_opt(row, col_indices.get("SPCNAME"))?;
+                if name.is_empty() {
+                    return None;
+                }
+
+                Some(TablespaceInfo {
+                    name,
+                    location: self.get_cell_opt(row, col_indices.get("SPCLOCATION")),
+                    owner: self.get_cell_opt(row, col_indices.get("SPCOWNER")),
+                    size: self.get_cell_opt(row, col_indices.get("SIZE")),
+                })
+            })
+            .collect()
+    }
+
+    fn parse_sessions(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+    ) -> Vec<SessionInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "PID", "USENAME", "DATNAME", "CLIENT_ADDR", "STATE", "QUERY", "BACKEND_START"
+        ]);
+
+        rows.iter()
+            .filter_map(|row| {
+                let pid = self.get_cell_opt(row, col_indices.get("PID"))
+                    .and_then(|s| s.parse().ok())?;
+
+                Some(SessionInfo {
+                    pid,
+                    username: self.get_cell_opt(row, col_indices.get("USENAME")),
+                    database: self.get_cell_opt(row, col_indices.get("DATNAME")),
+                    client_addr: self.get_cell_opt(row, col_indices.get("CLIENT_ADDR")),
+                    state: self.get_cell_opt(row, col_indices.get("STATE")),
+                    query: self.get_cell_opt(row, col_indices.get("QUERY")),
+                    backend_start: self.get_cell_opt(row, col_indices.get("BACKEND_START")),
+                })
+            })
+            .collect()
+    }
+
+    fn parse_locks(
+        &self,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+    ) -> Vec<LockInfo> {
+        let col_indices = self.find_column_indices(columns, &[
+            "PID", "LOCKTYPE", "MODE", "GRANTED", "RELATION", "DATABASE"
+        ]);
+
+        rows.iter()
+            .filter_map(|row| {
+                let pid = self.get_cell_opt(row, col_indices.get("PID"))
+                    .and_then(|s| s.parse().ok())?;
+
+                Some(LockInfo {
+                    pid,
+                    lock_type: self.get_cell_opt(row, col_indices.get("LOCKTYPE")),
+                    mode: self.get_cell_opt(row, col_indices.get("MODE")),
+                    granted: self.get_cell_opt(row, col_indices.get("GRANTED"))
+                        .map(|s| s.to_uppercase() == "TRUE" || s == "t" || s == "1")
+                        .unwrap_or(false),
+                    relation_name: self.get_cell_opt(row, col_indices.get("RELATION")),
+                    database: self.get_cell_opt(row, col_indices.get("DATABASE")),
+                })
+            })
+            .collect()
     }
 }
 

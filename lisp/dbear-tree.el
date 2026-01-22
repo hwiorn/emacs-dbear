@@ -721,7 +721,12 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
     (define-key map (kbd "RET") #'dbear-tree-visit)
     (define-key map (kbd "o") #'dbear-tree-open-data)
     (define-key map (kbd "d") #'dbear-tree-show-ddl)
+    (define-key map (kbd "e") #'dbear-tree-open-query)
+    (define-key map (kbd "c") #'dbear-tree-copy-name)
+    (define-key map (kbd "C") #'dbear-tree-copy-qualified-name)
     (define-key map (kbd "r") #'dbear-tree-refresh)
+    (define-key map (kbd "g") #'dbear-tree-refresh)
+    (define-key map (kbd "?") #'dbear-tree-help)
     (define-key map (kbd "q") #'quit-window)
     map)
   "Keymap for `dbear-tree-mode'.")
@@ -753,9 +758,33 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
     (let ((value (oref section value)))
       (when (or (cl-typep value 'dbear-table)
                 (cl-typep value 'dbear-view))
-        (message "Opening data for %s..." (dbear-entity-name value))
-        ;; TODO: Implement data view
-        ))))
+        (let* ((conn (dbear-entity-connection value))
+               (conn-id (dbear-connection-id conn))
+               (full-name (dbear-entity-full-name value)))
+          (require 'dbear-core)
+          (require 'dbear-result)
+          (message "Loading data from %s..." full-name)
+          (dbear-core-query
+           conn-id
+           (format "SELECT * FROM %s LIMIT 1000" full-name)
+           :callback
+           (lambda (response)
+             (let* ((data (alist-get 'data response))
+                    (qr (alist-get 'query_result data))
+                    (columns (or (alist-get 'columns qr)
+                                 (alist-get 'columns data)))
+                    (rows (or (alist-get 'rows qr)
+                              (alist-get 'rows data))))
+               (if (and columns rows)
+                   (dbear-result-display
+                    columns rows
+                    :title (format "Data: %s" full-name)
+                    :sql (format "SELECT * FROM %s LIMIT 1000" full-name)
+                    :connection-id conn-id)
+                 (message "No data returned for %s" full-name))))
+           :error-callback
+           (lambda (err)
+             (message "Failed to load data: %s" err))))))))
 
 (defun dbear-tree-show-ddl ()
   "Show DDL for entity at point."
@@ -765,9 +794,122 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
       (when (or (cl-typep value 'dbear-table)
                 (cl-typep value 'dbear-view)
                 (cl-typep value 'dbear-procedure))
-        (message "Getting DDL for %s..." (dbear-entity-name value))
-        ;; TODO: Implement DDL view
-        ))))
+        (let* ((conn (dbear-entity-connection value))
+               (conn-id (dbear-connection-id conn))
+               (driver (dbear-connection-driver conn))
+               (entity-name (dbear-entity-name value))
+               (full-name (dbear-entity-full-name value))
+               (sql (dbear-tree--ddl-query driver value full-name)))
+          (if sql
+              (progn
+                (require 'dbear-core)
+                (message "Getting DDL for %s..." entity-name)
+                (dbear-core-query
+                 conn-id sql
+                 :callback
+                 (lambda (response)
+                   (let* ((data (alist-get 'data response))
+                          (qr (alist-get 'query_result data))
+                          (rows (or (alist-get 'rows qr)
+                                    (alist-get 'rows data)))
+                          (ddl (when rows
+                                 (if (listp (car rows))
+                                     (caar rows)
+                                   (car rows)))))
+                     (if ddl
+                         (dbear-tree--show-ddl-buffer entity-name ddl driver)
+                       (message "No DDL returned for %s" entity-name))))
+                 :error-callback
+                 (lambda (err)
+                   (message "Failed to get DDL: %s" err))))
+            (message "DDL retrieval not supported for driver: %s" driver)))))))
+
+(defun dbear-tree--ddl-query (driver entity full-name)
+  "Generate DDL query for ENTITY with FULL-NAME based on DRIVER."
+  (let ((driver-lower (downcase (or driver ""))))
+    (cond
+     ;; PostgreSQL
+     ((string-match-p "postgres" driver-lower)
+      (cond
+       ((cl-typep entity 'dbear-table)
+        (format "SELECT 
+  'CREATE TABLE ' || quote_ident(schemaname) || '.' || quote_ident(tablename) || ' (' ||
+  string_agg(
+    quote_ident(attname) || ' ' || 
+    pg_catalog.format_type(atttypid, atttypmod) ||
+    CASE WHEN attnotnull THEN ' NOT NULL' ELSE '' END ||
+    CASE WHEN atthasdef THEN ' DEFAULT ' || pg_get_expr(adbin, adrelid) ELSE '' END,
+    ', ' ORDER BY attnum
+  ) || ');'
+FROM pg_tables t
+JOIN pg_class c ON c.relname = t.tablename
+JOIN pg_namespace n ON n.nspname = t.schemaname AND n.oid = c.relnamespace
+JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
+WHERE t.schemaname || '.' || t.tablename = '%s'
+GROUP BY schemaname, tablename" full-name))
+       ((cl-typep entity 'dbear-view)
+        (format "SELECT pg_get_viewdef('%s'::regclass, true)" full-name))
+       ((cl-typep entity 'dbear-procedure)
+        (format "SELECT pg_get_functiondef(oid) FROM pg_proc WHERE proname = '%s'"
+                (dbear-entity-name entity)))))
+     ;; MySQL/MariaDB
+     ((or (string-match-p "mysql" driver-lower)
+          (string-match-p "mariadb" driver-lower))
+      (cond
+       ((cl-typep entity 'dbear-table)
+        (format "SHOW CREATE TABLE %s" full-name))
+       ((cl-typep entity 'dbear-view)
+        (format "SHOW CREATE VIEW %s" full-name))
+       ((cl-typep entity 'dbear-procedure)
+        (format "SHOW CREATE PROCEDURE %s" (dbear-entity-name entity)))))
+     ;; SQLite
+     ((string-match-p "sqlite" driver-lower)
+      (cond
+       ((cl-typep entity 'dbear-table)
+        (format "SELECT sql FROM sqlite_master WHERE type='table' AND name='%s'"
+                (dbear-entity-name entity)))
+       ((cl-typep entity 'dbear-view)
+        (format "SELECT sql FROM sqlite_master WHERE type='view' AND name='%s'"
+                (dbear-entity-name entity)))))
+     ;; SQL Server
+     ((or (string-match-p "sqlserver" driver-lower)
+          (string-match-p "mssql" driver-lower))
+      (cond
+       ((cl-typep entity 'dbear-table)
+        (format "EXEC sp_helptext '%s'" full-name))
+       ((cl-typep entity 'dbear-view)
+        (format "EXEC sp_helptext '%s'" full-name))
+       ((cl-typep entity 'dbear-procedure)
+        (format "EXEC sp_helptext '%s'" (dbear-entity-name entity)))))
+     ;; H2
+     ((string-match-p "h2" driver-lower)
+      (format "SCRIPT NODATA TABLE %s" full-name))
+     ;; DuckDB
+     ((string-match-p "duckdb" driver-lower)
+      (cond
+       ((cl-typep entity 'dbear-table)
+        (format "SELECT sql FROM duckdb_tables() WHERE table_name = '%s'"
+                (dbear-entity-name entity)))
+       ((cl-typep entity 'dbear-view)
+        (format "SELECT sql FROM duckdb_views() WHERE view_name = '%s'"
+                (dbear-entity-name entity)))))
+     (t nil))))
+
+(defun dbear-tree--show-ddl-buffer (name ddl driver)
+  "Show DDL in a buffer for entity NAME with content DDL and DRIVER."
+  (let ((buf (get-buffer-create (format "*DBear DDL: %s*" name))))
+    (with-current-buffer buf
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (format "-- DDL for %s\n" name))
+        (insert (format "-- Driver: %s\n\n" driver))
+        (insert (if (stringp ddl) ddl (format "%s" ddl)))
+        (goto-char (point-min)))
+      (sql-mode)
+      (setq buffer-read-only t)
+      (local-set-key "q" #'quit-window))
+    (pop-to-buffer buf)))
 
 (defun dbear-tree-refresh ()
   "Refresh the current entity."
@@ -776,11 +918,85 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
     (let ((value (oref section value)))
       (when (cl-typep value 'dbear-entity)
         (message "Refreshing %s..." (dbear-entity-name value))
-        (dbear-entity-refresh value)))))
+        (dbear-entity-refresh value)
+        (dbear-tree--redisplay-section section)))))
+
+(defun dbear-tree--redisplay-section (section)
+  "Redisplay SECTION after refresh."
+  (let ((inhibit-read-only t)
+        (start (oref section start))
+        (end (oref section end)))
+    (when (and start end)
+      (save-excursion
+        (goto-char start)
+        (delete-region start end)
+        (dbear-insert-object-section (oref section value))))))
 
 (defun dbear-tree-revert (_ignore-auto _noconfirm)
   "Revert the tree buffer."
   (message "Refreshing tree..."))
+
+(defun dbear-tree-open-query ()
+  "Open a query editor for the connection at point."
+  (interactive)
+  (when-let ((section (magit-current-section)))
+    (let* ((value (oref section value))
+           (conn (if (cl-typep value 'dbear-connection)
+                     value
+                   (dbear-entity-connection value))))
+      (when conn
+        (require 'dbear-query)
+        (let ((conn-id (dbear-connection-id conn)))
+          (dbear-query-open conn-id t))))))
+
+(defun dbear-tree-copy-name ()
+  "Copy the name of the entity at point."
+  (interactive)
+  (when-let ((section (magit-current-section)))
+    (let ((value (oref section value)))
+      (when (cl-typep value 'dbear-entity)
+        (let ((name (dbear-entity-name value)))
+          (kill-new name)
+          (message "Copied: %s" name))))))
+
+(defun dbear-tree-copy-qualified-name ()
+  "Copy the fully qualified name of the entity at point."
+  (interactive)
+  (when-let ((section (magit-current-section)))
+    (let ((value (oref section value)))
+      (when (cl-typep value 'dbear-entity)
+        (let ((name (dbear-entity-full-name value)))
+          (kill-new name)
+          (message "Copied: %s" name))))))
+
+(defun dbear-tree-help ()
+  "Show help for tree mode keybindings."
+  (interactive)
+  (let ((buf (get-buffer-create "*DBear Tree Help*")))
+    (with-current-buffer buf
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (propertize "DBear Tree Browser - Keybindings\n\n" 'face 'bold))
+        (insert "Navigation:\n")
+        (insert "  TAB       Toggle section expand/collapse\n")
+        (insert "  n/p       Next/previous line\n")
+        (insert "  M-n/M-p   Next/previous sibling section\n")
+        (insert "  ^         Go to parent section\n\n")
+        (insert "Actions:\n")
+        (insert "  RET       Visit entity (open data for tables, DDL for procedures)\n")
+        (insert "  o         Open data view (SELECT * LIMIT 1000)\n")
+        (insert "  d         Show DDL (CREATE statement)\n")
+        (insert "  e         Open SQL query editor\n")
+        (insert "  c         Copy entity name\n")
+        (insert "  C         Copy fully qualified name\n")
+        (insert "  r/g       Refresh entity\n\n")
+        (insert "Other:\n")
+        (insert "  ?         Show this help\n")
+        (insert "  q         Quit\n")
+        (goto-char (point-min)))
+      (special-mode)
+      (local-set-key "q" #'quit-window))
+    (pop-to-buffer buf)))
 
 (provide 'dbear-tree)
 ;;; dbear-tree.el ends here
