@@ -208,13 +208,33 @@ Improved semantic analysis for databases with limited sqlparser support.
 
 > 📖 **Details**: See [docs/LSP_SEMANTIC_ANALYSIS.md](docs/LSP_SEMANTIC_ANALYSIS.md)
 
-### ⏸️ Milestone 8: NoSQL Intelligence (Deferred)
-NoSQL databases require non-JDBC protocols and different query language parsers.
-Deferred until core SQL support is mature.
+### 📋 Milestone 8: NoSQL Intelligence (Planning Complete)
+NoSQL databases require native protocol implementations and different query language parsers.
 
-- [ ] MongoDB query language support
-- [ ] Redis commands support
-- [ ] Graph query languages (Cypher, Gremlin)
+#### Phase 1: Infrastructure
+- [ ] Abstract NoSqlDriver trait in Rust
+- [ ] Extend result display for non-tabular data (JSON, key-value, graphs)
+- [ ] Query editor modes for different query languages
+
+#### Phase 2: MongoDB Support
+- [ ] MongoDB connection (replica sets, sharded clusters)
+- [ ] Collection browser with stats
+- [ ] MQL query execution (find, aggregate)
+- [ ] Schema inference for autocompletion
+
+#### Phase 3: Redis Support
+- [ ] Redis connection (standalone, cluster, sentinel)
+- [ ] Key browser with pattern matching
+- [ ] Command execution with result formatting
+
+#### Phase 4: Graph Database Support
+- [ ] Neo4j connection via Bolt protocol
+- [ ] Cypher query execution
+- [ ] Node/relationship browser
+
+**Estimated Timeline**: 7-11 weeks
+
+> 📖 **Details**: See [docs/NOSQL_PLAN.md](docs/NOSQL_PLAN.md)
 
 **Note**: Elasticsearch/OpenSearch work via JDBC SQL drivers (already supported).
 
