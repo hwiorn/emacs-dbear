@@ -713,6 +713,808 @@ service NoSqlService {
 
 ---
 
+---
+
+## Thrift RPC API 확장
+
+### 기존 dbear.thrift 확장
+
+NoSQL 지원을 위해 기존 `dbear.thrift`에 새로운 타입과 서비스를 추가합니다.
+
+#### 새로운 타입 정의
+
+```thrift
+// ============================================================================
+// NoSQL Common Types
+// ============================================================================
+
+enum NoSqlCategory {
+    DOCUMENT = 1,      // MongoDB, CouchDB
+    KEY_VALUE = 2,     // Redis, Memcached
+    WIDE_COLUMN = 3,   // Cassandra
+    GRAPH = 4,         // Neo4j
+    TIME_SERIES = 5,   // InfluxDB
+    SEARCH = 6         // Elasticsearch
+}
+
+struct NoSqlDriverInfo {
+    1: required string id,
+    2: required string name,
+    3: required string version,
+    4: required NoSqlCategory category,
+    5: required bool available,
+    6: required i32 defaultPort,
+    7: required string urlTemplate,
+    8: required list<string> mavenArtifacts
+}
+
+struct NoSqlConnectionInfo {
+    1: required string connectionId,
+    2: required string driverId,
+    3: required NoSqlCategory category,
+    4: required string host,
+    5: required i32 port,
+    6: optional string database,
+    7: required string state,
+    8: required i64 connectedAt,
+    9: required i64 lastUsedAt
+}
+
+// ============================================================================
+// Document Database Types (MongoDB, CouchDB)
+// ============================================================================
+
+struct CollectionInfo {
+    1: required string name,
+    2: optional i64 documentCount,
+    3: optional i64 sizeBytes,
+    4: optional i64 indexCount
+}
+
+struct DocumentResult {
+    1: required list<JsonString> documents,  // JSON strings
+    2: required i64 totalCount,
+    3: required bool hasMore,
+    4: optional string cursorId
+}
+
+struct SchemaField {
+    1: required string name,
+    2: required list<string> types,
+    3: required double frequency,  // 0.0 - 1.0
+    4: optional list<SchemaField> nestedFields
+}
+
+struct InferredSchema {
+    1: required string collection,
+    2: required i32 sampleSize,
+    3: required list<SchemaField> fields
+}
+
+struct DocumentWriteResult {
+    1: optional string insertedId,
+    2: optional list<string> insertedIds,
+    3: optional i64 matchedCount,
+    4: optional i64 modifiedCount,
+    5: optional i64 deletedCount
+}
+
+// ============================================================================
+// Key-Value Database Types (Redis)
+// ============================================================================
+
+enum RedisKeyType {
+    STRING = 1,
+    LIST = 2,
+    SET = 3,
+    ZSET = 4,
+    HASH = 5,
+    STREAM = 6,
+    NONE = 7
+}
+
+struct KeyInfo {
+    1: required string key,
+    2: required RedisKeyType type,
+    3: optional i64 ttl,  // -1 = no expiry, -2 = key doesn't exist
+    4: optional i64 memoryBytes
+}
+
+struct ScanResult {
+    1: required string cursor,
+    2: required list<KeyInfo> keys,
+    3: required bool isComplete  // cursor == "0"
+}
+
+struct ScoredMember {
+    1: required string member,
+    2: required double score
+}
+
+union RedisValue {
+    1: string stringValue,
+    2: list<string> listValue,
+    3: set<string> setValue,
+    4: list<ScoredMember> zsetValue,
+    5: map<string, string> hashValue,
+    6: string errorValue
+}
+
+// ============================================================================
+// Graph Database Types (Neo4j)
+// ============================================================================
+
+struct GraphNode {
+    1: required i64 id,
+    2: required list<string> labels,
+    3: required map<string, JsonString> properties
+}
+
+struct GraphRelationship {
+    1: required i64 id,
+    2: required string type,
+    3: required i64 startNodeId,
+    4: required i64 endNodeId,
+    5: required map<string, JsonString> properties
+}
+
+struct GraphPath {
+    1: required list<GraphNode> nodes,
+    2: required list<GraphRelationship> relationships
+}
+
+union GraphValue {
+    1: bool boolValue,
+    2: i64 intValue,
+    3: double floatValue,
+    4: string stringValue,
+    5: list<GraphValue> listValue,
+    6: map<string, GraphValue> mapValue,
+    7: GraphNode nodeValue,
+    8: GraphRelationship relationshipValue,
+    9: GraphPath pathValue
+}
+
+struct GraphRecord {
+    1: required list<GraphValue> values
+}
+
+struct GraphResult {
+    1: required list<string> columns,
+    2: required list<GraphRecord> records,
+    3: optional i64 nodesCreated,
+    4: optional i64 nodesDeleted,
+    5: optional i64 relationshipsCreated,
+    6: optional i64 relationshipsDeleted,
+    7: optional i64 propertiesSet
+}
+
+struct GraphConstraint {
+    1: required string name,
+    2: required string type,  // UNIQUE, EXISTS, NODE_KEY
+    3: required string label,
+    4: required list<string> properties
+}
+
+struct GraphIndex {
+    1: required string name,
+    2: required string type,  // BTREE, FULLTEXT, LOOKUP
+    3: required string entityType,  // NODE, RELATIONSHIP
+    4: optional string label,
+    5: required list<string> properties
+}
+
+// ============================================================================
+// NoSQL Requests
+// ============================================================================
+
+struct NoSqlConnectRequest {
+    1: required string connectionId,
+    2: required string driverId,
+    3: required string url,
+    4: optional string user,
+    5: optional string password,
+    6: optional map<string, string> properties
+}
+
+// Document requests
+struct ListCollectionsRequest {
+    1: required string connectionId,
+    2: required string database
+}
+
+struct FindDocumentsRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: optional JsonString filter,
+    5: optional JsonString projection,
+    6: optional JsonString sort,
+    7: optional i32 skip,
+    8: optional i32 limit
+}
+
+struct InsertDocumentRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: required JsonString document
+}
+
+struct InsertDocumentsRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: required list<JsonString> documents
+}
+
+struct UpdateDocumentRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: required JsonString filter,
+    5: required JsonString update,
+    6: optional bool upsert,
+    7: optional bool multi
+}
+
+struct DeleteDocumentRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: required JsonString filter,
+    5: optional bool multi
+}
+
+struct AggregateRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: required JsonString pipeline
+}
+
+struct InferSchemaRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: optional i32 sampleSize  // default 100
+}
+
+// Key-Value requests
+struct ScanKeysRequest {
+    1: required string connectionId,
+    2: optional string cursor,  // default "0"
+    3: optional string pattern,  // default "*"
+    4: optional i32 count  // default 100
+}
+
+struct GetValueRequest {
+    1: required string connectionId,
+    2: required string key
+}
+
+struct SetValueRequest {
+    1: required string connectionId,
+    2: required string key,
+    3: required string value,
+    4: optional i64 ttlSeconds
+}
+
+struct HashGetAllRequest {
+    1: required string connectionId,
+    2: required string key
+}
+
+struct ListRangeRequest {
+    1: required string connectionId,
+    2: required string key,
+    3: required i64 start,
+    4: required i64 stop
+}
+
+struct ExecuteRedisCommandRequest {
+    1: required string connectionId,
+    2: required string command,
+    3: optional list<string> args
+}
+
+// Graph requests
+struct ExecuteCypherRequest {
+    1: required string connectionId,
+    2: required string cypher,
+    3: optional map<string, JsonString> parameters,
+    4: optional string transactionId
+}
+
+struct GraphTransactionRequest {
+    1: required string connectionId,
+    2: optional string transactionId  // for commit/rollback
+}
+```
+
+#### NoSQL 서비스 정의
+
+```thrift
+// ============================================================================
+// NoSQL Database Service (extends DatabaseService)
+// ============================================================================
+
+service NoSqlService {
+    // === Driver Management ===
+    list<NoSqlDriverInfo> listNoSqlDrivers() throws (1: DBearException error),
+    NoSqlDriverInfo checkNoSqlDriver(1: string driverId) throws (1: DBearException error),
+    NoSqlDriverInfo downloadNoSqlDriver(1: string driverId) throws (1: DBearException error),
+    
+    // === Connection Management ===
+    NoSqlConnectionInfo connectNoSql(1: NoSqlConnectRequest request) throws (1: DBearException error),
+    void disconnectNoSql(1: string connectionId) throws (1: DBearException error),
+    NoSqlConnectionInfo getNoSqlConnectionInfo(1: string connectionId) throws (1: DBearException error),
+    
+    // === Document Database Operations (MongoDB, CouchDB) ===
+    list<string> listDatabases(1: string connectionId) throws (1: DBearException error),
+    list<CollectionInfo> listCollections(1: ListCollectionsRequest request) throws (1: DBearException error),
+    DocumentResult findDocuments(1: FindDocumentsRequest request) throws (1: DBearException error),
+    DocumentResult fetchMoreDocuments(1: string connectionId, 2: string cursorId, 3: i32 limit) throws (1: DBearException error),
+    DocumentWriteResult insertDocument(1: InsertDocumentRequest request) throws (1: DBearException error),
+    DocumentWriteResult insertDocuments(1: InsertDocumentsRequest request) throws (1: DBearException error),
+    DocumentWriteResult updateDocument(1: UpdateDocumentRequest request) throws (1: DBearException error),
+    DocumentWriteResult deleteDocument(1: DeleteDocumentRequest request) throws (1: DBearException error),
+    DocumentResult aggregate(1: AggregateRequest request) throws (1: DBearException error),
+    InferredSchema inferSchema(1: InferSchemaRequest request) throws (1: DBearException error),
+    
+    // === Key-Value Database Operations (Redis) ===
+    ScanResult scanKeys(1: ScanKeysRequest request) throws (1: DBearException error),
+    RedisKeyType getKeyType(1: string connectionId, 2: string key) throws (1: DBearException error),
+    i64 getKeyTtl(1: string connectionId, 2: string key) throws (1: DBearException error),
+    RedisValue getValue(1: GetValueRequest request) throws (1: DBearException error),
+    void setValue(1: SetValueRequest request) throws (1: DBearException error),
+    map<string, string> hashGetAll(1: HashGetAllRequest request) throws (1: DBearException error),
+    list<string> listRange(1: ListRangeRequest request) throws (1: DBearException error),
+    set<string> setMembers(1: string connectionId, 2: string key) throws (1: DBearException error),
+    list<ScoredMember> zrangeWithScores(1: string connectionId, 2: string key, 3: i64 start, 4: i64 stop) throws (1: DBearException error),
+    JsonString executeRedisCommand(1: ExecuteRedisCommandRequest request) throws (1: DBearException error),
+    map<string, string> redisInfo(1: string connectionId) throws (1: DBearException error),
+    i64 redisDbSize(1: string connectionId) throws (1: DBearException error),
+    i64 deleteKeys(1: string connectionId, 2: list<string> keys) throws (1: DBearException error),
+    
+    // === Graph Database Operations (Neo4j) ===
+    list<string> listLabels(1: string connectionId) throws (1: DBearException error),
+    list<string> listRelationshipTypes(1: string connectionId) throws (1: DBearException error),
+    list<string> listPropertyKeys(1: string connectionId) throws (1: DBearException error),
+    list<GraphConstraint> listConstraints(1: string connectionId) throws (1: DBearException error),
+    list<GraphIndex> listGraphIndexes(1: string connectionId) throws (1: DBearException error),
+    GraphResult executeCypher(1: ExecuteCypherRequest request) throws (1: DBearException error),
+    string beginGraphTransaction(1: GraphTransactionRequest request) throws (1: DBearException error),
+    void commitGraphTransaction(1: GraphTransactionRequest request) throws (1: DBearException error),
+    void rollbackGraphTransaction(1: GraphTransactionRequest request) throws (1: DBearException error),
+    i64 countNodes(1: string connectionId, 2: string label) throws (1: DBearException error),
+    i64 countRelationships(1: string connectionId, 2: string type) throws (1: DBearException error)
+}
+```
+
+---
+
+## 플러그인 자동 언로드 (Auto-Unload)
+
+### 개요
+
+메모리 효율성을 위해 일정 시간 동안 사용되지 않는 NoSQL 플러그인을 자동으로 언로드합니다.
+
+### 설계
+
+#### 1. PluginLifecycleManager
+
+```java
+package org.dbear.plugin;
+
+import org.pf4j.PluginManager;
+import org.pf4j.PluginState;
+import org.pf4j.PluginWrapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.concurrent.*;
+
+/**
+ * Manages plugin lifecycle with automatic unloading of idle plugins.
+ */
+public class PluginLifecycleManager {
+    private static final Logger log = LoggerFactory.getLogger(PluginLifecycleManager.class);
+    
+    // Configuration
+    private static final Duration DEFAULT_IDLE_TIMEOUT = Duration.ofMinutes(10);
+    private static final Duration CHECK_INTERVAL = Duration.ofMinutes(1);
+    
+    private final PluginManager pluginManager;
+    private final Map<String, PluginUsageInfo> pluginUsage = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    private final Duration idleTimeout;
+    
+    // Track active connections per plugin
+    private final Map<String, Integer> activeConnections = new ConcurrentHashMap<>();
+    
+    public PluginLifecycleManager(PluginManager pluginManager) {
+        this(pluginManager, DEFAULT_IDLE_TIMEOUT);
+    }
+    
+    public PluginLifecycleManager(PluginManager pluginManager, Duration idleTimeout) {
+        this.pluginManager = pluginManager;
+        this.idleTimeout = idleTimeout;
+        startIdleChecker();
+    }
+    
+    /**
+     * Record plugin usage (called on every operation).
+     */
+    public void recordUsage(String pluginId) {
+        pluginUsage.compute(pluginId, (id, info) -> {
+            if (info == null) {
+                return new PluginUsageInfo(Instant.now());
+            }
+            info.lastUsed = Instant.now();
+            info.usageCount++;
+            return info;
+        });
+    }
+    
+    /**
+     * Record connection opened for a plugin.
+     */
+    public void connectionOpened(String pluginId) {
+        activeConnections.merge(pluginId, 1, Integer::sum);
+        recordUsage(pluginId);
+        log.debug("Connection opened for plugin {}, active: {}", pluginId, activeConnections.get(pluginId));
+    }
+    
+    /**
+     * Record connection closed for a plugin.
+     */
+    public void connectionClosed(String pluginId) {
+        activeConnections.compute(pluginId, (id, count) -> {
+            if (count == null || count <= 1) {
+                return 0;
+            }
+            return count - 1;
+        });
+        recordUsage(pluginId);
+        log.debug("Connection closed for plugin {}, active: {}", pluginId, activeConnections.get(pluginId));
+    }
+    
+    /**
+     * Get active connection count for a plugin.
+     */
+    public int getActiveConnectionCount(String pluginId) {
+        return activeConnections.getOrDefault(pluginId, 0);
+    }
+    
+    /**
+     * Check if a plugin can be unloaded (no active connections and idle).
+     */
+    public boolean canUnload(String pluginId) {
+        // Cannot unload if there are active connections
+        if (getActiveConnectionCount(pluginId) > 0) {
+            return false;
+        }
+        
+        PluginUsageInfo info = pluginUsage.get(pluginId);
+        if (info == null) {
+            return true;  // Never used, can unload
+        }
+        
+        Duration idleTime = Duration.between(info.lastUsed, Instant.now());
+        return idleTime.compareTo(idleTimeout) > 0;
+    }
+    
+    /**
+     * Manually unload a plugin.
+     */
+    public boolean unloadPlugin(String pluginId) {
+        if (getActiveConnectionCount(pluginId) > 0) {
+            log.warn("Cannot unload plugin {} - has {} active connections", 
+                     pluginId, getActiveConnectionCount(pluginId));
+            return false;
+        }
+        
+        PluginWrapper plugin = pluginManager.getPlugin(pluginId);
+        if (plugin == null) {
+            log.warn("Plugin not found: {}", pluginId);
+            return false;
+        }
+        
+        if (plugin.getPluginState() == PluginState.STARTED) {
+            log.info("Stopping plugin: {}", pluginId);
+            pluginManager.stopPlugin(pluginId);
+        }
+        
+        log.info("Unloading plugin: {}", pluginId);
+        boolean result = pluginManager.unloadPlugin(pluginId);
+        
+        if (result) {
+            pluginUsage.remove(pluginId);
+            activeConnections.remove(pluginId);
+        }
+        
+        return result;
+    }
+    
+    /**
+     * Load and start a plugin on demand.
+     */
+    public boolean loadPlugin(String pluginId) {
+        PluginWrapper plugin = pluginManager.getPlugin(pluginId);
+        
+        if (plugin == null) {
+            // Try to load from plugins directory
+            log.info("Loading plugin: {}", pluginId);
+            String loadedId = pluginManager.loadPlugin(
+                pluginManager.getPluginsRoot().resolve(pluginId + ".jar"));
+            if (loadedId == null) {
+                log.error("Failed to load plugin: {}", pluginId);
+                return false;
+            }
+            plugin = pluginManager.getPlugin(loadedId);
+        }
+        
+        if (plugin.getPluginState() != PluginState.STARTED) {
+            log.info("Starting plugin: {}", pluginId);
+            pluginManager.startPlugin(pluginId);
+        }
+        
+        recordUsage(pluginId);
+        return true;
+    }
+    
+    /**
+     * Ensure a plugin is loaded before use.
+     */
+    public void ensureLoaded(String pluginId) {
+        PluginWrapper plugin = pluginManager.getPlugin(pluginId);
+        if (plugin == null || plugin.getPluginState() != PluginState.STARTED) {
+            loadPlugin(pluginId);
+        }
+        recordUsage(pluginId);
+    }
+    
+    /**
+     * Start the background idle checker.
+     */
+    private void startIdleChecker() {
+        scheduler.scheduleAtFixedRate(this::checkIdlePlugins, 
+            CHECK_INTERVAL.toMillis(), 
+            CHECK_INTERVAL.toMillis(), 
+            TimeUnit.MILLISECONDS);
+        log.info("Started plugin idle checker (timeout: {}, interval: {})", idleTimeout, CHECK_INTERVAL);
+    }
+    
+    /**
+     * Check and unload idle plugins.
+     */
+    private void checkIdlePlugins() {
+        log.debug("Checking for idle plugins...");
+        
+        for (PluginWrapper plugin : pluginManager.getStartedPlugins()) {
+            String pluginId = plugin.getPluginId();
+            
+            // Skip core plugins (JDBC drivers are always needed)
+            if (isCorePl(pluginId)) {
+                continue;
+            }
+            
+            if (canUnload(pluginId)) {
+                log.info("Unloading idle plugin: {} (idle for > {})", pluginId, idleTimeout);
+                unloadPlugin(pluginId);
+            }
+        }
+    }
+    
+    /**
+     * Check if a plugin is a core plugin that should not be unloaded.
+     */
+    private boolean isCorePlugin(String pluginId) {
+        // JDBC plugins are considered core and should not be auto-unloaded
+        // NoSQL plugins can be unloaded when idle
+        return !pluginId.startsWith("dbear-plugin-mongodb") &&
+               !pluginId.startsWith("dbear-plugin-redis") &&
+               !pluginId.startsWith("dbear-plugin-neo4j") &&
+               !pluginId.startsWith("dbear-plugin-cassandra") &&
+               !pluginId.startsWith("dbear-plugin-influxdb") &&
+               !pluginId.startsWith("dbear-plugin-couchdb");
+    }
+    
+    /**
+     * Get plugin usage statistics.
+     */
+    public Map<String, PluginStats> getPluginStats() {
+        Map<String, PluginStats> stats = new ConcurrentHashMap<>();
+        
+        for (PluginWrapper plugin : pluginManager.getPlugins()) {
+            String pluginId = plugin.getPluginId();
+            PluginUsageInfo usage = pluginUsage.get(pluginId);
+            
+            PluginStats stat = new PluginStats();
+            stat.pluginId = pluginId;
+            stat.state = plugin.getPluginState().toString();
+            stat.activeConnections = getActiveConnectionCount(pluginId);
+            stat.lastUsed = usage != null ? usage.lastUsed : null;
+            stat.usageCount = usage != null ? usage.usageCount : 0;
+            stat.canUnload = canUnload(pluginId);
+            
+            stats.put(pluginId, stat);
+        }
+        
+        return stats;
+    }
+    
+    /**
+     * Shutdown the lifecycle manager.
+     */
+    public void shutdown() {
+        scheduler.shutdown();
+        try {
+            if (!scheduler.awaitTermination(5, TimeUnit.SECONDS)) {
+                scheduler.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            scheduler.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+    
+    // Inner classes
+    
+    private static class PluginUsageInfo {
+        Instant lastUsed;
+        long usageCount;
+        
+        PluginUsageInfo(Instant lastUsed) {
+            this.lastUsed = lastUsed;
+            this.usageCount = 1;
+        }
+    }
+    
+    public static class PluginStats {
+        public String pluginId;
+        public String state;
+        public int activeConnections;
+        public Instant lastUsed;
+        public long usageCount;
+        public boolean canUnload;
+    }
+}
+```
+
+#### 2. Thrift 확장 - 플러그인 관리 API
+
+```thrift
+// ============================================================================
+// Plugin Management (added to ControlService)
+// ============================================================================
+
+struct PluginStats {
+    1: required string pluginId,
+    2: required string state,
+    3: required i32 activeConnections,
+    4: optional i64 lastUsedTimestamp,
+    5: required i64 usageCount,
+    6: required bool canUnload
+}
+
+struct PluginConfig {
+    1: required i64 idleTimeoutMinutes,  // default 10
+    2: required i64 checkIntervalMinutes  // default 1
+}
+
+// Add to ControlService:
+service ControlService {
+    // ... existing methods ...
+    
+    // Plugin lifecycle management
+    list<PluginStats> getPluginStats(),
+    bool loadPlugin(1: string pluginId),
+    bool unloadPlugin(1: string pluginId),
+    void setPluginIdleTimeout(1: i64 minutes),
+    PluginConfig getPluginConfig()
+}
+```
+
+#### 3. 사용 예시
+
+```java
+// In NoSqlRequestHandler
+
+public class NoSqlRequestHandler {
+    private final PluginLifecycleManager lifecycleManager;
+    private final Map<String, NoSqlConnection> connections = new ConcurrentHashMap<>();
+    
+    public NoSqlConnectionInfo connectNoSql(NoSqlConnectRequest request) throws NoSqlException {
+        String pluginId = "dbear-plugin-" + request.getDriverId();
+        
+        // Ensure plugin is loaded
+        lifecycleManager.ensureLoaded(pluginId);
+        
+        // Get the provider
+        NoSqlDriverProvider provider = getProvider(request.getDriverId());
+        
+        // Connect
+        NoSqlConnection conn = provider.connect(
+            request.getUrl(), 
+            request.getUser(), 
+            request.getPassword(),
+            request.getProperties()
+        );
+        
+        // Track connection
+        connections.put(request.getConnectionId(), conn);
+        lifecycleManager.connectionOpened(pluginId);
+        
+        return buildConnectionInfo(request.getConnectionId(), conn);
+    }
+    
+    public void disconnectNoSql(String connectionId) throws NoSqlException {
+        NoSqlConnection conn = connections.remove(connectionId);
+        if (conn != null) {
+            String pluginId = "dbear-plugin-" + conn.getDriverId();
+            conn.close();
+            lifecycleManager.connectionClosed(pluginId);
+        }
+    }
+    
+    // All operations should record usage
+    public DocumentResult findDocuments(FindDocumentsRequest request) throws NoSqlException {
+        NoSqlConnection conn = getConnection(request.getConnectionId());
+        String pluginId = "dbear-plugin-" + conn.getDriverId();
+        
+        lifecycleManager.recordUsage(pluginId);
+        
+        DocumentProvider provider = (DocumentProvider) getProvider(conn.getDriverId());
+        return provider.find(conn, request.getDatabase(), request.getCollection(), ...);
+    }
+}
+```
+
+---
+
+## 설정 옵션
+
+### application.properties
+
+```properties
+# Plugin auto-unload settings
+dbear.plugin.idle-timeout-minutes=10
+dbear.plugin.check-interval-minutes=1
+
+# NoSQL specific settings
+dbear.nosql.mongodb.default-batch-size=100
+dbear.nosql.redis.scan-count=100
+dbear.nosql.neo4j.max-transaction-timeout-seconds=30
+```
+
+### Emacs 설정
+
+```elisp
+(defcustom dbear-plugin-idle-timeout 10
+  "Minutes of inactivity before a NoSQL plugin is unloaded."
+  :type 'integer
+  :group 'dbear)
+
+(defun dbear-set-plugin-idle-timeout (minutes)
+  "Set the plugin idle timeout."
+  (interactive "nIdle timeout (minutes): ")
+  (dbear-core-request "set_plugin_idle_timeout" `((minutes . ,minutes))))
+
+(defun dbear-get-plugin-stats ()
+  "Display plugin statistics."
+  (interactive)
+  (dbear-core-request "get_plugin_stats" nil
+    :callback (lambda (response)
+                (dbear-display-plugin-stats (alist-get 'data response)))))
+```
+
+---
+
 ## 결론
 
 Java Bridge 플러그인 방식의 장점:
@@ -723,5 +1525,7 @@ Java Bridge 플러그인 방식의 장점:
 4. **동적 로딩**: 필요한 드라이버만 다운로드
 5. **일관된 아키텍처**: JDBC 플러그인과 동일한 패턴
 6. **유지보수 용이**: 플러그인별 독립적 업데이트
+7. **메모리 효율**: 자동 언로드로 유휴 플러그인 메모리 해제
+8. **완전한 RPC API**: Thrift로 정의된 타입 안전한 인터페이스
 
 이 설계를 통해 기존 DBear 아키텍처를 유지하면서 NoSQL 지원을 추가할 수 있습니다.
