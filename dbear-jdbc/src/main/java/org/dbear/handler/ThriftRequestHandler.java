@@ -143,7 +143,13 @@ public class ThriftRequestHandler {
         try {
             List<List<String>> rows = new ArrayList<>();
             int rowCount = fetchRows(rs, rows, fetchSize);
-            boolean hasMore = !rs.isAfterLast();
+            
+            boolean hasMore;
+            try {
+                hasMore = !rs.isAfterLast();
+            } catch (SQLException isAfterLastEx) {
+                hasMore = rowCount >= fetchSize;
+            }
 
             if (!hasMore) {
                 ctx.clearResultSet();
@@ -345,7 +351,15 @@ public class ThriftRequestHandler {
 
         List<List<String>> rows = new ArrayList<>();
         int rowCount = fetchRows(rs, rows, fetchSize);
-        boolean hasMore = !rs.isAfterLast();
+        
+        // Some JDBC drivers (e.g., DuckDB) don't support isAfterLast()
+        boolean hasMore;
+        try {
+            hasMore = !rs.isAfterLast();
+        } catch (SQLException e) {
+            // Fallback: assume no more rows if we fetched less than fetchSize
+            hasMore = rowCount >= fetchSize;
+        }
 
         return ThriftTransport.createQueryResultData(columns, rows, rowCount, hasMore, cursorId);
     }

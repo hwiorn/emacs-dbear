@@ -42,12 +42,66 @@ public class DriverRegistry {
         ));
 
         register(DriverDescriptor.create(
+            "mariadb",
+            "MariaDB",
+            "org.mariadb.jdbc.Driver",
+            "jdbc:mariadb://{host}:{port}/{database}",
+            3306,
+            List.of("org.mariadb.jdbc:mariadb-java-client:3.3.2")
+        ));
+
+        register(DriverDescriptor.create(
             "sqlite",
             "SQLite",
             "org.sqlite.JDBC",
             "jdbc:sqlite:{database}",
             0,
             List.of("org.xerial:sqlite-jdbc:3.45.0.0")
+        ));
+
+        register(DriverDescriptor.create(
+            "h2",
+            "H2",
+            "org.h2.Driver",
+            "jdbc:h2:{database}",
+            0,
+            List.of("com.h2database:h2:2.2.224")
+        ));
+
+        register(DriverDescriptor.create(
+            "clickhouse",
+            "ClickHouse",
+            "com.clickhouse.jdbc.ClickHouseDriver",
+            "jdbc:clickhouse://{host}:{port}/{database}",
+            8123,
+            List.of("com.clickhouse:clickhouse-jdbc:0.6.0", "org.apache.httpcomponents.client5:httpclient5:5.3")
+        ));
+
+        register(DriverDescriptor.create(
+            "mssql",
+            "Microsoft SQL Server",
+            "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+            "jdbc:sqlserver://{host}:{port};databaseName={database}",
+            1433,
+            List.of("com.microsoft.sqlserver:mssql-jdbc:12.4.2.jre11")
+        ));
+
+        register(DriverDescriptor.create(
+            "oracle",
+            "Oracle",
+            "oracle.jdbc.OracleDriver",
+            "jdbc:oracle:thin:@{host}:{port}/{database}",
+            1521,
+            List.of("com.oracle.database.jdbc:ojdbc11:23.3.0.23.09")
+        ));
+
+        register(DriverDescriptor.create(
+            "duckdb",
+            "DuckDB",
+            "org.duckdb.DuckDBDriver",
+            "jdbc:duckdb:{database}",
+            0,
+            List.of("org.duckdb:duckdb_jdbc:0.10.0")
         ));
     }
     
@@ -271,7 +325,13 @@ public class DriverRegistry {
         return switch (driverId) {
             case "sqlite" -> fileName.contains("sqlite");
             case "postgresql" -> fileName.contains("postgresql") || fileName.contains("postgres");
-            case "mysql" -> fileName.contains("mysql");
+            case "mysql" -> fileName.contains("mysql") && !fileName.contains("mariadb");
+            case "mariadb" -> fileName.contains("mariadb");
+            case "h2" -> fileName.contains("h2");
+            case "duckdb" -> fileName.contains("duckdb");
+            case "clickhouse" -> fileName.contains("clickhouse") || fileName.contains("httpclient");
+            case "mssql" -> fileName.contains("mssql");
+            case "oracle" -> fileName.contains("ojdbc");
             default -> true;
         };
     }

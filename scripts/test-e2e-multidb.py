@@ -2,22 +2,32 @@
 """
 E2E test for DBear with multiple databases.
 
-Tests:
-1. SQLite (file-based, no server needed)
-2. PostgreSQL (via Docker)
-3. MySQL (via Docker)
+Supported databases:
+- SQLite (file-based, no server needed)
+- H2 (embedded, no server needed)
+- DuckDB (embedded, no server needed)
+- PostgreSQL (via Docker)
+- MySQL (via Docker)
+- MariaDB (via Docker)
+- ClickHouse (via Docker)
+- MSSQL (via Docker, x86_64 only)
 
 Usage:
-    # Start test databases
-    docker compose -f docker-compose.test.yml up -d postgres mysql
-
-    # Run tests
-    python3 scripts/test-e2e-multidb.py
+    # Run all embedded DB tests (no Docker needed)
+    python3 scripts/test-e2e-multidb.py --db embedded
 
     # Run specific database test
     python3 scripts/test-e2e-multidb.py --db sqlite
     python3 scripts/test-e2e-multidb.py --db postgresql
-    python3 scripts/test-e2e-multidb.py --db mysql
+
+    # Run all tests (requires Docker containers running)
+    python3 scripts/test-e2e-multidb.py --db all
+
+    # Start Docker containers first:
+    docker run -d --name dbear-test-postgres -e POSTGRES_USER=dbear -e POSTGRES_PASSWORD=dbear_test -e POSTGRES_DB=dbear_test -p 5432:5432 postgres:16
+    docker run -d --name dbear-test-mysql -e MYSQL_ROOT_PASSWORD=dbear_root -e MYSQL_DATABASE=dbear_test -e MYSQL_USER=dbear -e MYSQL_PASSWORD=dbear_test -p 3306:3306 mysql:8.0
+    docker run -d --name dbear-test-mariadb -e MARIADB_ROOT_PASSWORD=dbear_root -e MARIADB_DATABASE=dbear_test -e MARIADB_USER=dbear -e MARIADB_PASSWORD=dbear_test -p 3307:3306 mariadb:11
+    docker run -d --name dbear-test-clickhouse -e CLICKHOUSE_DB=dbear_test -e CLICKHOUSE_USER=dbear -e CLICKHOUSE_PASSWORD=dbear_test -p 8123:8123 clickhouse/clickhouse-server:24-alpine
 """
 
 import argparse
@@ -126,17 +136,19 @@ def check_and_download_driver(client, driver_id):
     return data.get("available", False)
 
 
-def test_sqlite(client):
-    print("\n" + "=" * 60)
-    print("Testing SQLite")
+def test_embedded_db(
+    client, driver_id, db_name, create_table_sql, insert_sql, select_sql
+):
+    """Test an embedded database (SQLite, H2, DuckDB)"""
+    print(f"\n{'=' * 60}")
+    print(f"Testing {db_name}")
     print("=" * 60)
 
-    driver_id = "sqlite"
     if not check_and_download_driver(client, driver_id):
-        print("  SKIP: Driver not available")
+        print(f"  SKIP: Driver not available")
         return False
 
-    test_db = tempfile.mktemp(suffix=".db")
+    test_db = tempfile.mktemp(suffix=f".{driver_id}")
     print(f"\n  Connecting to: {test_db}")
 
     resp = client.request(
@@ -154,12 +166,12 @@ def test_sqlite(client):
     conn_id = resp.get("data", {}).get("connection_id")
     print(f"  Connected: {conn_id}")
 
-    print("\n  Creating test table...")
+    print(f"\n  Creating test table...")
     resp = client.request(
         {
             "type": "query",
             "connection_id": conn_id,
-            "sql": "CREATE TABLE test_table (id INTEGER PRIMARY KEY, name TEXT, value REAL)",
+            "sql": create_table_sql,
         }
     )
     if resp.get("type") == "error":
@@ -167,12 +179,12 @@ def test_sqlite(client):
     else:
         print("    OK")
 
-    print("\n  Inserting data...")
+    print(f"\n  Inserting data...")
     resp = client.request(
         {
             "type": "query",
             "connection_id": conn_id,
-            "sql": "INSERT INTO test_table (name, value) VALUES ('hello', 3.14), ('world', 2.71)",
+            "sql": insert_sql,
         }
     )
     if resp.get("type") == "error":
@@ -181,12 +193,12 @@ def test_sqlite(client):
         affected = resp.get("data", {}).get("update_result", {}).get("affected_rows", 0)
         print(f"    Inserted {affected} rows")
 
-    print("\n  Querying data...")
+    print(f"\n  Querying data...")
     resp = client.request(
         {
             "type": "query",
             "connection_id": conn_id,
-            "sql": "SELECT * FROM test_table",
+            "sql": select_sql,
         }
     )
     if resp.get("type") == "error":
@@ -199,7 +211,7 @@ def test_sqlite(client):
     print(f"    Columns: {columns}")
     print(f"    Rows: {rows}")
 
-    print("\n  Disconnecting...")
+    print(f"\n  Disconnecting...")
     resp = client.request({"type": "disconnect", "connection_id": conn_id})
     if resp.get("type") == "error":
         print(f"    Error: {resp.get('message')}")
@@ -211,153 +223,77 @@ def test_sqlite(client):
     except:
         pass
 
-    print("\n  SQLite: PASS")
+    print(f"\n  {db_name}: PASS")
     return True
 
 
-def test_postgresql(client):
-    print("\n" + "=" * 60)
-    print("Testing PostgreSQL")
+def test_sqlite(client):
+    return test_embedded_db(
+        client,
+        "sqlite",
+        "SQLite",
+        "CREATE TABLE test_table (id INTEGER PRIMARY KEY, name TEXT, value REAL)",
+        "INSERT INTO test_table (name, value) VALUES ('hello', 3.14), ('world', 2.71)",
+        "SELECT * FROM test_table",
+    )
+
+
+def test_h2(client):
+    return test_embedded_db(
+        client,
+        "h2",
+        "H2",
+        "CREATE TABLE test_table (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100), val DOUBLE)",
+        "INSERT INTO test_table (name, val) VALUES ('hello', 3.14), ('world', 2.71)",
+        "SELECT * FROM test_table",
+    )
+
+
+def test_duckdb(client):
+    return test_embedded_db(
+        client,
+        "duckdb",
+        "DuckDB",
+        "CREATE TABLE test_table (id INTEGER PRIMARY KEY, name VARCHAR, value DOUBLE)",
+        "INSERT INTO test_table VALUES (1, 'hello', 3.14), (2, 'world', 2.71)",
+        "SELECT * FROM test_table",
+    )
+
+
+def test_server_db(
+    client,
+    driver_id,
+    db_name,
+    host,
+    port,
+    database,
+    user,
+    password,
+    version_sql,
+    create_table_sql,
+    insert_sql,
+    select_sql,
+    cleanup_sql=None,
+):
+    """Test a server-based database (PostgreSQL, MySQL, etc.)"""
+    print(f"\n{'=' * 60}")
+    print(f"Testing {db_name}")
     print("=" * 60)
 
-    driver_id = "postgresql"
     if not check_and_download_driver(client, driver_id):
-        print("  SKIP: Driver not available")
+        print(f"  SKIP: Driver not available")
         return False
 
-    print("\n  Connecting to PostgreSQL...")
+    print(f"\n  Connecting to {db_name}...")
     resp = client.request(
         {
             "type": "connect",
             "driver": driver_id,
-            "host": "localhost",
-            "port": 5432,
-            "database": "dbear_test",
-            "user": "dbear",
-            "password": "dbear_test",
-        }
-    )
-
-    if resp.get("type") == "error":
-        msg = resp.get("message", "")
-        if "Connection refused" in msg or "connect" in msg.lower():
-            print(f"  SKIP: PostgreSQL not running (docker compose up -d postgres)")
-            return None
-        print(f"  Connection failed: {msg}")
-        return False
-
-    conn_id = resp.get("data", {}).get("connection_id")
-    print(f"  Connected: {conn_id}")
-
-    print("\n  Querying PostgreSQL version...")
-    resp = client.request(
-        {
-            "type": "query",
-            "connection_id": conn_id,
-            "sql": "SELECT version()",
-        }
-    )
-    if resp.get("type") == "error":
-        print(f"    Error: {resp.get('message')}")
-    else:
-        qr = resp.get("data", {}).get("query_result", {})
-        rows = qr.get("rows", [])
-        if rows:
-            print(f"    Version: {rows[0][0][:60]}...")
-
-    print("\n  Creating test table...")
-    resp = client.request(
-        {
-            "type": "query",
-            "connection_id": conn_id,
-            "sql": "DROP TABLE IF EXISTS dbear_test_table",
-        }
-    )
-    resp = client.request(
-        {
-            "type": "query",
-            "connection_id": conn_id,
-            "sql": "CREATE TABLE dbear_test_table (id SERIAL PRIMARY KEY, name VARCHAR(100), created_at TIMESTAMP DEFAULT NOW())",
-        }
-    )
-    if resp.get("type") == "error":
-        print(f"    Error: {resp.get('message')}")
-    else:
-        print("    OK")
-
-    print("\n  Inserting data...")
-    resp = client.request(
-        {
-            "type": "query",
-            "connection_id": conn_id,
-            "sql": "INSERT INTO dbear_test_table (name) VALUES ('test1'), ('test2'), ('test3')",
-        }
-    )
-    if resp.get("type") == "error":
-        print(f"    Error: {resp.get('message')}")
-    else:
-        affected = resp.get("data", {}).get("update_result", {}).get("affected_rows", 0)
-        print(f"    Inserted {affected} rows")
-
-    print("\n  Querying data...")
-    resp = client.request(
-        {
-            "type": "query",
-            "connection_id": conn_id,
-            "sql": "SELECT * FROM dbear_test_table ORDER BY id",
-        }
-    )
-    if resp.get("type") == "error":
-        print(f"    Error: {resp.get('message')}")
-        return False
-
-    qr = resp.get("data", {}).get("query_result", {})
-    columns = [c.get("name") for c in qr.get("columns", [])]
-    rows = qr.get("rows", [])
-    print(f"    Columns: {columns}")
-    for row in rows:
-        print(f"    Row: {row}")
-
-    print("\n  Cleaning up...")
-    resp = client.request(
-        {
-            "type": "query",
-            "connection_id": conn_id,
-            "sql": "DROP TABLE dbear_test_table",
-        }
-    )
-
-    print("\n  Disconnecting...")
-    resp = client.request({"type": "disconnect", "connection_id": conn_id})
-    if resp.get("type") == "error":
-        print(f"    Error: {resp.get('message')}")
-    else:
-        print("    OK")
-
-    print("\n  PostgreSQL: PASS")
-    return True
-
-
-def test_mysql(client):
-    print("\n" + "=" * 60)
-    print("Testing MySQL")
-    print("=" * 60)
-
-    driver_id = "mysql"
-    if not check_and_download_driver(client, driver_id):
-        print("  SKIP: Driver not available")
-        return False
-
-    print("\n  Connecting to MySQL...")
-    resp = client.request(
-        {
-            "type": "connect",
-            "driver": driver_id,
-            "host": "localhost",
-            "port": 3306,
-            "database": "dbear_test",
-            "user": "dbear",
-            "password": "dbear_test",
+            "host": host,
+            "port": port,
+            "database": database,
+            "user": user,
+            "password": password,
         }
     )
 
@@ -368,7 +304,7 @@ def test_mysql(client):
             or "connect" in msg.lower()
             or "Communications link failure" in msg
         ):
-            print(f"  SKIP: MySQL not running (docker compose up -d mysql)")
+            print(f"  SKIP: {db_name} not running")
             return None
         print(f"  Connection failed: {msg}")
         return False
@@ -376,24 +312,26 @@ def test_mysql(client):
     conn_id = resp.get("data", {}).get("connection_id")
     print(f"  Connected: {conn_id}")
 
-    print("\n  Querying MySQL version...")
-    resp = client.request(
-        {
-            "type": "query",
-            "connection_id": conn_id,
-            "sql": "SELECT VERSION()",
-        }
-    )
-    if resp.get("type") == "error":
-        print(f"    Error: {resp.get('message')}")
-    else:
-        qr = resp.get("data", {}).get("query_result", {})
-        rows = qr.get("rows", [])
-        if rows:
-            print(f"    Version: {rows[0][0]}")
+    if version_sql:
+        print(f"\n  Querying {db_name} version...")
+        resp = client.request(
+            {
+                "type": "query",
+                "connection_id": conn_id,
+                "sql": version_sql,
+            }
+        )
+        if resp.get("type") == "error":
+            print(f"    Error: {resp.get('message')}")
+        else:
+            qr = resp.get("data", {}).get("query_result", {})
+            rows = qr.get("rows", [])
+            if rows:
+                version = str(rows[0][0])[:60]
+                print(f"    Version: {version}...")
 
-    print("\n  Creating test table...")
-    resp = client.request(
+    print(f"\n  Creating test table...")
+    client.request(
         {
             "type": "query",
             "connection_id": conn_id,
@@ -404,7 +342,7 @@ def test_mysql(client):
         {
             "type": "query",
             "connection_id": conn_id,
-            "sql": "CREATE TABLE dbear_test_table (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+            "sql": create_table_sql,
         }
     )
     if resp.get("type") == "error":
@@ -412,12 +350,12 @@ def test_mysql(client):
     else:
         print("    OK")
 
-    print("\n  Inserting data...")
+    print(f"\n  Inserting data...")
     resp = client.request(
         {
             "type": "query",
             "connection_id": conn_id,
-            "sql": "INSERT INTO dbear_test_table (name) VALUES ('mysql1'), ('mysql2'), ('mysql3')",
+            "sql": insert_sql,
         }
     )
     if resp.get("type") == "error":
@@ -426,12 +364,12 @@ def test_mysql(client):
         affected = resp.get("data", {}).get("update_result", {}).get("affected_rows", 0)
         print(f"    Inserted {affected} rows")
 
-    print("\n  Querying data...")
+    print(f"\n  Querying data...")
     resp = client.request(
         {
             "type": "query",
             "connection_id": conn_id,
-            "sql": "SELECT * FROM dbear_test_table ORDER BY id",
+            "sql": select_sql,
         }
     )
     if resp.get("type") == "error":
@@ -445,30 +383,133 @@ def test_mysql(client):
     for row in rows:
         print(f"    Row: {row}")
 
-    print("\n  Cleaning up...")
-    resp = client.request(
-        {
-            "type": "query",
-            "connection_id": conn_id,
-            "sql": "DROP TABLE dbear_test_table",
-        }
-    )
+    print(f"\n  Cleaning up...")
+    if cleanup_sql:
+        client.request({"type": "query", "connection_id": conn_id, "sql": cleanup_sql})
+    else:
+        client.request(
+            {
+                "type": "query",
+                "connection_id": conn_id,
+                "sql": "DROP TABLE IF EXISTS dbear_test_table",
+            }
+        )
 
-    print("\n  Disconnecting...")
+    print(f"\n  Disconnecting...")
     resp = client.request({"type": "disconnect", "connection_id": conn_id})
     if resp.get("type") == "error":
         print(f"    Error: {resp.get('message')}")
     else:
         print("    OK")
 
-    print("\n  MySQL: PASS")
+    print(f"\n  {db_name}: PASS")
     return True
+
+
+def test_postgresql(client):
+    return test_server_db(
+        client,
+        "postgresql",
+        "PostgreSQL",
+        "localhost",
+        5432,
+        "dbear_test",
+        "dbear",
+        "dbear_test",
+        "SELECT version()",
+        "CREATE TABLE dbear_test_table (id SERIAL PRIMARY KEY, name VARCHAR(100), created_at TIMESTAMP DEFAULT NOW())",
+        "INSERT INTO dbear_test_table (name) VALUES ('test1'), ('test2'), ('test3')",
+        "SELECT * FROM dbear_test_table ORDER BY id",
+    )
+
+
+def test_mysql(client):
+    return test_server_db(
+        client,
+        "mysql",
+        "MySQL",
+        "localhost",
+        3306,
+        "dbear_test",
+        "dbear",
+        "dbear_test",
+        "SELECT VERSION()",
+        "CREATE TABLE dbear_test_table (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+        "INSERT INTO dbear_test_table (name) VALUES ('mysql1'), ('mysql2'), ('mysql3')",
+        "SELECT * FROM dbear_test_table ORDER BY id",
+    )
+
+
+def test_mariadb(client):
+    return test_server_db(
+        client,
+        "mariadb",
+        "MariaDB",
+        "localhost",
+        3307,
+        "dbear_test",
+        "dbear",
+        "dbear_test",
+        "SELECT VERSION()",
+        "CREATE TABLE dbear_test_table (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+        "INSERT INTO dbear_test_table (name) VALUES ('maria1'), ('maria2'), ('maria3')",
+        "SELECT * FROM dbear_test_table ORDER BY id",
+    )
+
+
+def test_clickhouse(client):
+    return test_server_db(
+        client,
+        "clickhouse",
+        "ClickHouse",
+        "localhost",
+        8123,
+        "dbear_test",
+        "dbear",
+        "dbear_test",
+        "SELECT version()",
+        "CREATE TABLE dbear_test_table (id UInt32, name String, created_at DateTime DEFAULT now()) ENGINE = MergeTree() ORDER BY id",
+        "INSERT INTO dbear_test_table (id, name) VALUES (1, 'click1'), (2, 'click2'), (3, 'click3')",
+        "SELECT * FROM dbear_test_table ORDER BY id",
+    )
+
+
+def test_mssql(client):
+    return test_server_db(
+        client,
+        "mssql",
+        "Microsoft SQL Server",
+        "localhost",
+        1433,
+        "master",
+        "sa",
+        "DBear_Test123!",
+        "SELECT @@VERSION",
+        "CREATE TABLE dbear_test_table (id INT IDENTITY(1,1) PRIMARY KEY, name NVARCHAR(100), created_at DATETIME DEFAULT GETDATE())",
+        "INSERT INTO dbear_test_table (name) VALUES ('mssql1'), ('mssql2'), ('mssql3')",
+        "SELECT * FROM dbear_test_table ORDER BY id",
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description="DBear Multi-DB E2E Test")
     parser.add_argument(
-        "--db", choices=["sqlite", "postgresql", "mysql", "all"], default="all"
+        "--db",
+        choices=[
+            "sqlite",
+            "h2",
+            "duckdb",
+            "postgresql",
+            "mysql",
+            "mariadb",
+            "clickhouse",
+            "mssql",
+            "embedded",
+            "server",
+            "all",
+        ],
+        default="embedded",
+        help="Database to test (default: embedded)",
     )
     parser.add_argument("--verbose", "-v", action="store_true")
     args = parser.parse_args()
@@ -500,20 +541,38 @@ def main():
 
     results = {}
 
+    embedded_dbs = ["sqlite", "h2", "duckdb"]
+    server_dbs = ["postgresql", "mysql", "mariadb", "clickhouse", "mssql"]
+
+    test_funcs = {
+        "sqlite": test_sqlite,
+        "h2": test_h2,
+        "duckdb": test_duckdb,
+        "postgresql": test_postgresql,
+        "mysql": test_mysql,
+        "mariadb": test_mariadb,
+        "clickhouse": test_clickhouse,
+        "mssql": test_mssql,
+    }
+
     try:
         print("\nPing test...")
         resp = client.request({"type": "ping"})
         assert resp.get("type") == "pong", f"Ping failed: {resp}"
         print("  OK")
 
-        if args.db in ("sqlite", "all"):
-            results["sqlite"] = test_sqlite(client)
+        if args.db == "embedded":
+            dbs_to_test = embedded_dbs
+        elif args.db == "server":
+            dbs_to_test = server_dbs
+        elif args.db == "all":
+            dbs_to_test = embedded_dbs + server_dbs
+        else:
+            dbs_to_test = [args.db]
 
-        if args.db in ("postgresql", "all"):
-            results["postgresql"] = test_postgresql(client)
-
-        if args.db in ("mysql", "all"):
-            results["mysql"] = test_mysql(client)
+        for db in dbs_to_test:
+            if db in test_funcs:
+                results[db] = test_funcs[db](client)
 
     except Exception as e:
         print(f"\nERROR: {e}")

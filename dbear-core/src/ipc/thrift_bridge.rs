@@ -360,6 +360,8 @@ fn parse_void_response(response_bytes: &[u8]) -> Result<()> {
 fn build_jdbc_url(driver: &str, host: &str, port: i32, database: &str) -> String {
     match driver {
         "sqlite" => format!("jdbc:sqlite:{}", database),
+        "h2" => format!("jdbc:h2:{}", database),
+        "duckdb" => format!("jdbc:duckdb:{}", database),
         "postgresql" => {
             let p = if port > 0 { port } else { 5432 };
             format!("jdbc:postgresql://{}:{}/{}", host, p, database)
@@ -368,7 +370,23 @@ fn build_jdbc_url(driver: &str, host: &str, port: i32, database: &str) -> String
             let p = if port > 0 { port } else { 3306 };
             format!("jdbc:mysql://{}:{}/{}", host, p, database)
         }
-        _ => format!("jdbc:{}://{}/{}", driver, host, database),
+        "mariadb" => {
+            let p = if port > 0 { port } else { 3306 };
+            format!("jdbc:mariadb://{}:{}/{}", host, p, database)
+        }
+        "clickhouse" => {
+            let p = if port > 0 { port } else { 8123 };
+            format!("jdbc:clickhouse://{}:{}/{}?compress=0", host, p, database)
+        }
+        "mssql" => {
+            let p = if port > 0 { port } else { 1433 };
+            format!("jdbc:sqlserver://{}:{};databaseName={};encrypt=false;trustServerCertificate=true", host, p, database)
+        }
+        "oracle" => {
+            let p = if port > 0 { port } else { 1521 };
+            format!("jdbc:oracle:thin:@{}:{}/{}", host, p, database)
+        }
+        _ => format!("jdbc:{}://{}:{}/{}", driver, host, port, database),
     }
 }
 
