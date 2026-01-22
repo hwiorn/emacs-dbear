@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <em>Work in Progress</em>
+  <em>Feature Complete - Active Development</em>
 </p>
 
 ---
@@ -21,36 +21,37 @@ DBear (/diːˈbɛər/) is a modern database management tool for Emacs, inspired 
 ### Architecture
 
 ```
-Emacs (dbear.el) <--msgpack--> dbear (Rust binary) <--Cap'n Proto--> Java Process (JDBC)
-                                      |                              |
-                                      +------ Arrow Flight ----------+
-                                      (Large dataset transfer)
+Emacs (dbear.el) <--msgpack--> dbear-core (Rust) <--Thrift--> Java Bridge (JDBC)
+       │                            │                              │
+       │                            └──── LSP Server (TCP:9257) ───┘
+       │                                  (SQL Intelligence)
+       └── Arrow Flight (large datasets) ─────────────────────────┘
 ```
 
-### Key Features (Planned)
+### Key Features
 
 - **Modern Emacs UI**: Uses vtable.el, magit-section, and transient.el
-- **Multiple Database Support**: PostgreSQL, MySQL, SQLite, and more via JDBC
-- **Lazy Loading**: Efficient handling of large datasets
-- **Encrypted Configuration**: Secure storage of connection credentials using DuckDB + AES-256-GCM
-- **Arrow Flight**: High-performance data transfer for large result sets
-- **Tree View**: Hierarchical database browser
-- **Connection Wizard**: Easy database connection setup
+- **130+ Database Drivers**: PostgreSQL, MySQL, SQLite, Oracle, DB2, and more via 42 JDBC plugins
+- **SQL Intelligence**: Schema-aware autocompletion, syntax validation, hover info via built-in LSP
+- **Query EXPLAIN Visualization**: Tree-based query plan display with cost highlighting
+- **Network Connectivity**: SSH tunnels (multi-hop), SOCKS/HTTP proxies, flexible path chaining
+- **Encrypted Configuration**: Secure credential storage using DuckDB + AES-256-GCM
+- **Large Dataset Support**: Pagination, lazy loading, optimized sorting for 5000+ rows
+- **Error Recovery**: Categorized errors with context-aware recovery suggestions
 
-## Project Status
+## Supported Databases
 
-**Current Phase**: Foundation & Core Implementation
+| Category | Databases |
+|----------|-----------|
+| **Relational** | PostgreSQL, MySQL, MariaDB, SQLite, Oracle, SQL Server, DB2, Informix |
+| **Cloud** | Amazon Redshift, Google BigQuery, Snowflake, Azure SQL |
+| **Analytical** | ClickHouse, DuckDB, Trino, Presto, Apache Drill |
+| **Time Series** | TimescaleDB, QuestDB, InfluxDB (via SQL) |
+| **Embedded** | H2, HSQLDB, Derby, LibSQL |
 
-- ✅ Project structure and architecture design
-- ✅ Rust core with msgpack communication
-- ✅ Java JDBC bridge with Arrow Flight
-- ✅ Emacs UI components (tree view, connection wizard, result display)
-- ✅ Cap'n Proto IPC schema
-- ✅ DuckDB configuration storage with encryption
-- ⏳ Integration and testing
-- ⏳ Documentation
+See [docs/PLUGINS.md](docs/PLUGINS.md) for the full list of 130+ supported drivers.
 
-## Building
+## Installation
 
 ### Prerequisites
 
@@ -58,80 +59,149 @@ Emacs (dbear.el) <--msgpack--> dbear (Rust binary) <--Cap'n Proto--> Java Proces
 - Rust 1.70+
 - Java 21+
 - Maven 3.9+
-- Cap'n Proto (optional, for schema compilation)
 
 ### Build Steps
 
 ```bash
+# Clone the repository
+git clone https://github.com/hwiorn/emacs-dbear.git
+cd emacs-dbear
+
 # Build Rust core
-cd dbear-core
-cargo build --release
+cd dbear-core && cargo build --release && cd ..
 
 # Build Java bridge
-cd ../dbear-jdbc
-mvn package
+cd dbear-jdbc && mvn package -DskipTests && cd ..
 
-# The binaries will be:
-# - dbear-core/target/release/dbear
-# - dbear-jdbc/target/dbear-jdbc-0.1.0-SNAPSHOT.jar
+# Build plugins
+cd dbear-plugins && mvn package -DskipTests && cd ..
 ```
 
-### Installing Cap'n Proto (Optional)
+### Emacs Configuration
 
-```bash
-# Debian/Ubuntu
-sudo apt install capnproto
+```elisp
+;; Add to your init.el
+(add-to-list 'load-path "/path/to/emacs-dbear/lisp")
+(require 'dbear)
 
-# macOS
-brew install capnp
-
-# Arch Linux
-sudo pacman -S capnproto
+;; Optional: Set binary paths if not in PATH
+(setq dbear-core-binary-path "/path/to/emacs-dbear/dbear-core/target/release/dbear")
 ```
 
-## Development
+## Quick Start
 
-See [AGENTS.md](AGENTS.md) for detailed architecture documentation and development roadmap.
+### Connect to a Database
 
-### Running Tests
-
-```bash
-# Emacs Lisp tests
-emacs --batch -L lisp -l test/dbear-test.el -f ert-run-tests-batch-and-exit
-
-# Rust tests
-cd dbear-core && cargo test
-
-# Java tests
-cd dbear-jdbc && mvn test
 ```
+M-x dbear-connect
+```
+
+This opens the connection wizard (transient.el based):
+- Press `p` for PostgreSQL
+- Press `m` for MySQL/MariaDB
+- Press `s` for SQLite
+- Press `o` for other databases
+
+### Query Editor
+
+Once connected, press `c` in the browser to open a query editor:
+
+| Keybinding | Action |
+|------------|--------|
+| `C-c C-c` | Execute query |
+| `C-c C-e` | EXPLAIN query |
+| `C-c C-a` | EXPLAIN ANALYZE |
+| `C-c C-f` | Format SQL |
+| `M-p/M-n` | Query history |
+
+### Result Viewer
+
+| Keybinding | Action |
+|------------|--------|
+| `n/p` | Navigate rows |
+| `SPC` | View cell |
+| `c` | Copy cell |
+| `s` | Sort column |
+| `L` | Load more rows |
+| `e` | Export (CSV/TSV/JSON) |
+
+### Database Browser
+
+| Keybinding | Action |
+|------------|--------|
+| `TAB` | Expand/collapse |
+| `RET` | View table data |
+| `SPC` | View definition |
+| `g` | Refresh |
+
+## SQL Intelligence
+
+DBear includes a built-in LSP server for SQL intelligence:
+
+- **Autocompletion**: Schema-aware suggestions for tables, columns, functions
+- **Diagnostics**: Real-time SQL syntax validation
+- **Hover**: Table and column information on hover
+- **Formatting**: SQL beautification with configurable options
+
+Supports 14 SQL dialects including PostgreSQL, MySQL, Oracle, DB2, SQLite, and more.
+
+## Network Connectivity
+
+DBear supports complex network paths for secure database access:
+
+```
+[Your Machine] → [SSH Jump 1] → [SSH Jump 2] → [Proxy] → [Database]
+```
+
+Configure via the connection wizard:
+- Press `N` to configure network path
+- Add SSH hops with `+`
+- Add proxy hops with `p`
+
+Supported:
+- SSH tunnels (password, public key, agent)
+- Multi-hop SSH (bastion chains)
+- SOCKS4/SOCKS5/HTTP proxies
 
 ## Project Structure
 
 ```
 emacs-dbear/
-├── AGENTS.md                    # Architecture & design document
-├── README.md                    # This file
-├── lisp/                        # Emacs Lisp files
+├── lisp/                        # Emacs Lisp
 │   ├── dbear.el                 # Main entry point
-│   ├── dbear-tree.el            # Database tree view
 │   ├── dbear-connect.el         # Connection wizard
-│   ├── dbear-result.el          # Query results display
-│   ├── dbear-query.el           # SQL query editor
-│   └── dbear-eieio.el           # EIEIO class definitions
+│   ├── dbear-browser.el         # Database tree view
+│   ├── dbear-query.el           # Query editor
+│   ├── dbear-result.el          # Result viewer
+│   ├── dbear-explain.el         # EXPLAIN visualization
+│   ├── dbear-lsp.el             # LSP integration
+│   └── dbear-error.el           # Error handling
 ├── dbear-core/                  # Rust core
-│   ├── Cargo.toml
-│   ├── build.rs                 # Cap'n Proto code generation
-│   ├── schemas/dbear.capnp      # IPC protocol schema
-│   └── src/                     # Rust source files
+│   └── src/
+│       ├── lsp/                 # LSP server
+│       ├── schema/              # Schema caching
+│       └── config/              # Encrypted config store
 ├── dbear-jdbc/                  # Java JDBC bridge
-│   ├── pom.xml
-│   └── src/main/java/org/dbear/
-├── test/                        # Tests
-│   └── dbear-test.el            # ERT tests
-└── references/                  # Reference implementations
-    ├── emacs-edbi/              # edbi reference
-    └── dbeaver/                 # DBeaver plugin reference
+└── dbear-plugins/               # 42 database plugins
+```
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [AGENTS.md](AGENTS.md) | Architecture & development roadmap |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Detailed architecture |
+| [docs/PLUGINS.md](docs/PLUGINS.md) | Plugin system & driver list |
+| [docs/QUERY_LANGUAGES.md](docs/QUERY_LANGUAGES.md) | SQL dialect support |
+
+## Running Tests
+
+```bash
+# Rust tests
+cd dbear-core && cargo test
+
+# Emacs tests
+emacs --batch -L lisp -L test -l dbear-test.el -f ert-run-tests-batch-and-exit
 ```
 
 ## License
@@ -143,9 +213,3 @@ GPL-3.0
 - Inspired by [DBeaver](https://dbeaver.io/) and [emacs-edbi](https://github.com/kiwanami/emacs-edbi)
 - Uses [Apache Arrow](https://arrow.apache.org/) for efficient data transfer
 - Built with [Rust](https://www.rust-lang.org/), [Java](https://openjdk.org/), and [Emacs Lisp](https://www.gnu.org/software/emacs/)
-
----
-
-<p align="center">
-  <strong>Stay tuned for updates!</strong>
-</p>

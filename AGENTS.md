@@ -219,7 +219,7 @@ Deferred until core SQL support is mature.
 **Note**: Elasticsearch/OpenSearch work via JDBC SQL drivers (already supported).
 
 ### ✅ Milestone 9: Polish & Testing - Complete
-Error handling and recovery improvements for better user experience.
+Error handling, performance optimization, and documentation improvements.
 
 - [x] Fixed config store tests (DuckDB temp file handling)
 - [x] Error handling & recovery
@@ -229,8 +229,15 @@ Error handling and recovery improvements for better user experience.
   - [x] Error history tracking and logging
   - [x] Integrated into dbear-query.el (query failures)
   - [x] Integrated into dbear-connect.el (connection failures)
-- [ ] Performance optimization (deferred)
-- [ ] Documentation updates (deferred)
+- [x] Performance optimization
+  - [x] Large dataset threshold (5000 rows) for optimized handling
+  - [x] Page-only sorting option for large datasets
+  - [x] Progress reporters for CSV/JSON export
+  - [x] Lazy loading support with backend fetch-more
+  - [x] Configurable async delay for browser updates
+- [x] Documentation updates
+  - [x] Updated README.md with current features and usage
+  - [x] Updated AGENTS.md with milestone completion
 
 ---
 
