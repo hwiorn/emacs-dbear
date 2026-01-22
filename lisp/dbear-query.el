@@ -70,6 +70,7 @@
     ;; Execution
     (define-key map (kbd "C-c C-c") #'dbear-query-execute)
     (define-key map (kbd "C-c C-e") #'dbear-query-explain)
+    (define-key map (kbd "C-c C-a") #'dbear-query-explain-analyze)
     (define-key map (kbd "C-c C-r") #'dbear-query-execute-region)
     ;; History
     (define-key map (kbd "M-p") #'dbear-query-history-previous)
@@ -141,7 +142,7 @@ If NEW-BUFFER is non-nil, always create a new buffer."
 (defun dbear-query--header-line ()
   "Generate the header line for the query buffer."
   (let ((info (dbear-connect-get-active dbear-query--connection-id)))
-    (format " %s %s@%s/%s | [C-c C-c] Execute  [M-p/n] History  [C-c q] Quit"
+    (format " %s %s@%s/%s | [C-c C-c]Exec [C-c C-e]Explain [C-c C-a]Analyze [M-p/n]History [C-c q]Quit"
             (if dbear-query--executing
                 (propertize "⏳" 'face 'dbear-connecting)
               (propertize "●" 'face 'dbear-connected))
@@ -219,12 +220,24 @@ DURATION is the query execution time in seconds."
     (cond
      ;; SELECT result
      ((and columns rows)
-      (require 'dbear-result)
-      (dbear-result-display columns rows
-                            :title (format "Query Results (%d rows)" (length rows))
-                            :sql sql
-                            :connection-id conn-id)
-      (dbear-notify-query-complete sql (length rows) duration))
+      ;; Check if this is an EXPLAIN query - use special visualization
+      (if (dbear-query--is-explain-p sql)
+          (progn
+            (require 'dbear-explain)
+            (let* ((info (dbear-connect-get-active conn-id))
+                   (driver (alist-get 'driver info)))
+              (dbear-explain-display columns rows
+                                     :sql sql
+                                     :connection-id conn-id
+                                     :driver driver))
+            (dbear-notify-query-complete sql (length rows) duration))
+        ;; Regular result display
+        (require 'dbear-result)
+        (dbear-result-display columns rows
+                              :title (format "Query Results (%d rows)" (length rows))
+                              :sql sql
+                              :connection-id conn-id)
+        (dbear-notify-query-complete sql (length rows) duration)))
      ;; UPDATE/INSERT/DELETE result
      (row-count
       (message "Query OK: %d rows affected" row-count)
@@ -234,6 +247,10 @@ DURATION is the query execution time in seconds."
       (message "Query executed successfully (no results)")
       (dbear-notify-query-complete sql 0 duration)))))
 
+(defun dbear-query--is-explain-p (sql)
+  "Check if SQL is an EXPLAIN query."
+  (string-match-p "^\\s-*EXPLAIN\\b" (upcase sql)))
+
 (defun dbear-query-explain ()
   "Explain the current SQL query."
   (interactive)
@@ -242,6 +259,31 @@ DURATION is the query execution time in seconds."
     (when (string-empty-p sql)
       (user-error "No SQL to explain"))
     (dbear-query-execute-sql dbear-query--connection-id explain-sql)))
+
+(defun dbear-query-explain-analyze ()
+  "Explain and analyze the current SQL query.
+This actually executes the query to get real timing information."
+  (interactive)
+  (let* ((sql (string-trim (dbear-query--get-sql)))
+         (info (dbear-connect-get-active dbear-query--connection-id))
+         (driver (alist-get 'driver info))
+         ;; Different databases have different EXPLAIN ANALYZE syntax
+         (explain-sql (pcase driver
+                        ((or "postgresql" "postgres" "cockroachdb" "yugabytedb"
+                             "greenplum" "timescaledb")
+                         (format "EXPLAIN ANALYZE %s" sql))
+                        ((or "mysql" "mariadb" "tidb")
+                         (format "EXPLAIN ANALYZE %s" sql))
+                        ((or "sqlite" "libsql")
+                         ;; SQLite doesn't have EXPLAIN ANALYZE, use EXPLAIN QUERY PLAN
+                         (format "EXPLAIN QUERY PLAN %s" sql))
+                        (_
+                         ;; Default to EXPLAIN ANALYZE
+                         (format "EXPLAIN ANALYZE %s" sql)))))
+    (when (string-empty-p sql)
+      (user-error "No SQL to explain"))
+    (when (yes-or-no-p "EXPLAIN ANALYZE will execute the query. Continue? ")
+      (dbear-query-execute-sql dbear-query--connection-id explain-sql))))
 
 ;;; History
 

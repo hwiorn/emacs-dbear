@@ -207,14 +207,15 @@ impl ConfigStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::NamedTempFile;
+    use tempfile::TempDir;
 
     #[test]
     fn test_config_store_roundtrip() {
-        let temp_file = NamedTempFile::new().unwrap();
+        let temp_dir = TempDir::new().unwrap();
+        let db_path = temp_dir.path().join("test_config.db");
         let key = [0u8; 32];
 
-        let store = ConfigStore::open(temp_file.path().to_str().unwrap(), &key).unwrap();
+        let store = ConfigStore::open(db_path.to_str().unwrap(), &key).unwrap();
 
         let config = ConnectionConfig {
             id: "test-1".to_string(),
@@ -236,11 +237,10 @@ mod tests {
     #[test]
     fn test_encryption_roundtrip() {
         let key = [42u8; 32];
-        let unbound_key = UnboundKey::new(&AES_256_GCM, &key).unwrap();
-        let less_safe_key = LessSafeKey::new(unbound_key);
 
-        let temp_file = NamedTempFile::new().unwrap();
-        let store = ConfigStore::open(temp_file.path().to_str().unwrap(), &key).unwrap();
+        let temp_dir = TempDir::new().unwrap();
+        let db_path = temp_dir.path().join("test_encrypt.db");
+        let store = ConfigStore::open(db_path.to_str().unwrap(), &key).unwrap();
 
         let plaintext = b"Hello, World!";
         let encrypted = store.encrypt(plaintext).unwrap();

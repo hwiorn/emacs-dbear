@@ -1,0 +1,599 @@
+;;; dbear-explain.el --- DBear Query Plan Visualization -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2024 DBear Team
+
+;; Author: DBear Team
+;; Keywords: database, sql, explain
+
+;;; Commentary:
+;;
+;; This file implements query plan visualization for EXPLAIN output.
+;; It parses EXPLAIN results from various databases and displays them
+;; as an interactive tree view using magit-section.
+;;
+;; Supported databases:
+;; - PostgreSQL (EXPLAIN and EXPLAIN ANALYZE)
+;; - MySQL (EXPLAIN and EXPLAIN ANALYZE)
+;; - SQLite (EXPLAIN QUERY PLAN)
+;; - Generic tabular EXPLAIN output
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'magit-section)
+(require 'dbear-faces)
+
+;;; Customization
+
+(defgroup dbear-explain nil
+  "DBear query plan visualization settings."
+  :group 'dbear
+  :prefix "dbear-explain-")
+
+(defcustom dbear-explain-show-costs t
+  "Whether to show cost estimates in the plan tree."
+  :type 'boolean
+  :group 'dbear-explain)
+
+(defcustom dbear-explain-show-timing t
+  "Whether to show timing information (when available)."
+  :type 'boolean
+  :group 'dbear-explain)
+
+(defcustom dbear-explain-highlight-expensive t
+  "Whether to highlight expensive operations."
+  :type 'boolean
+  :group 'dbear-explain)
+
+(defcustom dbear-explain-expensive-threshold 1000
+  "Cost threshold above which operations are considered expensive."
+  :type 'number
+  :group 'dbear-explain)
+
+;;; Faces
+
+(defface dbear-explain-node-type
+  '((t :inherit font-lock-function-name-face :weight bold))
+  "Face for plan node types (e.g., Seq Scan, Index Scan)."
+  :group 'dbear-explain)
+
+(defface dbear-explain-relation
+  '((t :inherit font-lock-type-face))
+  "Face for relation/table names in plan."
+  :group 'dbear-explain)
+
+(defface dbear-explain-cost
+  '((t :inherit font-lock-comment-face))
+  "Face for cost estimates."
+  :group 'dbear-explain)
+
+(defface dbear-explain-expensive
+  '((t :inherit error :weight bold))
+  "Face for expensive operations."
+  :group 'dbear-explain)
+
+(defface dbear-explain-timing
+  '((t :inherit font-lock-constant-face))
+  "Face for timing information."
+  :group 'dbear-explain)
+
+(defface dbear-explain-rows
+  '((t :inherit font-lock-number-face))
+  "Face for row count estimates."
+  :group 'dbear-explain)
+
+(defface dbear-explain-filter
+  '((t :inherit font-lock-string-face))
+  "Face for filter conditions."
+  :group 'dbear-explain)
+
+(defface dbear-explain-index
+  '((t :inherit font-lock-variable-name-face))
+  "Face for index names."
+  :group 'dbear-explain)
+
+;;; Data Structures
+
+(cl-defstruct (dbear-plan-node (:constructor dbear-plan-node-create))
+  "A node in the query execution plan tree."
+  (type nil :documentation "Node type (e.g., 'Seq Scan', 'Hash Join')")
+  (relation nil :documentation "Table/relation name if applicable")
+  (alias nil :documentation "Table alias if applicable")
+  (index nil :documentation "Index name if applicable")
+  (cost-startup nil :documentation "Startup cost estimate")
+  (cost-total nil :documentation "Total cost estimate")
+  (rows nil :documentation "Estimated row count")
+  (width nil :documentation "Estimated row width")
+  (actual-time-start nil :documentation "Actual startup time (ANALYZE)")
+  (actual-time-total nil :documentation "Actual total time (ANALYZE)")
+  (actual-rows nil :documentation "Actual row count (ANALYZE)")
+  (actual-loops nil :documentation "Number of loops (ANALYZE)")
+  (filter nil :documentation "Filter condition")
+  (join-type nil :documentation "Join type if applicable")
+  (sort-key nil :documentation "Sort key if applicable")
+  (children nil :documentation "Child nodes")
+  (extra nil :documentation "Additional properties as alist"))
+
+;;; Mode Definition
+
+(defvar dbear-explain-mode-map
+  (let ((map (make-sparse-keymap)))
+    (set-keymap-parent map magit-section-mode-map)
+    (define-key map (kbd "TAB") #'magit-section-toggle)
+    (define-key map (kbd "RET") #'dbear-explain-show-details)
+    (define-key map "g" #'dbear-explain-refresh)
+    (define-key map "q" #'quit-window)
+    (define-key map "c" #'dbear-explain-copy-plan)
+    (define-key map "?" #'dbear-explain-help)
+    map)
+  "Keymap for DBear explain mode.")
+
+(define-derived-mode dbear-explain-mode magit-section-mode "DBear-Explain"
+  "Major mode for viewing query execution plans.
+
+\\{dbear-explain-mode-map}"
+  :group 'dbear-explain
+  (setq-local truncate-lines t)
+  (setq-local buffer-read-only t))
+
+;;; Variables
+
+(defvar-local dbear-explain--sql nil
+  "The SQL query being explained.")
+
+(defvar-local dbear-explain--connection-id nil
+  "Connection ID for this explain buffer.")
+
+(defvar-local dbear-explain--driver nil
+  "Database driver type.")
+
+(defvar-local dbear-explain--raw-output nil
+  "Raw EXPLAIN output for reference.")
+
+(defvar-local dbear-explain--plan-tree nil
+  "Parsed plan tree.")
+
+;;; Section Classes
+
+(defclass dbear-explain-root-section (magit-section) ()
+  "Section for the root of the explain plan.")
+
+(defclass dbear-explain-node-section (magit-section)
+  ((node :initarg :node :documentation "The plan node"))
+  "Section for a plan node.")
+
+(defclass dbear-explain-info-section (magit-section) ()
+  "Section for additional plan information.")
+
+;;; Public API
+
+(defvar dbear-explain--buffer-counter 0
+  "Counter for explain buffer names.")
+
+(cl-defun dbear-explain-display (columns rows &key sql connection-id driver)
+  "Display EXPLAIN results with COLUMNS and ROWS.
+SQL is the original query.
+CONNECTION-ID is the connection used.
+DRIVER is the database driver type."
+  (let* ((buf-name (format "*DBear Explain %d*"
+                           (cl-incf dbear-explain--buffer-counter)))
+         (buf (get-buffer-create buf-name)))
+    (with-current-buffer buf
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (dbear-explain-mode)
+        ;; Store metadata
+        (setq dbear-explain--sql sql)
+        (setq dbear-explain--connection-id connection-id)
+        (setq dbear-explain--driver (or driver "generic"))
+        (setq dbear-explain--raw-output (list :columns columns :rows rows))
+        ;; Parse and render
+        (setq dbear-explain--plan-tree
+              (dbear-explain--parse-output columns rows driver))
+        (dbear-explain--render)))
+    (pop-to-buffer buf)
+    buf))
+
+;;; Parsing
+
+(defun dbear-explain--parse-output (columns rows driver)
+  "Parse EXPLAIN output with COLUMNS and ROWS for DRIVER."
+  (pcase driver
+    ((or "postgresql" "postgres" "cockroachdb" "yugabytedb" "greenplum"
+         "timescaledb" "redshift")
+     (dbear-explain--parse-postgresql columns rows))
+    ((or "mysql" "mariadb" "tidb")
+     (dbear-explain--parse-mysql columns rows))
+    ((or "sqlite" "libsql")
+     (dbear-explain--parse-sqlite columns rows))
+    (_
+     (dbear-explain--parse-generic columns rows))))
+
+(defun dbear-explain--parse-postgresql (columns rows)
+  "Parse PostgreSQL EXPLAIN output."
+  ;; PostgreSQL EXPLAIN returns a single column "QUERY PLAN" with text output
+  ;; Each row is a line of the plan
+  (let ((lines (mapcar (lambda (row)
+                         (if (listp row) (car row) (aref row 0)))
+                       rows)))
+    (dbear-explain--parse-postgresql-text lines)))
+
+(defun dbear-explain--parse-postgresql-text (lines)
+  "Parse PostgreSQL text-format EXPLAIN output from LINES."
+  (let ((root nil)
+        (stack nil)  ; Stack of (indent . node) pairs
+        (current-indent -1))
+    (dolist (line lines)
+      (when (and line (not (string-empty-p (string-trim line))))
+        (let* ((indent (dbear-explain--count-leading-spaces line))
+               (content (string-trim line))
+               (node (dbear-explain--parse-pg-line content)))
+          (when node
+            ;; Pop stack until we find parent
+            (while (and stack (>= (caar stack) indent))
+              (pop stack))
+            ;; Add as child to parent or set as root
+            (if stack
+                (let ((parent (cdar stack)))
+                  (setf (dbear-plan-node-children parent)
+                        (append (dbear-plan-node-children parent) (list node))))
+              (setq root node))
+            ;; Push current node
+            (push (cons indent node) stack)))))
+    root))
+
+(defun dbear-explain--count-leading-spaces (line)
+  "Count leading spaces in LINE, treating -> as indent marker."
+  (let ((count 0)
+        (i 0)
+        (len (length line)))
+    (while (and (< i len)
+                (or (eq (aref line i) ?\s)
+                    (eq (aref line i) ?-)))
+      (when (eq (aref line i) ?\s)
+        (cl-incf count))
+      (cl-incf i))
+    count))
+
+(defun dbear-explain--parse-pg-line (line)
+  "Parse a single PostgreSQL EXPLAIN line."
+  ;; Examples:
+  ;; "Seq Scan on users  (cost=0.00..35.50 rows=2550 width=36)"
+  ;; "->  Index Scan using users_pkey on users  (cost=0.29..8.30 rows=1 width=36)"
+  ;; "      Filter: (age > 30)"
+  (cond
+   ;; Plan node line
+   ((string-match
+     (concat "^\\(?:->\\s-*\\)?"
+             "\\([A-Za-z][A-Za-z0-9 ]*[A-Za-z]\\)"  ; Node type
+             "\\(?:\\s-+\\(?:using\\s-+\\([^ ]+\\)\\s-+\\)?on\\s-+\\([^ ]+\\)"  ; Index and relation
+             "\\(?:\\s-+\\([^ ]+\\)\\)?\\)?"  ; Alias
+             "\\(?:\\s-*(cost=\\([0-9.]+\\)\\.\\.\\([0-9.]+\\)"  ; Cost
+             "\\s-+rows=\\([0-9]+\\)"  ; Rows
+             "\\s-+width=\\([0-9]+\\))\\)?"  ; Width
+             "\\(?:\\s-*(actual time=\\([0-9.]+\\)\\.\\.\\([0-9.]+\\)"  ; Actual time
+             "\\s-+rows=\\([0-9]+\\)"  ; Actual rows
+             "\\s-+loops=\\([0-9]+\\))\\)?")  ; Loops
+     line)
+    (dbear-plan-node-create
+     :type (match-string 1 line)
+     :index (match-string 2 line)
+     :relation (match-string 3 line)
+     :alias (match-string 4 line)
+     :cost-startup (when (match-string 5 line)
+                     (string-to-number (match-string 5 line)))
+     :cost-total (when (match-string 6 line)
+                   (string-to-number (match-string 6 line)))
+     :rows (when (match-string 7 line)
+             (string-to-number (match-string 7 line)))
+     :width (when (match-string 8 line)
+              (string-to-number (match-string 8 line)))
+     :actual-time-start (when (match-string 9 line)
+                          (string-to-number (match-string 9 line)))
+     :actual-time-total (when (match-string 10 line)
+                          (string-to-number (match-string 10 line)))
+     :actual-rows (when (match-string 11 line)
+                    (string-to-number (match-string 11 line)))
+     :actual-loops (when (match-string 12 line)
+                     (string-to-number (match-string 12 line)))))
+   ;; Filter line
+   ((string-match "^\\s-*Filter:\\s-*\\(.+\\)" line)
+    nil)  ; Will be handled as extra info
+   ;; Other info lines
+   ((string-match "^\\s-*\\([A-Za-z ]+\\):\\s-*\\(.+\\)" line)
+    nil)  ; Will be handled as extra info
+   (t nil)))
+
+(defun dbear-explain--parse-mysql (columns rows)
+  "Parse MySQL EXPLAIN output."
+  ;; MySQL EXPLAIN returns tabular output with columns:
+  ;; id, select_type, table, partitions, type, possible_keys, key, key_len,
+  ;; ref, rows, filtered, Extra
+  (let ((col-names (mapcar (lambda (c)
+                             (downcase (if (stringp c) c (alist-get 'name c))))
+                           columns))
+        (nodes nil))
+    (dolist (row rows)
+      (let* ((row-list (if (listp row) row (append row nil)))
+             (get-col (lambda (name)
+                        (let ((idx (cl-position name col-names :test #'string=)))
+                          (when idx (nth idx row-list)))))
+             (node (dbear-plan-node-create
+                    :type (or (funcall get-col "select_type") "SIMPLE")
+                    :relation (funcall get-col "table")
+                    :index (funcall get-col "key")
+                    :rows (let ((r (funcall get-col "rows")))
+                            (when r (if (numberp r) r (string-to-number r))))
+                    :extra (list
+                            (cons 'id (funcall get-col "id"))
+                            (cons 'access-type (funcall get-col "type"))
+                            (cons 'possible-keys (funcall get-col "possible_keys"))
+                            (cons 'key-len (funcall get-col "key_len"))
+                            (cons 'ref (funcall get-col "ref"))
+                            (cons 'filtered (funcall get-col "filtered"))
+                            (cons 'extra (funcall get-col "extra"))))))
+        (push node nodes)))
+    ;; Return as a single root with children
+    (if (= (length nodes) 1)
+        (car nodes)
+      (dbear-plan-node-create
+       :type "Query Plan"
+       :children (nreverse nodes)))))
+
+(defun dbear-explain--parse-sqlite (columns rows)
+  "Parse SQLite EXPLAIN QUERY PLAN output."
+  ;; SQLite EXPLAIN QUERY PLAN returns:
+  ;; id, parent, notused, detail
+  (let ((col-names (mapcar (lambda (c)
+                             (downcase (if (stringp c) c (alist-get 'name c))))
+                           columns))
+        (nodes-by-id (make-hash-table :test 'equal))
+        (root nil))
+    ;; First pass: create all nodes
+    (dolist (row rows)
+      (let* ((row-list (if (listp row) row (append row nil)))
+             (get-col (lambda (name)
+                        (let ((idx (cl-position name col-names :test #'string=)))
+                          (when idx (nth idx row-list)))))
+             (id (funcall get-col "id"))
+             (parent-id (funcall get-col "parent"))
+             (detail (funcall get-col "detail"))
+             (node (dbear-explain--parse-sqlite-detail detail)))
+        (puthash id node nodes-by-id)
+        (setf (dbear-plan-node-extra node)
+              (list (cons 'id id) (cons 'parent-id parent-id)))))
+    ;; Second pass: build tree
+    (maphash (lambda (id node)
+               (let* ((parent-id (alist-get 'parent-id (dbear-plan-node-extra node)))
+                      (parent (when (and parent-id (not (equal parent-id 0)))
+                                (gethash parent-id nodes-by-id))))
+                 (if parent
+                     (setf (dbear-plan-node-children parent)
+                           (append (dbear-plan-node-children parent) (list node)))
+                   (setq root node))))
+             nodes-by-id)
+    root))
+
+(defun dbear-explain--parse-sqlite-detail (detail)
+  "Parse SQLite EXPLAIN QUERY PLAN detail string."
+  ;; Examples:
+  ;; "SCAN users"
+  ;; "SEARCH users USING INDEX idx_users_name (name=?)"
+  ;; "USE TEMP B-TREE FOR ORDER BY"
+  (cond
+   ((string-match "^SCAN\\s-+\\([^ ]+\\)" detail)
+    (dbear-plan-node-create
+     :type "Table Scan"
+     :relation (match-string 1 detail)))
+   ((string-match "^SEARCH\\s-+\\([^ ]+\\)\\s-+USING\\s-+\\(?:COVERING\\s-+\\)?INDEX\\s-+\\([^ ]+\\)" detail)
+    (dbear-plan-node-create
+     :type "Index Search"
+     :relation (match-string 1 detail)
+     :index (match-string 2 detail)))
+   ((string-match "^USE TEMP B-TREE FOR\\s-+\\(.+\\)" detail)
+    (dbear-plan-node-create
+     :type "Temp B-Tree"
+     :extra (list (cons 'purpose (match-string 1 detail)))))
+   (t
+    (dbear-plan-node-create
+     :type detail))))
+
+(defun dbear-explain--parse-generic (columns rows)
+  "Parse generic EXPLAIN output as a simple list."
+  (let ((nodes nil))
+    (dolist (row rows)
+      (let* ((row-list (if (listp row) row (append row nil)))
+             (detail (mapconcat (lambda (v) (format "%s" (or v "")))
+                                row-list " | ")))
+        (push (dbear-plan-node-create :type detail) nodes)))
+    (if (= (length nodes) 1)
+        (car nodes)
+      (dbear-plan-node-create
+       :type "Query Plan"
+       :children (nreverse nodes)))))
+
+;;; Rendering
+
+(defun dbear-explain--render ()
+  "Render the explain plan."
+  (let ((inhibit-read-only t))
+    (erase-buffer)
+    ;; Header
+    (insert (propertize "Query Execution Plan\n" 'face 'dbear-title))
+    (insert (propertize (make-string 50 ?─) 'face 'dbear-info))
+    (insert "\n\n")
+    ;; SQL
+    (when dbear-explain--sql
+      (insert (propertize "SQL: " 'face 'bold))
+      (insert (propertize
+               (truncate-string-to-width
+                (replace-regexp-in-string "[\n\r]+" " " dbear-explain--sql)
+                70 nil nil "...")
+               'face 'font-lock-string-face))
+      (insert "\n\n"))
+    ;; Plan tree
+    (if dbear-explain--plan-tree
+        (magit-insert-section (dbear-explain-root-section)
+          (dbear-explain--render-node dbear-explain--plan-tree 0))
+      (insert (propertize "No plan data available.\n" 'face 'dbear-info)))
+    ;; Footer
+    (insert "\n")
+    (insert (propertize (make-string 50 ?─) 'face 'dbear-info))
+    (insert "\n")
+    (insert (propertize "[TAB]Toggle [RET]Details [c]Copy [g]Refresh [q]Quit\n"
+                        'face 'dbear-info))
+    (goto-char (point-min))))
+
+(defun dbear-explain--render-node (node depth)
+  "Render plan NODE at DEPTH level."
+  (when node
+    (let* ((type (dbear-plan-node-type node))
+           (relation (dbear-plan-node-relation node))
+           (index (dbear-plan-node-index node))
+           (cost (dbear-plan-node-cost-total node))
+           (rows (dbear-plan-node-rows node))
+           (actual-time (dbear-plan-node-actual-time-total node))
+           (actual-rows (dbear-plan-node-actual-rows node))
+           (expensive (and dbear-explain-highlight-expensive
+                           cost
+                           (> cost dbear-explain-expensive-threshold)))
+           (indent (make-string (* depth 2) ?\s))
+           (arrow (if (> depth 0) "→ " "")))
+      (magit-insert-section (dbear-explain-node-section node)
+        ;; Node type
+        (insert indent arrow)
+        (insert (propertize type
+                            'face (if expensive
+                                      'dbear-explain-expensive
+                                    'dbear-explain-node-type)))
+        ;; Relation/table
+        (when relation
+          (insert " on ")
+          (insert (propertize relation 'face 'dbear-explain-relation)))
+        ;; Index
+        (when index
+          (insert " using ")
+          (insert (propertize index 'face 'dbear-explain-index)))
+        ;; Cost
+        (when (and dbear-explain-show-costs cost)
+          (insert "  ")
+          (insert (propertize (format "(cost=%.2f" cost)
+                              'face (if expensive
+                                        'dbear-explain-expensive
+                                      'dbear-explain-cost)))
+          (when rows
+            (insert (propertize (format " rows=%d" rows)
+                                'face 'dbear-explain-rows)))
+          (insert (propertize ")" 'face 'dbear-explain-cost)))
+        ;; Actual timing (ANALYZE)
+        (when (and dbear-explain-show-timing actual-time)
+          (insert "  ")
+          (insert (propertize (format "[actual=%.3fms" actual-time)
+                              'face 'dbear-explain-timing))
+          (when actual-rows
+            (insert (propertize (format " rows=%d" actual-rows)
+                                'face 'dbear-explain-timing)))
+          (insert (propertize "]" 'face 'dbear-explain-timing)))
+        (insert "\n")
+        ;; Children
+        (dolist (child (dbear-plan-node-children node))
+          (dbear-explain--render-node child (1+ depth)))))))
+
+;;; Commands
+
+(defun dbear-explain-show-details ()
+  "Show details for the current plan node."
+  (interactive)
+  (when-let* ((section (magit-current-section))
+              (node (and (cl-typep section 'dbear-explain-node-section)
+                         (oref section node))))
+    (let ((buf (get-buffer-create "*DBear Plan Node Details*")))
+      (with-current-buffer buf
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (insert (propertize "Plan Node Details\n\n" 'face 'dbear-title))
+          (insert (format "Type: %s\n" (or (dbear-plan-node-type node) "N/A")))
+          (when (dbear-plan-node-relation node)
+            (insert (format "Relation: %s\n" (dbear-plan-node-relation node))))
+          (when (dbear-plan-node-alias node)
+            (insert (format "Alias: %s\n" (dbear-plan-node-alias node))))
+          (when (dbear-plan-node-index node)
+            (insert (format "Index: %s\n" (dbear-plan-node-index node))))
+          (insert "\n")
+          (insert (propertize "Cost Estimates:\n" 'face 'bold))
+          (insert (format "  Startup Cost: %s\n"
+                          (or (dbear-plan-node-cost-startup node) "N/A")))
+          (insert (format "  Total Cost: %s\n"
+                          (or (dbear-plan-node-cost-total node) "N/A")))
+          (insert (format "  Estimated Rows: %s\n"
+                          (or (dbear-plan-node-rows node) "N/A")))
+          (insert (format "  Row Width: %s\n"
+                          (or (dbear-plan-node-width node) "N/A")))
+          (when (dbear-plan-node-actual-time-total node)
+            (insert "\n")
+            (insert (propertize "Actual (ANALYZE):\n" 'face 'bold))
+            (insert (format "  Startup Time: %s ms\n"
+                            (or (dbear-plan-node-actual-time-start node) "N/A")))
+            (insert (format "  Total Time: %s ms\n"
+                            (dbear-plan-node-actual-time-total node)))
+            (insert (format "  Actual Rows: %s\n"
+                            (or (dbear-plan-node-actual-rows node) "N/A")))
+            (insert (format "  Loops: %s\n"
+                            (or (dbear-plan-node-actual-loops node) "N/A"))))
+          (when (dbear-plan-node-filter node)
+            (insert "\n")
+            (insert (propertize "Filter:\n" 'face 'bold))
+            (insert (format "  %s\n" (dbear-plan-node-filter node))))
+          (when (dbear-plan-node-extra node)
+            (insert "\n")
+            (insert (propertize "Additional Info:\n" 'face 'bold))
+            (dolist (item (dbear-plan-node-extra node))
+              (insert (format "  %s: %s\n" (car item) (cdr item)))))
+          (goto-char (point-min)))
+        (special-mode)
+        (local-set-key "q" #'quit-window))
+      (pop-to-buffer buf))))
+
+(defun dbear-explain-refresh ()
+  "Re-run EXPLAIN and refresh the display."
+  (interactive)
+  (when (and dbear-explain--connection-id dbear-explain--sql)
+    (require 'dbear-query)
+    (let ((explain-sql (if (string-match-p "^\\s-*EXPLAIN" dbear-explain--sql)
+                           dbear-explain--sql
+                         (format "EXPLAIN %s" dbear-explain--sql))))
+      (message "Re-running EXPLAIN...")
+      ;; This would need to call back into the query system
+      ;; For now, just show a message
+      (message "Use C-c C-e in query buffer to re-run EXPLAIN"))))
+
+(defun dbear-explain-copy-plan ()
+  "Copy the plan text to the kill ring."
+  (interactive)
+  (let ((text (buffer-substring-no-properties (point-min) (point-max))))
+    (kill-new text)
+    (message "Plan copied to kill ring")))
+
+(defun dbear-explain-help ()
+  "Show help for explain mode."
+  (interactive)
+  (message "TAB: Toggle section, RET: Show details, c: Copy, g: Refresh, q: Quit"))
+
+;;; Integration with dbear-query
+
+(defun dbear-explain--is-explain-result-p (sql)
+  "Check if SQL is an EXPLAIN query."
+  (string-match-p "^\\s-*EXPLAIN\\b" sql))
+
+(defun dbear-explain-maybe-display (columns rows sql connection-id driver)
+  "Display EXPLAIN results if SQL is an EXPLAIN query.
+Returns non-nil if displayed as explain, nil otherwise."
+  (when (dbear-explain--is-explain-result-p sql)
+    (dbear-explain-display columns rows
+                           :sql sql
+                           :connection-id connection-id
+                           :driver driver)
+    t))
+
+(provide 'dbear-explain)
+;;; dbear-explain.el ends here

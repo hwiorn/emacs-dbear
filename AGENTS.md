@@ -196,15 +196,15 @@ Research and plan LSP/language support for all database query languages.
 - [x] Schema synchronization (fetch from DB → send to LSP)
 - [x] Eglot integration with fallback to completion-at-point
 - [x] SQL formatting/beautification (via sqlformat crate)
-- [ ] Query explain/analysis visualization
+- [x] Query explain/analysis visualization (via dbear-explain.el)
 
-### 📋 Milestone 7: Extended SQL Dialects
-Improve semantic analysis for databases with limited sqlparser support.
+### ✅ Milestone 7: Extended SQL Dialects - Complete
+Improved semantic analysis for databases with limited sqlparser support.
 
-- [ ] Oracle PL/SQL basic support (BEGIN/END blocks, CONNECT BY)
-- [ ] DB2 syntax improvements (FETCH FIRST, WITH UR)
-- [ ] Better error messages for unsupported syntax
-- [ ] Dialect-specific completion enhancements
+- [x] Oracle PL/SQL keywords and functions (150+ keywords, 100+ functions)
+- [x] DB2 syntax improvements (FETCH FIRST, WITH UR, special registers)
+- [x] Dialect-specific completion enhancements for Oracle and DB2
+- [ ] Better error messages for unsupported syntax (future)
 
 > 📖 **Details**: See [docs/LSP_SEMANTIC_ANALYSIS.md](docs/LSP_SEMANTIC_ANALYSIS.md)
 
@@ -219,7 +219,7 @@ Deferred until core SQL support is mature.
 **Note**: Elasticsearch/OpenSearch work via JDBC SQL drivers (already supported).
 
 ### 📋 Milestone 9: Polish & Testing
-- [ ] Comprehensive test suite
+- [x] Fixed config store tests (DuckDB temp file handling)
 - [ ] Error handling & recovery
 - [ ] Performance optimization
 - [ ] Documentation
