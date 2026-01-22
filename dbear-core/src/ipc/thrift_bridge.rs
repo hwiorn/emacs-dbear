@@ -2,16 +2,16 @@ use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use thrift::protocol::TSerializable;
 use tokio::sync::RwLock;
 
 use super::process::JavaBridge;
 use super::socket::SocketClient;
 use super::thrift_transport::{deserialize_thrift, serialize_thrift_with_type};
 use crate::generated::{
-    BridgeStatus, ConnectRequest, ConnectionInfo, DisconnectRequest, DriverInfo,
-    ExecuteQueryRequest, FetchMoreRequest, FetchMoreResult, QueryResult,
-    CheckDriverRequest, DownloadDriverRequest, GetMetadataRequest, ListDriversRequest,
-    CancelQueryRequest,
+    BridgeStatus, CancelQueryRequest, CheckDriverRequest, ConnectRequest, ConnectionInfo,
+    DBearError, DisconnectRequest, DownloadDriverRequest, DriverInfo, ExecuteQueryRequest,
+    FetchMoreRequest, FetchMoreResult, GetMetadataRequest, ListDriversRequest, QueryResult,
 };
 
 pub struct ThriftBridgeManager {
@@ -68,7 +68,7 @@ impl ThriftBridgeManager {
 
             let mut socket_guard = self.socket_client.write().await;
             let mut client = SocketClient::new();
-            
+
             for attempt in 1..=5 {
                 match client.connect(&self.socket_path).await {
                     Ok(_) => {
@@ -78,9 +78,15 @@ impl ThriftBridgeManager {
                     }
                     Err(e) => {
                         if attempt == 5 {
-                            tracing::warn!("Failed to connect to Unix socket after 5 attempts: {}", e);
+                            tracing::warn!(
+                                "Failed to connect to Unix socket after 5 attempts: {}",
+                                e
+                            );
                         } else {
-                            tracing::debug!("Socket connection attempt {} failed, retrying...", attempt);
+                            tracing::debug!(
+                                "Socket connection attempt {} failed, retrying...",
+                                attempt
+                            );
                             tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
                         }
                     }
@@ -101,7 +107,8 @@ impl ThriftBridgeManager {
         password: Option<&str>,
     ) -> Result<ConnectionInfo> {
         let url = build_jdbc_url(driver, host, port, database);
-        self.connect_with_url(connection_id, driver, &url, user, password, BTreeMap::new()).await
+        self.connect_with_url(connection_id, driver, &url, user, password, BTreeMap::new())
+            .await
     }
 
     pub async fn connect_with_url(
@@ -126,8 +133,7 @@ impl ThriftBridgeManager {
 
         let request_bytes = serialize_thrift_with_type(1, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
-        let response: ConnectionInfo = deserialize_thrift(&response_bytes)?;
-        Ok(response)
+        parse_response(&response_bytes)
     }
 
     pub async fn disconnect(&self, connection_id: &str) -> Result<()> {
@@ -135,8 +141,8 @@ impl ThriftBridgeManager {
 
         let request = DisconnectRequest::new(connection_id.to_string());
         let request_bytes = serialize_thrift_with_type(2, &request)?;
-        let _ = self.send_database_request(&request_bytes).await?;
-        Ok(())
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_void_response(&response_bytes)
     }
 
     pub async fn execute_query(
@@ -156,8 +162,7 @@ impl ThriftBridgeManager {
 
         let request_bytes = serialize_thrift_with_type(4, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
-        let response: QueryResult = deserialize_thrift(&response_bytes)?;
-        Ok(response)
+        parse_response(&response_bytes)
     }
 
     pub async fn fetch_more(
@@ -176,8 +181,7 @@ impl ThriftBridgeManager {
 
         let request_bytes = serialize_thrift_with_type(5, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
-        let response: FetchMoreResult = deserialize_thrift(&response_bytes)?;
-        Ok(response)
+        parse_response(&response_bytes)
     }
 
     pub async fn cancel_query(&self, connection_id: &str) -> Result<()> {
@@ -185,8 +189,8 @@ impl ThriftBridgeManager {
 
         let request = CancelQueryRequest::new(connection_id.to_string());
         let request_bytes = serialize_thrift_with_type(6, &request)?;
-        let _ = self.send_database_request(&request_bytes).await?;
-        Ok(())
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_void_response(&response_bytes)
     }
 
     pub async fn check_driver(&self, driver_id: &str) -> Result<DriverInfo> {
@@ -195,8 +199,7 @@ impl ThriftBridgeManager {
         let request = CheckDriverRequest::new(driver_id.to_string());
         let request_bytes = serialize_thrift_with_type(10, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
-        let response: DriverInfo = deserialize_thrift(&response_bytes)?;
-        Ok(response)
+        parse_response(&response_bytes)
     }
 
     pub async fn download_driver(&self, driver_id: &str) -> Result<DriverInfo> {
@@ -205,18 +208,16 @@ impl ThriftBridgeManager {
         let request = DownloadDriverRequest::new(driver_id.to_string());
         let request_bytes = serialize_thrift_with_type(11, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
-        let response: DriverInfo = deserialize_thrift(&response_bytes)?;
-        Ok(response)
+        parse_response(&response_bytes)
     }
 
-    pub async fn list_drivers(&self) -> Result<Vec<DriverInfo>> {
+    pub async fn list_drivers(&self) -> Result<BridgeStatus> {
         self.ensure_started().await?;
 
-        let request = ListDriversRequest::new();
+        let request = ListDriversRequest::default();
         let request_bytes = serialize_thrift_with_type(12, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
-        let response: BridgeStatus = deserialize_thrift(&response_bytes)?;
-        Ok(response.loaded_drivers)
+        parse_response(&response_bytes)
     }
 
     pub async fn get_metadata(
@@ -237,8 +238,7 @@ impl ThriftBridgeManager {
 
         let request_bytes = serialize_thrift_with_type(13, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
-        let response: QueryResult = deserialize_thrift(&response_bytes)?;
-        Ok(response)
+        parse_response(&response_bytes)
     }
 
     async fn send_database_request(&self, request_bytes: &[u8]) -> Result<Vec<u8>> {
@@ -320,6 +320,40 @@ impl ThriftBridgeManager {
     pub async fn has_socket(&self) -> bool {
         let socket_guard = self.socket_client.read().await;
         socket_guard.is_some()
+    }
+}
+
+fn parse_response<T: TSerializable>(response_bytes: &[u8]) -> Result<T> {
+    if response_bytes.is_empty() {
+        return Err(anyhow::anyhow!("Empty response from Java bridge"));
+    }
+
+    let status = response_bytes[0];
+    let payload = &response_bytes[1..];
+
+    if status == 0 {
+        deserialize_thrift(payload)
+    } else {
+        let error: DBearError = deserialize_thrift(payload)?;
+        Err(anyhow::anyhow!("{}: {}", error.code, error.message))
+    }
+}
+
+fn parse_void_response(response_bytes: &[u8]) -> Result<()> {
+    if response_bytes.is_empty() {
+        return Err(anyhow::anyhow!("Empty response from Java bridge"));
+    }
+
+    let status = response_bytes[0];
+    if status == 0 {
+        Ok(())
+    } else {
+        let payload = &response_bytes[1..];
+        if payload.is_empty() {
+            return Err(anyhow::anyhow!("Unknown error from Java bridge"));
+        }
+        let error: DBearError = deserialize_thrift(payload)?;
+        Err(anyhow::anyhow!("{}: {}", error.code, error.message))
     }
 }
 

@@ -38,6 +38,21 @@ public class ConnectionRegistry {
         }
         
         String url = buildUrl(descriptor, host, port, database);
+        connectWithUrl(id, driverId, url, host, port, database, user, password, properties);
+    }
+
+    public void connectWithUrl(String id, String driverId, String url, String host, int port, String database,
+                               String user, String password, Map<String, String> properties) throws SQLException {
+        
+        if (connections.containsKey(id)) {
+            throw new SQLException("Connection already exists: " + id);
+        }
+        
+        DriverDescriptor descriptor = driverRegistry.get(driverId);
+        if (descriptor == null) {
+            throw new SQLException("Unknown driver: " + driverId);
+        }
+        
         Properties props = new Properties();
         if (user != null) props.setProperty("user", user);
         if (password != null) props.setProperty("password", password);

@@ -976,8 +976,8 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
 
             if let Some(bridge) = bridge {
                 match bridge.list_drivers().await {
-                    Ok(drivers) => {
-                        let drivers_json: Vec<_> = drivers.iter().map(|d| {
+                    Ok(status) => {
+                        let drivers_json: Vec<_> = status.loaded_drivers.iter().map(|d| {
                             serde_json::json!({
                                 "id": d.id,
                                 "name": d.name,

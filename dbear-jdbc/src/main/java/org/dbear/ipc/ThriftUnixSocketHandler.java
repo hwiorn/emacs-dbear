@@ -137,11 +137,12 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         ConnectRequest request = ThriftTransport.deserialize(requestBytes, ConnectRequest.class);
         try {
             ConnectionInfo response = requestHandler.handleConnect(request);
-            return ThriftTransport.serialize(response);
+            return wrapSuccess(ThriftTransport.serialize(response));
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("SQL_ERROR", e.getMessage());
+            log.error("Connect error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("SQL_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -149,11 +150,12 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         DisconnectRequest request = ThriftTransport.deserialize(requestBytes, DisconnectRequest.class);
         try {
             requestHandler.handleDisconnect(request);
-            return new byte[0];
+            return wrapSuccess(new byte[0]);
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("SQL_ERROR", e.getMessage());
+            log.error("Disconnect error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("SQL_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -161,11 +163,12 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         GetConnectionInfoRequest request = ThriftTransport.deserialize(requestBytes, GetConnectionInfoRequest.class);
         try {
             ConnectionInfo response = requestHandler.handleGetConnectionInfo(request);
-            return ThriftTransport.serialize(response);
+            return wrapSuccess(ThriftTransport.serialize(response));
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("SQL_ERROR", e.getMessage());
+            log.error("GetConnectionInfo error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("SQL_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -173,11 +176,12 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         ExecuteQueryRequest request = ThriftTransport.deserialize(requestBytes, ExecuteQueryRequest.class);
         try {
             QueryResult response = requestHandler.handleExecuteQuery(request);
-            return ThriftTransport.serialize(response);
+            return wrapSuccess(ThriftTransport.serialize(response));
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("SQL_ERROR", e.getMessage());
+            log.error("ExecuteQuery error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("SQL_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -185,11 +189,12 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         FetchMoreRequest request = ThriftTransport.deserialize(requestBytes, FetchMoreRequest.class);
         try {
             FetchMoreResult response = requestHandler.handleFetchMore(request);
-            return ThriftTransport.serialize(response);
+            return wrapSuccess(ThriftTransport.serialize(response));
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("SQL_ERROR", e.getMessage());
+            log.error("FetchMore error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("SQL_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -197,11 +202,12 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         CancelQueryRequest request = ThriftTransport.deserialize(requestBytes, CancelQueryRequest.class);
         try {
             requestHandler.handleCancelQuery(request);
-            return new byte[0];
+            return wrapSuccess(new byte[0]);
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("SQL_ERROR", e.getMessage());
+            log.error("CancelQuery error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("SQL_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -209,11 +215,12 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         BeginTransactionRequest request = ThriftTransport.deserialize(requestBytes, BeginTransactionRequest.class);
         try {
             requestHandler.handleBeginTransaction(request);
-            return new byte[0];
+            return wrapSuccess(new byte[0]);
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("SQL_ERROR", e.getMessage());
+            log.error("BeginTransaction error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("SQL_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -221,11 +228,12 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         CommitRequest request = ThriftTransport.deserialize(requestBytes, CommitRequest.class);
         try {
             requestHandler.handleCommit(request);
-            return new byte[0];
+            return wrapSuccess(new byte[0]);
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("SQL_ERROR", e.getMessage());
+            log.error("Commit error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("SQL_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -233,11 +241,12 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         RollbackRequest request = ThriftTransport.deserialize(requestBytes, RollbackRequest.class);
         try {
             requestHandler.handleRollback(request);
-            return new byte[0];
+            return wrapSuccess(new byte[0]);
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("SQL_ERROR", e.getMessage());
+            log.error("Rollback error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("SQL_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -245,11 +254,12 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         CheckDriverRequest request = ThriftTransport.deserialize(requestBytes, CheckDriverRequest.class);
         try {
             DriverInfo response = requestHandler.handleCheckDriver(request);
-            return ThriftTransport.serialize(response);
+            return wrapSuccess(ThriftTransport.serialize(response));
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("INTERNAL_ERROR", e.getMessage());
+            log.error("CheckDriver error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("INTERNAL_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -257,11 +267,12 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         DownloadDriverRequest request = ThriftTransport.deserialize(requestBytes, DownloadDriverRequest.class);
         try {
             DriverInfo response = requestHandler.handleDownloadDriver(request);
-            return ThriftTransport.serialize(response);
+            return wrapSuccess(ThriftTransport.serialize(response));
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("DOWNLOAD_ERROR", e.getMessage());
+            log.error("DownloadDriver error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("DOWNLOAD_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -275,9 +286,10 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
             status.setLoadedDrivers(drivers);
             status.setActiveConnections(new ArrayList<>());
             status.setSocketListening(true);
-            return ThriftTransport.serialize(status);
+            return wrapSuccess(ThriftTransport.serialize(status));
         } catch (Exception e) {
-            return createErrorResponse("INTERNAL_ERROR", e.getMessage());
+            log.error("ListDrivers error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("INTERNAL_ERROR", e.getMessage(), null)));
         }
     }
 
@@ -285,21 +297,35 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         GetMetadataRequest request = ThriftTransport.deserialize(requestBytes, GetMetadataRequest.class);
         try {
             QueryResult response = requestHandler.handleGetMetadata(request);
-            return ThriftTransport.serialize(response);
+            return wrapSuccess(ThriftTransport.serialize(response));
         } catch (DBearException e) {
-            return ThriftTransport.serialize(e);
+            return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
-            return createErrorResponse("METADATA_ERROR", e.getMessage());
+            log.error("GetMetadata error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("METADATA_ERROR", e.getMessage(), null)));
         }
+    }
+
+    private byte[] wrapSuccess(byte[] payload) {
+        byte[] result = new byte[payload.length + 1];
+        result[0] = 0;  // 0 = success
+        System.arraycopy(payload, 0, result, 1, payload.length);
+        return result;
+    }
+
+    private byte[] wrapError(byte[] payload) {
+        byte[] result = new byte[payload.length + 1];
+        result[0] = 1;  // 1 = error
+        System.arraycopy(payload, 0, result, 1, payload.length);
+        return result;
     }
 
     private byte[] createErrorResponse(String code, String message) {
         try {
-            DBearException ex = ThriftTransport.createException(code, message, null);
-            return ThriftTransport.serialize(ex);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError(code, message, null)));
         } catch (TException e) {
             log.error("Failed to create error response", e);
-            return new byte[0];
+            return new byte[]{1};  // error with empty payload
         }
     }
 

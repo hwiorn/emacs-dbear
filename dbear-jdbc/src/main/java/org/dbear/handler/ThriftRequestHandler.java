@@ -46,7 +46,7 @@ public class ThriftRequestHandler {
         int port = extractPortFromUrl(url);
         String database = extractDatabaseFromUrl(url);
 
-        connectionRegistry.connect(connectionId, driver, host, port, database, user, password,
+        connectionRegistry.connectWithUrl(connectionId, driver, url, host, port, database, user, password,
                 properties != null ? new HashMap<>(properties) : new HashMap<>());
 
         ConnectionInfo info = connectionRegistry.getConnectionInfo(connectionId);
