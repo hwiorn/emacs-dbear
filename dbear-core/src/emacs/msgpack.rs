@@ -24,6 +24,7 @@ pub enum Request {
         user: Option<String>,
         password: Option<String>,
         save_password: Option<bool>,
+        properties: Option<HashMap<String, String>>,
     },
     #[serde(rename = "disconnect")]
     Disconnect { connection_id: String },
@@ -293,6 +294,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
             user,
             password,
             save_password,
+            properties,
         } => {
             let conn_id = id.unwrap_or_else(|| {
                 format!(
@@ -302,7 +304,15 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                 )
             });
 
-            tracing::info!("Connect request: {} -> {} ({})", conn_id, driver, database);
+            let has_ssh = properties.as_ref()
+                .map(|p| p.get("ssh.enabled").map(|v| v == "true").unwrap_or(false))
+                .unwrap_or(false);
+            
+            tracing::info!(
+                "Connect request: {} -> {} ({}){}",
+                conn_id, driver, database,
+                if has_ssh { " [SSH tunnel]" } else { "" }
+            );
 
             // Save connection config if requested
             if save_password.unwrap_or(false) {
@@ -328,15 +338,20 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                 state_guard.bridge.clone()
             };
 
+            let props: std::collections::BTreeMap<String, String> = properties
+                .unwrap_or_default()
+                .into_iter()
+                .collect();
+
             if let Some(bridge) = bridge {
-                match bridge.connect(
+                let url = build_jdbc_url(&driver, host.as_deref(), port, &database);
+                match bridge.connect_with_url(
                     &conn_id,
                     &driver,
-                    host.as_deref().unwrap_or("localhost"),
-                    port.unwrap_or(0) as i32,
-                    &database,
+                    &url,
                     user.as_deref(),
                     password.as_deref(),
+                    props,
                 ).await {
                     Ok(info) => {
                         let mut state_guard = state.write().await;

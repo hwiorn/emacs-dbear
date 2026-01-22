@@ -20,6 +20,9 @@
 (defvar dbear-connect--current-params nil
   "Current connection parameters being edited.")
 
+(defvar dbear-connect--ssh-params nil
+  "Current SSH tunnel parameters being edited.")
+
 (defvar dbear-connect--active-connections (make-hash-table :test 'equal)
   "Hash table of active connections: id -> connection-info.")
 
@@ -208,6 +211,145 @@
       (when driver
         (dbear-connect-generic-driver driver)))))
 
+;;; SSH Tunnel Configuration
+
+(defclass dbear-connect--ssh-option (transient-option)
+  ((always-read :initform t)))
+
+(cl-defmethod transient-init-value ((obj dbear-connect--ssh-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--ssh-\\|=$" "" arg))))
+    (oset obj value (alist-get key dbear-connect--ssh-params))))
+
+(cl-defmethod transient-infix-read ((obj dbear-connect--ssh-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--ssh-\\|=$" "" arg)))
+         (prompt (format "SSH %s: " (capitalize (symbol-name key))))
+         (default (alist-get key dbear-connect--ssh-params)))
+    (pcase key
+      ('password (read-passwd prompt))
+      ('passphrase (read-passwd prompt))
+      ('private-key-path
+       (read-file-name "SSH private key: " "~/.ssh/" nil nil
+                       (or default "id_rsa")))
+      ('auth-type
+       (completing-read prompt '("password" "public-key" "agent") nil t
+                        (or default "password")))
+      (_ (read-string prompt (when default (format "%s" default)))))))
+
+(cl-defmethod transient-infix-set ((obj dbear-connect--ssh-option) value)
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--ssh-\\|=$" "" arg))))
+    (setf (alist-get key dbear-connect--ssh-params) value)
+    (oset obj value value)))
+
+(cl-defmethod transient-format-value ((obj dbear-connect--ssh-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--ssh-\\|=$" "" arg)))
+         (value (oref obj value)))
+    (if value
+        (pcase key
+          ((or 'password 'passphrase)
+           (propertize "********" 'face 'transient-value))
+          ('private-key-path
+           (propertize (abbreviate-file-name value) 'face 'transient-value))
+          (_ (propertize (format "%s" value) 'face 'transient-value)))
+      (propertize "unset" 'face 'transient-inactive-value))))
+
+(transient-define-prefix dbear-connect-ssh ()
+  "SSH tunnel configuration."
+  :value (lambda ()
+           (unless dbear-connect--ssh-params
+             (setq dbear-connect--ssh-params
+                   '((enabled . nil)
+                     (host . "")
+                     (port . 22)
+                     (user . "")
+                     (auth-type . "password"))))
+           dbear-connect--ssh-params)
+  ["SSH Tunnel Settings"
+   ("e" "Enable SSH Tunnel" "--ssh-enabled"
+    :class transient-switch
+    :init-value (lambda (obj)
+                  (oset obj value (alist-get 'enabled dbear-connect--ssh-params)))
+    :set-value (lambda (_obj value)
+                 (setf (alist-get 'enabled dbear-connect--ssh-params) value)))
+   ("h" "SSH Host" "--ssh-host=" :class dbear-connect--ssh-option)
+   ("P" "SSH Port" "--ssh-port=" :class dbear-connect--ssh-option)
+   ("u" "SSH User" "--ssh-user=" :class dbear-connect--ssh-option)]
+  ["Authentication"
+   ("a" "Auth Type" "--ssh-auth-type=" :class dbear-connect--ssh-option)
+   ("p" "Password" "--ssh-password=" :class dbear-connect--ssh-option
+    :if (lambda () (equal (alist-get 'auth-type dbear-connect--ssh-params) "password")))
+   ("k" "Private Key" "--ssh-private-key-path=" :class dbear-connect--ssh-option
+    :if (lambda () (equal (alist-get 'auth-type dbear-connect--ssh-params) "public-key")))
+   ("s" "Passphrase" "--ssh-passphrase=" :class dbear-connect--ssh-option
+    :if (lambda () (equal (alist-get 'auth-type dbear-connect--ssh-params) "public-key")))]
+  ["Actions"
+   ("RET" "Apply" dbear-connect-ssh--apply)
+   ("c" "Clear" dbear-connect-ssh--clear)
+   ("q" "Back" transient-quit-one)])
+
+(transient-define-suffix dbear-connect-ssh--apply ()
+  "Apply SSH settings and return to connection wizard."
+  :transient nil
+  (interactive)
+  (message "SSH tunnel %s"
+           (if (alist-get 'enabled dbear-connect--ssh-params)
+               (format "enabled: %s@%s:%s"
+                       (or (alist-get 'user dbear-connect--ssh-params) "?")
+                       (or (alist-get 'host dbear-connect--ssh-params) "?")
+                       (or (alist-get 'port dbear-connect--ssh-params) 22))
+             "disabled")))
+
+(transient-define-suffix dbear-connect-ssh--clear ()
+  "Clear SSH settings."
+  :transient t
+  (interactive)
+  (setq dbear-connect--ssh-params
+        '((enabled . nil)
+          (host . "")
+          (port . 22)
+          (user . "")
+          (auth-type . "password")))
+  (message "SSH settings cleared"))
+
+(defun dbear-connect--build-ssh-config ()
+  "Build a dbear-ssh-config object from current SSH params."
+  (when (and dbear-connect--ssh-params
+             (alist-get 'enabled dbear-connect--ssh-params))
+    (require 'dbear-eieio)
+    (dbear-make-ssh-config
+     :enabled t
+     :host (alist-get 'host dbear-connect--ssh-params)
+     :port (let ((p (alist-get 'port dbear-connect--ssh-params)))
+             (if (stringp p) (string-to-number p) (or p 22)))
+     :user (alist-get 'user dbear-connect--ssh-params)
+     :auth-type (pcase (alist-get 'auth-type dbear-connect--ssh-params)
+                  ("public-key" 'public-key)
+                  ("agent" 'agent)
+                  (_ 'password))
+     :password (alist-get 'password dbear-connect--ssh-params)
+     :private-key-path (alist-get 'private-key-path dbear-connect--ssh-params)
+     :passphrase (alist-get 'passphrase dbear-connect--ssh-params))))
+
+(defun dbear-connect--ssh-status ()
+  "Return SSH tunnel status string for display."
+  (if (and dbear-connect--ssh-params
+           (alist-get 'enabled dbear-connect--ssh-params))
+      (format "SSH: %s@%s:%s"
+              (or (alist-get 'user dbear-connect--ssh-params) "?")
+              (or (alist-get 'host dbear-connect--ssh-params) "?")
+              (or (alist-get 'port dbear-connect--ssh-params) 22))
+    "SSH: disabled"))
+
+(transient-define-suffix dbear-connect--ssh-suffix ()
+  "Configure SSH tunnel."
+  :description #'dbear-connect--ssh-status
+  :transient nil
+  (interactive)
+  (dbear-connect-ssh))
+
 ;;; PostgreSQL
 
 (transient-define-prefix dbear-connect-postgresql ()
@@ -231,7 +373,8 @@
    ("u" "User" "--user=" :class dbear-connect--option)
    ("p" "Password" "--password=" :class dbear-connect--option)]
   ["Options"
-   ("s" "Save password" "--save-password" :class transient-switch)]
+   ("s" "Save password" "--save-password" :class transient-switch)
+   ("S" dbear-connect--ssh-suffix)]
   ["Actions"
    ("c" "Connect" dbear-connect--do-connect)
    ("t" "Test Connection" dbear-connect--test-connection)
@@ -260,7 +403,8 @@
    ("u" "User" "--user=" :class dbear-connect--option)
    ("p" "Password" "--password=" :class dbear-connect--option)]
   ["Options"
-   ("s" "Save password" "--save-password" :class transient-switch)]
+   ("s" "Save password" "--save-password" :class transient-switch)
+   ("S" dbear-connect--ssh-suffix)]
   ["Actions"
    ("c" "Connect" dbear-connect--do-connect)
    ("t" "Test Connection" dbear-connect--test-connection)
@@ -294,7 +438,8 @@
    ("u" "User" "--user=" :class dbear-connect--option)
    ("p" "Password" "--password=" :class dbear-connect--option)]
   ["Options"
-   ("s" "Save password" "--save-password" :class transient-switch)]
+   ("s" "Save password" "--save-password" :class transient-switch)
+   ("S" dbear-connect--ssh-suffix)]
   ["Actions"
    ("c" "Connect" dbear-connect--do-connect)
    ("t" "Test Connection" dbear-connect--test-connection)
@@ -382,10 +527,13 @@
          (password (alist-get 'password params))
          (conn-id (dbear-connect--generate-id))
          (url (dbear-connect--build-jdbc-url driver host port database))
+         (ssh-config (dbear-connect--build-ssh-config))
          (display-name (if (and name (not (string-empty-p name)))
                            name
                          (or database conn-id))))
-    (message "Connecting to %s..." display-name)
+    (message "Connecting to %s%s..."
+             display-name
+             (if ssh-config " (via SSH tunnel)" ""))
     (dbear-core-connect
      :id conn-id
      :driver driver
@@ -395,6 +543,7 @@
      :user user
      :password password
      :save-password save-password
+     :ssh-config ssh-config
      :callback (lambda (response)
                  (let* ((data (alist-get 'data response))
                         (status (alist-get 'status data)))
@@ -410,9 +559,12 @@
                                 (database . ,database)
                                 (user . ,user)
                                 (url . ,url)
+                                (ssh-enabled . ,(and ssh-config t))
                                 ,@data)
                               dbear-connect--active-connections)
-                     (message "Connected to %s" display-name)
+                     (message "Connected to %s%s"
+                              display-name
+                              (if ssh-config " (via SSH tunnel)" ""))
                      (require 'dbear-browser)
                      (dbear-browser-open conn-id))
                     (t

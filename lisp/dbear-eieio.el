@@ -597,6 +597,93 @@
               :documentation "Whether waiting for lock."))
   "Represents a database lock.")
 
+;;; SSH Configuration
+
+(defclass dbear-ssh-config ()
+  ((enabled :initarg :enabled
+            :type boolean
+            :initform nil
+            :accessor dbear-ssh-config-enabled
+            :documentation "Whether SSH tunnel is enabled.")
+   (host :initarg :host
+         :type (or null string)
+         :initform nil
+         :accessor dbear-ssh-config-host
+         :documentation "SSH server hostname.")
+   (port :initarg :port
+         :type integer
+         :initform 22
+         :accessor dbear-ssh-config-port
+         :documentation "SSH server port.")
+   (user :initarg :user
+         :type (or null string)
+         :initform nil
+         :accessor dbear-ssh-config-user
+         :documentation "SSH username.")
+   (auth-type :initarg :auth-type
+              :type symbol
+              :initform 'password
+              :accessor dbear-ssh-config-auth-type
+              :documentation "Authentication type: password, public-key, agent.")
+   (password :initarg :password
+             :type (or null string)
+             :initform nil
+             :accessor dbear-ssh-config-password
+             :documentation "SSH password (for password auth).")
+   (private-key-path :initarg :private-key-path
+                     :type (or null string)
+                     :initform nil
+                     :accessor dbear-ssh-config-private-key-path
+                     :documentation "Path to private key file.")
+   (passphrase :initarg :passphrase
+               :type (or null string)
+               :initform nil
+               :accessor dbear-ssh-config-passphrase
+               :documentation "Passphrase for private key.")
+   (local-port :initarg :local-port
+               :type (or null integer)
+               :initform nil
+               :accessor dbear-ssh-config-local-port
+               :documentation "Local port for forwarding (auto-assigned if nil).")
+   (keep-alive-interval :initarg :keep-alive-interval
+                        :type integer
+                        :initform 30
+                        :accessor dbear-ssh-config-keep-alive-interval
+                        :documentation "SSH keep-alive interval in seconds.")
+   (connection-timeout :initarg :connection-timeout
+                       :type integer
+                       :initform 30000
+                       :accessor dbear-ssh-config-connection-timeout
+                       :documentation "Connection timeout in milliseconds."))
+  "SSH tunnel configuration for database connections.")
+
+(cl-defmethod dbear-ssh-config-to-properties ((config dbear-ssh-config))
+  "Convert SSH CONFIG to a property alist for the Java bridge."
+  (when (dbear-ssh-config-enabled config)
+    (let ((props `(("ssh.enabled" . "true")
+                   ("ssh.host" . ,(or (dbear-ssh-config-host config) ""))
+                   ("ssh.port" . ,(number-to-string (dbear-ssh-config-port config)))
+                   ("ssh.user" . ,(or (dbear-ssh-config-user config) ""))
+                   ("ssh.authType" . ,(pcase (dbear-ssh-config-auth-type config)
+                                        ('public-key "publicKey")
+                                        ('agent "agent")
+                                        (_ "password"))))))
+      (when (dbear-ssh-config-password config)
+        (push `("ssh.password" . ,(dbear-ssh-config-password config)) props))
+      (when (dbear-ssh-config-private-key-path config)
+        (push `("ssh.privateKeyPath" . ,(expand-file-name (dbear-ssh-config-private-key-path config))) props))
+      (when (dbear-ssh-config-passphrase config)
+        (push `("ssh.passphrase" . ,(dbear-ssh-config-passphrase config)) props))
+      (when (dbear-ssh-config-local-port config)
+        (push `("ssh.localPort" . ,(number-to-string (dbear-ssh-config-local-port config))) props))
+      (push `("ssh.keepAliveInterval" . ,(number-to-string (dbear-ssh-config-keep-alive-interval config))) props)
+      (push `("ssh.connectionTimeout" . ,(number-to-string (dbear-ssh-config-connection-timeout config))) props)
+      props)))
+
+(defun dbear-make-ssh-config (&rest args)
+  "Create a new SSH configuration with ARGS."
+  (apply #'make-instance 'dbear-ssh-config args))
+
 ;;; Category (Virtual container for tree grouping)
 
 (defclass dbear-category (dbear-entity)

@@ -511,21 +511,32 @@ If SYNC is non-nil, wait synchronously for response."
 ;;; Connection Management (delegated to Rust backend)
 
 (cl-defun dbear-core-connect (&key id driver host port database user password
-                                   save-password callback error-callback)
-  "Connect to a database. All params stored securely in Rust backend."
-  (dbear-core-request
-   "connect"
-   (delq nil
-         `((id . ,id)
-           (driver . ,driver)
-           ,(when host `(host . ,host))
-           ,(when port `(port . ,port))
-           (database . ,database)
-           ,(when user `(user . ,user))
-           ,(when password `(password . ,password))
-           ,(when save-password `(save_password . ,save-password))))
-   :callback callback
-   :error-callback error-callback))
+                                   save-password ssh-config properties
+                                   callback error-callback)
+  "Connect to a database. All params stored securely in Rust backend.
+SSH-CONFIG is a dbear-ssh-config object for SSH tunnel connections.
+PROPERTIES is an alist of additional connection properties."
+  (let ((all-properties (copy-alist (or properties '()))))
+    ;; Merge SSH config into properties if provided
+    (when ssh-config
+      (require 'dbear-eieio)
+      (let ((ssh-props (dbear-ssh-config-to-properties ssh-config)))
+        (dolist (prop ssh-props)
+          (push prop all-properties))))
+    (dbear-core-request
+     "connect"
+     (delq nil
+           `((id . ,id)
+             (driver . ,driver)
+             ,(when host `(host . ,host))
+             ,(when port `(port . ,port))
+             (database . ,database)
+             ,(when user `(user . ,user))
+             ,(when password `(password . ,password))
+             ,(when save-password `(save_password . ,save-password))
+             ,(when all-properties `(properties . ,all-properties))))
+     :callback callback
+     :error-callback error-callback)))
 
 (cl-defun dbear-core-disconnect (connection-id &key callback error-callback)
   "Disconnect CONNECTION-ID."
