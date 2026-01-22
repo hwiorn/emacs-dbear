@@ -2,6 +2,9 @@ package org.dbear.ssh;
 
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.JSchException;
+import com.jcraft.jsch.ProxyHTTP;
+import com.jcraft.jsch.ProxySOCKS4;
+import com.jcraft.jsch.ProxySOCKS5;
 import com.jcraft.jsch.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,9 +43,10 @@ public class SshTunnelManager {
 
     private SshTunnel createDirectTunnel(String connectionId, SshConfig config,
                                           String remoteHost, int remotePort) throws JSchException {
-        log.info("Creating direct SSH tunnel: {}@{}:{} -> {}:{}",
+        log.info("Creating direct SSH tunnel: {}@{}:{} -> {}:{}{}",
                 config.getUser(), config.getHost(), config.getPort(),
-                remoteHost, remotePort);
+                remoteHost, remotePort,
+                config.hasProxy() ? " (via " + config.getProxy().getType() + " proxy)" : "");
 
         configureAuthentication(config.getAuthType(), config.getPrivateKeyPath(), config.getPassphrase());
 
@@ -50,6 +54,10 @@ public class SshTunnelManager {
 
         if (config.getAuthType() == SshConfig.AuthType.PASSWORD) {
             session.setPassword(config.getPassword());
+        }
+
+        if (config.hasProxy()) {
+            configureProxy(session, config.getProxy());
         }
 
         configureSession(session, config.getAuthType(), config.getKeepAliveInterval());
@@ -71,12 +79,11 @@ public class SshTunnelManager {
         List<SshConfig.JumpHost> jumpHosts = config.getJumpHosts();
         List<Session> sessions = new ArrayList<>();
         
-        log.info("Creating multi-hop SSH tunnel with {} jump host(s)", jumpHosts.size());
+        log.info("Creating multi-hop SSH tunnel with {} jump host(s){}",
+                jumpHosts.size(),
+                config.hasProxy() ? " (via " + config.getProxy().getType() + " proxy)" : "");
 
         try {
-            String currentHost = jumpHosts.get(0).getHost();
-            int currentPort = jumpHosts.get(0).getPort();
-
             for (int i = 0; i < jumpHosts.size(); i++) {
                 SshConfig.JumpHost jump = jumpHosts.get(i);
                 
@@ -86,6 +93,10 @@ public class SshTunnelManager {
                 if (i == 0) {
                     log.info("Hop {}: Connecting to {}@{}:{}", i + 1, jump.getUser(), jump.getHost(), jump.getPort());
                     session = jsch.getSession(jump.getUser(), jump.getHost(), jump.getPort());
+                    // Apply proxy only to the first hop (outbound connection)
+                    if (config.hasProxy()) {
+                        configureProxy(session, config.getProxy());
+                    }
                 } else {
                     Session prevSession = sessions.get(i - 1);
                     int forwardPort = prevSession.setPortForwardingL(0, jump.getHost(), jump.getPort());
@@ -148,6 +159,40 @@ public class SshTunnelManager {
         session.setConfig(sessionConfig);
         session.setServerAliveInterval(keepAliveInterval * 1000);
         session.setServerAliveCountMax(3);
+    }
+
+    private void configureProxy(Session session, ProxyConfig proxy) {
+        if (proxy == null || !proxy.isEnabled()) {
+            return;
+        }
+
+        log.info("Configuring {} proxy: {}:{}", proxy.getType(), proxy.getHost(), proxy.getPort());
+
+        switch (proxy.getType()) {
+            case SOCKS4:
+                ProxySOCKS4 socks4 = new ProxySOCKS4(proxy.getHost(), proxy.getPort());
+                session.setProxy(socks4);
+                break;
+
+            case SOCKS5:
+                ProxySOCKS5 socks5 = new ProxySOCKS5(proxy.getHost(), proxy.getPort());
+                if (proxy.requiresAuth()) {
+                    socks5.setUserPasswd(proxy.getUser(), proxy.getPassword());
+                }
+                session.setProxy(socks5);
+                break;
+
+            case HTTP:
+                ProxyHTTP http = new ProxyHTTP(proxy.getHost(), proxy.getPort());
+                if (proxy.requiresAuth()) {
+                    http.setUserPasswd(proxy.getUser(), proxy.getPassword());
+                }
+                session.setProxy(http);
+                break;
+
+            default:
+                log.warn("Unknown proxy type: {}", proxy.getType());
+        }
     }
 
     private void configureAuthentication(SshConfig.AuthType authType, String privateKeyPath, String passphrase) throws JSchException {

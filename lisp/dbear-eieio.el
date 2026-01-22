@@ -597,7 +597,200 @@
               :documentation "Whether waiting for lock."))
   "Represents a database lock.")
 
-;;; SSH Configuration
+;;; Proxy Configuration
+
+(defclass dbear-proxy-config ()
+  ((type :initarg :type
+         :type symbol
+         :initform 'none
+         :accessor dbear-proxy-config-type
+         :documentation "Proxy type: none, socks4, socks5, http.")
+   (host :initarg :host
+         :type (or null string)
+         :initform nil
+         :accessor dbear-proxy-config-host
+         :documentation "Proxy server hostname.")
+   (port :initarg :port
+         :type integer
+         :initform 1080
+         :accessor dbear-proxy-config-port
+         :documentation "Proxy server port.")
+   (user :initarg :user
+         :type (or null string)
+         :initform nil
+         :accessor dbear-proxy-config-user
+         :documentation "Proxy username (optional).")
+   (password :initarg :password
+             :type (or null string)
+             :initform nil
+             :accessor dbear-proxy-config-password
+             :documentation "Proxy password (optional)."))
+  "Proxy configuration for SSH connections.")
+
+(cl-defmethod dbear-proxy-config-enabled-p ((config dbear-proxy-config))
+  "Return non-nil if proxy CONFIG is enabled."
+  (and (not (eq (dbear-proxy-config-type config) 'none))
+       (dbear-proxy-config-host config)
+       (not (string-empty-p (dbear-proxy-config-host config)))))
+
+(cl-defmethod dbear-proxy-config-to-properties ((config dbear-proxy-config))
+  "Convert proxy CONFIG to a property alist for the Java bridge."
+  (when (dbear-proxy-config-enabled-p config)
+    (let ((props `(("proxy.type" . ,(symbol-name (dbear-proxy-config-type config)))
+                   ("proxy.host" . ,(dbear-proxy-config-host config))
+                   ("proxy.port" . ,(number-to-string (dbear-proxy-config-port config))))))
+      (when (dbear-proxy-config-user config)
+        (push `("proxy.user" . ,(dbear-proxy-config-user config)) props))
+      (when (dbear-proxy-config-password config)
+        (push `("proxy.password" . ,(dbear-proxy-config-password config)) props))
+      props)))
+
+(defun dbear-make-proxy-config (&rest args)
+  "Create a new proxy configuration with ARGS."
+  (apply #'make-instance 'dbear-proxy-config args))
+
+;;; Network Hop (unified SSH/Proxy hop for chaining)
+
+(defclass dbear-network-hop ()
+  ((hop-type :initarg :hop-type
+             :type symbol
+             :initform 'ssh
+             :accessor dbear-network-hop-type
+             :documentation "Hop type: ssh, socks4, socks5, http.")
+   (host :initarg :host
+         :type (or null string)
+         :initform nil
+         :accessor dbear-network-hop-host)
+   (port :initarg :port
+         :type integer
+         :initform 22
+         :accessor dbear-network-hop-port)
+   (user :initarg :user
+         :type (or null string)
+         :initform nil
+         :accessor dbear-network-hop-user)
+   (password :initarg :password
+             :type (or null string)
+             :initform nil
+             :accessor dbear-network-hop-password)
+   (auth-type :initarg :auth-type
+              :type symbol
+              :initform 'password
+              :accessor dbear-network-hop-auth-type
+              :documentation "SSH auth type: password, public-key, agent. Ignored for proxy hops.")
+   (private-key-path :initarg :private-key-path
+                     :type (or null string)
+                     :initform nil
+                     :accessor dbear-network-hop-private-key-path)
+   (passphrase :initarg :passphrase
+               :type (or null string)
+               :initform nil
+               :accessor dbear-network-hop-passphrase))
+  "A single hop in a network path (SSH or Proxy).")
+
+(cl-defmethod dbear-network-hop-ssh-p ((hop dbear-network-hop))
+  "Return non-nil if HOP is an SSH hop."
+  (eq (dbear-network-hop-type hop) 'ssh))
+
+(cl-defmethod dbear-network-hop-proxy-p ((hop dbear-network-hop))
+  "Return non-nil if HOP is a proxy hop."
+  (memq (dbear-network-hop-type hop) '(socks4 socks5 http)))
+
+(cl-defmethod dbear-network-hop-to-properties ((hop dbear-network-hop) prefix)
+  "Convert HOP to properties with PREFIX."
+  (let ((props `((,(concat prefix "type") . ,(symbol-name (dbear-network-hop-type hop)))
+                 (,(concat prefix "host") . ,(or (dbear-network-hop-host hop) ""))
+                 (,(concat prefix "port") . ,(number-to-string (dbear-network-hop-port hop))))))
+    (when (dbear-network-hop-user hop)
+      (push `(,(concat prefix "user") . ,(dbear-network-hop-user hop)) props))
+    (when (dbear-network-hop-password hop)
+      (push `(,(concat prefix "password") . ,(dbear-network-hop-password hop)) props))
+    (when (dbear-network-hop-ssh-p hop)
+      (push `(,(concat prefix "authType") . ,(pcase (dbear-network-hop-auth-type hop)
+                                               ('public-key "publicKey")
+                                               ('agent "agent")
+                                               (_ "password"))) props)
+      (when (dbear-network-hop-private-key-path hop)
+        (push `(,(concat prefix "privateKeyPath") . ,(expand-file-name (dbear-network-hop-private-key-path hop))) props))
+      (when (dbear-network-hop-passphrase hop)
+        (push `(,(concat prefix "passphrase") . ,(dbear-network-hop-passphrase hop)) props)))
+    props))
+
+(cl-defmethod dbear-network-hop-display ((hop dbear-network-hop))
+  "Return display string for HOP."
+  (let ((type (dbear-network-hop-type hop))
+        (host (dbear-network-hop-host hop))
+        (port (dbear-network-hop-port hop))
+        (user (dbear-network-hop-user hop)))
+    (if (eq type 'ssh)
+        (format "SSH %s@%s:%d" (or user "?") (or host "?") port)
+      (format "%s %s:%d" (upcase (symbol-name type)) (or host "?") port))))
+
+(defun dbear-make-network-hop (&rest args)
+  "Create a new network hop with ARGS."
+  (apply #'make-instance 'dbear-network-hop args))
+
+(defun dbear-make-ssh-hop (&rest args)
+  "Create a new SSH hop with ARGS."
+  (apply #'dbear-make-network-hop :hop-type 'ssh args))
+
+(defun dbear-make-proxy-hop (type &rest args)
+  "Create a new proxy hop of TYPE with ARGS."
+  (apply #'dbear-make-network-hop :hop-type type :port 1080 args))
+
+;;; Network Path (chain of hops)
+
+(defclass dbear-network-path ()
+  ((hops :initarg :hops
+         :type list
+         :initform nil
+         :accessor dbear-network-path-hops
+         :documentation "List of dbear-network-hop objects.")
+   (keep-alive-interval :initarg :keep-alive-interval
+                        :type integer
+                        :initform 30
+                        :accessor dbear-network-path-keep-alive-interval)
+   (connection-timeout :initarg :connection-timeout
+                       :type integer
+                       :initform 30000
+                       :accessor dbear-network-path-connection-timeout)
+   (local-port :initarg :local-port
+               :type (or null integer)
+               :initform nil
+               :accessor dbear-network-path-local-port))
+  "A network path consisting of multiple hops to reach the database.")
+
+(cl-defmethod dbear-network-path-enabled-p ((path dbear-network-path))
+  "Return non-nil if PATH has any hops."
+  (and (dbear-network-path-hops path)
+       (> (length (dbear-network-path-hops path)) 0)))
+
+(cl-defmethod dbear-network-path-to-properties ((path dbear-network-path))
+  "Convert PATH to properties for the Java bridge."
+  (when (dbear-network-path-enabled-p path)
+    (let* ((hops (dbear-network-path-hops path))
+           (props `(("network.hops.count" . ,(number-to-string (length hops)))
+                    ("network.keepAliveInterval" . ,(number-to-string (dbear-network-path-keep-alive-interval path)))
+                    ("network.connectionTimeout" . ,(number-to-string (dbear-network-path-connection-timeout path))))))
+      (when (dbear-network-path-local-port path)
+        (push `("network.localPort" . ,(number-to-string (dbear-network-path-local-port path))) props))
+      (cl-loop for hop in hops
+               for i from 0
+               do (let ((prefix (format "network.hops.%d." i)))
+                    (setq props (append (dbear-network-hop-to-properties hop prefix) props))))
+      props)))
+
+(cl-defmethod dbear-network-path-display ((path dbear-network-path))
+  "Return display string for PATH."
+  (if (dbear-network-path-enabled-p path)
+      (mapconcat #'dbear-network-hop-display (dbear-network-path-hops path) " -> ")
+    "Direct connection"))
+
+(defun dbear-make-network-path (&rest args)
+  "Create a new network path with ARGS."
+  (apply #'make-instance 'dbear-network-path args))
+
+;;; SSH Configuration (legacy, kept for backward compatibility)
 
 (defclass dbear-ssh-jump-host ()
   ((host :initarg :host
@@ -691,10 +884,14 @@
                        :accessor dbear-ssh-config-connection-timeout
                        :documentation "Connection timeout in milliseconds.")
    (jump-hosts :initarg :jump-hosts
-               :type list
-               :initform nil
-               :accessor dbear-ssh-config-jump-hosts
-               :documentation "List of dbear-ssh-jump-host objects for multi-hop."))
+                :type list
+                :initform nil
+                :accessor dbear-ssh-config-jump-hosts
+                :documentation "List of dbear-ssh-jump-host objects for multi-hop.")
+   (proxy :initarg :proxy
+          :initform nil
+          :accessor dbear-ssh-config-proxy
+          :documentation "Proxy configuration (dbear-proxy-config) for SSH connection."))
   "SSH tunnel configuration for database connections.")
 
 (cl-defmethod dbear-ssh-config-to-properties ((config dbear-ssh-config))
@@ -737,7 +934,11 @@
                         (when (dbear-ssh-jump-host-private-key-path jump)
                           (push `(,(concat prefix "privateKeyPath") . ,(expand-file-name (dbear-ssh-jump-host-private-key-path jump))) props))
                         (when (dbear-ssh-jump-host-passphrase jump)
-                          (push `(,(concat prefix "passphrase") . ,(dbear-ssh-jump-host-passphrase jump)) props))))))
+                           (push `(,(concat prefix "passphrase") . ,(dbear-ssh-jump-host-passphrase jump)) props))))))
+      ;; Add proxy configuration if present
+      (let ((proxy (dbear-ssh-config-proxy config)))
+        (when (and proxy (dbear-proxy-config-enabled-p proxy))
+          (setq props (append (dbear-proxy-config-to-properties proxy) props))))
       props)))
 
 (defun dbear-make-ssh-config (&rest args)

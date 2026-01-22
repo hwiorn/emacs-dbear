@@ -511,14 +511,19 @@ If SYNC is non-nil, wait synchronously for response."
 ;;; Connection Management (delegated to Rust backend)
 
 (cl-defun dbear-core-connect (&key id driver host port database user password
-                                   save-password ssh-config properties
+                                   save-password ssh-config network-path properties
                                    callback error-callback)
   "Connect to a database. All params stored securely in Rust backend.
-SSH-CONFIG is a dbear-ssh-config object for SSH tunnel connections.
+NETWORK-PATH is a dbear-network-path object for hop chaining (SSH/Proxy).
+SSH-CONFIG is a dbear-ssh-config object for SSH tunnel connections (legacy).
 PROPERTIES is an alist of additional connection properties."
   (let ((all-properties (copy-alist (or properties '()))))
-    ;; Merge SSH config into properties if provided
-    (when ssh-config
+    (when network-path
+      (require 'dbear-eieio)
+      (let ((path-props (dbear-network-path-to-properties network-path)))
+        (dolist (prop path-props)
+          (push prop all-properties))))
+    (when (and ssh-config (not network-path))
       (require 'dbear-eieio)
       (let ((ssh-props (dbear-ssh-config-to-properties ssh-config)))
         (dolist (prop ssh-props)

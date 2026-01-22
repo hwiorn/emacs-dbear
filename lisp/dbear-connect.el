@@ -21,11 +21,24 @@
   "Current connection parameters being edited.")
 
 (defvar dbear-connect--ssh-params nil
-  "Current SSH tunnel parameters being edited.")
+  "Current SSH tunnel parameters being edited (legacy).")
 
 (defvar dbear-connect--ssh-jump-hosts nil
-  "List of jump hosts for multi-hop SSH tunneling.
-Each element is an alist with keys: host, port, user, auth-type, password, private-key-path, passphrase.")
+  "List of jump hosts for multi-hop SSH tunneling (legacy).")
+
+(defvar dbear-connect--proxy-params nil
+  "Current proxy parameters (legacy).")
+
+(defvar dbear-connect--network-hops nil
+  "List of network hops for connection path.
+Each element is an alist with keys: type, host, port, user, password, auth-type, private-key-path, passphrase.")
+
+(defconst dbear-connect--hop-types
+  '(("ssh" . "SSH")
+    ("socks4" . "SOCKS4 Proxy")
+    ("socks5" . "SOCKS5 Proxy")
+    ("http" . "HTTP Proxy"))
+  "Supported hop types for network path.")
 
 (defvar dbear-connect--active-connections (make-hash-table :test 'equal)
   "Hash table of active connections: id -> connection-info.")
@@ -478,6 +491,320 @@ Each element is an alist with keys: host, port, user, auth-type, password, priva
         (message "Deleted jump host %d" (1+ index))
         (dbear-connect-ssh--list-jump-hosts)))))
 
+;;; Proxy Configuration
+
+(defun dbear-connect--proxy-status ()
+  "Return proxy status string for display."
+  (if (and dbear-connect--proxy-params
+           (not (equal (alist-get 'type dbear-connect--proxy-params) "none"))
+           (alist-get 'host dbear-connect--proxy-params))
+      (let ((type (alist-get 'type dbear-connect--proxy-params))
+            (host (alist-get 'host dbear-connect--proxy-params))
+            (port (alist-get 'port dbear-connect--proxy-params)))
+        (format "Proxy: %s %s:%s"
+                (upcase (or type "?"))
+                (or host "?")
+                (or port "?")))
+    "Proxy: disabled"))
+
+(transient-define-suffix dbear-connect--proxy-suffix ()
+  "Configure network proxy."
+  :description #'dbear-connect--proxy-status
+  :transient nil
+  (interactive)
+  (dbear-connect-proxy))
+
+(defclass dbear-connect--proxy-option (transient-option)
+  ((always-read :initform t)))
+
+(cl-defmethod transient-init-value ((obj dbear-connect--proxy-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--proxy-\\|=$" "" arg))))
+    (oset obj value (alist-get key dbear-connect--proxy-params))))
+
+(cl-defmethod transient-infix-read ((obj dbear-connect--proxy-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--proxy-\\|=$" "" arg)))
+         (prompt (format "Proxy %s: " (capitalize (symbol-name key))))
+         (default (alist-get key dbear-connect--proxy-params)))
+    (pcase key
+      ('password (read-passwd prompt))
+      ('type
+       (let* ((choices (mapcar #'car dbear-connect--proxy-types))
+              (labels (mapcar (lambda (c)
+                               (cons (cdr (assoc c dbear-connect--proxy-types)) c))
+                             choices)))
+         (cdr (assoc (completing-read "Proxy type: " labels nil t
+                                      (cdr (assoc (or default "none") dbear-connect--proxy-types)))
+                     labels))))
+      (_ (read-string prompt (when default (format "%s" default)))))))
+
+(cl-defmethod transient-infix-set ((obj dbear-connect--proxy-option) value)
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--proxy-\\|=$" "" arg))))
+    (setf (alist-get key dbear-connect--proxy-params) value)
+    (oset obj value value)))
+
+(cl-defmethod transient-format-value ((obj dbear-connect--proxy-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--proxy-\\|=$" "" arg)))
+         (value (oref obj value)))
+    (if value
+        (pcase key
+          ('password (propertize "********" 'face 'transient-value))
+          ('type (propertize (upcase value) 'face 'transient-value))
+          (_ (propertize (format "%s" value) 'face 'transient-value)))
+      (propertize "unset" 'face 'transient-inactive-value))))
+
+(transient-define-prefix dbear-connect-proxy ()
+  "Network proxy configuration.
+Proxy can be used for:
+- Direct database connections through a proxy
+- SSH connections through a proxy (when SSH tunnel is also enabled)"
+  :value (lambda ()
+           (unless dbear-connect--proxy-params
+             (setq dbear-connect--proxy-params
+                   '((type . "none")
+                     (host . "")
+                     (port . 1080)
+                     (user . "")
+                     (password . ""))))
+           dbear-connect--proxy-params)
+  ["Proxy Settings"
+   ("t" "Type" "--proxy-type=" :class dbear-connect--proxy-option)
+   ("h" "Host" "--proxy-host=" :class dbear-connect--proxy-option
+    :if (lambda () (not (equal (alist-get 'type dbear-connect--proxy-params) "none"))))
+   ("P" "Port" "--proxy-port=" :class dbear-connect--proxy-option
+    :if (lambda () (not (equal (alist-get 'type dbear-connect--proxy-params) "none"))))]
+  ["Authentication (optional)"
+   :if (lambda () (not (equal (alist-get 'type dbear-connect--proxy-params) "none")))
+   ("u" "User" "--proxy-user=" :class dbear-connect--proxy-option)
+   ("p" "Password" "--proxy-password=" :class dbear-connect--proxy-option)]
+  ["Supported Proxy Types"
+   :class transient-row
+   ("" "SOCKS4, SOCKS5, HTTP/HTTPS" ignore :format " %d")]
+  ["Actions"
+   ("RET" "Apply" dbear-connect-proxy--apply)
+   ("c" "Clear" dbear-connect-proxy--clear)
+   ("q" "Back" transient-quit-one)])
+
+(transient-define-suffix dbear-connect-proxy--apply ()
+  "Apply proxy settings and return to connection wizard."
+  :transient nil
+  (interactive)
+  (let ((type (alist-get 'type dbear-connect--proxy-params)))
+    (message "Proxy %s"
+             (if (and type (not (equal type "none")))
+                 (format "configured: %s %s:%s"
+                         (upcase type)
+                         (or (alist-get 'host dbear-connect--proxy-params) "?")
+                         (or (alist-get 'port dbear-connect--proxy-params) "?"))
+               "disabled"))))
+
+(transient-define-suffix dbear-connect-proxy--clear ()
+  "Clear proxy settings."
+  :transient t
+  (interactive)
+  (setq dbear-connect--proxy-params
+        '((type . "none")
+          (host . "")
+          (port . 1080)
+          (user . "")
+          (password . "")))
+  (message "Proxy settings cleared"))
+
+;;; Network Path Configuration (unified hop management)
+
+(defun dbear-connect--network-path-status ()
+  "Return network path status string for display."
+  (if dbear-connect--network-hops
+      (let ((count (length dbear-connect--network-hops)))
+        (format "Network: %d hop%s" count (if (> count 1) "s" "")))
+    "Network: direct"))
+
+(transient-define-suffix dbear-connect--network-path-suffix ()
+  "Configure network path (SSH/Proxy chain)."
+  :description #'dbear-connect--network-path-status
+  :transient nil
+  (interactive)
+  (dbear-connect-network-path))
+
+(transient-define-prefix dbear-connect-network-path ()
+  "Network path configuration (SSH and Proxy chaining)."
+  ["Network Path"
+   ("l" dbear-connect-network--list-hops-suffix)
+   ("+" "Add SSH Hop" dbear-connect-network--add-ssh-hop)
+   ("p" "Add Proxy Hop" dbear-connect-network--add-proxy-hop)
+   ("d" "Delete Hop" dbear-connect-network--delete-hop
+    :if (lambda () dbear-connect--network-hops))]
+  ["Actions"
+   ("RET" "Apply" dbear-connect-network--apply)
+   ("c" "Clear All" dbear-connect-network--clear)
+   ("q" "Back" transient-quit-one)])
+
+(transient-define-suffix dbear-connect-network--list-hops-suffix ()
+  "Show current network path."
+  :description (lambda ()
+                 (if dbear-connect--network-hops
+                     (format "Path: %s"
+                             (mapconcat
+                              (lambda (hop)
+                                (let ((type (alist-get 'type hop))
+                                      (host (alist-get 'host hop)))
+                                  (format "%s:%s" (upcase type) (or host "?"))))
+                              dbear-connect--network-hops
+                              " -> "))
+                   "Path: (empty - direct connection)"))
+  :transient t
+  (interactive)
+  (if dbear-connect--network-hops
+      (dbear-connect-network--show-path)
+    (message "No hops configured. Press '+' to add SSH or 'p' to add Proxy.")))
+
+(defun dbear-connect-network--show-path ()
+  "Display the current network path."
+  (with-current-buffer (get-buffer-create "*DBear Network Path*")
+    (let ((inhibit-read-only t))
+      (erase-buffer)
+      (insert (propertize "Network Path Configuration\n\n" 'face 'bold))
+      (insert "Connection path:\n")
+      (insert "  [Your Machine]\n")
+      (cl-loop for hop in dbear-connect--network-hops
+               for i from 1
+               do (let ((type (alist-get 'type hop))
+                        (host (alist-get 'host hop))
+                        (port (alist-get 'port hop))
+                        (user (alist-get 'user hop)))
+                    (insert (format "    | hop %d\n" i))
+                    (if (equal type "ssh")
+                        (insert (format "  [SSH %s@%s:%s]\n" (or user "?") (or host "?") (or port 22)))
+                      (insert (format "  [%s %s:%s]\n" (upcase type) (or host "?") (or port "?"))))))
+      (insert "    |\n")
+      (insert "  [Database]\n\n")
+      (insert "Commands:\n")
+      (insert "  d - Delete a hop\n")
+      (insert "  q - Close this buffer\n")
+      (goto-char (point-min))
+      (special-mode)
+      (local-set-key (kbd "d") #'dbear-connect-network--delete-hop-interactive)
+      (local-set-key (kbd "q") #'quit-window))
+    (pop-to-buffer (current-buffer))))
+
+(transient-define-suffix dbear-connect-network--add-ssh-hop ()
+  "Add an SSH hop to the network path."
+  :transient t
+  (interactive)
+  (let ((host (read-string "SSH host: "))
+        (port (read-number "SSH port: " 22))
+        (user (read-string "SSH user: " (user-login-name)))
+        (auth-type (completing-read "Auth type: " '("password" "public-key" "agent") nil t "password")))
+    (let ((hop `((type . "ssh")
+                 (host . ,host)
+                 (port . ,port)
+                 (user . ,user)
+                 (auth-type . ,auth-type))))
+      (pcase auth-type
+        ("password"
+         (setf (alist-get 'password hop) (read-passwd "Password: ")))
+        ("public-key"
+         (setf (alist-get 'private-key-path hop)
+               (read-file-name "Private key: " "~/.ssh/" nil nil "id_rsa"))
+         (let ((passphrase (read-passwd "Passphrase (empty if none): ")))
+           (unless (string-empty-p passphrase)
+             (setf (alist-get 'passphrase hop) passphrase)))))
+      (setq dbear-connect--network-hops (append dbear-connect--network-hops (list hop)))
+      (message "Added SSH hop: %s@%s:%d (total: %d hops)"
+               user host port (length dbear-connect--network-hops)))))
+
+(transient-define-suffix dbear-connect-network--add-proxy-hop ()
+  "Add a proxy hop to the network path."
+  :transient t
+  (interactive)
+  (let* ((type-choices '(("SOCKS4" . "socks4")
+                         ("SOCKS5" . "socks5")
+                         ("HTTP" . "http")))
+         (type-label (completing-read "Proxy type: " type-choices nil t))
+         (type (cdr (assoc type-label type-choices)))
+         (host (read-string "Proxy host: "))
+         (port (read-number "Proxy port: " (if (equal type "http") 8080 1080))))
+    (let ((hop `((type . ,type)
+                 (host . ,host)
+                 (port . ,port))))
+      (when (y-or-n-p "Proxy requires authentication? ")
+        (setf (alist-get 'user hop) (read-string "Proxy user: "))
+        (setf (alist-get 'password hop) (read-passwd "Proxy password: ")))
+      (setq dbear-connect--network-hops (append dbear-connect--network-hops (list hop)))
+      (message "Added %s proxy hop: %s:%d (total: %d hops)"
+               (upcase type) host port (length dbear-connect--network-hops)))))
+
+(transient-define-suffix dbear-connect-network--delete-hop ()
+  "Delete a hop from the network path."
+  :transient t
+  (interactive)
+  (dbear-connect-network--delete-hop-interactive))
+
+(defun dbear-connect-network--delete-hop-interactive ()
+  "Delete a hop interactively."
+  (interactive)
+  (if (null dbear-connect--network-hops)
+      (message "No hops to delete")
+    (let* ((choices (cl-loop for hop in dbear-connect--network-hops
+                             for i from 0
+                             collect (cons (format "%d: %s %s:%s"
+                                                   (1+ i)
+                                                   (upcase (alist-get 'type hop))
+                                                   (alist-get 'host hop)
+                                                   (alist-get 'port hop))
+                                           i)))
+           (selection (completing-read "Delete hop: " choices nil t))
+           (index (cdr (assoc selection choices))))
+      (when index
+        (setq dbear-connect--network-hops
+              (append (cl-subseq dbear-connect--network-hops 0 index)
+                      (cl-subseq dbear-connect--network-hops (1+ index))))
+        (message "Deleted hop %d (remaining: %d)" (1+ index) (length dbear-connect--network-hops))))))
+
+(transient-define-suffix dbear-connect-network--apply ()
+  "Apply network path settings."
+  :transient nil
+  (interactive)
+  (let ((count (length dbear-connect--network-hops)))
+    (message "Network path: %s"
+             (if (> count 0)
+                 (format "%d hop%s configured" count (if (> count 1) "s" ""))
+               "direct connection"))))
+
+(transient-define-suffix dbear-connect-network--clear ()
+  "Clear all network path hops."
+  :transient t
+  (interactive)
+  (setq dbear-connect--network-hops nil)
+  (message "Network path cleared"))
+
+(defun dbear-connect--build-network-path ()
+  "Build a dbear-network-path object from current hops."
+  (when dbear-connect--network-hops
+    (require 'dbear-eieio)
+    (let ((hop-objects
+           (mapcar (lambda (hop)
+                     (let ((type (intern (alist-get 'type hop))))
+                       (dbear-make-network-hop
+                        :hop-type type
+                        :host (alist-get 'host hop)
+                        :port (let ((p (alist-get 'port hop)))
+                                (if (stringp p) (string-to-number p)
+                                  (or p (if (eq type 'ssh) 22 1080))))
+                        :user (alist-get 'user hop)
+                        :password (alist-get 'password hop)
+                        :auth-type (pcase (alist-get 'auth-type hop)
+                                     ("public-key" 'public-key)
+                                     ("agent" 'agent)
+                                     (_ 'password))
+                        :private-key-path (alist-get 'private-key-path hop)
+                        :passphrase (alist-get 'passphrase hop))))
+                   dbear-connect--network-hops)))
+      (dbear-make-network-path :hops hop-objects))))
+
 (transient-define-suffix dbear-connect-ssh--apply ()
   "Apply SSH settings and return to connection wizard."
   :transient nil
@@ -497,7 +824,7 @@ Each element is an alist with keys: host, port, user, auth-type, password, priva
                "disabled"))))
 
 (transient-define-suffix dbear-connect-ssh--clear ()
-  "Clear all SSH settings including jump hosts."
+  "Clear all SSH settings including jump hosts and proxy."
   :transient t
   (interactive)
   (setq dbear-connect--ssh-params
@@ -507,7 +834,22 @@ Each element is an alist with keys: host, port, user, auth-type, password, priva
           (user . "")
           (auth-type . "password")))
   (setq dbear-connect--ssh-jump-hosts nil)
-  (message "SSH settings cleared (including jump hosts)"))
+  (setq dbear-connect--proxy-params nil)
+  (message "SSH settings cleared (including jump hosts and proxy)"))
+
+(defun dbear-connect--build-proxy-config ()
+  "Build a dbear-proxy-config object from current proxy params."
+  (when (and dbear-connect--proxy-params
+             (not (equal (alist-get 'type dbear-connect--proxy-params) "none"))
+             (alist-get 'host dbear-connect--proxy-params))
+    (require 'dbear-eieio)
+    (dbear-make-proxy-config
+     :type (intern (or (alist-get 'type dbear-connect--proxy-params) "none"))
+     :host (alist-get 'host dbear-connect--proxy-params)
+     :port (let ((p (alist-get 'port dbear-connect--proxy-params)))
+             (if (stringp p) (string-to-number p) (or p 1080)))
+     :user (alist-get 'user dbear-connect--proxy-params)
+     :password (alist-get 'password dbear-connect--proxy-params))))
 
 (defun dbear-connect--build-ssh-config ()
   "Build a dbear-ssh-config object from current SSH params."
@@ -528,7 +870,8 @@ Each element is an alist with keys: host, port, user, auth-type, password, priva
                       :password (alist-get 'password jump)
                       :private-key-path (alist-get 'private-key-path jump)
                       :passphrase (alist-get 'passphrase jump)))
-                   dbear-connect--ssh-jump-hosts)))
+                   dbear-connect--ssh-jump-hosts))
+          (proxy-config (dbear-connect--build-proxy-config)))
       (dbear-make-ssh-config
        :enabled t
        :host (alist-get 'host dbear-connect--ssh-params)
@@ -542,7 +885,8 @@ Each element is an alist with keys: host, port, user, auth-type, password, priva
        :password (alist-get 'password dbear-connect--ssh-params)
        :private-key-path (alist-get 'private-key-path dbear-connect--ssh-params)
        :passphrase (alist-get 'passphrase dbear-connect--ssh-params)
-       :jump-hosts jump-host-objects))))
+       :jump-hosts jump-host-objects
+       :proxy proxy-config))))
 
 (defun dbear-connect--ssh-status ()
   "Return SSH tunnel status string for display."
@@ -589,7 +933,7 @@ Each element is an alist with keys: host, port, user, auth-type, password, priva
    ("p" "Password" "--password=" :class dbear-connect--option)]
   ["Options"
    ("s" "Save password" "--save-password" :class transient-switch)
-   ("S" dbear-connect--ssh-suffix)]
+   ("N" dbear-connect--network-path-suffix)]
   ["Actions"
    ("c" "Connect" dbear-connect--do-connect)
    ("t" "Test Connection" dbear-connect--test-connection)
@@ -619,7 +963,7 @@ Each element is an alist with keys: host, port, user, auth-type, password, priva
    ("p" "Password" "--password=" :class dbear-connect--option)]
   ["Options"
    ("s" "Save password" "--save-password" :class transient-switch)
-   ("S" dbear-connect--ssh-suffix)]
+   ("N" dbear-connect--network-path-suffix)]
   ["Actions"
    ("c" "Connect" dbear-connect--do-connect)
    ("t" "Test Connection" dbear-connect--test-connection)
@@ -654,6 +998,7 @@ Each element is an alist with keys: host, port, user, auth-type, password, priva
    ("p" "Password" "--password=" :class dbear-connect--option)]
   ["Options"
    ("s" "Save password" "--save-password" :class transient-switch)
+   ("N" dbear-connect--network-path-suffix)
    ("S" dbear-connect--ssh-suffix)]
   ["Actions"
    ("c" "Connect" dbear-connect--do-connect)
@@ -742,13 +1087,16 @@ Each element is an alist with keys: host, port, user, auth-type, password, priva
          (password (alist-get 'password params))
          (conn-id (dbear-connect--generate-id))
          (url (dbear-connect--build-jdbc-url driver host port database))
-         (ssh-config (dbear-connect--build-ssh-config))
+         (network-path (dbear-connect--build-network-path))
+         (ssh-config (unless network-path (dbear-connect--build-ssh-config)))
          (display-name (if (and name (not (string-empty-p name)))
                            name
                          (or database conn-id))))
     (message "Connecting to %s%s..."
              display-name
-             (if ssh-config " (via SSH tunnel)" ""))
+             (cond (network-path (format " (via %d hops)" (length dbear-connect--network-hops)))
+                   (ssh-config " (via SSH tunnel)")
+                   (t "")))
     (dbear-core-connect
      :id conn-id
      :driver driver
@@ -758,6 +1106,7 @@ Each element is an alist with keys: host, port, user, auth-type, password, priva
      :user user
      :password password
      :save-password save-password
+     :network-path network-path
      :ssh-config ssh-config
      :callback (lambda (response)
                  (let* ((data (alist-get 'data response))
@@ -774,12 +1123,15 @@ Each element is an alist with keys: host, port, user, auth-type, password, priva
                                 (database . ,database)
                                 (user . ,user)
                                 (url . ,url)
+                                (network-path . ,(and network-path t))
                                 (ssh-enabled . ,(and ssh-config t))
                                 ,@data)
                               dbear-connect--active-connections)
                      (message "Connected to %s%s"
                               display-name
-                              (if ssh-config " (via SSH tunnel)" ""))
+                              (cond (network-path (format " (via %d hops)" (length dbear-connect--network-hops)))
+                                    (ssh-config " (via SSH tunnel)")
+                                    (t "")))
                      (require 'dbear-browser)
                      (dbear-browser-open conn-id))
                     (t

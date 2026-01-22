@@ -16,6 +16,7 @@ public class SshConfig {
     private int keepAliveInterval = 30;
     private int connectionTimeout = 30000;
     private List<JumpHost> jumpHosts = new ArrayList<>();
+    private ProxyConfig proxy;
 
     public enum AuthType {
         PASSWORD,
@@ -223,6 +224,19 @@ public class SshConfig {
         return jumpHosts != null && !jumpHosts.isEmpty();
     }
 
+    public ProxyConfig getProxy() {
+        return proxy;
+    }
+
+    public SshConfig setProxy(ProxyConfig proxy) {
+        this.proxy = proxy;
+        return this;
+    }
+
+    public boolean hasProxy() {
+        return proxy != null && proxy.isEnabled();
+    }
+
     public static SshConfig fromProperties(java.util.Map<String, String> props) {
         if (props == null) return null;
         
@@ -286,6 +300,11 @@ public class SshConfig {
                     config.addJumpHost(jump);
                 }
             }
+        }
+
+        ProxyConfig proxyConfig = ProxyConfig.fromProperties(props);
+        if (proxyConfig != null) {
+            config.setProxy(proxyConfig);
         }
         
         return config;

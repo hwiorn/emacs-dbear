@@ -4,6 +4,9 @@ import org.dbear.connection.ConnectionContext;
 import org.dbear.connection.ConnectionContext.ConnectionInfo;
 import org.dbear.driver.DriverDescriptor;
 import org.dbear.driver.DriverRegistry;
+import org.dbear.ssh.NetworkPath;
+import org.dbear.ssh.NetworkPathManager;
+import org.dbear.ssh.NetworkTunnel;
 import org.dbear.ssh.SshConfig;
 import org.dbear.ssh.SshTunnel;
 import org.dbear.ssh.SshTunnelManager;
@@ -21,11 +24,13 @@ public class ConnectionRegistry {
     
     private final DriverRegistry driverRegistry;
     private final SshTunnelManager sshTunnelManager;
+    private final NetworkPathManager networkPathManager;
     private final Map<String, ConnectionContext> connections = new ConcurrentHashMap<>();
     
     public ConnectionRegistry(DriverRegistry driverRegistry) {
         this.driverRegistry = driverRegistry;
         this.sshTunnelManager = new SshTunnelManager();
+        this.networkPathManager = new NetworkPathManager();
     }
     
     public DriverRegistry driverRegistry() {
@@ -34,6 +39,10 @@ public class ConnectionRegistry {
 
     public SshTunnelManager sshTunnelManager() {
         return sshTunnelManager;
+    }
+
+    public NetworkPathManager networkPathManager() {
+        return networkPathManager;
     }
     
     public void connect(String id, String driverId, String host, int port, String database,
@@ -64,25 +73,44 @@ public class ConnectionRegistry {
             throw new SQLException("Unknown driver: " + driverId);
         }
 
-        SshConfig sshConfig = SshConfig.fromProperties(properties);
         String effectiveUrl = url;
         String effectiveHost = host;
         int effectivePort = port;
 
-        if (sshConfig != null && sshConfig.isEnabled()) {
+        NetworkPath networkPath = NetworkPath.fromProperties(properties);
+        if (networkPath != null && networkPath.hasHops()) {
             try {
                 String remoteHost = host != null ? host : extractHostFromUrl(url);
                 int remotePort = port > 0 ? port : extractPortFromUrl(url, descriptor.defaultPort());
 
-                SshTunnel tunnel = sshTunnelManager.createTunnel(id, sshConfig, remoteHost, remotePort);
+                NetworkTunnel tunnel = networkPathManager.createTunnel(id, networkPath, remoteHost, remotePort);
 
                 effectiveHost = "127.0.0.1";
                 effectivePort = tunnel.getLocalPort();
                 effectiveUrl = replaceHostPort(url, effectiveHost, effectivePort);
 
-                log.info("Using SSH tunnel: {} -> {}:{}", tunnel.getLocalAddress(), remoteHost, remotePort);
+                log.info("Using network path ({} hops): localhost:{} -> {}:{}",
+                        networkPath.hopCount(), tunnel.getLocalPort(), remoteHost, remotePort);
             } catch (Exception e) {
-                throw new SQLException("Failed to create SSH tunnel: " + e.getMessage(), e);
+                throw new SQLException("Failed to create network tunnel: " + e.getMessage(), e);
+            }
+        } else {
+            SshConfig sshConfig = SshConfig.fromProperties(properties);
+            if (sshConfig != null && sshConfig.isEnabled()) {
+                try {
+                    String remoteHost = host != null ? host : extractHostFromUrl(url);
+                    int remotePort = port > 0 ? port : extractPortFromUrl(url, descriptor.defaultPort());
+
+                    SshTunnel tunnel = sshTunnelManager.createTunnel(id, sshConfig, remoteHost, remotePort);
+
+                    effectiveHost = "127.0.0.1";
+                    effectivePort = tunnel.getLocalPort();
+                    effectiveUrl = replaceHostPort(url, effectiveHost, effectivePort);
+
+                    log.info("Using SSH tunnel: {} -> {}:{}", tunnel.getLocalAddress(), remoteHost, remotePort);
+                } catch (Exception e) {
+                    throw new SQLException("Failed to create SSH tunnel: " + e.getMessage(), e);
+                }
             }
         }
         
@@ -125,6 +153,7 @@ public class ConnectionRegistry {
             ctx.close();
             log.info("Disconnected: {}", connectionId);
         }
+        networkPathManager.closeTunnel(connectionId);
         sshTunnelManager.closeTunnel(connectionId);
     }
     
@@ -167,6 +196,7 @@ public class ConnectionRegistry {
             }
         }
         connections.clear();
+        networkPathManager.closeAll();
         sshTunnelManager.closeAll();
         log.info("All connections closed");
     }
