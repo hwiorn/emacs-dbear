@@ -206,17 +206,19 @@ The following databases have been verified with full E2E testing:
 
 ## Implementation Plan
 
-### Phase 1: Research & Inventory (This Document)
+### Phase 1: Research & Inventory (Complete)
 - [x] List all plugins and their query languages
 - [x] Survey available LSP servers
 - [x] Document architecture options
 - [x] Verify core database connectivity (8 databases tested)
-- [ ] Evaluate sqls for SQL databases
+- [x] Evaluate sqls for SQL databases
 - [ ] Evaluate mongodb-language-server for document DBs
-- [ ] Test LSP integration with Emacs (lsp-mode/eglot)
+- [x] Test LSP integration with Emacs (eglot)
 
-### Phase 2: Core SQL Support
-- [ ] Integrate sqls for PostgreSQL, MySQL, SQLite
+### Phase 2: Core SQL Support (In Progress)
+- [x] Integrate sqls for PostgreSQL, MySQL, SQLite
+- [x] Implement dbear-lsp.el with eglot integration
+- [x] Auto-generate sqls config from connection info
 - [ ] Connect dbear-jdbc metadata to LSP (schema sync)
 - [ ] Implement dialect switching based on connection
 - [ ] Add JSqlParser for validation fallback
@@ -303,10 +305,35 @@ The following databases have been verified with full E2E testing:
 
 ## Next Steps
 
-1. **Immediate**: Test sqls with PostgreSQL/MySQL/SQLite connections
-2. **Short-term**: Implement dbear-lsp.el with dialect switching
+1. ~~**Immediate**: Test sqls with PostgreSQL/MySQL/SQLite connections~~ ✅
+2. ~~**Short-term**: Implement dbear-lsp.el with dialect switching~~ ✅
 3. **Medium-term**: Add schema sync from dbear-jdbc to LSP
 4. **Long-term**: Evaluate/implement NoSQL language support
+
+## Current Implementation
+
+### dbear-lsp.el
+
+Located at `lisp/dbear-lsp.el`, provides:
+
+- **Automatic LSP server selection** based on database driver
+- **sqls config generation** from connection info
+- **eglot integration** for Emacs 29+
+- **Driver mapping**: PostgreSQL, MySQL, SQLite, MariaDB, H2, DuckDB, etc.
+
+Usage:
+```elisp
+;; Enable LSP in DBear query buffers
+(require 'dbear-lsp)
+(dbear-lsp-setup)
+
+;; Or manually start LSP
+M-x dbear-lsp-start
+```
+
+Requirements:
+- sqls: `go install github.com/sqls-server/sqls@latest`
+- eglot (built-in Emacs 29+)
 
 ---
 
