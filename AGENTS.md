@@ -162,6 +162,16 @@ Verified connectivity for 8 database types with E2E testing.
 - [x] JDBC driver compatibility fixes (DuckDB, ClickHouse, MSSQL)
 - [x] Thrift IPC migration (replaced msgpack for Java bridge)
 
+### ✅ Milestone 4.5: Network Connectivity (Complete)
+Flexible network path chaining for secure database access.
+
+- [x] SSH tunnel support (single hop)
+- [x] Multi-hop SSH tunneling (bastion chains)
+- [x] Proxy support (SOCKS4, SOCKS5, HTTP)
+- [x] Unified NetworkPath system for complex chaining
+- [x] Support for: `SSH → SSH → DB`, `Proxy → SSH → DB`, `SSH → Proxy → SSH → DB`
+- [x] Emacs UI for network path configuration (N key in connection wizard)
+
 ### 📋 Milestone 5: Query Intelligence Research
 Research and plan LSP/language support for all database query languages.
 
