@@ -215,24 +215,28 @@ The following databases have been verified with full E2E testing:
 - [ ] Evaluate mongodb-language-server for document DBs
 - [x] Test LSP integration with Emacs (eglot)
 
-### Phase 2: Core SQL Support (In Progress)
-- [x] Integrate sqls for PostgreSQL, MySQL, SQLite
+### Phase 2: Core SQL Support (✅ Complete - Milestone 6)
+- [x] Implement custom Rust LSP server with sqlparser
 - [x] Implement dbear-lsp.el with eglot integration
-- [x] Auto-generate sqls config from connection info
-- [ ] Connect dbear-jdbc metadata to LSP (schema sync)
-- [ ] Implement dialect switching based on connection
-- [ ] Add JSqlParser for validation fallback
+- [x] Schema synchronization via dbear/setSchema custom method
+- [x] Dialect switching based on connection (12+ dialects)
+- [x] SQL syntax validation and diagnostics
+- [x] Schema-aware completion (tables, columns, keywords)
+- [x] Hover information for tables and columns
+- [x] SQL formatting/beautification
 
-### Phase 3: Extended SQL Dialects
-- [ ] Add T-SQL support (sql-language-server)
-- [ ] Add PL/SQL support (if available)
-- [ ] Add BigQuery, Snowflake dialect hints
-- [ ] Custom completion for unsupported dialects
+### Phase 3: Extended SQL Dialects (📋 Planned - Milestone 7)
+- [ ] Improve Oracle PL/SQL support (BEGIN/END blocks, CONNECT BY)
+- [ ] Improve DB2 syntax support (FETCH FIRST, WITH UR)
+- [ ] Better error messages for unsupported syntax
+- [ ] Dialect-specific completion enhancements for regional databases
 
-### Phase 4: NoSQL Support
-- [ ] MongoDB query language support
-- [ ] Elasticsearch Query DSL support
-- [ ] Redis commands support
+### Phase 4: NoSQL Support (⏸️ Deferred - Milestone 8)
+- [ ] MongoDB query language support (requires non-JDBC protocol)
+- [ ] Redis commands support (requires non-JDBC protocol)
+- [ ] Neo4j Cypher support (requires non-JDBC protocol)
+
+**Note**: Elasticsearch and OpenSearch plugins use JDBC SQL drivers and work with the current Rust LSP server.
 
 ### Phase 5: Graph & Specialized
 - [ ] Cypher (Neo4j) support
@@ -307,19 +311,64 @@ The following databases have been verified with full E2E testing:
 
 1. ~~**Immediate**: Test sqls with PostgreSQL/MySQL/SQLite connections~~ ✅
 2. ~~**Short-term**: Implement dbear-lsp.el with dialect switching~~ ✅
-3. **Medium-term**: Add schema sync from dbear-jdbc to LSP
-4. **Long-term**: Evaluate/implement NoSQL language support
+3. ~~**Medium-term**: Add schema sync from dbear-jdbc to LSP~~ ✅
+4. **Current**: Improve Oracle and DB2 dialect support (Milestone 7)
+5. **Long-term**: Evaluate NoSQL language support (Milestone 8 - Deferred)
 
 ## Current Implementation
+
+### Rust LSP Server (dbear-core/src/lsp/)
+
+**Status**: ✅ **Complete** (Milestone 6)
+
+DBear now uses a **custom Rust LSP server** instead of external tools like sqls. The server is built into the Rust core and provides:
+
+| Feature | Status | Implementation |
+|---------|--------|----------------|
+| **SQL Parsing** | ✅ Complete | `sqlparser` crate with 12+ dialect support |
+| **Syntax Validation** | ✅ Complete | `diagnostics.rs` - Real-time error detection |
+| **Schema-aware Completion** | ✅ Complete | `completion.rs` - Tables, columns, keywords |
+| **Hover Information** | ✅ Complete | `server.rs` - Table/column metadata |
+| **SQL Formatting** | ✅ Complete | `formatter.rs` + `sqlformat` crate |
+| **Dialect Support** | ⚠️ Partial | `dialect.rs` - See semantic analysis doc |
+
+### Supported SQL Dialects (Full Support)
+
+The Rust LSP server provides **full semantic analysis** for:
+
+- PostgreSQL (and derivatives: TimescaleDB, YugabyteDB, CockroachDB, Greenplum)
+- MySQL (and derivatives: MariaDB, TiDB, OceanBase, StarRocks)
+- SQLite (and LibSQL)
+- MS SQL Server (and Azure SQL, Sybase, SAP ASE)
+- ClickHouse
+- DuckDB
+- BigQuery
+- Snowflake
+- Redshift
+- Hive
+- Databricks/Spark SQL
+
+### Databases with Limited Support
+
+These databases use `GenericDialect` and have basic support:
+
+- Oracle (PL/SQL blocks not fully supported)
+- DB2 (DB2-specific syntax limited)
+- H2, Derby, HSQLDB (ANSI SQL works)
+- Vertica, Exasol (PostgreSQL-like, mostly works)
+- Regional databases (Dameng, Kingbase, GBase, GaussDB, Altibase, CUBRID)
+
+> 📖 **Details**: See [LSP_SEMANTIC_ANALYSIS.md](LSP_SEMANTIC_ANALYSIS.md) for gap analysis
 
 ### dbear-lsp.el
 
 Located at `lisp/dbear-lsp.el`, provides:
 
-- **Automatic LSP server selection** based on database driver
-- **sqls config generation** from connection info
+- **Automatic LSP connection** to Rust backend (TCP port 9257)
+- **Schema synchronization** via `dbear/setSchema` custom LSP method
 - **eglot integration** for Emacs 29+
-- **Driver mapping**: PostgreSQL, MySQL, SQLite, MariaDB, H2, DuckDB, etc.
+- **completion-at-point fallback** when eglot unavailable
+- **Dialect detection** based on database driver
 
 Usage:
 ```elisp
@@ -332,8 +381,8 @@ M-x dbear-lsp-start
 ```
 
 Requirements:
-- sqls: `go install github.com/sqls-server/sqls@latest`
-- eglot (built-in Emacs 29+)
+- Emacs 29+ (for eglot)
+- Rust LSP server runs automatically with dbear-core
 
 ---
 

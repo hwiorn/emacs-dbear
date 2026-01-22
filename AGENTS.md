@@ -182,9 +182,9 @@ Research and plan LSP/language support for all database query languages.
 
 #### Phase 2: LSP Integration Architecture
 - [x] Design pluggable LSP adapter interface
-- [x] Evaluate LSP server options per language category (sqls selected)
+- [x] Implement custom Rust LSP server with sqlparser
 - [x] Implement dbear-lsp.el with eglot integration
-- [x] Auto-generate sqls config from connection info
+- [x] Schema sync via dbear/setSchema custom method
 
 > 📖 **Details**: See [docs/QUERY_LANGUAGES.md](docs/QUERY_LANGUAGES.md)
 
@@ -195,16 +195,30 @@ Research and plan LSP/language support for all database query languages.
 - [x] LSP server integration (TCP on port 9257)
 - [x] Schema synchronization (fetch from DB → send to LSP)
 - [x] Eglot integration with fallback to completion-at-point
-- [ ] SQL formatting/beautification
+- [x] SQL formatting/beautification (via sqlformat crate)
 - [ ] Query explain/analysis visualization
 
-### 📋 Milestone 7: NoSQL Intelligence
+### 📋 Milestone 7: Extended SQL Dialects
+Improve semantic analysis for databases with limited sqlparser support.
+
+- [ ] Oracle PL/SQL basic support (BEGIN/END blocks, CONNECT BY)
+- [ ] DB2 syntax improvements (FETCH FIRST, WITH UR)
+- [ ] Better error messages for unsupported syntax
+- [ ] Dialect-specific completion enhancements
+
+> 📖 **Details**: See [docs/LSP_SEMANTIC_ANALYSIS.md](docs/LSP_SEMANTIC_ANALYSIS.md)
+
+### ⏸️ Milestone 8: NoSQL Intelligence (Deferred)
+NoSQL databases require non-JDBC protocols and different query language parsers.
+Deferred until core SQL support is mature.
+
 - [ ] MongoDB query language support
-- [ ] Elasticsearch Query DSL support
 - [ ] Redis commands support
 - [ ] Graph query languages (Cypher, Gremlin)
 
-### 📋 Milestone 8: Polish & Testing
+**Note**: Elasticsearch/OpenSearch work via JDBC SQL drivers (already supported).
+
+### 📋 Milestone 9: Polish & Testing
 - [ ] Comprehensive test suite
 - [ ] Error handling & recovery
 - [ ] Performance optimization

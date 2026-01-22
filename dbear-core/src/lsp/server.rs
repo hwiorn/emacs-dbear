@@ -10,6 +10,7 @@ use tower_lsp::{Client, LanguageServer};
 use super::completion::{CompletionProvider, SchemaContext};
 use super::diagnostics::DiagnosticsProvider;
 use super::document::DocumentManager;
+use super::formatter::SqlFormatter;
 use crate::schema::types::{ColumnInfo, TableInfo, TableType};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -124,6 +125,8 @@ impl LanguageServer for DbearLanguageServer {
                     ..Default::default()
                 }),
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
+                document_formatting_provider: Some(OneOf::Left(true)),
+                document_range_formatting_provider: Some(OneOf::Left(true)),
                 ..Default::default()
             },
             server_info: Some(ServerInfo {
@@ -297,6 +300,68 @@ impl LanguageServer for DbearLanguageServer {
         }
 
         Ok(None)
+    }
+
+    async fn formatting(
+        &self,
+        params: DocumentFormattingParams,
+    ) -> Result<Option<Vec<TextEdit>>> {
+        let uri = &params.text_document.uri;
+
+        let Some(doc) = self.documents.get(uri) else {
+            return Ok(None);
+        };
+
+        let text = doc.text();
+        let formatted = SqlFormatter::format(&text);
+
+        if formatted == text {
+            return Ok(None);
+        }
+
+        let line_count = text.lines().count() as u32;
+        let last_line_len = text.lines().last().map(|l| l.len()).unwrap_or(0) as u32;
+
+        Ok(Some(vec![TextEdit {
+            range: Range {
+                start: Position {
+                    line: 0,
+                    character: 0,
+                },
+                end: Position {
+                    line: line_count,
+                    character: last_line_len,
+                },
+            },
+            new_text: formatted,
+        }]))
+    }
+
+    async fn range_formatting(
+        &self,
+        params: DocumentRangeFormattingParams,
+    ) -> Result<Option<Vec<TextEdit>>> {
+        let uri = &params.text_document.uri;
+
+        let Some(doc) = self.documents.get(uri) else {
+            return Ok(None);
+        };
+
+        let text = doc.text();
+        let start_offset = doc.position_to_offset(params.range.start);
+        let end_offset = doc.position_to_offset(params.range.end);
+
+        let selected_text = &text[start_offset..end_offset.min(text.len())];
+        let formatted = SqlFormatter::format(selected_text);
+
+        if formatted == selected_text {
+            return Ok(None);
+        }
+
+        Ok(Some(vec![TextEdit {
+            range: params.range,
+            new_text: formatted,
+        }]))
     }
 }
 

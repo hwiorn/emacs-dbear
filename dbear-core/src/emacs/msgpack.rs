@@ -1199,6 +1199,7 @@ mod tests {
             user: Some("user".to_string()),
             password: Some("secret".to_string()),
             save_password: Some(true),
+            properties: None,
         };
         let bytes = rmp_serde::to_vec(&request).unwrap();
         let decoded: Request = rmp_serde::from_slice(&bytes).unwrap();
