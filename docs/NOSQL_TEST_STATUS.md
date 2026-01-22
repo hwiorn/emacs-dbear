@@ -26,11 +26,11 @@ Each plugin must pass:
 | Category | Total | Testable | Skipped | Tested | Build OK |
 |----------|-------|----------|---------|--------|----------|
 | Document Store | 3 | 3 | 0 | 0 | 0 |
-| Key-Value | 2 | 2 | 0 | 0 | 0 |
+| Key-Value | 14 | 10 | 4 | 0 | 0 |
 | Graph DB | 6 | 6 | 0 | 0 | 0 |
 | Vector DB | 9 | 8 | 1 | 0 | 0 |
 | Wide-Column | 2 | 2 | 0 | 0 | 0 |
-| **Total** | **22** | **21** | **1** | **0** | **0** |
+| **Total** | **34** | **29** | **5** | **0** | **0** |
 
 ---
 
@@ -160,6 +160,191 @@ redis:
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Lower priority, simple key-value only |
+
+### Valkey
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | `dbear-plugin-valkey` |
+| **Maven Coordinates** | `io.valkey:valkey-java:5.3.0` |
+| **Docker Image** | `valkey/valkey:8` |
+| **Container Port** | 6379 |
+| **Build Status** | :white_large_square: Not Started |
+| **E2E Test Status** | :white_large_square: Not Started |
+| **Test Date** | - |
+| **Notes** | Redis fork by Linux Foundation, official Java client |
+
+### KeyDB
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | `dbear-plugin-keydb` |
+| **Maven Coordinates** | `redis.clients:jedis:5.1.0` (Redis compatible) |
+| **Docker Image** | `eqalpha/keydb` |
+| **Container Port** | 6379 |
+| **Build Status** | :white_large_square: Not Started |
+| **E2E Test Status** | :white_large_square: Not Started |
+| **Test Date** | - |
+| **Notes** | Multi-threaded Redis fork, uses Jedis client |
+
+### DragonflyDB
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | `dbear-plugin-dragonfly` |
+| **Maven Coordinates** | `redis.clients:jedis:5.1.0` (Redis compatible) |
+| **Docker Image** | `docker.dragonflydb.io/dragonflydb/dragonfly` |
+| **Container Port** | 6379 |
+| **Build Status** | :white_large_square: Not Started |
+| **E2E Test Status** | :white_large_square: Not Started |
+| **Test Date** | - |
+| **Notes** | High-performance Redis alternative, uses Jedis client |
+
+### Microsoft Garnet
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | `dbear-plugin-garnet` |
+| **Maven Coordinates** | `redis.clients:jedis:5.1.0` (Redis compatible) |
+| **Docker Image** | `ghcr.io/microsoft/garnet` |
+| **Container Port** | 6379 |
+| **Build Status** | :white_large_square: Not Started |
+| **E2E Test Status** | :white_large_square: Not Started |
+| **Test Date** | - |
+| **Notes** | Microsoft Research cache-store, Redis RESP compatible |
+
+### Apache Kvrocks
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | `dbear-plugin-kvrocks` |
+| **Maven Coordinates** | `redis.clients:jedis:5.1.0` (Redis compatible) |
+| **Docker Image** | `apache/kvrocks` |
+| **Container Port** | 6666 |
+| **Build Status** | :white_large_square: Not Started |
+| **E2E Test Status** | :white_large_square: Not Started |
+| **Test Date** | - |
+| **Notes** | Redis compatible with RocksDB storage, Apache project |
+
+### PikiwiDB
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | `dbear-plugin-pikiwidb` |
+| **Maven Coordinates** | `redis.clients:jedis:5.1.0` (Redis compatible) |
+| **Docker Image** | `pikadb/pika` |
+| **Container Port** | 9221 |
+| **Build Status** | :white_large_square: Not Started |
+| **E2E Test Status** | :white_large_square: Not Started |
+| **Test Date** | - |
+| **Notes** | Redis compatible with RocksDB, by Qihoo 360 |
+
+### Hazelcast
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | `dbear-plugin-hazelcast` |
+| **Maven Coordinates** | `com.hazelcast:hazelcast:5.6.0` |
+| **Docker Image** | N/A (Embedded) |
+| **Container Port** | N/A |
+| **Build Status** | :white_large_square: Not Started |
+| **Unit Test Status** | :white_large_square: Not Started |
+| **Test Date** | - |
+| **Notes** | Supports embedded mode for unit testing |
+
+**Test Method:** Unit test with embedded Hazelcast (no Docker needed)
+
+```java
+// Embedded Hazelcast instance
+Config config = new Config();
+HazelcastInstance hazelcast = Hazelcast.newHazelcastInstance(config);
+IMap<String, String> map = hazelcast.getMap("testMap");
+map.put("key", "value");
+hazelcast.shutdown();
+```
+
+### Apache Ignite
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | `dbear-plugin-ignite` |
+| **Maven Coordinates** | `org.apache.ignite:ignite-core:2.16.0` |
+| **Docker Image** | N/A (Embedded) |
+| **Container Port** | N/A |
+| **Build Status** | :white_large_square: Not Started |
+| **Unit Test Status** | :white_large_square: Not Started |
+| **Test Date** | - |
+| **Notes** | Supports embedded mode for unit testing |
+
+**Test Method:** Unit test with embedded Ignite (no Docker needed)
+
+```java
+// Embedded Ignite instance
+Ignite ignite = Ignition.start();
+IgniteCache<String, String> cache = ignite.getOrCreateCache("testCache");
+cache.put("key", "value");
+ignite.close();
+```
+
+### Skytable
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | N/A |
+| **Maven Coordinates** | :x: Not Available |
+| **Docker Image** | `skytable/skytable` |
+| **Container Port** | 2003 |
+| **Build Status** | :no_entry: SKIPPED |
+| **E2E Test Status** | :no_entry: SKIPPED |
+| **Test Date** | - |
+| **Notes** | No official Java SDK (Rust, Python, Node only) |
+
+**Skip Reason:** No Java SDK available. Community drivers exist for C#, Go, PHP but not Java.
+
+### AWS ElastiCache
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | N/A |
+| **Maven Coordinates** | `com.amazonaws:elasticache-java-cluster-client:1.2.3` |
+| **Docker Image** | :x: Not Available |
+| **Container Port** | N/A |
+| **Build Status** | :no_entry: SKIPPED |
+| **E2E Test Status** | :no_entry: SKIPPED |
+| **Test Date** | - |
+| **Notes** | Cloud-only AWS managed service |
+
+**Skip Reason:** AWS managed service, no local emulator available.
+
+### AWS MemoryDB
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | N/A |
+| **Maven Coordinates** | `redis.clients:jedis:5.1.0` (Redis compatible) |
+| **Docker Image** | :x: Not Available |
+| **Container Port** | N/A |
+| **Build Status** | :no_entry: SKIPPED |
+| **E2E Test Status** | :no_entry: SKIPPED |
+| **Test Date** | - |
+| **Notes** | Cloud-only AWS managed service |
+
+**Skip Reason:** AWS managed service, no local emulator available.
+
+### Upstash
+
+| Item | Status |
+|------|--------|
+| **Plugin ID** | N/A |
+| **Maven Coordinates** | `redis.clients:jedis:5.1.0` (Redis compatible) |
+| **Docker Image** | :x: Not Available |
+| **Container Port** | N/A |
+| **Build Status** | :no_entry: SKIPPED |
+| **E2E Test Status** | :no_entry: SKIPPED |
+| **Test Date** | - |
+| **Notes** | Cloud-only serverless Redis |
+
+**Skip Reason:** Cloud-only serverless service, no local emulator available.
 
 ---
 
@@ -694,6 +879,10 @@ cassandra:
 | Plugin | Reason |
 |--------|--------|
 | Deep Lake | No Java SDK available (Python-only) |
+| Skytable | No Java SDK available (Rust, Python, Node only) |
+| AWS ElastiCache | Cloud-only AWS managed service |
+| AWS MemoryDB | Cloud-only AWS managed service |
+| Upstash | Cloud-only serverless Redis |
 
 ## Unit Test Only Plugins (No Docker Required)
 
@@ -703,6 +892,8 @@ cassandra:
 | `dbear-plugin-bigtable` | BigtableEmulatorRule (JUnit) | `com.google.cloud:google-cloud-bigtable-emulator` |
 | `dbear-plugin-lancedb` | Embedded (local directory) | Like SQLite, no server needed |
 | `dbear-plugin-faiss` | In-memory (JNI) | Requires native Faiss library |
+| `dbear-plugin-hazelcast` | Embedded (in-memory) | `com.hazelcast:hazelcast` |
+| `dbear-plugin-ignite` | Embedded (in-memory) | `org.apache.ignite:ignite-core` |
 
 ## Docker/Emulator Required Plugins
 
@@ -710,6 +901,12 @@ cassandra:
 |--------|-------------|-------|
 | `dbear-plugin-firestore` | Firebase/gcloud Emulator | `gcloud emulators firestore start` |
 | `dbear-plugin-pinecone` | Pinecone Local (Docker) | `ghcr.io/pinecone-io/pinecone-local` |
+| `dbear-plugin-valkey` | Docker | `valkey/valkey:8` |
+| `dbear-plugin-keydb` | Docker | `eqalpha/keydb` (Jedis compatible) |
+| `dbear-plugin-dragonfly` | Docker | `dragonflydb/dragonfly` (Jedis compatible) |
+| `dbear-plugin-garnet` | Docker | `ghcr.io/microsoft/garnet` (Jedis compatible) |
+| `dbear-plugin-kvrocks` | Docker | `apache/kvrocks` (Jedis compatible) |
+| `dbear-plugin-pikiwidb` | Docker | `pikadb/pika` (Jedis compatible) |
 | All others | Docker Compose | See individual plugin sections |
 
 ---

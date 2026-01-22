@@ -10,31 +10,39 @@ This document outlines the detailed implementation plan for NoSQL database suppo
 |-------|----------|-------|-----------|
 | 1 | 2 weeks | Infrastructure | Plugin API, Thrift, Java Bridge |
 | 2 | 2 weeks | Document Store | MongoDB, Firestore |
-| 3 | 1 week | Key-Value | Redis |
+| 3 | 2 weeks | Key-Value (Core) | Redis, Valkey, Hazelcast, Ignite |
+| 3.5 | 1 week | Key-Value (Redis-Compatible) | KeyDB, DragonflyDB, Garnet, Kvrocks, PikiwiDB |
 | 4 | 2 weeks | Graph DB | Neo4j, TinkerPop |
 | 5 | 2 weeks | Vector DB | Milvus, Pinecone |
 | 6 | 2 weeks | Additional Vector | Qdrant, Weaviate |
 | 7 | 1 week | Wide-Column | Bigtable, Cassandra |
 | 8 | 1 week | Multi-Model | ArangoDB |
-| **Total** | **13 weeks** | | **12 databases** |
+| **Total** | **15 weeks** | | **20 databases** |
 
 ### Testable vs Skipped Databases
 
-**Docker Container Required (17 databases):**
+**Docker Container Required (23 databases):**
 - MongoDB, CouchDB, Redis, Memcached
+- Valkey, KeyDB, DragonflyDB, Microsoft Garnet, Apache Kvrocks, PikiwiDB
 - Neo4j, ArangoDB, JanusGraph, OrientDB, SurrealDB
 - Milvus, Qdrant, Weaviate, Chroma, Vespa
 - Cassandra
 - Pinecone Local, Firestore Emulator
 
-**Unit Test Only - No Docker (4 databases):**
+**Unit Test Only - No Docker (6 databases):**
 - TinkerPop/Gremlin (TinkerGraph in-memory)
 - Bigtable (BigtableEmulatorRule JUnit)
 - LanceDB (embedded, like SQLite)
 - Faiss (in-memory JNI library)
+- Hazelcast (embedded in-memory)
+- Apache Ignite (embedded in-memory)
 
-**Skipped (1 database):**
+**Skipped (5 databases):**
 - Deep Lake (no Java SDK, Python-only)
+- Skytable (no Java SDK)
+- AWS ElastiCache (cloud-only)
+- AWS MemoryDB (cloud-only)
+- Upstash (cloud-only)
 
 ---
 
@@ -158,9 +166,11 @@ docker-compose -f docker-compose.nosql.yml down mongodb
 
 ---
 
-## Phase 3: Redis Plugin (Week 5)
+## Phase 3: Key-Value Core (Week 5-6)
 
-### Tasks
+### Week 5: Redis & Valkey
+
+#### Redis Tasks
 
 | Task | Effort | Owner | Status |
 |------|--------|-------|--------|
@@ -174,7 +184,37 @@ docker-compose -f docker-compose.nosql.yml down mongodb
 | Unit tests | 2h | - | :white_large_square: |
 | E2E test with Docker container | 4h | - | :white_large_square: |
 
-### E2E Test Procedure
+#### Valkey Tasks
+
+| Task | Effort | Owner | Status |
+|------|--------|-------|--------|
+| Create `dbear-plugin-valkey` module | 2h | - | :white_large_square: |
+| Implement `ValkeyDriverProvider.java` | 4h | - | :white_large_square: |
+| E2E test with Docker container | 2h | - | :white_large_square: |
+
+**Note:** Valkey uses official `io.valkey:valkey-java` client (Jedis fork).
+
+### Week 6: Hazelcast & Apache Ignite (Embedded)
+
+#### Hazelcast Tasks
+
+| Task | Effort | Owner | Status |
+|------|--------|-------|--------|
+| Create `dbear-plugin-hazelcast` module | 2h | - | :white_large_square: |
+| Implement `HazelcastDriverProvider.java` | 6h | - | :white_large_square: |
+| Implement IMap, IQueue, ISet operations | 4h | - | :white_large_square: |
+| Unit test with embedded Hazelcast | 2h | - | :white_large_square: |
+
+#### Apache Ignite Tasks
+
+| Task | Effort | Owner | Status |
+|------|--------|-------|--------|
+| Create `dbear-plugin-ignite` module | 2h | - | :white_large_square: |
+| Implement `IgniteDriverProvider.java` | 6h | - | :white_large_square: |
+| Implement IgniteCache operations | 4h | - | :white_large_square: |
+| Unit test with embedded Ignite | 2h | - | :white_large_square: |
+
+### E2E Test Procedure (Redis)
 
 ```bash
 docker-compose -f docker-compose.nosql.yml up -d redis
@@ -185,7 +225,7 @@ mvn test -pl dbear-plugin-redis -Dtest.integration=true \
 docker-compose -f docker-compose.nosql.yml down redis
 ```
 
-### Test Cases
+### Test Cases (Redis)
 
 | Test ID | Description | Expected Result |
 |---------|-------------|-----------------|
@@ -202,8 +242,50 @@ docker-compose -f docker-compose.nosql.yml down redis
 
 #### Deliverables
 - [ ] `dbear-plugins/dbear-plugin-redis/`
+- [ ] `dbear-plugins/dbear-plugin-valkey/`
+- [ ] `dbear-plugins/dbear-plugin-hazelcast/`
+- [ ] `dbear-plugins/dbear-plugin-ignite/`
 - [ ] `lisp/dbear-redis.el`
-- [ ] E2E test passing
+- [ ] E2E tests passing
+- [ ] Update `NOSQL_TEST_STATUS.md`
+
+---
+
+## Phase 3.5: Redis-Compatible Key-Value DBs (Week 7)
+
+These databases are Redis protocol compatible and use Jedis client.
+
+### Tasks
+
+| Task | Effort | Owner | Status |
+|------|--------|-------|--------|
+| Create `dbear-plugin-keydb` module | 1h | - | :white_large_square: |
+| Create `dbear-plugin-dragonfly` module | 1h | - | :white_large_square: |
+| Create `dbear-plugin-garnet` module | 1h | - | :white_large_square: |
+| Create `dbear-plugin-kvrocks` module | 1h | - | :white_large_square: |
+| Create `dbear-plugin-pikiwidb` module | 1h | - | :white_large_square: |
+| Implement shared `RedisCompatibleDriverProvider` base | 4h | - | :white_large_square: |
+| E2E tests for all Redis-compatible DBs | 4h | - | :white_large_square: |
+
+**Note:** All these databases use `redis.clients:jedis` client since they implement Redis RESP protocol.
+
+### Redis-Compatible Database Summary
+
+| Database | Docker Image | Port | Notes |
+|----------|--------------|------|-------|
+| KeyDB | `eqalpha/keydb` | 6379 | Multi-threaded Redis fork |
+| DragonflyDB | `docker.dragonflydb.io/dragonflydb/dragonfly` | 6379 | High-performance |
+| Microsoft Garnet | `ghcr.io/microsoft/garnet` | 6379 | Microsoft Research |
+| Apache Kvrocks | `apache/kvrocks` | 6666 | RocksDB storage |
+| PikiwiDB | `pikadb/pika` | 9221 | Qihoo 360, RocksDB |
+
+#### Deliverables
+- [ ] `dbear-plugins/dbear-plugin-keydb/`
+- [ ] `dbear-plugins/dbear-plugin-dragonfly/`
+- [ ] `dbear-plugins/dbear-plugin-garnet/`
+- [ ] `dbear-plugins/dbear-plugin-kvrocks/`
+- [ ] `dbear-plugins/dbear-plugin-pikiwidb/`
+- [ ] E2E tests passing
 - [ ] Update `NOSQL_TEST_STATUS.md`
 
 ---
@@ -546,9 +628,9 @@ Each plugin must satisfy:
 
 ### Overall
 
-- [ ] All 12 plugins pass tests (E2E or Unit depending on type)
-  - Docker E2E: MongoDB, Firestore, Redis, Neo4j, Milvus, Pinecone, Qdrant, Weaviate, Cassandra, ArangoDB
-  - Unit Test: TinkerPop, Bigtable, LanceDB, Faiss
+- [ ] All 20 plugins pass tests (E2E or Unit depending on type)
+  - Docker E2E: MongoDB, Firestore, Redis, Valkey, KeyDB, DragonflyDB, Garnet, Kvrocks, PikiwiDB, Neo4j, Milvus, Pinecone, Qdrant, Weaviate, Cassandra, ArangoDB
+  - Unit Test: TinkerPop, Bigtable, LanceDB, Faiss, Hazelcast, Ignite
 - [ ] `NOSQL_TEST_STATUS.md` fully updated
 - [ ] CI/CD pipeline configured
 - [ ] User documentation updated
@@ -564,6 +646,7 @@ Each plugin must satisfy:
 | Flaky tests | Add retry logic, increase timeouts |
 | Resource constraints | Run tests sequentially, limit parallel containers |
 | API changes | Monitor SDK changelogs, use stable versions |
+| Redis-compatible DB differences | Test each DB individually, document quirks |
 
 ---
 
@@ -572,21 +655,33 @@ Each plugin must satisfy:
 ```
 Week 1-2:   Infrastructure (Plugin API, Thrift, Java Bridge)
 Week 3-4:   MongoDB + Firestore (Document Stores)
-Week 5:     Redis (Key-Value)
-Week 6-7:   Neo4j + TinkerPop (Graph DBs)
-Week 8-9:   Milvus + Pinecone (Vector DBs)
-Week 10-11: Qdrant + Weaviate (Vector DBs)
-Week 12:    Bigtable + Cassandra (Wide-Column)
-Week 13:    ArangoDB (Multi-Model)
+Week 5-6:   Redis, Valkey, Hazelcast, Ignite (Key-Value Core)
+Week 7:     KeyDB, DragonflyDB, Garnet, Kvrocks, PikiwiDB (Redis-Compatible)
+Week 8-9:   Neo4j + TinkerPop (Graph DBs)
+Week 10-11: Milvus + Pinecone (Vector DBs)
+Week 12-13: Qdrant + Weaviate (Vector DBs)
+Week 14:    Bigtable + Cassandra (Wide-Column)
+Week 15:    ArangoDB (Multi-Model)
 ```
 
-**Total: 13 weeks for 12 fully tested NoSQL plugins**
+**Total: 15 weeks for 20 fully tested NoSQL plugins**
 
 ### Test Method Summary
 
 | Test Method | Plugins | Notes |
 |-------------|---------|-------|
-| Docker Container | MongoDB, Firestore*, Redis, Neo4j, Milvus, Pinecone, Qdrant, Weaviate, Cassandra, ArangoDB | Standard E2E testing |
-| Unit Test (In-Memory) | TinkerPop, Bigtable, LanceDB, Faiss | No Docker required |
+| Docker Container | MongoDB, Firestore*, Redis, Valkey, KeyDB, DragonflyDB, Garnet, Kvrocks, PikiwiDB, Neo4j, Milvus, Pinecone, Qdrant, Weaviate, Cassandra, ArangoDB | Standard E2E testing |
+| Unit Test (In-Memory) | TinkerPop, Bigtable, LanceDB, Faiss, Hazelcast, Ignite | No Docker required |
 
 *Firestore uses Firebase Emulator (Docker or local gcloud CLI)
+
+### Key-Value Database Summary
+
+| Category | Databases | Java Client |
+|----------|-----------|-------------|
+| **Official Redis** | Redis | `redis.clients:jedis` |
+| **Redis Fork** | Valkey | `io.valkey:valkey-java` |
+| **Redis-Compatible** | KeyDB, DragonflyDB, Garnet, Kvrocks, PikiwiDB | `redis.clients:jedis` |
+| **Embedded/In-Memory** | Hazelcast, Ignite | Native Java SDK |
+| **Cloud-Only (Skipped)** | ElastiCache, MemoryDB, Upstash | N/A |
+| **No Java SDK (Skipped)** | Skytable | N/A |

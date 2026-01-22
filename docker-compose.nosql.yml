@@ -82,6 +82,89 @@ services:
       timeout: 5s
       retries: 10
 
+  valkey:
+    image: valkey/valkey:8
+    container_name: dbear-test-valkey
+    command: valkey-server --requirepass dbear_test
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-a", "dbear_test", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - valkey_data:/data
+
+  keydb:
+    image: eqalpha/keydb
+    container_name: dbear-test-keydb
+    command: keydb-server --requirepass dbear_test --server-threads 4
+    ports:
+      - "6381:6379"
+    healthcheck:
+      test: ["CMD", "keydb-cli", "-a", "dbear_test", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - keydb_data:/data
+
+  dragonfly:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly
+    container_name: dbear-test-dragonfly
+    command: --requirepass dbear_test
+    ports:
+      - "6382:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "dbear_test", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ulimits:
+      memlock: -1
+    volumes:
+      - dragonfly_data:/data
+
+  garnet:
+    image: ghcr.io/microsoft/garnet
+    container_name: dbear-test-garnet
+    command: --password dbear_test
+    ports:
+      - "6383:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "dbear_test", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  kvrocks:
+    image: apache/kvrocks
+    container_name: dbear-test-kvrocks
+    command: --bind 0.0.0.0 --requirepass dbear_test
+    ports:
+      - "6666:6666"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6666", "-a", "dbear_test", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - kvrocks_data:/var/lib/kvrocks
+
+  pikiwidb:
+    image: pikadb/pika
+    container_name: dbear-test-pikiwidb
+    ports:
+      - "9221:9221"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "9221", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    volumes:
+      - pikiwidb_data:/data
+
   # ==========================================================================
   # Graph Databases
   # ==========================================================================
@@ -186,6 +269,11 @@ volumes:
   mongodb_data:
   couchdb_data:
   redis_data:
+  valkey_data:
+  keydb_data:
+  dragonfly_data:
+  kvrocks_data:
+  pikiwidb_data:
   neo4j_data:
   arangodb_data:
   janusgraph_data:
