@@ -4,25 +4,36 @@ import org.dbear.connection.ConnectionContext;
 import org.dbear.connection.ConnectionContext.ConnectionInfo;
 import org.dbear.driver.DriverDescriptor;
 import org.dbear.driver.DriverRegistry;
+import org.dbear.ssh.SshConfig;
+import org.dbear.ssh.SshTunnel;
+import org.dbear.ssh.SshTunnelManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class ConnectionRegistry {
     private static final Logger log = LoggerFactory.getLogger(ConnectionRegistry.class);
     
     private final DriverRegistry driverRegistry;
+    private final SshTunnelManager sshTunnelManager;
     private final Map<String, ConnectionContext> connections = new ConcurrentHashMap<>();
     
     public ConnectionRegistry(DriverRegistry driverRegistry) {
         this.driverRegistry = driverRegistry;
+        this.sshTunnelManager = new SshTunnelManager();
     }
     
     public DriverRegistry driverRegistry() {
         return driverRegistry;
+    }
+
+    public SshTunnelManager sshTunnelManager() {
+        return sshTunnelManager;
     }
     
     public void connect(String id, String driverId, String host, int port, String database,
@@ -52,24 +63,60 @@ public class ConnectionRegistry {
         if (descriptor == null) {
             throw new SQLException("Unknown driver: " + driverId);
         }
+
+        SshConfig sshConfig = SshConfig.fromProperties(properties);
+        String effectiveUrl = url;
+        String effectiveHost = host;
+        int effectivePort = port;
+
+        if (sshConfig != null && sshConfig.isEnabled()) {
+            try {
+                String remoteHost = host != null ? host : extractHostFromUrl(url);
+                int remotePort = port > 0 ? port : extractPortFromUrl(url, descriptor.defaultPort());
+
+                SshTunnel tunnel = sshTunnelManager.createTunnel(id, sshConfig, remoteHost, remotePort);
+
+                effectiveHost = "127.0.0.1";
+                effectivePort = tunnel.getLocalPort();
+                effectiveUrl = replaceHostPort(url, effectiveHost, effectivePort);
+
+                log.info("Using SSH tunnel: {} -> {}:{}", tunnel.getLocalAddress(), remoteHost, remotePort);
+            } catch (Exception e) {
+                throw new SQLException("Failed to create SSH tunnel: " + e.getMessage(), e);
+            }
+        }
         
         Properties props = new Properties();
         if (user != null) props.setProperty("user", user);
         if (password != null) props.setProperty("password", password);
-        if (properties != null) props.putAll(properties);
+        if (properties != null) {
+            for (Map.Entry<String, String> entry : properties.entrySet()) {
+                if (!entry.getKey().startsWith("ssh.")) {
+                    props.setProperty(entry.getKey(), entry.getValue());
+                }
+            }
+        }
         
         try {
             driverRegistry.loadDriver(driverId);
         } catch (Exception e) {
+            sshTunnelManager.closeTunnel(id);
             throw new SQLException("Failed to load driver: " + driverId, e);
         }
-        
-        Connection conn = DriverManager.getConnection(url, props);
-        ConnectionContext ctx = new ConnectionContext(id, conn, descriptor, host, port, database, user);
+
+        Connection conn;
+        try {
+            conn = DriverManager.getConnection(effectiveUrl, props);
+        } catch (SQLException e) {
+            sshTunnelManager.closeTunnel(id);
+            throw e;
+        }
+
+        ConnectionContext ctx = new ConnectionContext(id, conn, descriptor, effectiveHost, effectivePort, database, user);
         ctx.markIdle();
         connections.put(id, ctx);
         
-        log.info("Connected: {} -> {} (driver: {})", id, url, driverId);
+        log.info("Connected: {} -> {} (driver: {})", id, effectiveUrl, driverId);
     }
     
     public void disconnect(String connectionId) throws SQLException {
@@ -78,6 +125,7 @@ public class ConnectionRegistry {
             ctx.close();
             log.info("Disconnected: {}", connectionId);
         }
+        sshTunnelManager.closeTunnel(connectionId);
     }
     
     public ConnectionContext getContext(String connectionId) {
@@ -119,6 +167,7 @@ public class ConnectionRegistry {
             }
         }
         connections.clear();
+        sshTunnelManager.closeAll();
         log.info("All connections closed");
     }
     
@@ -128,5 +177,29 @@ public class ConnectionRegistry {
         url = url.replace("{port}", String.valueOf(port > 0 ? port : descriptor.defaultPort()));
         url = url.replace("{database}", database != null ? database : "");
         return url;
+    }
+
+    private String extractHostFromUrl(String url) {
+        Pattern pattern = Pattern.compile("//([^:/]+)");
+        Matcher matcher = pattern.matcher(url);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        return "localhost";
+    }
+
+    private int extractPortFromUrl(String url, int defaultPort) {
+        Pattern pattern = Pattern.compile("//[^:/]+:(\\d+)");
+        Matcher matcher = pattern.matcher(url);
+        if (matcher.find()) {
+            return Integer.parseInt(matcher.group(1));
+        }
+        return defaultPort;
+    }
+
+    private String replaceHostPort(String url, String newHost, int newPort) {
+        String result = url.replaceFirst("//[^:/]+(?::\\d+)?", "//" + newHost + ":" + newPort);
+        log.debug("URL rewritten: {} -> {}", url, result);
+        return result;
     }
 }
