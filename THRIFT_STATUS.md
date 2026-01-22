@@ -94,14 +94,19 @@ Rust sends requests with a 1-byte type prefix:
 - 1-byte request type (Rust → Java only)
 - Thrift binary payload
 
-## Remaining Work
+## Legacy Code Removed ✅
 
-### Optional: Remove Legacy Code
+All msgpack-based code has been removed:
+- ~~`dbear-core/src/ipc/bridge.rs`~~ (deleted)
+- ~~`dbear-core/src/ipc/messages.rs`~~ (deleted)
+- ~~`dbear-jdbc/.../ipc/UnixSocketHandler.java`~~ (deleted)
+- ~~`dbear-jdbc/.../handler/RequestHandler.java`~~ (deleted)
 
-The following msgpack-based code can be removed:
-- `dbear-core/src/ipc/bridge.rs` (msgpack BridgeManager)
-- `dbear-jdbc/src/main/java/org/dbear/ipc/UnixSocketHandler.java`
-- `dbear-jdbc/src/main/java/org/dbear/handler/RequestHandler.java`
+Simplified:
+- `socket.rs`: 286 → 55 lines (SocketClient only)
+- `process.rs`: 172 → 118 lines (removed msgpack methods)
+
+**~1600 lines of legacy code removed.**
 
 ## Testing
 
