@@ -19,6 +19,7 @@
 (require 'dbear-faces)
 (require 'dbear-connect)
 (require 'dbear-notify)
+(require 'dbear-error)
 
 ;;; Customization
 
@@ -206,7 +207,7 @@ Otherwise, return the entire buffer content."
                            (setq dbear-query--executing nil)
                            (setq dbear-query--start-time nil)
                            (force-mode-line-update))
-                         (message "Query failed: %s" err)
+                         (dbear-error-query-failed sql (format "%s" err))
                          (dbear-notify-query-error sql (format "%s" err)))))))
 
 (defun dbear-query--handle-result (conn-id sql response &optional duration)
@@ -296,7 +297,8 @@ This actually executes the query to get real timing information."
          dbear-query--connection-id
          trimmed
          :error-callback (lambda (err)
-                          (message "Failed to save query to history: %s" err)))))))
+                          (dbear-error-handle (format "Failed to save query to history: %s" err)
+                                              "Saving query history" t)))))))
 
 (defun dbear-query--load-history ()
   "Load query history from backend."
@@ -312,7 +314,8 @@ This actually executes the query to get real timing information."
                                  (alist-get 'history data)))
                    (setq dbear-query--history-index 0)))
      :error-callback (lambda (err)
-                      (message "Failed to load history: %s" err)))))
+                      (dbear-error-handle (format "Failed to load history: %s" err)
+                                          "Loading query history" t)))))
 
 (defun dbear-query-history-previous ()
   "Insert the previous query from history."

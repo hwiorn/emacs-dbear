@@ -7,6 +7,7 @@
 (require 'transient)
 (require 'dbear-core)
 (require 'dbear-faces)
+(require 'dbear-error)
 
 (declare-function dbear-session-connect "dbear-session")
 (declare-function dbear-session-disconnect "dbear-session")
@@ -57,7 +58,8 @@ Each element is an alist with keys: type, host, port, user, password, auth-type,
                  (setq dbear-connect--drivers-cache
                        (alist-get 'drivers data))))
    :error-callback (lambda (err)
-                     (message "Failed to load drivers: %s" err))))
+                     (dbear-error-handle (format "Failed to load drivers: %s" err)
+                                         "Loading database drivers" t))))
 
 ;;; Transient Infixes
 
@@ -127,7 +129,8 @@ Each element is an alist with keys: type, host, port, user, password, auth-type,
                  (setq dbear-connect--saved-connections-cache
                        (alist-get 'connections data))))
    :error-callback (lambda (err)
-                     (message "Failed to load saved connections: %s" err))))
+                     (dbear-error-handle (format "Failed to load saved connections: %s" err)
+                                         "Loading saved connections" t))))
 
 (defun dbear-connect--format-saved-entry (entry)
   "Format saved connection ENTRY for display."
@@ -173,7 +176,8 @@ Each element is an alist with keys: type, host, port, user, password, auth-type,
                      (when (alist-get 'has_password data)
                        (dbear-connect--do-connect-with-saved-password id))))
        :error-callback (lambda (err)
-                         (message "Failed to load connection: %s" err))))))
+                         (dbear-error-handle (format "Failed to load connection: %s" err)
+                                             "Loading saved connection" t))))))
 
 (defun dbear-connect--do-connect-with-saved-password (saved-id)
   "Connect using saved connection SAVED-ID (password stored in Rust)."
@@ -196,7 +200,8 @@ Each element is an alist with keys: type, host, port, user, password, auth-type,
                    (require 'dbear-browser)
                    (dbear-browser-open saved-id)))
      :error-callback (lambda (err)
-                       (message "Connection failed: %s" err)))))
+                       (dbear-error-handle (format "Connection failed: %s" err)
+                                           (format "Connecting to %s" database))))))
 
 (transient-define-suffix dbear-connect-refresh-all ()
   "Refresh saved connections and drivers from backend."
@@ -259,7 +264,8 @@ Each element is an alist with keys: type, host, port, user, password, auth-type,
                    ("sqlite" (dbear-connect-sqlite))
                    (_ (dbear-connect-generic)))))
    :error-callback (lambda (err)
-                     (message "Failed to load connection: %s" err))))
+                     (dbear-error-handle (format "Failed to load connection: %s" err)
+                                         "Loading saved connection" t))))
 
 (defun dbear-connect--edit-active-connection (conn-id)
   "Edit active connection CONN-ID."
@@ -1068,6 +1074,7 @@ Proxy can be used for:
                           (t
                            (message "Driver download status: %s" status)))))
            :error-callback (lambda (err)
+                             (dbear-error-driver-missing driver-id)
                              (message "Driver download failed: %s" err))))
       (message "Connection cancelled - driver not available"))))
 
@@ -1137,7 +1144,10 @@ Proxy can be used for:
                     (t
                      (message "Connection response: %s" status)))))
      :error-callback (lambda (err)
-                       (message "Connection failed: %s" err)))))
+                       (dbear-error-connection-failed 
+                        (or host "localhost")
+                        (or port 0)
+                        (format "%s" err))))))
 
 (transient-define-suffix dbear-connect--test-connection ()
   "Test the database connection."
@@ -1161,7 +1171,10 @@ Proxy can be used for:
      :callback (lambda (response)
                  (message "✓ Connection successful!"))
      :error-callback (lambda (err)
-                       (message "✗ Connection failed: %s" err)))))
+                       (dbear-error-connection-failed 
+                        (or host "localhost")
+                        (or port 0)
+                        (format "✗ %s" err))))))
 
 ;;; Public API
 
