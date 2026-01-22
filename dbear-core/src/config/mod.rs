@@ -78,7 +78,16 @@ impl ConfigStore {
         match result {
             Some(encrypted) => {
                 let decrypted = self.decrypt(&encrypted)?;
-                let config: ConnectionConfig = serde_json::from_slice(&decrypted)?;
+
+                // Strip password suffix if present (format: JSON|PWD:password)
+                let json_data = if let Some(pos) = decrypted.windows(5).position(|w| w == b"|PWD:")
+                {
+                    &decrypted[..pos]
+                } else {
+                    &decrypted[..]
+                };
+
+                let config: ConnectionConfig = serde_json::from_slice(json_data)?;
                 Ok(Some(config))
             }
             None => Ok(None),

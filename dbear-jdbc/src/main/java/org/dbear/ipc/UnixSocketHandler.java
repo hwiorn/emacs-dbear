@@ -82,8 +82,17 @@ public class UnixSocketHandler implements AutoCloseable {
                 input.readFully(messageBytes);
                 
                 JsonNode request = mapper.readTree(messageBytes);
-                long requestId = request.get("id").asLong();
-                String type = request.get("type").asText();
+                log.info("Received request JSON: {}", request);
+                
+                JsonNode idNode = request.get("id");
+                JsonNode typeNode = request.get("type");
+                if (idNode == null || typeNode == null) {
+                    log.error("Missing required fields. id={}, type={}", idNode, typeNode);
+                    log.error("Request keys: {}", request.fieldNames());
+                }
+                
+                long requestId = idNode != null ? idNode.asLong() : 0;
+                String type = typeNode != null ? typeNode.asText() : "unknown";
                 JsonNode data = request.get("data");
                 
                 log.debug("Socket request {}: {}", requestId, type);

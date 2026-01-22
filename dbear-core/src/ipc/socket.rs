@@ -97,7 +97,7 @@ where
 
         let response = handler(request);
 
-        let response_bytes = rmp_serde::to_vec(&response)?;
+        let response_bytes = rmp_serde::to_vec_named(&response)?;
         let len = response_bytes.len() as u32;
         writer.write_all(&len.to_le_bytes()).await?;
         writer.write_all(&response_bytes).await?;
@@ -146,7 +146,7 @@ impl SocketClient {
             error: None,
         };
 
-        let request_bytes = rmp_serde::to_vec(&request)?;
+        let request_bytes = rmp_serde::to_vec_named(&request)?;
         let len = request_bytes.len() as u32;
         stream.write_all(&len.to_le_bytes()).await?;
         stream.write_all(&request_bytes).await?;

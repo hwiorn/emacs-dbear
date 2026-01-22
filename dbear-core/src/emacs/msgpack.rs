@@ -277,7 +277,7 @@ pub async fn run_message_loop() -> Result<()> {
 }
 
 async fn send_response<W: AsyncWriteExt + Unpin>(writer: &mut W, response: &Response) -> Result<()> {
-    let response_bytes = rmp_serde::to_vec(response)?;
+    let response_bytes = rmp_serde::to_vec_named(response)?;
     let len = response_bytes.len() as u32;
     writer.write_all(&len.to_le_bytes()).await?;
     writer.write_all(&response_bytes).await?;

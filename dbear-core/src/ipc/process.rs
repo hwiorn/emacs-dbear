@@ -107,7 +107,7 @@ impl JavaBridge {
     }
 
     pub async fn send_request(&mut self, request: &JavaRequest) -> Result<()> {
-        let msgpack = rmp_serde::to_vec(request)?;
+        let msgpack = rmp_serde::to_vec_named(request)?;
         let len = msgpack.len() as u32;
         self.stdin.write_all(&len.to_le_bytes()).await?;
         self.stdin.write_all(&msgpack).await?;

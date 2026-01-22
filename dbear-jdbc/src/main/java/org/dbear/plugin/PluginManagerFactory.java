@@ -2,9 +2,6 @@ package org.dbear.plugin;
 
 import org.pf4j.DefaultPluginManager;
 import org.pf4j.PluginManager;
-import org.pf4j.PluginClassLoader;
-import org.pf4j.PluginDescriptor;
-import org.pf4j.ClassLoadingStrategy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,20 +30,7 @@ public class PluginManagerFactory {
     
     public static PluginManager createPluginManager(Path pluginPath) {
         log.info("Creating PluginManager with plugin path: {}", pluginPath);
-        
-        DefaultPluginManager manager = new DefaultPluginManager(pluginPath) {
-            @Override
-            protected PluginClassLoader createPluginClassLoader(Path pluginPath, PluginDescriptor pluginDescriptor) {
-                return new PluginClassLoader(
-                    this,
-                    pluginDescriptor,
-                    getClass().getClassLoader(),
-                    ClassLoadingStrategy.APD
-                );
-            }
-        };
-        
-        return manager;
+        return new DefaultPluginManager(pluginPath);
     }
     
     public static void initialize(Path pluginPath) {

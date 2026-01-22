@@ -87,7 +87,7 @@ impl BridgeManager {
 
         let mut bridge_guard = self.bridge.write().await;
         if let Some(ref mut bridge) = *bridge_guard {
-            let msgpack = rmp_serde::to_vec(&request)?;
+            let msgpack = rmp_serde::to_vec_named(&request)?;
             bridge.send_raw(&msgpack).await?;
             let response_bytes = bridge.receive_raw().await?;
             let response: ControlResponse = rmp_serde::from_slice(&response_bytes)?;
@@ -113,7 +113,7 @@ impl BridgeManager {
                 data,
             };
 
-            let msgpack = rmp_serde::to_vec(&request)?;
+            let msgpack = rmp_serde::to_vec_named(&request)?;
             client.send_raw(&msgpack).await?;
             let response_bytes = client.receive_raw().await?;
             let response: SocketResponse = rmp_serde::from_slice(&response_bytes)?;

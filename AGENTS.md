@@ -140,27 +140,57 @@ emacs-dbear/
 - [x] MessagePack IPC (Emacs ↔ Rust ↔ Java)
 - [x] Plugin system: 42 plugins, 130+ drivers
 - [x] Build system: 42/42 plugins compile (DBeaver-style runtime driver loading)
+- [x] Driver download flow (user confirmation → Maven download → auto-retry)
 
-### ⏳ Milestone 2: Core Connectivity (In Progress)
-- [ ] SQLite driver integration
-- [ ] Basic query execution pipeline
-- [ ] Result display in Emacs (vtable)
-- [ ] Connection configuration storage
+### ✅ Milestone 2: Core Connectivity (Complete)
+- [x] SQLite driver integration & end-to-end test
+- [x] Basic query execution pipeline verification
+- [x] Result display in Emacs (vtable)
+- [x] Connection configuration storage (DuckDB encrypted)
 
-### 📋 Milestone 3: UI Framework
-- [ ] magit-section database tree
-- [ ] transient.el connection wizard
-- [ ] Query editor with SQL mode
-- [ ] Result viewer with pagination
+### ✅ Milestone 3: UI Framework (Complete)
+- [x] magit-section database tree
+- [x] transient.el connection wizard
+- [x] Query editor with SQL mode
+- [x] Result viewer with pagination
 
-### 📋 Milestone 4: Multi-Database Support
+### 📋 Milestone 4: Query Intelligence Research
+Research and plan LSP/language support for all database query languages.
+
+#### Phase 1: Query Language Inventory
+- [ ] Categorize all 42 plugins by query language type
+- [ ] Document query language variants per database
+- [ ] Identify existing LSP servers and language tools
+
+#### Phase 2: LSP Integration Architecture
+- [ ] Design pluggable LSP adapter interface
+- [ ] Evaluate LSP server options per language category
+- [ ] Plan Emacs lsp-mode/eglot integration
+
+> 📖 **Details**: See [docs/QUERY_LANGUAGES.md](docs/QUERY_LANGUAGES.md)
+
+### 📋 Milestone 5: SQL Intelligence (Core)
+- [ ] Schema-aware autocompletion (tables, columns, functions)
+- [ ] SQL syntax validation (JSqlParser or LSP)
+- [ ] SQL formatting/beautification
+- [ ] Query explain/analysis visualization
+- [ ] Database-specific SQL dialect support
+
+### 📋 Milestone 6: NoSQL Intelligence
+- [ ] MongoDB query language support
+- [ ] Elasticsearch Query DSL support
+- [ ] Redis commands support
+- [ ] Graph query languages (Cypher, Gremlin)
+
+### 📋 Milestone 7: Multi-Database Support
 - [ ] PostgreSQL, MySQL integration
-- [ ] Dynamic driver loading
+- [ ] Dynamic driver loading from custom Maven repos
 - [ ] Arrow Flight for large results
+- [ ] Database-specific SQL dialects
 
-### 📋 Milestone 5: Polish & Testing
+### 📋 Milestone 8: Polish & Testing
 - [ ] Comprehensive test suite
-- [ ] Error handling
+- [ ] Error handling & recovery
 - [ ] Performance optimization
 - [ ] Documentation
 
@@ -210,6 +240,7 @@ emacs -l lisp/dbear.el -f dbear
 |----------|-------------|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Detailed architecture, message protocols, data flow |
 | [docs/PLUGINS.md](docs/PLUGINS.md) | Plugin system, driver list, build status |
+| [docs/QUERY_LANGUAGES.md](docs/QUERY_LANGUAGES.md) | Query language support research, LSP integration plan |
 | [docs/DBEAVER_ANALYSIS.md](docs/DBEAVER_ANALYSIS.md) | DBeaver code analysis for reference |
 
 ---

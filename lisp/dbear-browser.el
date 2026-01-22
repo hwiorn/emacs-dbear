@@ -292,16 +292,14 @@
 (defun dbear-browser--insert-procedures-group (schema)
   "Insert procedures group for SCHEMA entity."
   (let ((procedures (dbear-schema-procedures schema)))
-    (when procedures
-      (magit-insert-section (dbear-browser-procedures-section)
-        (magit-insert-heading
-          (format "    %s Procedures (%d)\n"
-                  (propertize dbear-icon-procedure 'face 'dbear-procedure-name)
-                  (length procedures)))
-        (dolist (proc procedures)
-          (dbear-browser--insert-procedure proc))))))
-    (insert "    ")
-    (insert (propertize "(none)\n" 'face 'dbear-info))))
+    (if procedures
+        (magit-insert-section (dbear-browser-procedures-section)
+          (magit-insert-heading
+            (format "    %s Procedures (%d)\n"
+                    (propertize dbear-icon-procedure 'face 'dbear-procedure-name)
+                    (length procedures)))
+          (dolist (proc procedures)
+            (dbear-browser--insert-procedure proc))))))
 
 (defun dbear-browser--insert-table (table)
   "Insert a table entry for TABLE entity."
