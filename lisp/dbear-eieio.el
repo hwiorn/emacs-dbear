@@ -437,6 +437,181 @@
              :documentation "JDBC SQL type code."))
   "Represents a database data type.")
 
+;;; Extension (PostgreSQL specific)
+
+(defclass dbear-extension (dbear-entity)
+  ((version :initarg :version
+            :type (or null string)
+            :initform nil
+            :accessor dbear-extension-version
+            :documentation "Extension version.")
+   (schema :initarg :schema
+           :type (or null string)
+           :initform nil
+           :accessor dbear-extension-schema
+           :documentation "Schema where extension is installed.")
+   (description :initarg :description
+                :type (or null string)
+                :initform nil
+                :accessor dbear-extension-description
+                :documentation "Extension description."))
+  "Represents a database extension (PostgreSQL).")
+
+;;; Role (User/Role)
+
+(defclass dbear-role (dbear-entity)
+  ((superuser-p :initarg :superuser-p
+                :type boolean
+                :initform nil
+                :accessor dbear-role-superuser-p
+                :documentation "Whether role is a superuser.")
+   (can-login-p :initarg :can-login-p
+                :type boolean
+                :initform nil
+                :accessor dbear-role-can-login-p
+                :documentation "Whether role can login.")
+   (create-db-p :initarg :create-db-p
+                :type boolean
+                :initform nil
+                :accessor dbear-role-create-db-p
+                :documentation "Whether role can create databases.")
+   (create-role-p :initarg :create-role-p
+                  :type boolean
+                  :initform nil
+                  :accessor dbear-role-create-role-p
+                  :documentation "Whether role can create other roles.")
+   (inherit-p :initarg :inherit-p
+              :type boolean
+              :initform t
+              :accessor dbear-role-inherit-p
+              :documentation "Whether role inherits privileges.")
+   (connection-limit :initarg :connection-limit
+                     :type (or null integer)
+                     :initform nil
+                     :accessor dbear-role-connection-limit
+                     :documentation "Connection limit (-1 = unlimited).")
+   (valid-until :initarg :valid-until
+                :type (or null string)
+                :initform nil
+                :accessor dbear-role-valid-until
+                :documentation "Password expiration timestamp."))
+  "Represents a database role/user.")
+
+;;; Tablespace
+
+(defclass dbear-tablespace (dbear-entity)
+  ((location :initarg :location
+             :type (or null string)
+             :initform nil
+             :accessor dbear-tablespace-location
+             :documentation "Filesystem location.")
+   (owner :initarg :owner
+          :type (or null string)
+          :initform nil
+          :accessor dbear-tablespace-owner
+          :documentation "Tablespace owner.")
+   (size :initarg :size
+         :type (or null integer)
+         :initform nil
+         :accessor dbear-tablespace-size
+         :documentation "Size in bytes."))
+  "Represents a database tablespace.")
+
+;;; Session (Active Connection)
+
+(defclass dbear-session (dbear-entity)
+  ((pid :initarg :pid
+        :type (or null integer)
+        :initform nil
+        :accessor dbear-session-pid
+        :documentation "Process ID.")
+   (user :initarg :user
+         :type (or null string)
+         :initform nil
+         :accessor dbear-session-user
+         :documentation "Connected user.")
+   (database :initarg :database
+             :type (or null string)
+             :initform nil
+             :accessor dbear-session-database
+             :documentation "Connected database.")
+   (client-addr :initarg :client-addr
+                :type (or null string)
+                :initform nil
+                :accessor dbear-session-client-addr
+                :documentation "Client IP address.")
+   (state :initarg :state
+          :type (or null string)
+          :initform nil
+          :accessor dbear-session-state
+          :documentation "Session state (active, idle, etc.).")
+   (query :initarg :query
+          :type (or null string)
+          :initform nil
+          :accessor dbear-session-query
+          :documentation "Current query.")
+   (query-start :initarg :query-start
+                :type (or null string)
+                :initform nil
+                :accessor dbear-session-query-start
+                :documentation "Query start timestamp.")
+   (backend-start :initarg :backend-start
+                  :type (or null string)
+                  :initform nil
+                  :accessor dbear-session-backend-start
+                  :documentation "Backend start timestamp."))
+  "Represents an active database session.")
+
+;;; Lock
+
+(defclass dbear-lock (dbear-entity)
+  ((pid :initarg :pid
+        :type (or null integer)
+        :initform nil
+        :accessor dbear-lock-pid
+        :documentation "Process ID holding the lock.")
+   (lock-type :initarg :lock-type
+              :type (or null string)
+              :initform nil
+              :accessor dbear-lock-type
+              :documentation "Lock type (relation, tuple, etc.).")
+   (mode :initarg :mode
+         :type (or null string)
+         :initform nil
+         :accessor dbear-lock-mode
+         :documentation "Lock mode (AccessShareLock, etc.).")
+   (granted-p :initarg :granted-p
+              :type boolean
+              :initform nil
+              :accessor dbear-lock-granted-p
+              :documentation "Whether lock is granted.")
+   (relation :initarg :relation
+             :type (or null string)
+             :initform nil
+             :accessor dbear-lock-relation
+             :documentation "Locked relation name.")
+   (waiting-p :initarg :waiting-p
+              :type boolean
+              :initform nil
+              :accessor dbear-lock-waiting-p
+              :documentation "Whether waiting for lock."))
+  "Represents a database lock.")
+
+;;; Category (Virtual container for tree grouping)
+
+(defclass dbear-category (dbear-entity)
+  ((category-type :initarg :category-type
+                  :type symbol
+                  :initform 'generic
+                  :accessor dbear-category-type
+                  :documentation "Category type: tables, views, procedures, etc.")
+   (items :initarg :items
+          :type list
+          :initform nil
+          :accessor dbear-category-items
+          :documentation "List of items in this category."))
+  "Virtual container for grouping entities in tree view.")
+
 ;;; Entity Actions (CRUD Interface)
 
 (cl-defgeneric dbear-entity-load-children (entity)
@@ -887,6 +1062,139 @@
   "Sequences have no children."
   nil)
 
+(cl-defmethod dbear-entity-load-children ((_entity dbear-extension))
+  "Extensions have no children."
+  nil)
+
+(cl-defmethod dbear-entity-load-children ((_entity dbear-role))
+  "Roles have no children."
+  nil)
+
+(cl-defmethod dbear-entity-load-children ((_entity dbear-tablespace))
+  "Tablespaces have no children."
+  nil)
+
+(cl-defmethod dbear-entity-load-children ((_entity dbear-session))
+  "Sessions have no children."
+  nil)
+
+(cl-defmethod dbear-entity-load-children ((_entity dbear-lock))
+  "Locks have no children."
+  nil)
+
+(cl-defmethod dbear-entity-load-children ((category dbear-category))
+  "Load items for CATEGORY based on its type."
+  (require 'dbear-core)
+  (let* ((conn (dbear-entity-connection category))
+         (conn-id (dbear-connection-id conn))
+         (category-type (dbear-category-type category)))
+    (pcase category-type
+      ('extensions
+       (dbear-core-metadata
+        conn-id "extensions"
+        :callback
+        (lambda (response)
+          (let* ((data (alist-get 'data response))
+                 (ext-list (alist-get 'extensions data))
+                 (extensions nil))
+            (dolist (ext-data ext-list)
+              (let ((ext-name (alist-get 'name ext-data))
+                    (version (alist-get 'version ext-data)))
+                (push (dbear-make-extension ext-name category
+                                            :version version)
+                      extensions)))
+            (setf (dbear-category-items category) (nreverse extensions))
+            (setf (dbear-entity-loaded-p category) t)))
+        :error-callback
+        (lambda (err)
+          (message "Failed to load extensions: %s" err))))
+      ('roles
+       (dbear-core-metadata
+        conn-id "roles"
+        :callback
+        (lambda (response)
+          (let* ((data (alist-get 'data response))
+                 (role-list (alist-get 'roles data))
+                 (roles nil))
+            (dolist (role-data role-list)
+              (let ((role-name (alist-get 'name role-data))
+                    (superuser (alist-get 'superuser role-data))
+                    (can-login (alist-get 'can_login role-data)))
+                (push (dbear-make-role role-name category
+                                       :superuser-p superuser
+                                       :can-login-p can-login)
+                      roles)))
+            (setf (dbear-category-items category) (nreverse roles))
+            (setf (dbear-entity-loaded-p category) t)))
+        :error-callback
+        (lambda (err)
+          (message "Failed to load roles: %s" err))))
+      ('tablespaces
+       (dbear-core-metadata
+        conn-id "tablespaces"
+        :callback
+        (lambda (response)
+          (let* ((data (alist-get 'data response))
+                 (ts-list (alist-get 'tablespaces data))
+                 (tablespaces nil))
+            (dolist (ts-data ts-list)
+              (let ((ts-name (alist-get 'name ts-data))
+                    (location (alist-get 'location ts-data)))
+                (push (dbear-make-tablespace ts-name category
+                                             :location location)
+                      tablespaces)))
+            (setf (dbear-category-items category) (nreverse tablespaces))
+            (setf (dbear-entity-loaded-p category) t)))
+        :error-callback
+        (lambda (err)
+          (message "Failed to load tablespaces: %s" err))))
+      ('sessions
+       (dbear-core-metadata
+        conn-id "sessions"
+        :callback
+        (lambda (response)
+          (let* ((data (alist-get 'data response))
+                 (session-list (alist-get 'sessions data))
+                 (sessions nil))
+            (dolist (sess-data session-list)
+              (let ((pid (alist-get 'pid sess-data))
+                    (user (alist-get 'user sess-data))
+                    (state (alist-get 'state sess-data)))
+                (push (dbear-make-session (format "PID %d" pid) category
+                                          :pid pid
+                                          :user user
+                                          :state state)
+                      sessions)))
+            (setf (dbear-category-items category) (nreverse sessions))
+            (setf (dbear-entity-loaded-p category) t)))
+        :error-callback
+        (lambda (err)
+          (message "Failed to load sessions: %s" err))))
+      ('locks
+       (dbear-core-metadata
+        conn-id "locks"
+        :callback
+        (lambda (response)
+          (let* ((data (alist-get 'data response))
+                 (lock-list (alist-get 'locks data))
+                 (locks nil))
+            (dolist (lock-data lock-list)
+              (let ((pid (alist-get 'pid lock-data))
+                    (lock-type (alist-get 'type lock-data))
+                    (mode (alist-get 'mode lock-data)))
+                (push (dbear-make-lock (format "PID %d - %s" pid mode) category
+                                       :pid pid
+                                       :lock-type lock-type
+                                       :mode mode)
+                      locks)))
+            (setf (dbear-category-items category) (nreverse locks))
+            (setf (dbear-entity-loaded-p category) t)))
+        :error-callback
+        (lambda (err)
+          (message "Failed to load locks: %s" err))))
+      (_
+       (setf (dbear-entity-loaded-p category) t)))))
+
 ;; Default refresh: just reload children
 
 (cl-defmethod dbear-entity-refresh ((entity dbear-entity))
@@ -935,6 +1243,49 @@
 (defun dbear-make-sequence (name parent &rest args)
   "Create a new sequence with NAME under PARENT schema."
   (apply #'make-instance 'dbear-sequence :name name :parent parent args))
+
+(defun dbear-make-extension (name parent &rest args)
+  "Create a new extension with NAME under PARENT."
+  (apply #'make-instance 'dbear-extension :name name :parent parent args))
+
+(defun dbear-make-role (name parent &rest args)
+  "Create a new role with NAME under PARENT."
+  (apply #'make-instance 'dbear-role :name name :parent parent args))
+
+(defun dbear-make-tablespace (name parent &rest args)
+  "Create a new tablespace with NAME under PARENT."
+  (apply #'make-instance 'dbear-tablespace :name name :parent parent args))
+
+(defun dbear-make-session (name parent &rest args)
+  "Create a new session with NAME under PARENT."
+  (apply #'make-instance 'dbear-session :name name :parent parent args))
+
+(defun dbear-make-lock (name parent &rest args)
+  "Create a new lock with NAME under PARENT."
+  (apply #'make-instance 'dbear-lock :name name :parent parent args))
+
+(defun dbear-make-category (category-type parent &rest args)
+  "Create a new category of CATEGORY-TYPE under PARENT."
+  (let ((name (pcase category-type
+                ('tables "Tables")
+                ('views "Views")
+                ('procedures "Procedures")
+                ('functions "Functions")
+                ('sequences "Sequences")
+                ('triggers "Triggers")
+                ('indexes "Indexes")
+                ('constraints "Constraints")
+                ('extensions "Extensions")
+                ('roles "Roles")
+                ('tablespaces "Tablespaces")
+                ('sessions "Sessions")
+                ('locks "Locks")
+                (_ (symbol-name category-type)))))
+    (apply #'make-instance 'dbear-category
+           :name name
+           :category-type category-type
+           :parent parent
+           args)))
 
 (provide 'dbear-eieio)
 ;;; dbear-eieio.el ends here

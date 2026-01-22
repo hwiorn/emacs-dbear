@@ -305,22 +305,20 @@ public class ThriftRequestHandler {
         String metadataType = request.getMetadataType();
         String schema = request.getSchema();
         String table = request.getTable();
+        String catalog = null;
 
         ConnectionContext ctx = connectionRegistry.getContext(connectionId);
         if (ctx == null) {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId, null);
         }
 
-        DatabaseMetaData dbMeta = ctx.connection().getMetaData();
-        ResultSet rs = switch (metadataType) {
-            case "schemas" -> dbMeta.getSchemas();
-            case "tables" -> dbMeta.getTables(null, schema, "%", new String[]{"TABLE", "VIEW"});
-            case "columns" -> dbMeta.getColumns(null, schema, table, "%");
-            case "primary_keys" -> dbMeta.getPrimaryKeys(null, schema, table);
-            case "foreign_keys" -> dbMeta.getImportedKeys(null, schema, table);
-            case "indexes" -> dbMeta.getIndexInfo(null, schema, table, false, false);
-            default -> throw createException("INVALID_METADATA_TYPE", "Unknown metadata type: " + metadataType, null);
-        };
+        Connection conn = ctx.connection();
+        DatabaseMetaData dbMeta = conn.getMetaData();
+        
+        ResultSet rs = getMetadataResultSet(dbMeta, conn, metadataType, catalog, schema, table);
+        if (rs == null) {
+            throw createException("INVALID_METADATA_TYPE", "Unknown metadata type: " + metadataType, null);
+        }
 
         String cursorId = UUID.randomUUID().toString();
         QueryResultData queryResult = buildQueryResultData(rs, 1000, cursorId);
@@ -330,6 +328,304 @@ public class ThriftRequestHandler {
         result.setConnectionId(connectionId);
         result.setQueryResult(queryResult);
         return result;
+    }
+
+    private ResultSet getMetadataResultSet(DatabaseMetaData dbMeta, Connection conn, 
+            String metadataType, String catalog, String schema, String table) throws SQLException {
+        return switch (metadataType) {
+            case "catalogs" -> dbMeta.getCatalogs();
+            case "schemas" -> dbMeta.getSchemas(catalog, schema != null ? schema : "%");
+            case "tables" -> dbMeta.getTables(catalog, schema, "%", new String[]{"TABLE"});
+            case "views" -> dbMeta.getTables(catalog, schema, "%", new String[]{"VIEW"});
+            case "materialized_views" -> dbMeta.getTables(catalog, schema, "%", new String[]{"MATERIALIZED VIEW"});
+            case "system_tables" -> dbMeta.getTables(catalog, schema, "%", new String[]{"SYSTEM TABLE"});
+            case "all_tables" -> dbMeta.getTables(catalog, schema, "%", null);
+            case "columns" -> dbMeta.getColumns(catalog, schema, table, "%");
+            case "primary_keys" -> dbMeta.getPrimaryKeys(catalog, schema, table);
+            case "foreign_keys" -> dbMeta.getImportedKeys(catalog, schema, table);
+            case "exported_keys" -> dbMeta.getExportedKeys(catalog, schema, table);
+            case "indexes" -> dbMeta.getIndexInfo(catalog, schema, table, false, false);
+            case "unique_indexes" -> dbMeta.getIndexInfo(catalog, schema, table, true, false);
+            case "procedures" -> dbMeta.getProcedures(catalog, schema, "%");
+            case "procedure_columns" -> dbMeta.getProcedureColumns(catalog, schema, table, "%");
+            case "functions" -> dbMeta.getFunctions(catalog, schema, "%");
+            case "function_columns" -> dbMeta.getFunctionColumns(catalog, schema, table, "%");
+            case "table_types" -> dbMeta.getTableTypes();
+            case "type_info" -> dbMeta.getTypeInfo();
+            case "udts" -> dbMeta.getUDTs(catalog, schema, "%", null);
+            case "super_types" -> dbMeta.getSuperTypes(catalog, schema, "%");
+            case "super_tables" -> dbMeta.getSuperTables(catalog, schema, "%");
+            case "table_privileges" -> dbMeta.getTablePrivileges(catalog, schema, table != null ? table : "%");
+            case "column_privileges" -> dbMeta.getColumnPrivileges(catalog, schema, table, "%");
+            case "best_row_identifier" -> dbMeta.getBestRowIdentifier(catalog, schema, table, DatabaseMetaData.bestRowSession, true);
+            case "version_columns" -> dbMeta.getVersionColumns(catalog, schema, table);
+            case "cross_reference" -> {
+                String[] parts = table != null ? table.split("\\.") : new String[]{null, null};
+                yield dbMeta.getCrossReference(catalog, schema, parts[0], catalog, schema, parts.length > 1 ? parts[1] : null);
+            }
+            case "triggers" -> getTriggersResultSet(conn, catalog, schema, table);
+            case "sequences" -> getSequencesResultSet(conn, catalog, schema);
+            case "extensions" -> getExtensionsResultSet(conn);
+            case "roles" -> getRolesResultSet(conn);
+            case "tablespaces" -> getTablespacesResultSet(conn);
+            case "sessions" -> getSessionsResultSet(conn);
+            case "locks" -> getLocksResultSet(conn);
+            case "database_info" -> getDatabaseInfoResultSet(dbMeta);
+            default -> null;
+        };
+    }
+
+    private ResultSet getTriggersResultSet(Connection conn, String catalog, String schema, String table) throws SQLException {
+        String dbProduct = conn.getMetaData().getDatabaseProductName().toLowerCase();
+        String sql;
+        
+        if (dbProduct.contains("postgresql")) {
+            sql = """
+                SELECT trigger_name, event_manipulation, event_object_schema, event_object_table,
+                       action_statement, action_timing, action_orientation
+                FROM information_schema.triggers
+                WHERE event_object_schema = COALESCE(?, current_schema())
+                """ + (table != null ? "AND event_object_table = ?" : "");
+        } else if (dbProduct.contains("mysql") || dbProduct.contains("mariadb")) {
+            sql = """
+                SELECT TRIGGER_NAME, EVENT_MANIPULATION, EVENT_OBJECT_SCHEMA, EVENT_OBJECT_TABLE,
+                       ACTION_STATEMENT, ACTION_TIMING, ACTION_ORIENTATION
+                FROM information_schema.TRIGGERS
+                WHERE EVENT_OBJECT_SCHEMA = COALESCE(?, DATABASE())
+                """ + (table != null ? "AND EVENT_OBJECT_TABLE = ?" : "");
+        } else if (dbProduct.contains("microsoft") || dbProduct.contains("sql server")) {
+            sql = """
+                SELECT t.name AS trigger_name, 
+                       CASE WHEN te.type_desc LIKE '%INSERT%' THEN 'INSERT'
+                            WHEN te.type_desc LIKE '%UPDATE%' THEN 'UPDATE'
+                            WHEN te.type_desc LIKE '%DELETE%' THEN 'DELETE' END AS event_manipulation,
+                       SCHEMA_NAME(o.schema_id) AS event_object_schema,
+                       o.name AS event_object_table,
+                       OBJECT_DEFINITION(t.object_id) AS action_statement,
+                       CASE WHEN t.is_instead_of_trigger = 1 THEN 'INSTEAD OF' ELSE 'AFTER' END AS action_timing
+                FROM sys.triggers t
+                JOIN sys.trigger_events te ON t.object_id = te.object_id
+                JOIN sys.objects o ON t.parent_id = o.object_id
+                WHERE SCHEMA_NAME(o.schema_id) = COALESCE(?, SCHEMA_NAME())
+                """ + (table != null ? "AND o.name = ?" : "");
+        } else {
+            return createEmptyResultSet("TRIGGER_NAME", "EVENT_MANIPULATION", "EVENT_OBJECT_SCHEMA", 
+                    "EVENT_OBJECT_TABLE", "ACTION_STATEMENT", "ACTION_TIMING");
+        }
+        
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, schema);
+        if (table != null) {
+            stmt.setString(2, table);
+        }
+        return stmt.executeQuery();
+    }
+
+    private ResultSet getSequencesResultSet(Connection conn, String catalog, String schema) throws SQLException {
+        String dbProduct = conn.getMetaData().getDatabaseProductName().toLowerCase();
+        String sql;
+        
+        if (dbProduct.contains("postgresql")) {
+            sql = """
+                SELECT sequence_name, sequence_schema, data_type, start_value, minimum_value, 
+                       maximum_value, increment, cycle_option
+                FROM information_schema.sequences
+                WHERE sequence_schema = COALESCE(?, current_schema())
+                """;
+        } else if (dbProduct.contains("oracle")) {
+            sql = """
+                SELECT sequence_name, sequence_owner AS sequence_schema, 
+                       min_value AS minimum_value, max_value AS maximum_value,
+                       increment_by AS increment, cycle_flag AS cycle_option, last_number
+                FROM all_sequences
+                WHERE sequence_owner = COALESCE(?, USER)
+                """;
+        } else if (dbProduct.contains("microsoft") || dbProduct.contains("sql server")) {
+            sql = """
+                SELECT name AS sequence_name, SCHEMA_NAME(schema_id) AS sequence_schema,
+                       TYPE_NAME(system_type_id) AS data_type,
+                       start_value, minimum_value, maximum_value, increment, is_cycling AS cycle_option
+                FROM sys.sequences
+                WHERE SCHEMA_NAME(schema_id) = COALESCE(?, SCHEMA_NAME())
+                """;
+        } else {
+            return createEmptyResultSet("SEQUENCE_NAME", "SEQUENCE_SCHEMA", "DATA_TYPE", 
+                    "START_VALUE", "MINIMUM_VALUE", "MAXIMUM_VALUE", "INCREMENT");
+        }
+        
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, schema);
+        return stmt.executeQuery();
+    }
+
+    private ResultSet getExtensionsResultSet(Connection conn) throws SQLException {
+        String dbProduct = conn.getMetaData().getDatabaseProductName().toLowerCase();
+        
+        if (dbProduct.contains("postgresql")) {
+            String sql = """
+                SELECT extname AS extension_name, extversion AS version, 
+                       n.nspname AS schema_name, extrelocatable AS relocatable
+                FROM pg_extension e
+                JOIN pg_namespace n ON e.extnamespace = n.oid
+                ORDER BY extname
+                """;
+            return conn.createStatement().executeQuery(sql);
+        }
+        
+        return createEmptyResultSet("EXTENSION_NAME", "VERSION", "SCHEMA_NAME", "RELOCATABLE");
+    }
+
+    private ResultSet getRolesResultSet(Connection conn) throws SQLException {
+        String dbProduct = conn.getMetaData().getDatabaseProductName().toLowerCase();
+        String sql;
+        
+        if (dbProduct.contains("postgresql")) {
+            sql = """
+                SELECT rolname AS role_name, rolsuper AS is_superuser, rolcreatedb AS can_create_db,
+                       rolcreaterole AS can_create_role, rolcanlogin AS can_login,
+                       rolreplication AS is_replication, rolconnlimit AS connection_limit
+                FROM pg_roles
+                ORDER BY rolname
+                """;
+        } else if (dbProduct.contains("mysql") || dbProduct.contains("mariadb")) {
+            sql = """
+                SELECT User AS role_name, Host, 
+                       IF(Super_priv='Y', true, false) AS is_superuser,
+                       IF(Create_priv='Y', true, false) AS can_create_db
+                FROM mysql.user
+                ORDER BY User
+                """;
+        } else if (dbProduct.contains("microsoft") || dbProduct.contains("sql server")) {
+            sql = """
+                SELECT name AS role_name, type_desc AS role_type,
+                       is_disabled, create_date, modify_date
+                FROM sys.server_principals
+                WHERE type IN ('S', 'U', 'G', 'R')
+                ORDER BY name
+                """;
+        } else {
+            return createEmptyResultSet("ROLE_NAME", "IS_SUPERUSER", "CAN_CREATE_DB", "CAN_LOGIN");
+        }
+        
+        return conn.createStatement().executeQuery(sql);
+    }
+
+    private ResultSet getTablespacesResultSet(Connection conn) throws SQLException {
+        String dbProduct = conn.getMetaData().getDatabaseProductName().toLowerCase();
+        String sql;
+        
+        if (dbProduct.contains("postgresql")) {
+            sql = """
+                SELECT spcname AS tablespace_name, pg_tablespace_location(oid) AS location,
+                       pg_size_pretty(pg_tablespace_size(spcname)) AS size,
+                       spcowner::regrole AS owner
+                FROM pg_tablespace
+                ORDER BY spcname
+                """;
+        } else if (dbProduct.contains("oracle")) {
+            sql = """
+                SELECT tablespace_name, status, contents, logging, 
+                       extent_management, segment_space_management
+                FROM dba_tablespaces
+                ORDER BY tablespace_name
+                """;
+        } else {
+            return createEmptyResultSet("TABLESPACE_NAME", "LOCATION", "SIZE", "OWNER");
+        }
+        
+        return conn.createStatement().executeQuery(sql);
+    }
+
+    private ResultSet getSessionsResultSet(Connection conn) throws SQLException {
+        String dbProduct = conn.getMetaData().getDatabaseProductName().toLowerCase();
+        String sql;
+        
+        if (dbProduct.contains("postgresql")) {
+            sql = """
+                SELECT pid, usename AS username, datname AS database_name, 
+                       client_addr, client_port, backend_start, state, query,
+                       wait_event_type, wait_event
+                FROM pg_stat_activity
+                WHERE pid <> pg_backend_pid()
+                ORDER BY backend_start DESC
+                """;
+        } else if (dbProduct.contains("mysql") || dbProduct.contains("mariadb")) {
+            sql = "SHOW FULL PROCESSLIST";
+        } else if (dbProduct.contains("microsoft") || dbProduct.contains("sql server")) {
+            sql = """
+                SELECT session_id, login_name, host_name, program_name,
+                       status, cpu_time, memory_usage, login_time
+                FROM sys.dm_exec_sessions
+                WHERE is_user_process = 1
+                ORDER BY login_time DESC
+                """;
+        } else {
+            return createEmptyResultSet("SESSION_ID", "USERNAME", "DATABASE_NAME", "STATE", "QUERY");
+        }
+        
+        return conn.createStatement().executeQuery(sql);
+    }
+
+    private ResultSet getLocksResultSet(Connection conn) throws SQLException {
+        String dbProduct = conn.getMetaData().getDatabaseProductName().toLowerCase();
+        String sql;
+        
+        if (dbProduct.contains("postgresql")) {
+            sql = """
+                SELECT l.pid, l.locktype, l.mode, l.granted,
+                       d.datname AS database_name, c.relname AS relation_name,
+                       a.usename AS username, a.query
+                FROM pg_locks l
+                LEFT JOIN pg_database d ON l.database = d.oid
+                LEFT JOIN pg_class c ON l.relation = c.oid
+                LEFT JOIN pg_stat_activity a ON l.pid = a.pid
+                WHERE l.pid <> pg_backend_pid()
+                ORDER BY l.pid
+                """;
+        } else if (dbProduct.contains("mysql") || dbProduct.contains("mariadb")) {
+            sql = """
+                SELECT r.trx_id, r.trx_mysql_thread_id AS pid, r.trx_state,
+                       r.trx_tables_locked, r.trx_rows_locked, r.trx_query
+                FROM information_schema.innodb_trx r
+                ORDER BY r.trx_started
+                """;
+        } else if (dbProduct.contains("microsoft") || dbProduct.contains("sql server")) {
+            sql = """
+                SELECT request_session_id AS pid, resource_type, resource_database_id,
+                       resource_associated_entity_id, request_mode, request_status
+                FROM sys.dm_tran_locks
+                WHERE request_session_id <> @@SPID
+                ORDER BY request_session_id
+                """;
+        } else {
+            return createEmptyResultSet("PID", "LOCK_TYPE", "MODE", "GRANTED", "RELATION_NAME");
+        }
+        
+        return conn.createStatement().executeQuery(sql);
+    }
+
+    private ResultSet getDatabaseInfoResultSet(DatabaseMetaData dbMeta) throws SQLException {
+        List<String[]> rows = new ArrayList<>();
+        rows.add(new String[]{"Database Product Name", dbMeta.getDatabaseProductName()});
+        rows.add(new String[]{"Database Product Version", dbMeta.getDatabaseProductVersion()});
+        rows.add(new String[]{"Driver Name", dbMeta.getDriverName()});
+        rows.add(new String[]{"Driver Version", dbMeta.getDriverVersion()});
+        rows.add(new String[]{"JDBC Major Version", String.valueOf(dbMeta.getJDBCMajorVersion())});
+        rows.add(new String[]{"JDBC Minor Version", String.valueOf(dbMeta.getJDBCMinorVersion())});
+        rows.add(new String[]{"URL", dbMeta.getURL()});
+        rows.add(new String[]{"User Name", dbMeta.getUserName()});
+        rows.add(new String[]{"Read Only", String.valueOf(dbMeta.isReadOnly())});
+        rows.add(new String[]{"Supports Transactions", String.valueOf(dbMeta.supportsTransactions())});
+        rows.add(new String[]{"Supports Batch Updates", String.valueOf(dbMeta.supportsBatchUpdates())});
+        rows.add(new String[]{"Max Connections", String.valueOf(dbMeta.getMaxConnections())});
+        rows.add(new String[]{"Max Table Name Length", String.valueOf(dbMeta.getMaxTableNameLength())});
+        rows.add(new String[]{"Max Column Name Length", String.valueOf(dbMeta.getMaxColumnNameLength())});
+        
+        return new SimpleResultSet(new String[]{"PROPERTY", "VALUE"}, rows);
+    }
+
+    private ResultSet createEmptyResultSet(String... columnNames) {
+        return new SimpleResultSet(columnNames, new ArrayList<>());
     }
 
     private QueryResultData buildQueryResultData(ResultSet rs, int fetchSize, String cursorId) throws SQLException {

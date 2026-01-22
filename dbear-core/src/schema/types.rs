@@ -60,6 +60,164 @@ pub struct ColumnInfo {
     pub comment: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IndexInfo {
+    pub name: String,
+    pub table_name: String,
+    pub schema: Option<String>,
+    pub is_unique: bool,
+    pub is_primary: bool,
+    pub index_type: Option<String>,
+    pub columns: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConstraintInfo {
+    pub name: String,
+    pub table_name: String,
+    pub schema: Option<String>,
+    pub constraint_type: ConstraintType,
+    pub columns: Vec<String>,
+    pub ref_table: Option<String>,
+    pub ref_columns: Vec<String>,
+    pub check_clause: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConstraintType {
+    PrimaryKey,
+    ForeignKey,
+    Unique,
+    Check,
+    Unknown,
+}
+
+impl ConstraintType {
+    pub fn from_str(s: &str) -> Self {
+        match s.to_uppercase().as_str() {
+            "PRIMARY KEY" | "P" => ConstraintType::PrimaryKey,
+            "FOREIGN KEY" | "F" | "R" => ConstraintType::ForeignKey,
+            "UNIQUE" | "U" => ConstraintType::Unique,
+            "CHECK" | "C" => ConstraintType::Check,
+            _ => ConstraintType::Unknown,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TriggerInfo {
+    pub name: String,
+    pub table_name: String,
+    pub schema: Option<String>,
+    pub event: String,
+    pub timing: String,
+    pub definition: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcedureInfo {
+    pub name: String,
+    pub schema: Option<String>,
+    pub procedure_type: ProcedureType,
+    pub return_type: Option<String>,
+    pub definition: Option<String>,
+    pub parameters: Vec<ParameterInfo>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProcedureType {
+    Procedure,
+    Function,
+    Unknown,
+}
+
+impl ProcedureType {
+    pub fn from_str(s: &str) -> Self {
+        match s.to_uppercase().as_str() {
+            "PROCEDURE" => ProcedureType::Procedure,
+            "FUNCTION" => ProcedureType::Function,
+            _ => ProcedureType::Unknown,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ParameterInfo {
+    pub name: String,
+    pub data_type: String,
+    pub mode: ParameterMode,
+    pub ordinal_position: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParameterMode {
+    In,
+    Out,
+    InOut,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SequenceInfo {
+    pub name: String,
+    pub schema: Option<String>,
+    pub data_type: Option<String>,
+    pub start_value: Option<i64>,
+    pub min_value: Option<i64>,
+    pub max_value: Option<i64>,
+    pub increment: Option<i64>,
+    pub is_cyclic: bool,
+    pub current_value: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtensionInfo {
+    pub name: String,
+    pub version: Option<String>,
+    pub schema: Option<String>,
+    pub relocatable: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoleInfo {
+    pub name: String,
+    pub is_superuser: bool,
+    pub can_create_db: bool,
+    pub can_create_role: bool,
+    pub can_login: bool,
+    pub is_replication: bool,
+    pub connection_limit: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TablespaceInfo {
+    pub name: String,
+    pub location: Option<String>,
+    pub size: Option<String>,
+    pub owner: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionInfo {
+    pub pid: i64,
+    pub username: Option<String>,
+    pub database: Option<String>,
+    pub client_addr: Option<String>,
+    pub state: Option<String>,
+    pub query: Option<String>,
+    pub backend_start: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LockInfo {
+    pub pid: i64,
+    pub lock_type: Option<String>,
+    pub mode: Option<String>,
+    pub granted: bool,
+    pub relation_name: Option<String>,
+    pub database: Option<String>,
+}
+
 impl TableInfo {
     pub fn qualified_name(&self) -> String {
         match (&self.catalog, &self.schema) {
