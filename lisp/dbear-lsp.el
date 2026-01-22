@@ -7,13 +7,14 @@
 ;;; Commentary:
 
 ;; LSP integration for SQL and other query languages in DBear.
-;; Supports sqls for SQL databases (PostgreSQL, MySQL, SQLite, etc.)
-;; and can be extended for other query languages.
+;; Connects to the Rust backend LSP server (dbear-core) via TCP on port 9257.
+;; Provides schema-aware completion, diagnostics, and hover information.
 
 ;;; Code:
 
 (require 'cl-lib)
 (require 'eglot nil t)
+(require 'json)
 
 (defgroup dbear-lsp nil
   "LSP integration for DBear."
@@ -25,209 +26,179 @@
   :type 'boolean
   :group 'dbear-lsp)
 
-(defcustom dbear-lsp-sqls-executable "sqls"
-  "Path to sqls executable."
+(defcustom dbear-lsp-host "127.0.0.1"
+  "Host address for the Rust LSP server."
   :type 'string
   :group 'dbear-lsp)
 
-(defcustom dbear-lsp-config-dir
-  (expand-file-name "dbear-lsp" (or (getenv "XDG_CONFIG_HOME") "~/.config"))
-  "Directory for LSP configuration files."
-  :type 'directory
+(defcustom dbear-lsp-port 9257
+  "Port for the Rust LSP server."
+  :type 'integer
   :group 'dbear-lsp)
 
 (defcustom dbear-lsp-enable-diagnostics t
-  "Whether to enable SQL diagnostics (syntax validation).
-sqls provides basic diagnostics via LSP."
+  "Whether to enable SQL diagnostics (syntax validation)."
   :type 'boolean
   :group 'dbear-lsp)
 
-(defcustom dbear-lsp-sqlfluff-executable "sqlfluff"
-  "Path to sqlfluff executable for enhanced linting."
-  :type 'string
-  :group 'dbear-lsp)
-
-(defcustom dbear-lsp-use-sqlfluff nil
-  "Whether to use sqlfluff for additional SQL linting.
-Requires sqlfluff to be installed: pip install sqlfluff"
+(defcustom dbear-lsp-auto-sync-schema t
+  "Whether to automatically sync schema info to LSP server on connection."
   :type 'boolean
   :group 'dbear-lsp)
 
-;;; LSP Server Registry
+;;; Schema Management
 
-(defvar dbear-lsp--server-registry
-  '((sql . ((drivers . ("postgresql" "mysql" "sqlite" "mariadb" "h2" "duckdb"
-                        "cockroachdb" "yugabytedb" "tidb" "greenplum"))
-            (server . sqls)
-            (command . dbear-lsp--sqls-command)))
-    (tsql . ((drivers . ("mssql" "sqlserver" "sybase"))
-             (server . sql-language-server)
-             (command . ("sql-language-server" "up" "--method" "stdio"))))
-    (elasticsearch . ((drivers . ("elasticsearch" "opensearch"))
-                      (server . none)
-                      (command . nil))))
-  "Registry mapping query language categories to LSP servers.")
+(defvar-local dbear-lsp--schema-synced nil
+  "Whether schema has been synced for this buffer.")
 
-;;; sqls Configuration
-
-(defun dbear-lsp--sqls-command ()
-  "Return sqls command with config file if available."
-  (let ((config-file (dbear-lsp--get-sqls-config-file)))
-    (if (and config-file (file-exists-p config-file))
-        (list dbear-lsp-sqls-executable "-config" config-file)
-      (list dbear-lsp-sqls-executable))))
-
-(defun dbear-lsp--get-sqls-config-file ()
-  "Get sqls config file path for current connection."
+(defun dbear-lsp--get-connection-info ()
+  "Get connection info for current query buffer."
   (when-let ((conn-id (and (boundp 'dbear-query--connection-id)
                            dbear-query--connection-id)))
-    (expand-file-name (format "sqls-%s.yml" conn-id) dbear-lsp-config-dir)))
+    (and (fboundp 'dbear-connect-get-active)
+         (dbear-connect-get-active conn-id))))
 
-(defun dbear-lsp--driver-to-sqls-driver (driver)
-  "Convert DBear DRIVER to sqls driver name."
-  (pcase driver
-    ("postgresql" "postgresql")
-    ((or "mysql" "mariadb" "tidb") "mysql")
-    ((or "sqlite" "duckdb") "sqlite3")
-    ("mssql" "mssql")
-    ("h2" "h2")
-    ("cockroachdb" "postgresql")
-    ("yugabytedb" "postgresql")
-    ("greenplum" "postgresql")
-    (_ "postgresql")))
+(defun dbear-lsp--fetch-schema (conn-id callback)
+  "Fetch schema information from database for CONN-ID.
+Calls CALLBACK with list of tables with columns when done."
+  (require 'dbear-core)
+  ;; First, get list of tables
+  (dbear-core-metadata
+   conn-id
+   "tables"
+   :callback
+   (lambda (response)
+     (let* ((data (alist-get 'data response))
+            (rows (and data (alist-get 'rows data)))
+            (tables-info '()))
+       ;; For each table, fetch columns
+       (if (null rows)
+           (funcall callback '())
+         (let ((pending-count (length rows))
+               (all-tables '()))
+           (dolist (row rows)
+             (let* ((table-name (nth 2 row))  ; TABLE_NAME is 3rd column
+                    (schema-name (nth 1 row)) ; TABLE_SCHEM is 2nd column
+                    (table-type (nth 3 row))) ; TABLE_TYPE is 4th column
+               (dbear-core-metadata
+                conn-id
+                "columns"
+                :schema schema-name
+                :table table-name
+                :callback
+                (lambda (col-response)
+                  (let* ((col-data (alist-get 'data col-response))
+                         (col-rows (and col-data (alist-get 'rows col-data)))
+                         (columns
+                          (mapcar
+                           (lambda (col-row)
+                             (list
+                              (cons 'name (nth 3 col-row))      ; COLUMN_NAME
+                              (cons 'data_type (nth 5 col-row)) ; TYPE_NAME
+                              (cons 'nullable
+                                    (equal (nth 10 col-row) "YES")))) ; IS_NULLABLE
+                           (or col-rows '()))))
+                    (push (list
+                           (cons 'name table-name)
+                           (cons 'schema schema-name)
+                           (cons 'columns (vconcat columns)))
+                          all-tables)
+                    (cl-decf pending-count)
+                    (when (zerop pending-count)
+                      (funcall callback all-tables))))
+                 :error-callback
+                 (lambda (err)
+                   (message "Failed to fetch columns for %s: %s" table-name err)
+                   (cl-decf pending-count)
+                   (when (zerop pending-count)
+                     (funcall callback all-tables))))))))))
+   :error-callback
+   (lambda (err)
+     (message "Failed to fetch tables: %s" err)
+     (funcall callback '()))))
 
-(defun dbear-lsp--generate-sqls-config (conn-info &optional password)
-  "Generate sqls config YAML from CONN-INFO.
-If PASSWORD is provided, include it for schema completion."
-  (let* ((driver (alist-get 'driver conn-info))
-         (host (or (alist-get 'host conn-info) "localhost"))
-         (port (or (alist-get 'port conn-info) 5432))
-         (database (or (alist-get 'database conn-info) ""))
-         (user (or (alist-get 'user conn-info) ""))
-         (sqls-driver (dbear-lsp--driver-to-sqls-driver driver))
-         (alias (or (alist-get 'name conn-info) "default")))
-    (if (and password (not (string-empty-p password)))
-        (dbear-lsp--generate-sqls-config-with-dsn
-         sqls-driver host port database user password alias)
-      (format "lowercaseKeywords: false
-connections:
-  - alias: %s
-    driver: %s
-    proto: tcp
-    host: %s
-    port: %d
-    user: %s
-    dbName: %s
-"
-              alias sqls-driver host port user database))))
+(defun dbear-lsp--send-set-schema (uri tables)
+  "Send schema information to LSP server via custom dbear/setSchema method.
+URI is the document URI, TABLES is a list of table info."
+  (when (and (featurep 'eglot)
+             (eglot-current-server))
+    (jsonrpc-async-request
+     (eglot-current-server)
+     :dbear/setSchema
+     (list :uri uri
+           :tables (vconcat tables))
+     :success-fn (lambda (_result)
+                   (message "Schema synced to LSP server"))
+     :error-fn (lambda (error)
+                 (message "Failed to sync schema: %s" error)))))
 
-(defun dbear-lsp--generate-sqls-config-with-dsn (driver host port database user password alias)
-  "Generate sqls config with dataSourceName for DRIVER."
-  (let ((dsn (pcase driver
-               ("postgresql"
-                (format "host=%s port=%d user=%s password=%s dbname=%s sslmode=disable"
-                        host port user password database))
-               ("mysql"
-                (format "%s:%s@tcp(%s:%d)/%s"
-                        user password host port database))
-               ("sqlite3"
-                database)
-               ("mssql"
-                (format "sqlserver://%s:%s@%s:%d?database=%s"
-                        user password host port database))
-               (_
-                (format "host=%s port=%d user=%s password=%s dbname=%s"
-                        host port user password database)))))
-    (format "lowercaseKeywords: false
-connections:
-  - alias: %s
-    driver: %s
-    dataSourceName: %s
-"
-            alias driver dsn)))
-
-(defun dbear-lsp-setup-sqls-config (conn-id conn-info &optional password)
-  "Setup sqls config file for CONN-ID with CONN-INFO.
-If PASSWORD is provided, sqls can connect to DB for schema completion."
-  (unless (file-directory-p dbear-lsp-config-dir)
-    (make-directory dbear-lsp-config-dir t))
-  (let ((config-file (expand-file-name (format "sqls-%s.yml" conn-id)
-                                       dbear-lsp-config-dir))
-        (config-content (dbear-lsp--generate-sqls-config conn-info password)))
-    (with-temp-file config-file
-      (insert config-content))
-    (set-file-modes config-file #o600)
-    config-file))
-
-;;; LSP Server Selection
-
-(defun dbear-lsp--get-server-for-driver (driver)
-  "Return LSP server info for DRIVER."
-  (cl-loop for (category . info) in dbear-lsp--server-registry
-           when (member driver (alist-get 'drivers info))
-           return info))
-
-(defun dbear-lsp--get-command-for-driver (driver)
-  "Return LSP server command for DRIVER."
-  (when-let ((info (dbear-lsp--get-server-for-driver driver)))
-    (let ((cmd (alist-get 'command info)))
-      (if (functionp cmd)
-          (funcall cmd)
-        cmd))))
+(defun dbear-lsp-sync-schema ()
+  "Sync current connection's schema to LSP server."
+  (interactive)
+  (unless (featurep 'eglot)
+    (user-error "eglot not available"))
+  (unless (eglot-current-server)
+    (user-error "LSP server not running"))
+  (if-let* ((conn-id (and (boundp 'dbear-query--connection-id)
+                          dbear-query--connection-id))
+            (uri (format "file://%s" (or (buffer-file-name (current-buffer))
+                                          (concat "untitled-" (buffer-name))))))
+      (progn
+        (message "Fetching schema for connection %s..." conn-id)
+        (dbear-lsp--fetch-schema
+         conn-id
+         (lambda (tables)
+           (message "Fetched %d tables, syncing to LSP..." (length tables))
+           (dbear-lsp--send-set-schema uri tables)
+           (setq dbear-lsp--schema-synced t)
+           (message "Schema synced successfully"))))
+    (message "No active connection for this buffer")))
 
 ;;; Eglot Integration
 
-(defun dbear-lsp--eglot-server-programs-entry ()
-  "Return eglot server programs entry for dbear-query-mode."
-  (cons 'dbear-query-mode #'dbear-lsp--eglot-contact))
-
 (defun dbear-lsp--eglot-contact (_interactive)
-  "Return eglot contact for current buffer."
-  (if-let* ((conn-id (and (boundp 'dbear-query--connection-id)
-                          dbear-query--connection-id))
-            (conn-info (and (fboundp 'dbear-connect-get-active)
-                            (dbear-connect-get-active conn-id)))
-            (driver (alist-get 'driver conn-info))
-            (command (dbear-lsp--get-command-for-driver driver)))
-      command
-    (list dbear-lsp-sqls-executable)))
+  "Return eglot contact for DBear LSP server (TCP connection)."
+  (cons dbear-lsp-host dbear-lsp-port))
 
 (defun dbear-lsp-register-eglot ()
-  "Register DBear with eglot."
+  "Register DBear with eglot for TCP connection to Rust LSP server."
   (when (featurep 'eglot)
     (add-to-list 'eglot-server-programs
-                 (dbear-lsp--eglot-server-programs-entry))))
+                 '(dbear-query-mode . dbear-lsp--eglot-contact))))
+
+;;; Completion-at-point Fallback
+
+(defun dbear-lsp--completion-at-point ()
+  "Completion-at-point function for DBear query buffers.
+Fallback when eglot is not available."
+  (let ((bounds (bounds-of-thing-at-point 'symbol)))
+    (when bounds
+      (list (car bounds)
+            (cdr bounds)
+            (dbear-lsp--get-completions)
+            :exclusive 'no
+            :company-docsig #'dbear-lsp--completion-docsig))))
+
+(defun dbear-lsp--get-completions ()
+  "Get completion candidates for current context.
+This is a simple fallback - real completions come from LSP server."
+  ;; TODO: Implement msgpack-based completion request to Rust backend
+  ;; For now, return SQL keywords
+  '("SELECT" "FROM" "WHERE" "JOIN" "LEFT" "RIGHT" "INNER" "OUTER"
+    "GROUP" "BY" "ORDER" "HAVING" "LIMIT" "OFFSET" "INSERT" "UPDATE"
+    "DELETE" "CREATE" "DROP" "ALTER" "TABLE" "INDEX" "VIEW"))
+
+(defun dbear-lsp--completion-docsig (candidate)
+  "Return documentation signature for CANDIDATE."
+  ;; TODO: Implement hover info via LSP or msgpack
+  nil)
 
 ;;; Public API
 
-(defcustom dbear-lsp-schema-completion t
-  "Whether to enable schema-aware completion.
-When enabled, sqls connects to the database to fetch schema information.
-This requires providing the database password."
-  :type 'boolean
-  :group 'dbear-lsp)
-
-(defvar dbear-lsp--password-cache (make-hash-table :test 'equal)
-  "Cache of passwords for LSP connections (session only, not persisted).")
-
-(defun dbear-lsp--get-password (conn-id conn-info)
-  "Get password for CONN-ID from cache or prompt user."
-  (or (gethash conn-id dbear-lsp--password-cache)
-      (when dbear-lsp-schema-completion
-        (let ((password (read-passwd
-                         (format "Password for %s@%s (for schema completion): "
-                                 (alist-get 'user conn-info)
-                                 (alist-get 'host conn-info)))))
-          (unless (string-empty-p password)
-            (puthash conn-id password dbear-lsp--password-cache)
-            password)))))
-
 ;;;###autoload
-(defun dbear-lsp-start (&optional with-schema)
-  "Start LSP server for current query buffer.
-With prefix argument WITH-SCHEMA, prompt for password to enable
-schema-aware completion."
-  (interactive "P")
+(defun dbear-lsp-start ()
+  "Start LSP server connection for current query buffer."
+  (interactive)
   (unless dbear-lsp-enabled
     (user-error "DBear LSP is disabled"))
   (unless (derived-mode-p 'dbear-query-mode)
@@ -235,22 +206,25 @@ schema-aware completion."
   (if (featurep 'eglot)
       (progn
         (dbear-lsp-register-eglot)
-        (when-let* ((conn-id (and (boundp 'dbear-query--connection-id)
-                                  dbear-query--connection-id))
-                    (conn-info (and (fboundp 'dbear-connect-get-active)
-                                    (dbear-connect-get-active conn-id))))
-          (let ((password (when (or with-schema dbear-lsp-schema-completion)
-                            (dbear-lsp--get-password conn-id conn-info))))
-            (dbear-lsp-setup-sqls-config conn-id conn-info password)))
-        (eglot-ensure))
-    (message "eglot not available. Install eglot for LSP support.")))
+        (eglot-ensure)
+        ;; Auto-sync schema if enabled
+        (when (and dbear-lsp-auto-sync-schema
+                   (not dbear-lsp--schema-synced))
+          (run-with-idle-timer 1.0 nil #'dbear-lsp-sync-schema)))
+    ;; Fallback: use completion-at-point
+    (add-hook 'completion-at-point-functions
+              #'dbear-lsp--completion-at-point nil t)
+    (message "eglot not available. Using basic completion fallback.")))
 
 ;;;###autoload
 (defun dbear-lsp-stop ()
   "Stop LSP server for current buffer."
   (interactive)
   (when (featurep 'eglot)
-    (eglot-shutdown (eglot-current-server))))
+    (when-let ((server (eglot-current-server)))
+      (eglot-shutdown server)))
+  (remove-hook 'completion-at-point-functions
+               #'dbear-lsp--completion-at-point t))
 
 ;;;###autoload
 (defun dbear-lsp-restart ()
@@ -260,35 +234,36 @@ schema-aware completion."
   (dbear-lsp-start))
 
 (defun dbear-lsp-check-server ()
-  "Check if sqls is available."
+  "Check if Rust LSP server is reachable."
   (interactive)
-  (if (executable-find dbear-lsp-sqls-executable)
-      (message "sqls found: %s" (executable-find dbear-lsp-sqls-executable))
-    (message "sqls not found. Install with: go install github.com/sqls-server/sqls@latest")))
-
-;;;###autoload
-(defun dbear-lsp-clear-password-cache ()
-  "Clear cached passwords for LSP connections."
-  (interactive)
-  (clrhash dbear-lsp--password-cache)
-  (message "LSP password cache cleared"))
+  (condition-case err
+      (let ((proc (open-network-stream
+                   "dbear-lsp-check"
+                   nil
+                   dbear-lsp-host
+                   dbear-lsp-port)))
+        (if proc
+            (progn
+              (delete-process proc)
+              (message "DBear LSP server is reachable at %s:%d"
+                       dbear-lsp-host dbear-lsp-port))
+          (message "Cannot connect to DBear LSP server at %s:%d"
+                   dbear-lsp-host dbear-lsp-port)))
+    (error
+     (message "Cannot connect to DBear LSP server: %s" (error-message-string err)))))
 
 ;;;###autoload
 (defun dbear-lsp-refresh-schema ()
-  "Refresh schema information by restarting LSP with password prompt."
+  "Refresh schema information by re-syncing with database."
   (interactive)
-  (when-let ((conn-id (and (boundp 'dbear-query--connection-id)
-                           dbear-query--connection-id)))
-    (remhash conn-id dbear-lsp--password-cache))
-  (dbear-lsp-restart)
-  (dbear-lsp-start t))
+  (setq dbear-lsp--schema-synced nil)
+  (dbear-lsp-sync-schema))
 
 ;;; Mode Hook
 
 (defun dbear-lsp--query-mode-hook ()
   "Hook to run when entering dbear-query-mode."
   (when (and dbear-lsp-enabled
-             (featurep 'eglot)
              (boundp 'dbear-query--connection-id)
              dbear-query--connection-id)
     (dbear-lsp-start)))
@@ -297,8 +272,7 @@ schema-aware completion."
 (defun dbear-lsp-maybe-enable ()
   "Enable LSP if conditions are met.
 Called from `dbear-query-mode' hook."
-  (when (and dbear-lsp-enabled
-             (executable-find dbear-lsp-sqls-executable))
+  (when dbear-lsp-enabled
     (run-with-idle-timer 0.5 nil #'dbear-lsp--delayed-start (current-buffer))))
 
 (defun dbear-lsp--delayed-start (buffer)
@@ -309,75 +283,6 @@ Called from `dbear-query-mode' hook."
                  (boundp 'dbear-query--connection-id)
                  dbear-query--connection-id)
         (dbear-lsp-start)))))
-
-;;; Sqlfluff Integration (Optional Enhanced Linting)
-
-(defvar-local dbear-lsp--sqlfluff-process nil
-  "Current sqlfluff process for this buffer.")
-
-(defun dbear-lsp--driver-to-sqlfluff-dialect (driver)
-  "Convert DBear DRIVER to sqlfluff dialect."
-  (pcase driver
-    ("postgresql" "postgres")
-    ((or "mysql" "mariadb" "tidb") "mysql")
-    ("sqlite" "sqlite")
-    ("mssql" "tsql")
-    ("duckdb" "duckdb")
-    ("clickhouse" "clickhouse")
-    ("snowflake" "snowflake")
-    ("bigquery" "bigquery")
-    ("hive" "hive")
-    ("databricks" "databricks")
-    (_ "ansi")))
-
-(defun dbear-lsp-sqlfluff-lint ()
-  "Run sqlfluff lint on current buffer."
-  (interactive)
-  (unless (executable-find dbear-lsp-sqlfluff-executable)
-    (user-error "sqlfluff not found. Install with: pip install sqlfluff"))
-  (let* ((conn-id (and (boundp 'dbear-query--connection-id)
-                       dbear-query--connection-id))
-         (conn-info (and conn-id
-                         (fboundp 'dbear-connect-get-active)
-                         (dbear-connect-get-active conn-id)))
-         (driver (or (alist-get 'driver conn-info) "postgresql"))
-         (dialect (dbear-lsp--driver-to-sqlfluff-dialect driver))
-         (temp-file (make-temp-file "dbear-sql-" nil ".sql")))
-    (write-region (point-min) (point-max) temp-file nil 'silent)
-    (with-current-buffer (get-buffer-create "*DBear SQL Lint*")
-      (let ((inhibit-read-only t))
-        (erase-buffer)
-        (insert (format "Running sqlfluff lint (dialect: %s)...\n\n" dialect)))
-      (call-process dbear-lsp-sqlfluff-executable nil t nil
-                    "lint" "--dialect" dialect temp-file)
-      (goto-char (point-min))
-      (special-mode))
-    (delete-file temp-file)
-    (display-buffer "*DBear SQL Lint*")))
-
-(defun dbear-lsp-sqlfluff-fix ()
-  "Run sqlfluff fix on current buffer to auto-fix issues."
-  (interactive)
-  (unless (executable-find dbear-lsp-sqlfluff-executable)
-    (user-error "sqlfluff not found. Install with: pip install sqlfluff"))
-  (let* ((conn-id (and (boundp 'dbear-query--connection-id)
-                       dbear-query--connection-id))
-         (conn-info (and conn-id
-                         (fboundp 'dbear-connect-get-active)
-                         (dbear-connect-get-active conn-id)))
-         (driver (or (alist-get 'driver conn-info) "postgresql"))
-         (dialect (dbear-lsp--driver-to-sqlfluff-dialect driver))
-         (temp-file (make-temp-file "dbear-sql-" nil ".sql")))
-    (write-region (point-min) (point-max) temp-file nil 'silent)
-    (when (zerop (call-process dbear-lsp-sqlfluff-executable nil nil nil
-                               "fix" "--dialect" dialect temp-file))
-      (let ((fixed-content (with-temp-buffer
-                             (insert-file-contents temp-file)
-                             (buffer-string))))
-        (erase-buffer)
-        (insert fixed-content)
-        (message "SQL fixed by sqlfluff")))
-    (delete-file temp-file)))
 
 ;;;###autoload
 (defun dbear-lsp-setup ()

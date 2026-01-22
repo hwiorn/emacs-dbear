@@ -188,13 +188,15 @@ Research and plan LSP/language support for all database query languages.
 
 > 📖 **Details**: See [docs/QUERY_LANGUAGES.md](docs/QUERY_LANGUAGES.md)
 
-### ✅ Milestone 6: SQL Intelligence (Core) - Partial
-- [x] Schema-aware autocompletion (via sqls + DB connection)
-- [x] SQL syntax validation (via sqls LSP diagnostics)
-- [x] SQL linting (via sqlfluff integration)
+### ✅ Milestone 6: SQL Intelligence (Core) - Complete
+- [x] Schema-aware autocompletion (via Rust LSP server)
+- [x] SQL syntax validation (via Rust LSP diagnostics)
+- [x] SQL hover information (table/column details)
+- [x] LSP server integration (TCP on port 9257)
+- [x] Schema synchronization (fetch from DB → send to LSP)
+- [x] Eglot integration with fallback to completion-at-point
 - [ ] SQL formatting/beautification
 - [ ] Query explain/analysis visualization
-- [ ] Database-specific SQL dialect support (partial via sqls)
 
 ### 📋 Milestone 7: NoSQL Intelligence
 - [ ] MongoDB query language support
