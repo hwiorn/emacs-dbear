@@ -92,7 +92,10 @@
   (setq-local comment-end "")
   ;; Add completion support
   (add-hook 'completion-at-point-functions
-            #'dbear-query--completion-at-point nil t))
+            #'dbear-query--completion-at-point nil t)
+  ;; Enable LSP if available
+  (when (featurep 'dbear-lsp)
+    (dbear-lsp-maybe-enable)))
 
 ;;; Buffer Management
 

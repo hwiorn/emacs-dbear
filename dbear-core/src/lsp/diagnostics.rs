@@ -1,16 +1,32 @@
+use sqlparser::ast::{Expr, ObjectName, SelectItem, SetExpr, Statement, TableFactor};
 use sqlparser::parser::Parser;
 use tower_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
 
+use super::completion::SchemaContext;
 use super::dialect::DialectType;
 
 pub struct DiagnosticsProvider;
 
 impl DiagnosticsProvider {
     pub fn analyze(text: &str, dialect: DialectType) -> Vec<Diagnostic> {
+        Self::analyze_with_schema(text, dialect, None)
+    }
+
+    pub fn analyze_with_schema(
+        text: &str,
+        dialect: DialectType,
+        schema: Option<&SchemaContext>,
+    ) -> Vec<Diagnostic> {
         let sql_dialect = dialect.create_dialect();
 
         match Parser::parse_sql(&*sql_dialect, text) {
-            Ok(_) => Vec::new(),
+            Ok(statements) => {
+                if let Some(schema_ctx) = schema {
+                    Self::semantic_validation(&statements, schema_ctx, text)
+                } else {
+                    Vec::new()
+                }
+            }
             Err(e) => {
                 let (line, column, message) = Self::parse_error_location(&e.to_string(), text);
 
@@ -35,6 +51,362 @@ impl DiagnosticsProvider {
                     data: None,
                 }]
             }
+        }
+    }
+
+    fn semantic_validation(
+        statements: &[Statement],
+        schema: &SchemaContext,
+        text: &str,
+    ) -> Vec<Diagnostic> {
+        let mut diagnostics = Vec::new();
+
+        for stmt in statements {
+            Self::validate_statement(stmt, schema, text, &mut diagnostics);
+        }
+
+        diagnostics
+    }
+
+    fn validate_statement(
+        stmt: &Statement,
+        schema: &SchemaContext,
+        text: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        match stmt {
+            Statement::Query(query) => {
+                Self::validate_query_body(&query.body, schema, text, diagnostics);
+            }
+            Statement::Insert(insert) => {
+                Self::validate_table_name(&insert.table_name, schema, text, diagnostics);
+            }
+            Statement::Update { table, .. } => {
+                if let TableFactor::Table { name, .. } = &table.relation {
+                    Self::validate_table_name(name, schema, text, diagnostics);
+                }
+            }
+            Statement::Delete(delete) => match &delete.from {
+                sqlparser::ast::FromTable::WithFromKeyword(tables) => {
+                    for table in tables {
+                        if let TableFactor::Table { name, .. } = &table.relation {
+                            Self::validate_table_name(name, schema, text, diagnostics);
+                        }
+                    }
+                }
+                sqlparser::ast::FromTable::WithoutKeyword(tables) => {
+                    for table in tables {
+                        if let TableFactor::Table { name, .. } = &table.relation {
+                            Self::validate_table_name(name, schema, text, diagnostics);
+                        }
+                    }
+                }
+            },
+            _ => {}
+        }
+    }
+
+    fn validate_query_body(
+        body: &SetExpr,
+        schema: &SchemaContext,
+        text: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        match body {
+            SetExpr::Select(select) => {
+                let mut alias_map: std::collections::HashMap<String, String> =
+                    std::collections::HashMap::new();
+
+                for table in &select.from {
+                    Self::collect_tables_from_factor(&table.relation, &mut alias_map);
+                    for join in &table.joins {
+                        Self::collect_tables_from_factor(&join.relation, &mut alias_map);
+                    }
+                }
+
+                for table_name in alias_map.values() {
+                    if !schema
+                        .tables
+                        .iter()
+                        .any(|t| t.name.eq_ignore_ascii_case(table_name))
+                    {
+                        if let Some((line, col)) = Self::find_identifier_position(text, table_name)
+                        {
+                            diagnostics.push(Self::create_warning(
+                                line,
+                                col,
+                                table_name.len() as u32,
+                                format!("Table '{}' not found in schema", table_name),
+                            ));
+                        }
+                    }
+                }
+
+                for item in &select.projection {
+                    Self::validate_select_item(item, &alias_map, schema, text, diagnostics);
+                }
+
+                if let Some(selection) = &select.selection {
+                    Self::validate_expression(selection, &alias_map, schema, text, diagnostics);
+                }
+            }
+            SetExpr::SetOperation { left, right, .. } => {
+                Self::validate_query_body(left, schema, text, diagnostics);
+                Self::validate_query_body(right, schema, text, diagnostics);
+            }
+            _ => {}
+        }
+    }
+
+    fn collect_tables_from_factor(
+        factor: &TableFactor,
+        alias_map: &mut std::collections::HashMap<String, String>,
+    ) {
+        match factor {
+            TableFactor::Table { name, alias, .. } => {
+                let table_name = name.0.last().map(|i| i.value.clone()).unwrap_or_default();
+                if let Some(a) = alias {
+                    alias_map.insert(a.name.value.to_lowercase(), table_name.clone());
+                }
+                alias_map.insert(table_name.to_lowercase(), table_name);
+            }
+            TableFactor::Derived {
+                alias, subquery, ..
+            } => {
+                if let Some(a) = alias {
+                    alias_map.insert(a.name.value.to_lowercase(), format!("(subquery)"));
+                }
+                Self::validate_query_body_for_aliases(&subquery.body, alias_map);
+            }
+            TableFactor::NestedJoin {
+                table_with_joins, ..
+            } => {
+                Self::collect_tables_from_factor(&table_with_joins.relation, alias_map);
+                for join in &table_with_joins.joins {
+                    Self::collect_tables_from_factor(&join.relation, alias_map);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn validate_query_body_for_aliases(
+        body: &SetExpr,
+        alias_map: &mut std::collections::HashMap<String, String>,
+    ) {
+        if let SetExpr::Select(select) = body {
+            for table in &select.from {
+                Self::collect_tables_from_factor(&table.relation, alias_map);
+            }
+        }
+    }
+
+    fn validate_table_name(
+        name: &ObjectName,
+        schema: &SchemaContext,
+        text: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let table_name = name.0.last().map(|i| i.value.clone()).unwrap_or_default();
+        if !schema
+            .tables
+            .iter()
+            .any(|t| t.name.eq_ignore_ascii_case(&table_name))
+        {
+            if let Some((line, col)) = Self::find_identifier_position(text, &table_name) {
+                diagnostics.push(Self::create_warning(
+                    line,
+                    col,
+                    table_name.len() as u32,
+                    format!("Table '{}' not found in schema", table_name),
+                ));
+            }
+        }
+    }
+
+    fn validate_select_item(
+        item: &SelectItem,
+        alias_map: &std::collections::HashMap<String, String>,
+        schema: &SchemaContext,
+        text: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        match item {
+            SelectItem::UnnamedExpr(expr) | SelectItem::ExprWithAlias { expr, .. } => {
+                Self::validate_expression(expr, alias_map, schema, text, diagnostics);
+            }
+            SelectItem::QualifiedWildcard(name, _) => {
+                let table_ref = name.0.last().map(|i| i.value.clone()).unwrap_or_default();
+                if !alias_map.contains_key(&table_ref.to_lowercase()) {
+                    if let Some((line, col)) = Self::find_identifier_position(text, &table_ref) {
+                        diagnostics.push(Self::create_warning(
+                            line,
+                            col,
+                            table_ref.len() as u32,
+                            format!("Table or alias '{}' not found in FROM clause", table_ref),
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn validate_expression(
+        expr: &Expr,
+        alias_map: &std::collections::HashMap<String, String>,
+        schema: &SchemaContext,
+        text: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        match expr {
+            Expr::CompoundIdentifier(parts) if parts.len() == 2 => {
+                let table_ref = &parts[0].value;
+                let column_name = &parts[1].value;
+
+                if let Some(table) = Self::resolve_table_ref(table_ref, alias_map, schema) {
+                    if !table
+                        .columns
+                        .iter()
+                        .any(|c| c.name.eq_ignore_ascii_case(column_name))
+                        && !table.columns.is_empty()
+                    {
+                        if let Some((line, col)) = Self::find_identifier_position(text, column_name)
+                        {
+                            diagnostics.push(Self::create_warning(
+                                line,
+                                col,
+                                column_name.len() as u32,
+                                format!(
+                                    "Column '{}' not found in table '{}'",
+                                    column_name, table.name
+                                ),
+                            ));
+                        }
+                    }
+                }
+            }
+            Expr::BinaryOp { left, right, .. } => {
+                Self::validate_expression(left, alias_map, schema, text, diagnostics);
+                Self::validate_expression(right, alias_map, schema, text, diagnostics);
+            }
+            Expr::Function(func) => {
+                if let sqlparser::ast::FunctionArguments::List(arg_list) = &func.args {
+                    for arg in &arg_list.args {
+                        if let sqlparser::ast::FunctionArg::Unnamed(
+                            sqlparser::ast::FunctionArgExpr::Expr(e),
+                        ) = arg
+                        {
+                            Self::validate_expression(e, alias_map, schema, text, diagnostics);
+                        }
+                    }
+                }
+            }
+            Expr::Nested(inner) => {
+                Self::validate_expression(inner, alias_map, schema, text, diagnostics);
+            }
+            Expr::InList { expr, list, .. } => {
+                Self::validate_expression(expr, alias_map, schema, text, diagnostics);
+                for item in list {
+                    Self::validate_expression(item, alias_map, schema, text, diagnostics);
+                }
+            }
+            Expr::Between {
+                expr, low, high, ..
+            } => {
+                Self::validate_expression(expr, alias_map, schema, text, diagnostics);
+                Self::validate_expression(low, alias_map, schema, text, diagnostics);
+                Self::validate_expression(high, alias_map, schema, text, diagnostics);
+            }
+            Expr::Case {
+                operand,
+                conditions,
+                results,
+                else_result,
+            } => {
+                if let Some(op) = operand {
+                    Self::validate_expression(op, alias_map, schema, text, diagnostics);
+                }
+                for cond in conditions {
+                    Self::validate_expression(cond, alias_map, schema, text, diagnostics);
+                }
+                for res in results {
+                    Self::validate_expression(res, alias_map, schema, text, diagnostics);
+                }
+                if let Some(else_res) = else_result {
+                    Self::validate_expression(else_res, alias_map, schema, text, diagnostics);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn resolve_table_ref<'a>(
+        table_ref: &str,
+        alias_map: &std::collections::HashMap<String, String>,
+        schema: &'a SchemaContext,
+    ) -> Option<&'a crate::schema::types::TableInfo> {
+        if let Some(actual_table) = alias_map.get(&table_ref.to_lowercase()) {
+            return schema
+                .tables
+                .iter()
+                .find(|t| t.name.eq_ignore_ascii_case(actual_table));
+        }
+        schema
+            .tables
+            .iter()
+            .find(|t| t.name.eq_ignore_ascii_case(table_ref))
+    }
+
+    fn find_identifier_position(text: &str, identifier: &str) -> Option<(u32, u32)> {
+        let id_upper = identifier.to_uppercase();
+        for (line_num, line) in text.lines().enumerate() {
+            let line_upper = line.to_uppercase();
+            let mut search_start = 0;
+            while let Some(pos) = line_upper[search_start..].find(&id_upper) {
+                let actual_pos = search_start + pos;
+                let before_ok = actual_pos == 0
+                    || !line
+                        .chars()
+                        .nth(actual_pos - 1)
+                        .unwrap_or(' ')
+                        .is_alphanumeric();
+                let after_ok = actual_pos + identifier.len() >= line.len()
+                    || !line
+                        .chars()
+                        .nth(actual_pos + identifier.len())
+                        .unwrap_or(' ')
+                        .is_alphanumeric();
+
+                if before_ok && after_ok {
+                    return Some((line_num as u32, actual_pos as u32));
+                }
+                search_start = actual_pos + 1;
+            }
+        }
+        None
+    }
+
+    fn create_warning(line: u32, col: u32, len: u32, message: String) -> Diagnostic {
+        Diagnostic {
+            range: Range {
+                start: Position {
+                    line,
+                    character: col,
+                },
+                end: Position {
+                    line,
+                    character: col + len,
+                },
+            },
+            severity: Some(DiagnosticSeverity::WARNING),
+            code: None,
+            code_description: None,
+            source: Some("dbear-semantic".to_string()),
+            message,
+            related_information: None,
+            tags: None,
+            data: None,
         }
     }
 
@@ -141,5 +513,150 @@ mod tests {
 
         let mysql_sql = "SELECT * FROM users LIMIT 10, 5";
         assert!(DiagnosticsProvider::analyze(mysql_sql, DialectType::MySql).is_empty());
+    }
+
+    fn make_test_schema() -> SchemaContext {
+        use crate::schema::types::{ColumnInfo, TableInfo, TableType};
+
+        SchemaContext {
+            tables: vec![
+                TableInfo {
+                    name: "users".to_string(),
+                    schema: Some("public".to_string()),
+                    catalog: None,
+                    table_type: TableType::Table,
+                    columns: vec![
+                        ColumnInfo {
+                            name: "id".to_string(),
+                            data_type: "INTEGER".to_string(),
+                            nullable: false,
+                            ordinal_position: 1,
+                            default_value: None,
+                            is_primary_key: true,
+                            is_foreign_key: false,
+                            comment: None,
+                        },
+                        ColumnInfo {
+                            name: "name".to_string(),
+                            data_type: "VARCHAR(255)".to_string(),
+                            nullable: true,
+                            ordinal_position: 2,
+                            default_value: None,
+                            is_primary_key: false,
+                            is_foreign_key: false,
+                            comment: None,
+                        },
+                    ],
+                    comment: None,
+                },
+                TableInfo {
+                    name: "orders".to_string(),
+                    schema: Some("public".to_string()),
+                    catalog: None,
+                    table_type: TableType::Table,
+                    columns: vec![
+                        ColumnInfo {
+                            name: "id".to_string(),
+                            data_type: "INTEGER".to_string(),
+                            nullable: false,
+                            ordinal_position: 1,
+                            default_value: None,
+                            is_primary_key: true,
+                            is_foreign_key: false,
+                            comment: None,
+                        },
+                        ColumnInfo {
+                            name: "user_id".to_string(),
+                            data_type: "INTEGER".to_string(),
+                            nullable: false,
+                            ordinal_position: 2,
+                            default_value: None,
+                            is_primary_key: false,
+                            is_foreign_key: true,
+                            comment: None,
+                        },
+                    ],
+                    comment: None,
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn test_semantic_valid_table() {
+        let schema = make_test_schema();
+        let diagnostics = DiagnosticsProvider::analyze_with_schema(
+            "SELECT * FROM users",
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn test_semantic_invalid_table() {
+        let schema = make_test_schema();
+        let diagnostics = DiagnosticsProvider::analyze_with_schema(
+            "SELECT * FROM nonexistent",
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Some(DiagnosticSeverity::WARNING));
+        assert!(diagnostics[0].message.contains("nonexistent"));
+        assert!(diagnostics[0].message.contains("not found"));
+    }
+
+    #[test]
+    fn test_semantic_valid_column() {
+        let schema = make_test_schema();
+        let diagnostics = DiagnosticsProvider::analyze_with_schema(
+            "SELECT users.id, users.name FROM users",
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn test_semantic_invalid_column() {
+        let schema = make_test_schema();
+        let diagnostics = DiagnosticsProvider::analyze_with_schema(
+            "SELECT users.nonexistent FROM users",
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0].message.contains("nonexistent"));
+        assert!(diagnostics[0].message.contains("not found"));
+    }
+
+    #[test]
+    fn test_semantic_join_tables() {
+        let schema = make_test_schema();
+        let diagnostics = DiagnosticsProvider::analyze_with_schema(
+            "SELECT u.id, o.user_id FROM users u JOIN orders o ON u.id = o.user_id",
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn test_semantic_insert_table() {
+        let schema = make_test_schema();
+        let diagnostics = DiagnosticsProvider::analyze_with_schema(
+            "INSERT INTO users (id, name) VALUES (1, 'test')",
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+        assert!(diagnostics.is_empty());
+
+        let diagnostics = DiagnosticsProvider::analyze_with_schema(
+            "INSERT INTO nonexistent (id) VALUES (1)",
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+        assert_eq!(diagnostics.len(), 1);
     }
 }

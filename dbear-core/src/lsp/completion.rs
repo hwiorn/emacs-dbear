@@ -5,7 +5,14 @@ use tower_lsp::lsp_types::{
 
 use super::dialect::DialectType;
 
+pub use crate::schema::types::{ColumnInfo, TableInfo};
+
 pub struct CompletionProvider;
+
+#[derive(Clone)]
+pub struct SchemaContext {
+    pub tables: Vec<TableInfo>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompletionContext {
@@ -28,13 +35,69 @@ pub enum CompletionContext {
 
 impl CompletionProvider {
     pub fn get_completions(text: &str, offset: usize, dialect: DialectType) -> Vec<CompletionItem> {
+        Self::get_completions_with_schema(text, offset, dialect, None)
+    }
+
+    pub fn get_completions_with_schema(
+        text: &str,
+        offset: usize,
+        dialect: DialectType,
+        schema: Option<&SchemaContext>,
+    ) -> Vec<CompletionItem> {
         let context = Self::determine_context(text, offset);
         let prefix = Self::get_word_prefix(text, offset);
+        let table_alias = Self::get_table_alias_before_dot(text, offset);
 
         let mut items = Vec::new();
 
         items.extend(Self::keyword_completions(dialect, context, &prefix));
         items.extend(Self::function_completions(dialect, &prefix));
+
+        if let Some(schema_ctx) = schema {
+            match context {
+                CompletionContext::AfterFrom
+                | CompletionContext::AfterJoin
+                | CompletionContext::AfterInsertInto
+                | CompletionContext::AfterUpdate => {
+                    items.extend(Self::table_completions(&schema_ctx.tables, &prefix));
+                }
+                CompletionContext::AfterSelect
+                | CompletionContext::AfterWhere
+                | CompletionContext::AfterOn
+                | CompletionContext::AfterGroupBy
+                | CompletionContext::AfterOrderBy
+                | CompletionContext::AfterSet => {
+                    if let Some(alias) = &table_alias {
+                        let referenced_tables = Self::find_tables_in_query(text);
+                        if let Some(table) =
+                            Self::resolve_table_alias(alias, &referenced_tables, &schema_ctx.tables)
+                        {
+                            items.extend(Self::column_completions(
+                                &table.columns,
+                                &prefix,
+                                Some(&table.name),
+                            ));
+                        }
+                    } else {
+                        let referenced_tables = Self::find_tables_in_query(text);
+                        for table_ref in &referenced_tables {
+                            if let Some(table) = schema_ctx
+                                .tables
+                                .iter()
+                                .find(|t| t.name.eq_ignore_ascii_case(table_ref))
+                            {
+                                items.extend(Self::column_completions(
+                                    &table.columns,
+                                    &prefix,
+                                    Some(&table.name),
+                                ));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
 
         items
     }
@@ -48,33 +111,35 @@ impl CompletionProvider {
             return CompletionContext::Start;
         }
 
-        let last_significant = tokens
-            .iter()
-            .rev()
-            .find(|t| !t.chars().all(|c| c.is_ascii_punctuation()))
-            .copied()
-            .unwrap_or("");
-
-        match last_significant {
-            "SELECT" | "DISTINCT" | "ALL" => CompletionContext::AfterSelect,
-            "FROM" | "," if Self::is_after_from(&tokens) => CompletionContext::AfterFrom,
-            "WHERE" | "AND" | "OR" => CompletionContext::AfterWhere,
-            "JOIN" | "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" | "OUTER" => {
-                CompletionContext::AfterJoin
+        for token in tokens.iter().rev() {
+            if token.chars().all(|c| c.is_ascii_punctuation()) {
+                continue;
             }
-            "ON" => CompletionContext::AfterOn,
-            "BY" if Self::is_after_group_by(&tokens) => CompletionContext::AfterGroupBy,
-            "BY" if Self::is_after_order_by(&tokens) => CompletionContext::AfterOrderBy,
-            "INTO" => CompletionContext::AfterInsertInto,
-            "UPDATE" => CompletionContext::AfterUpdate,
-            "SET" => CompletionContext::AfterSet,
-            "CREATE" => CompletionContext::AfterCreate,
-            "DROP" => CompletionContext::AfterDrop,
-            "ALTER" => CompletionContext::AfterAlter,
-            _ => CompletionContext::Unknown,
+
+            match *token {
+                "SELECT" | "DISTINCT" | "ALL" => return CompletionContext::AfterSelect,
+                "FROM" => return CompletionContext::AfterFrom,
+                "WHERE" | "AND" | "OR" => return CompletionContext::AfterWhere,
+                "JOIN" | "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" | "OUTER" => {
+                    return CompletionContext::AfterJoin;
+                }
+                "ON" => return CompletionContext::AfterOn,
+                "BY" if Self::is_after_group_by(&tokens) => return CompletionContext::AfterGroupBy,
+                "BY" if Self::is_after_order_by(&tokens) => return CompletionContext::AfterOrderBy,
+                "INTO" => return CompletionContext::AfterInsertInto,
+                "UPDATE" => return CompletionContext::AfterUpdate,
+                "SET" => return CompletionContext::AfterSet,
+                "CREATE" => return CompletionContext::AfterCreate,
+                "DROP" => return CompletionContext::AfterDrop,
+                "ALTER" => return CompletionContext::AfterAlter,
+                _ => continue,
+            }
         }
+
+        CompletionContext::Unknown
     }
 
+    #[allow(dead_code)]
     fn is_after_from(tokens: &[&str]) -> bool {
         tokens.iter().any(|t| *t == "FROM")
     }
@@ -223,6 +288,158 @@ impl CompletionProvider {
             })
             .collect()
     }
+
+    fn table_completions(tables: &[TableInfo], prefix: &str) -> Vec<CompletionItem> {
+        let prefix_upper = prefix.to_uppercase();
+
+        tables
+            .iter()
+            .filter(|t| prefix.is_empty() || t.name.to_uppercase().starts_with(&prefix_upper))
+            .map(|t| {
+                let detail = match &t.schema {
+                    Some(s) => format!("{}.{}", s, t.name),
+                    None => t.name.clone(),
+                };
+                let doc = t.comment.as_ref().map(|c: &String| {
+                    Documentation::MarkupContent(MarkupContent {
+                        kind: MarkupKind::PlainText,
+                        value: c.clone(),
+                    })
+                });
+                CompletionItem {
+                    label: t.name.clone(),
+                    kind: Some(CompletionItemKind::CLASS),
+                    detail: Some(detail),
+                    documentation: doc,
+                    ..Default::default()
+                }
+            })
+            .collect()
+    }
+
+    fn column_completions(
+        columns: &[ColumnInfo],
+        prefix: &str,
+        table_name: Option<&str>,
+    ) -> Vec<CompletionItem> {
+        let prefix_upper = prefix.to_uppercase();
+
+        columns
+            .iter()
+            .filter(|c| prefix.is_empty() || c.name.to_uppercase().starts_with(&prefix_upper))
+            .map(|c: &ColumnInfo| {
+                let detail = c.display_type();
+                let description = table_name.map(|t| format!("from {}", t));
+                let doc = c.comment.as_ref().map(|comment: &String| {
+                    Documentation::MarkupContent(MarkupContent {
+                        kind: MarkupKind::PlainText,
+                        value: comment.clone(),
+                    })
+                });
+                CompletionItem {
+                    label: c.name.clone(),
+                    kind: Some(CompletionItemKind::FIELD),
+                    detail: Some(detail),
+                    label_details: description.map(|d| CompletionItemLabelDetails {
+                        detail: None,
+                        description: Some(d),
+                    }),
+                    documentation: doc,
+                    sort_text: Some(format!("{:04}", c.ordinal_position)),
+                    ..Default::default()
+                }
+            })
+            .collect()
+    }
+
+    fn get_table_alias_before_dot(text: &str, offset: usize) -> Option<String> {
+        let text_before = &text[..offset.min(text.len())];
+        let chars: Vec<char> = text_before.chars().collect();
+
+        if chars.is_empty() {
+            return None;
+        }
+
+        let last_char_idx = chars.len() - 1;
+        if chars[last_char_idx] != '.' {
+            let mut i = last_char_idx;
+            while i > 0 && (chars[i].is_alphanumeric() || chars[i] == '_') {
+                i -= 1;
+            }
+            if chars[i] != '.' {
+                return None;
+            }
+        }
+
+        let dot_idx = chars.iter().rposition(|&c| c == '.')?;
+        if dot_idx == 0 {
+            return None;
+        }
+
+        let mut end = dot_idx;
+        let mut start = dot_idx - 1;
+
+        while start > 0 && chars[start].is_whitespace() {
+            start -= 1;
+        }
+        end = start + 1;
+
+        while start > 0 && (chars[start - 1].is_alphanumeric() || chars[start - 1] == '_') {
+            start -= 1;
+        }
+
+        if start == end {
+            return None;
+        }
+
+        Some(chars[start..end].iter().collect())
+    }
+
+    pub fn find_tables_in_query(text: &str) -> Vec<String> {
+        let upper = text.to_uppercase();
+        let mut tables = Vec::new();
+
+        let patterns = ["FROM ", "JOIN ", "UPDATE ", "INTO "];
+        for pattern in patterns {
+            let mut search_start = 0;
+            while let Some(pos) = upper[search_start..].find(pattern) {
+                let start = search_start + pos + pattern.len();
+                let remaining = &text[start..];
+
+                let table_name: String = remaining
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '.')
+                    .collect();
+
+                if !table_name.is_empty() {
+                    let name = table_name.split('.').last().unwrap_or(&table_name);
+                    tables.push(name.to_string());
+                }
+
+                search_start = start;
+            }
+        }
+
+        tables
+    }
+
+    pub fn resolve_table_alias<'a>(
+        alias: &str,
+        referenced_tables: &[String],
+        schema_tables: &'a [TableInfo],
+    ) -> Option<&'a TableInfo> {
+        for table_ref in referenced_tables {
+            if table_ref.eq_ignore_ascii_case(alias) {
+                return schema_tables
+                    .iter()
+                    .find(|t| t.name.eq_ignore_ascii_case(table_ref));
+            }
+        }
+
+        schema_tables
+            .iter()
+            .find(|t| t.name.eq_ignore_ascii_case(alias))
+    }
 }
 
 #[cfg(test)]
@@ -272,5 +489,170 @@ mod tests {
     fn test_function_completions() {
         let items = CompletionProvider::get_completions("SELECT COU", 10, DialectType::PostgreSql);
         assert!(items.iter().any(|i| i.label == "COUNT"));
+    }
+
+    fn make_test_schema() -> SchemaContext {
+        use crate::schema::types::TableType;
+
+        SchemaContext {
+            tables: vec![
+                TableInfo {
+                    name: "users".to_string(),
+                    schema: Some("public".to_string()),
+                    catalog: None,
+                    table_type: TableType::Table,
+                    columns: vec![
+                        ColumnInfo {
+                            name: "id".to_string(),
+                            data_type: "INTEGER".to_string(),
+                            nullable: false,
+                            ordinal_position: 1,
+                            default_value: None,
+                            is_primary_key: true,
+                            is_foreign_key: false,
+                            comment: Some("Primary key".to_string()),
+                        },
+                        ColumnInfo {
+                            name: "name".to_string(),
+                            data_type: "VARCHAR(255)".to_string(),
+                            nullable: true,
+                            ordinal_position: 2,
+                            default_value: None,
+                            is_primary_key: false,
+                            is_foreign_key: false,
+                            comment: None,
+                        },
+                        ColumnInfo {
+                            name: "email".to_string(),
+                            data_type: "VARCHAR(255)".to_string(),
+                            nullable: false,
+                            ordinal_position: 3,
+                            default_value: None,
+                            is_primary_key: false,
+                            is_foreign_key: false,
+                            comment: None,
+                        },
+                    ],
+                    comment: Some("User accounts".to_string()),
+                },
+                TableInfo {
+                    name: "orders".to_string(),
+                    schema: Some("public".to_string()),
+                    catalog: None,
+                    table_type: TableType::Table,
+                    columns: vec![
+                        ColumnInfo {
+                            name: "id".to_string(),
+                            data_type: "INTEGER".to_string(),
+                            nullable: false,
+                            ordinal_position: 1,
+                            default_value: None,
+                            is_primary_key: true,
+                            is_foreign_key: false,
+                            comment: None,
+                        },
+                        ColumnInfo {
+                            name: "user_id".to_string(),
+                            data_type: "INTEGER".to_string(),
+                            nullable: false,
+                            ordinal_position: 2,
+                            default_value: None,
+                            is_primary_key: false,
+                            is_foreign_key: true,
+                            comment: None,
+                        },
+                        ColumnInfo {
+                            name: "total".to_string(),
+                            data_type: "DECIMAL(10,2)".to_string(),
+                            nullable: false,
+                            ordinal_position: 3,
+                            default_value: Some("0.00".to_string()),
+                            is_primary_key: false,
+                            is_foreign_key: false,
+                            comment: None,
+                        },
+                    ],
+                    comment: None,
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn test_table_completions_after_from() {
+        let schema = make_test_schema();
+        let items = CompletionProvider::get_completions_with_schema(
+            "SELECT * FROM ",
+            14,
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+
+        assert!(items.iter().any(|i| i.label == "users"));
+        assert!(items.iter().any(|i| i.label == "orders"));
+    }
+
+    #[test]
+    fn test_table_completions_with_prefix() {
+        let schema = make_test_schema();
+        let items = CompletionProvider::get_completions_with_schema(
+            "SELECT * FROM us",
+            16,
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+
+        assert!(items.iter().any(|i| i.label == "users"));
+        assert!(!items.iter().any(|i| i.label == "orders"));
+    }
+
+    #[test]
+    fn test_column_completions_after_select() {
+        let schema = make_test_schema();
+        let items = CompletionProvider::get_completions_with_schema(
+            "SELECT  FROM users",
+            7,
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+
+        assert!(items.iter().any(|i| i.label == "id"));
+        assert!(items.iter().any(|i| i.label == "name"));
+        assert!(items.iter().any(|i| i.label == "email"));
+    }
+
+    #[test]
+    fn test_column_completions_with_table_dot() {
+        let schema = make_test_schema();
+        let items = CompletionProvider::get_completions_with_schema(
+            "SELECT users. FROM users",
+            13,
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+
+        assert!(items.iter().any(|i| i.label == "id"));
+        assert!(items.iter().any(|i| i.label == "name"));
+    }
+
+    #[test]
+    fn test_find_tables_in_query() {
+        let tables = CompletionProvider::find_tables_in_query(
+            "SELECT * FROM users JOIN orders ON users.id = orders.user_id",
+        );
+        assert!(tables.contains(&"users".to_string()));
+        assert!(tables.contains(&"orders".to_string()));
+    }
+
+    #[test]
+    fn test_get_table_alias_before_dot() {
+        let alias = CompletionProvider::get_table_alias_before_dot("SELECT u.", 9);
+        assert_eq!(alias, Some("u".to_string()));
+
+        let alias = CompletionProvider::get_table_alias_before_dot("SELECT users.", 13);
+        assert_eq!(alias, Some("users".to_string()));
+
+        let alias = CompletionProvider::get_table_alias_before_dot("SELECT ", 7);
+        assert_eq!(alias, None);
     }
 }
