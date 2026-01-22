@@ -2,6 +2,7 @@ mod emacs;
 mod ipc;
 mod config;
 mod driver;
+mod generated;
 
 use anyhow::Result;
 use tracing::Level;
