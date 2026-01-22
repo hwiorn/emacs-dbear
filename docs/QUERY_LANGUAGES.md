@@ -187,12 +187,30 @@ DBear supports 42 plugins with 130+ database drivers. Each database may use diff
 
 ---
 
+## Verified Database Connectivity (E2E Tested)
+
+The following databases have been verified with full E2E testing:
+
+| Database | Driver | Status | Notes |
+|----------|--------|--------|-------|
+| SQLite | sqlite | ✅ Verified | Embedded, file-based |
+| H2 | h2 | ✅ Verified | Embedded, Java |
+| DuckDB | duckdb | ✅ Verified | Embedded, analytics |
+| PostgreSQL | postgresql | ✅ Verified | Docker tested |
+| MySQL | mysql | ✅ Verified | Docker tested |
+| MariaDB | mariadb | ✅ Verified | Docker tested |
+| ClickHouse | clickhouse | ✅ Verified | Docker tested, compress=0 required |
+| MSSQL | mssql | ✅ Verified | Docker tested, encrypt=false required |
+
+---
+
 ## Implementation Plan
 
 ### Phase 1: Research & Inventory (This Document)
 - [x] List all plugins and their query languages
 - [x] Survey available LSP servers
 - [x] Document architecture options
+- [x] Verify core database connectivity (8 databases tested)
 - [ ] Evaluate sqls for SQL databases
 - [ ] Evaluate mongodb-language-server for document DBs
 - [ ] Test LSP integration with Emacs (lsp-mode/eglot)

@@ -154,13 +154,21 @@ emacs-dbear/
 - [x] Query editor with SQL mode
 - [x] Result viewer with pagination
 
-### 📋 Milestone 4: Query Intelligence Research
+### ✅ Milestone 4: Multi-Database Connectivity (Complete)
+Verified connectivity for 8 database types with E2E testing.
+
+- [x] Embedded databases: SQLite, H2, DuckDB
+- [x] Server databases: PostgreSQL, MySQL, MariaDB, ClickHouse, MSSQL
+- [x] JDBC driver compatibility fixes (DuckDB, ClickHouse, MSSQL)
+- [x] Thrift IPC migration (replaced msgpack for Java bridge)
+
+### 📋 Milestone 5: Query Intelligence Research
 Research and plan LSP/language support for all database query languages.
 
 #### Phase 1: Query Language Inventory
-- [ ] Categorize all 42 plugins by query language type
-- [ ] Document query language variants per database
-- [ ] Identify existing LSP servers and language tools
+- [x] Categorize all 42 plugins by query language type
+- [x] Document query language variants per database
+- [x] Identify existing LSP servers and language tools
 
 #### Phase 2: LSP Integration Architecture
 - [ ] Design pluggable LSP adapter interface
@@ -169,24 +177,18 @@ Research and plan LSP/language support for all database query languages.
 
 > 📖 **Details**: See [docs/QUERY_LANGUAGES.md](docs/QUERY_LANGUAGES.md)
 
-### 📋 Milestone 5: SQL Intelligence (Core)
+### 📋 Milestone 6: SQL Intelligence (Core)
 - [ ] Schema-aware autocompletion (tables, columns, functions)
 - [ ] SQL syntax validation (JSqlParser or LSP)
 - [ ] SQL formatting/beautification
 - [ ] Query explain/analysis visualization
 - [ ] Database-specific SQL dialect support
 
-### 📋 Milestone 6: NoSQL Intelligence
+### 📋 Milestone 7: NoSQL Intelligence
 - [ ] MongoDB query language support
 - [ ] Elasticsearch Query DSL support
 - [ ] Redis commands support
 - [ ] Graph query languages (Cypher, Gremlin)
-
-### 📋 Milestone 7: Multi-Database Support
-- [ ] PostgreSQL, MySQL integration
-- [ ] Dynamic driver loading from custom Maven repos
-- [ ] Arrow Flight for large results
-- [ ] Database-specific SQL dialects
 
 ### 📋 Milestone 8: Polish & Testing
 - [ ] Comprehensive test suite
