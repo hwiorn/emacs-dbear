@@ -1,0 +1,139 @@
+version: '3.8'
+
+services:
+  milvus-etcd:
+    image: quay.io/coreos/etcd:v3.5.5
+    container_name: dbear-test-milvus-etcd
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: "4294967296"
+      ETCD_SNAPSHOT_COUNT: "50000"
+    command: etcd -advertise-client-urls=http://127.0.0.1:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - milvus_etcd_data:/etcd
+
+  milvus-minio:
+    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    container_name: dbear-test-milvus-minio
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - milvus_minio_data:/minio_data
+
+  milvus:
+    image: milvusdb/milvus:v2.5-latest
+    container_name: dbear-test-milvus
+    depends_on:
+      milvus-etcd:
+        condition: service_healthy
+      milvus-minio:
+        condition: service_healthy
+    environment:
+      ETCD_ENDPOINTS: milvus-etcd:2379
+      MINIO_ADDRESS: milvus-minio:9000
+    command: ["milvus", "run", "standalone"]
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    volumes:
+      - milvus_data:/var/lib/milvus
+
+  qdrant:
+    image: qdrant/qdrant:v1.15
+    container_name: dbear-test-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:6333/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  weaviate:
+    image: semitechnologies/weaviate:1.28
+    container_name: dbear-test-weaviate
+    environment:
+      QUERY_DEFAULTS_LIMIT: 25
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: 'true'
+      PERSISTENCE_DATA_PATH: '/var/lib/weaviate'
+      DEFAULT_VECTORIZER_MODULE: 'none'
+      CLUSTER_HOSTNAME: 'node1'
+    ports:
+      - "8080:8080"
+      - "50051:50051"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/v1/.well-known/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - weaviate_data:/var/lib/weaviate
+
+  chroma:
+    image: chromadb/chroma:0.5
+    container_name: dbear-test-chroma
+    ports:
+      - "8001:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - chroma_data:/chroma/chroma
+
+  vespa:
+    image: vespaengine/vespa:8
+    container_name: dbear-test-vespa
+    ports:
+      - "8081:8080"
+      - "19071:19071"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:19071/state/v1/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+    volumes:
+      - vespa_data:/opt/vespa/var
+
+  # Pinecone Local - in-memory vector database emulator
+  pinecone:
+    image: ghcr.io/pinecone-io/pinecone-local:v0.7.0
+    container_name: dbear-test-pinecone
+    ports:
+      - "5081:5081"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5081/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  milvus_etcd_data:
+  milvus_minio_data:
+  milvus_data:
+  qdrant_data:
+  weaviate_data:
+  chroma_data:
+  vespa_data:

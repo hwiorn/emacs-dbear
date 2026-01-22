@@ -1526,3 +1526,582 @@ Java Bridge 플러그인 방식의 장점:
 8. **완전한 RPC API**: Thrift로 정의된 타입 안전한 인터페이스
 
 이 설계를 통해 기존 DBear 아키텍처를 유지하면서 NoSQL 지원을 추가할 수 있습니다.
+
+---
+
+## Java SDK Reference Table
+
+### Vector Databases
+
+| Database | Java SDK | Maven Coordinates | Main Client | Query Language | Status |
+|----------|----------|-------------------|-------------|----------------|--------|
+| **Milvus** | Official | `io.milvus:milvus-sdk-java:2.6.12` | `MilvusServiceClient` | Milvus API | ✅ Supported |
+| **Pinecone** | Official | `io.pinecone:pinecone-client:6.0.0` | `PineconeClient` | Pinecone API | ✅ Supported |
+| **Weaviate** | Official | `io.weaviate:client:5.5.0` | `WeaviateClient` | GraphQL | ✅ Supported |
+| **Qdrant** | Official | `io.qdrant:client:1.15.0` | `QdrantClient` | Qdrant API | ✅ Supported |
+| **Vespa** | Official | `com.yahoo.vespa:vespa-http-client:8.631.39` | `DocumentHttpClient` | YQL | ✅ Supported |
+| **Chroma** | Community | `io.github.amikos-tech:chromadb-java-client:0.1.5` | `ChromaClient` | Chroma API | ⚠️ Unofficial |
+| **LanceDB** | Official | `com.lancedb:lance-core:1.0.0-beta.2` | `LanceClient` | Lance API | ✅ Beta |
+| **Deep Lake** | None | - | - | - | ❌ Python only |
+| **Faiss** | JNI | `com.criteo.jfaiss:jfaiss-cpu:1.7.0-1` | JNI wrapper | - | ⚠️ JNI only |
+
+### Document Stores
+
+| Database | Java SDK | Maven Coordinates | Main Client | Query Language | Status |
+|----------|----------|-------------------|-------------|----------------|--------|
+| **Firebase Firestore** | Official | `com.google.cloud:google-cloud-firestore:3.35.1` | `Firestore` | Firestore Query | ✅ Supported |
+| **MongoDB** | Official | `org.mongodb:mongodb-driver-sync:5.2.0` | `MongoClient` | MQL | ✅ Supported |
+| **CouchDB** | Community | `org.lightcouch:lightcouch:0.2.0` | `CouchDbClient` | Mango Query | ⚠️ Unofficial |
+
+### Wide-Column Stores
+
+| Database | Java SDK | Maven Coordinates | Main Client | Query Language | Status |
+|----------|----------|-------------------|-------------|----------------|--------|
+| **Google Bigtable** | Official | `com.google.cloud:google-cloud-bigtable:2.70.0` | `BigtableDataClient` | Bigtable API | ✅ Supported |
+| **Apache Cassandra** | Official | `com.datastax.oss:java-driver-core:4.17.0` | `CqlSession` | CQL | ✅ Supported |
+
+### Graph Databases
+
+| Database | Java SDK | Maven Coordinates | Main Client | Query Language | Status |
+|----------|----------|-------------------|-------------|----------------|--------|
+| **Neo4j** | Official | `org.neo4j.driver:neo4j-java-driver:6.0.2` | `Driver` | Cypher | ✅ Supported |
+| **ArangoDB** | Official | `com.arangodb:arangodb-java-driver:7.25.0` | `ArangoDB` | AQL | ✅ Supported |
+| **OrientDB** | Official | `com.orientechnologies:orientdb-client:3.2.48` | `OrientDB` | SQL-like | ✅ Supported |
+| **JanusGraph** | Official | `org.janusgraph:janusgraph-core:1.2.0` | `JanusGraph` | Gremlin | ✅ Supported |
+| **SurrealDB** | Official | `com.surrealdb:surrealdb:1.0.0-beta.1` | `Surreal` | SurrealQL | ✅ Beta |
+| **Apache TinkerPop** | Official | `org.apache.tinkerpop:gremlin-driver:3.8.0` | `Client` | Gremlin | ✅ Supported |
+
+### Key-Value Stores
+
+| Database | Java SDK | Maven Coordinates | Main Client | Query Language | Status |
+|----------|----------|-------------------|-------------|----------------|--------|
+| **Redis** | Official | `redis.clients:jedis:5.1.0` | `Jedis` | Redis Commands | ✅ Supported |
+| **Lettuce** | Official | `io.lettuce:lettuce-core:6.3.0` | `RedisClient` | Redis Commands | ✅ Supported |
+
+### Summary Statistics
+
+| Category | Total | Supported | Unofficial | Unsupported |
+|----------|-------|-----------|------------|-------------|
+| Vector DB | 9 | 5 | 2 | 2 |
+| Document Store | 3 | 2 | 1 | 0 |
+| Wide-Column | 2 | 2 | 0 | 0 |
+| Graph DB | 6 | 6 | 0 | 0 |
+| Key-Value | 2 | 2 | 0 | 0 |
+| **Total** | **22** | **17** | **3** | **2** |
+
+---
+
+## VectorProvider Interface
+
+Vector databases require a specialized interface for similarity search operations.
+
+### 1. NoSqlCategory 확장
+
+```java
+public enum NoSqlCategory {
+    DOCUMENT,      // MongoDB, CouchDB, Firestore
+    KEY_VALUE,     // Redis, Memcached
+    WIDE_COLUMN,   // Cassandra, Bigtable
+    GRAPH,         // Neo4j, JanusGraph
+    TIME_SERIES,   // InfluxDB
+    SEARCH,        // Elasticsearch
+    VECTOR         // Milvus, Pinecone, Qdrant, Weaviate (NEW)
+}
+```
+
+### 2. VectorProvider 인터페이스
+
+```java
+package org.dbear.plugin.api.nosql;
+
+import org.dbear.plugin.api.nosql.model.*;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Provider for vector databases (Milvus, Pinecone, Qdrant, Weaviate).
+ * Supports similarity search operations on high-dimensional vectors.
+ */
+public interface VectorProvider extends NoSqlDriverProvider {
+    
+    @Override
+    default NoSqlCategory getCategory() {
+        return NoSqlCategory.VECTOR;
+    }
+    
+    // === Collection/Index Management ===
+    
+    /** List all collections/indexes */
+    List<VectorCollectionInfo> listCollections(NoSqlConnection conn) throws NoSqlException;
+    
+    /** Create a new collection with schema */
+    void createCollection(NoSqlConnection conn, CreateCollectionRequest request) throws NoSqlException;
+    
+    /** Drop a collection */
+    void dropCollection(NoSqlConnection conn, String collectionName) throws NoSqlException;
+    
+    /** Get collection statistics */
+    VectorCollectionStats getCollectionStats(NoSqlConnection conn, String collectionName) throws NoSqlException;
+    
+    /** Describe collection schema */
+    VectorSchema describeCollection(NoSqlConnection conn, String collectionName) throws NoSqlException;
+    
+    // === Vector Operations ===
+    
+    /** Insert vectors with metadata */
+    InsertVectorResult insert(NoSqlConnection conn, String collectionName,
+                              List<VectorRecord> records) throws NoSqlException;
+    
+    /** Upsert vectors (insert or update) */
+    UpsertVectorResult upsert(NoSqlConnection conn, String collectionName,
+                              List<VectorRecord> records) throws NoSqlException;
+    
+    /** Delete vectors by IDs */
+    DeleteVectorResult deleteByIds(NoSqlConnection conn, String collectionName,
+                                   List<String> ids) throws NoSqlException;
+    
+    /** Delete vectors by filter expression */
+    DeleteVectorResult deleteByFilter(NoSqlConnection conn, String collectionName,
+                                      String filterExpression) throws NoSqlException;
+    
+    // === Search Operations ===
+    
+    /** 
+     * Similarity search - find nearest neighbors to a query vector.
+     * This is the core operation for vector databases.
+     */
+    SearchResult search(NoSqlConnection conn, SearchRequest request) throws NoSqlException;
+    
+    /**
+     * Hybrid search - combine vector similarity with metadata filtering.
+     */
+    SearchResult hybridSearch(NoSqlConnection conn, HybridSearchRequest request) throws NoSqlException;
+    
+    /**
+     * Batch search - search for multiple query vectors at once.
+     */
+    List<SearchResult> batchSearch(NoSqlConnection conn, String collectionName,
+                                   List<float[]> queryVectors, int topK) throws NoSqlException;
+    
+    // === Fetch Operations ===
+    
+    /** Fetch vectors by IDs */
+    List<VectorRecord> fetchByIds(NoSqlConnection conn, String collectionName,
+                                  List<String> ids) throws NoSqlException;
+    
+    /** Query vectors by filter expression */
+    QueryResult query(NoSqlConnection conn, String collectionName,
+                      String filterExpression, int limit) throws NoSqlException;
+    
+    // === Index Management ===
+    
+    /** Create an index on a collection */
+    void createIndex(NoSqlConnection conn, String collectionName,
+                     CreateIndexRequest request) throws NoSqlException;
+    
+    /** List indexes on a collection */
+    List<VectorIndexInfo> listIndexes(NoSqlConnection conn, String collectionName) throws NoSqlException;
+    
+    /** Drop an index */
+    void dropIndex(NoSqlConnection conn, String collectionName, String indexName) throws NoSqlException;
+}
+```
+
+### 3. Vector Model Classes
+
+```java
+package org.dbear.plugin.api.nosql.model;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A single vector record with ID, vector data, and metadata.
+ */
+public class VectorRecord {
+    private String id;
+    private float[] vector;
+    private Map<String, Object> metadata;
+    private Double score;  // Populated in search results
+    
+    // Constructors, getters, setters...
+}
+
+/**
+ * Collection information for vector databases.
+ */
+public class VectorCollectionInfo {
+    private String name;
+    private int dimension;
+    private String metricType;  // COSINE, L2, IP (inner product)
+    private long vectorCount;
+    private String status;
+    
+    // Getters, setters...
+}
+
+/**
+ * Vector collection schema definition.
+ */
+public class VectorSchema {
+    private String collectionName;
+    private int dimension;
+    private String metricType;
+    private List<FieldSchema> fields;
+    
+    // Getters, setters...
+}
+
+/**
+ * Field schema for metadata fields.
+ */
+public class FieldSchema {
+    private String name;
+    private String dataType;  // INT64, VARCHAR, FLOAT, BOOL, JSON
+    private boolean isPrimaryKey;
+    private boolean isPartitionKey;
+    private Integer maxLength;  // For VARCHAR
+    
+    // Getters, setters...
+}
+
+/**
+ * Request for similarity search.
+ */
+public class SearchRequest {
+    private String collectionName;
+    private float[] queryVector;
+    private int topK;
+    private String metricType;  // Optional override
+    private String filterExpression;  // Optional metadata filter
+    private List<String> outputFields;  // Fields to return
+    private Map<String, Object> searchParams;  // Index-specific params (nprobe, ef, etc.)
+    
+    // Builder pattern recommended
+}
+
+/**
+ * Request for hybrid search (vector + metadata).
+ */
+public class HybridSearchRequest extends SearchRequest {
+    private String textQuery;  // For databases supporting text search
+    private float vectorWeight;  // Weight for vector similarity (0-1)
+    private float textWeight;    // Weight for text relevance (0-1)
+    
+    // Getters, setters...
+}
+
+/**
+ * Search result containing matched vectors.
+ */
+public class SearchResult {
+    private List<VectorRecord> matches;
+    private long searchTimeMs;
+    private String queryId;
+    
+    // Getters, setters...
+}
+
+/**
+ * Request for creating a collection.
+ */
+public class CreateCollectionRequest {
+    private String collectionName;
+    private int dimension;
+    private String metricType;  // COSINE, L2, IP
+    private List<FieldSchema> fields;
+    private int shards;  // For distributed databases
+    private int replicas;
+    
+    // Builder pattern recommended
+}
+
+/**
+ * Request for creating an index.
+ */
+public class CreateIndexRequest {
+    private String fieldName;
+    private String indexType;  // IVF_FLAT, IVF_SQ8, HNSW, ANNOY, etc.
+    private String metricType;
+    private Map<String, Object> params;  // nlist, M, efConstruction, etc.
+    
+    // Builder pattern recommended
+}
+
+/**
+ * Vector index information.
+ */
+public class VectorIndexInfo {
+    private String indexName;
+    private String fieldName;
+    private String indexType;
+    private String metricType;
+    private Map<String, Object> params;
+    private String status;  // BUILDING, READY, FAILED
+    
+    // Getters, setters...
+}
+```
+
+### 4. Thrift Schema for Vector Operations
+
+```thrift
+// ============================================================================
+// Vector Database Types
+// ============================================================================
+
+enum MetricType {
+    COSINE = 1,
+    L2 = 2,           // Euclidean distance
+    IP = 3,           // Inner product
+    HAMMING = 4,      // For binary vectors
+    JACCARD = 5
+}
+
+enum VectorIndexType {
+    FLAT = 1,         // Brute force
+    IVF_FLAT = 2,     // Inverted file with flat quantization
+    IVF_SQ8 = 3,      // Inverted file with scalar quantization
+    IVF_PQ = 4,       // Inverted file with product quantization
+    HNSW = 5,         // Hierarchical Navigable Small World
+    ANNOY = 6,        // Approximate Nearest Neighbors Oh Yeah
+    DISKANN = 7       // Disk-based ANN
+}
+
+struct VectorCollectionInfo {
+    1: required string name,
+    2: required i32 dimension,
+    3: required MetricType metricType,
+    4: required i64 vectorCount,
+    5: required string status
+}
+
+struct VectorRecord {
+    1: required string id,
+    2: required list<double> vector,
+    3: optional map<string, string> metadata,
+    4: optional double score
+}
+
+struct SearchRequest {
+    1: required string collectionName,
+    2: required list<double> queryVector,
+    3: required i32 topK,
+    4: optional MetricType metricType,
+    5: optional string filterExpression,
+    6: optional list<string> outputFields,
+    7: optional map<string, string> searchParams
+}
+
+struct SearchResult {
+    1: required list<VectorRecord> matches,
+    2: required i64 searchTimeMs,
+    3: optional string queryId
+}
+
+struct CreateCollectionRequest {
+    1: required string collectionName,
+    2: required i32 dimension,
+    3: required MetricType metricType,
+    4: optional i32 shards,
+    5: optional i32 replicas
+}
+
+struct CreateIndexRequest {
+    1: required string collectionName,
+    2: required string fieldName,
+    3: required VectorIndexType indexType,
+    4: required MetricType metricType,
+    5: optional map<string, string> params
+}
+
+// Add to NoSqlService:
+service NoSqlService {
+    // ... existing methods ...
+    
+    // === Vector Database Operations ===
+    list<VectorCollectionInfo> listVectorCollections(1: string connectionId) throws (1: DBearException error),
+    void createVectorCollection(1: string connectionId, 2: CreateCollectionRequest request) throws (1: DBearException error),
+    void dropVectorCollection(1: string connectionId, 2: string collectionName) throws (1: DBearException error),
+    
+    void insertVectors(1: string connectionId, 2: string collectionName, 3: list<VectorRecord> records) throws (1: DBearException error),
+    void deleteVectorsByIds(1: string connectionId, 2: string collectionName, 3: list<string> ids) throws (1: DBearException error),
+    
+    SearchResult searchVectors(1: string connectionId, 2: SearchRequest request) throws (1: DBearException error),
+    list<SearchResult> batchSearchVectors(1: string connectionId, 2: string collectionName, 3: list<list<double>> queryVectors, 4: i32 topK) throws (1: DBearException error),
+    
+    list<VectorRecord> fetchVectorsByIds(1: string connectionId, 2: string collectionName, 3: list<string> ids) throws (1: DBearException error),
+    
+    void createVectorIndex(1: string connectionId, 2: CreateIndexRequest request) throws (1: DBearException error),
+    void dropVectorIndex(1: string connectionId, 2: string collectionName, 3: string indexName) throws (1: DBearException error)
+}
+```
+
+---
+
+## Implementation Roadmap (Updated)
+
+### Phase 1: Core NoSQL Infrastructure (2 weeks)
+
+**Week 1: Plugin API & Thrift**
+- [ ] Add `NoSqlDriverProvider` interface to plugin-api
+- [ ] Add `DocumentProvider`, `KeyValueProvider`, `GraphProvider` interfaces
+- [ ] Add `VectorProvider` interface (NEW)
+- [ ] Add model classes for all categories
+- [ ] Extend `dbear.thrift` with NoSQL types and services
+
+**Week 2: Java Bridge & Rust Core**
+- [ ] Add `NoSqlRequestHandler` to Java bridge
+- [ ] Extend plugin loading for NoSQL plugins
+- [ ] Add NoSQL Thrift client to Rust core
+- [ ] Add Emacs IPC message types for NoSQL
+
+### Phase 2: MongoDB Plugin (2 weeks)
+
+Priority: **#1** - Most popular document database
+
+| Task | Effort |
+|------|--------|
+| `dbear-plugin-mongodb` implementation | 3 days |
+| Emacs MQL editor mode | 2 days |
+| JSON result viewer | 2 days |
+| Schema inference & autocompletion | 3 days |
+
+**Maven Dependencies:**
+```xml
+<dependency>
+    <groupId>org.mongodb</groupId>
+    <artifactId>mongodb-driver-sync</artifactId>
+    <version>5.2.0</version>
+</dependency>
+```
+
+### Phase 3: Redis Plugin (1 week)
+
+Priority: **#2** - Most popular key-value store
+
+| Task | Effort |
+|------|--------|
+| `dbear-plugin-redis` implementation | 2 days |
+| Emacs Redis command editor | 1 day |
+| Key browser with pattern matching | 2 days |
+
+**Maven Dependencies:**
+```xml
+<dependency>
+    <groupId>redis.clients</groupId>
+    <artifactId>jedis</artifactId>
+    <version>5.1.0</version>
+</dependency>
+```
+
+### Phase 4: Neo4j Plugin (2 weeks)
+
+Priority: **#3** - Most popular graph database
+
+| Task | Effort |
+|------|--------|
+| `dbear-plugin-neo4j` implementation | 3 days |
+| Emacs Cypher editor mode | 2 days |
+| Graph result viewer | 3 days |
+| Node/relationship browser | 2 days |
+
+**Maven Dependencies:**
+```xml
+<dependency>
+    <groupId>org.neo4j.driver</groupId>
+    <artifactId>neo4j-java-driver</artifactId>
+    <version>6.0.2</version>
+</dependency>
+```
+
+### Phase 5: Vector Database - Milvus (2 weeks)
+
+Priority: **#4** - Leading open-source vector database
+
+| Task | Effort |
+|------|--------|
+| `dbear-plugin-milvus` implementation | 3 days |
+| Vector search UI in Emacs | 2 days |
+| Collection browser | 2 days |
+| Index management UI | 3 days |
+
+**Maven Dependencies:**
+```xml
+<dependency>
+    <groupId>io.milvus</groupId>
+    <artifactId>milvus-sdk-java</artifactId>
+    <version>2.6.12</version>
+</dependency>
+```
+
+### Phase 6: Cloud Databases (2 weeks)
+
+Priority: **#5-6** - Google Cloud integration
+
+| Plugin | Effort | Maven Coordinates |
+|--------|--------|-------------------|
+| `dbear-plugin-firestore` | 3 days | `com.google.cloud:google-cloud-firestore:3.35.1` |
+| `dbear-plugin-bigtable` | 3 days | `com.google.cloud:google-cloud-bigtable:2.70.0` |
+| Shared Google Cloud auth | 2 days | `com.google.auth:google-auth-library-oauth2-http` |
+
+### Phase 7: Additional Vector Databases (2 weeks)
+
+Priority: **#7-9** - Expand vector DB support
+
+| Plugin | Effort | Maven Coordinates |
+|--------|--------|-------------------|
+| `dbear-plugin-qdrant` | 3 days | `io.qdrant:client:1.15.0` |
+| `dbear-plugin-pinecone` | 3 days | `io.pinecone:pinecone-client:6.0.0` |
+| `dbear-plugin-weaviate` | 3 days | `io.weaviate:client:5.5.0` |
+
+### Phase 8: Additional Graph Databases (2 weeks)
+
+Priority: **#10-12** - Expand graph DB support
+
+| Plugin | Effort | Maven Coordinates |
+|--------|--------|-------------------|
+| `dbear-plugin-arangodb` | 3 days | `com.arangodb:arangodb-java-driver:7.25.0` |
+| `dbear-plugin-janusgraph` | 3 days | `org.janusgraph:janusgraph-core:1.2.0` |
+| `dbear-plugin-orientdb` | 3 days | `com.orientechnologies:orientdb-client:3.2.48` |
+
+### Timeline Summary
+
+| Phase | Duration | Databases |
+|-------|----------|-----------|
+| 1. Infrastructure | 2 weeks | - |
+| 2. MongoDB | 2 weeks | MongoDB |
+| 3. Redis | 1 week | Redis |
+| 4. Neo4j | 2 weeks | Neo4j |
+| 5. Milvus | 2 weeks | Milvus |
+| 6. Cloud | 2 weeks | Firestore, Bigtable |
+| 7. Vector DBs | 2 weeks | Qdrant, Pinecone, Weaviate |
+| 8. Graph DBs | 2 weeks | ArangoDB, JanusGraph, OrientDB |
+| **Total** | **15 weeks** | **12 databases** |
+
+### Plugins NOT from DBeaver
+
+These plugins are DBear-specific and should be excluded from DBeaver change detection scripts:
+
+```
+# Vector databases (not in DBeaver)
+dbear-plugin-milvus
+dbear-plugin-pinecone
+dbear-plugin-weaviate
+dbear-plugin-qdrant
+dbear-plugin-chroma
+dbear-plugin-lancedb
+
+# Cloud databases (DBear-specific implementations)
+dbear-plugin-firestore
+dbear-plugin-bigtable
+
+# NoSQL (DBear-specific implementations)
+dbear-plugin-mongodb
+dbear-plugin-redis
+dbear-plugin-neo4j
+dbear-plugin-arangodb
+dbear-plugin-janusgraph
+dbear-plugin-orientdb
+dbear-plugin-surrealdb
+```
