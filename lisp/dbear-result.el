@@ -49,6 +49,18 @@
   :type 'integer
   :group 'dbear-result)
 
+(defcustom dbear-result-large-dataset-threshold 5000
+  "Number of rows above which to use optimized rendering.
+For datasets larger than this, sorting will be limited to current page."
+  :type 'integer
+  :group 'dbear-result)
+
+(defcustom dbear-result-enable-virtual-scroll nil
+  "Whether to enable virtual scrolling for large datasets.
+When enabled, only visible rows are rendered."
+  :type 'boolean
+  :group 'dbear-result)
+
 ;;; Variables
 
 (defvar-local dbear-result--columns nil
@@ -68,6 +80,15 @@
 
 (defvar-local dbear-result--vtable nil
   "The vtable object for this buffer.")
+
+(defvar-local dbear-result--has-more nil
+  "Whether there are more rows available from the backend.")
+
+(defvar-local dbear-result--loading nil
+  "Whether we are currently loading more rows.")
+
+(defvar-local dbear-result--total-available nil
+  "Total number of rows available (if known).")
 
 ;;; Mode Definition
 
@@ -96,6 +117,9 @@
     ;; Buffer
     (define-key map "g" #'dbear-result-refresh)
     (define-key map "q" #'quit-window)
+    ;; Lazy loading
+    (define-key map "L" #'dbear-result-load-more)
+    (define-key map "l" #'dbear-result-load-more)
     map)
   "Keymap for DBear result mode.")
 
@@ -112,11 +136,13 @@
 (defvar dbear-result--buffer-counter 0
   "Counter for result buffer names.")
 
-(cl-defun dbear-result-display (columns rows &key title sql connection-id)
+(cl-defun dbear-result-display (columns rows &key title sql connection-id has-more total-available)
   "Display query results with COLUMNS and ROWS.
 TITLE is the buffer title.
 SQL is the query that produced the results.
-CONNECTION-ID is the connection used."
+CONNECTION-ID is the connection used.
+HAS-MORE indicates if more rows are available from backend.
+TOTAL-AVAILABLE is the total row count if known."
   (let* ((buf-name (format "*DBear Results %d*"
                            (cl-incf dbear-result--buffer-counter)))
          (buf (get-buffer-create buf-name)))
@@ -130,6 +156,9 @@ CONNECTION-ID is the connection used."
         (setq dbear-result--sql sql)
         (setq dbear-result--connection-id connection-id)
         (setq dbear-result--current-page 0)
+        (setq dbear-result--has-more has-more)
+        (setq dbear-result--total-available total-available)
+        (setq dbear-result--loading nil)
         ;; Render
         (dbear-result--render title)))
     (pop-to-buffer buf)
@@ -137,13 +166,17 @@ CONNECTION-ID is the connection used."
 
 (defun dbear-result--render (&optional title)
   "Render the result table with optional TITLE."
-  (let ((inhibit-read-only t))
+  (let ((inhibit-read-only t)
+        (row-count (length dbear-result--rows))
+        (is-large (> (length dbear-result--rows) dbear-result-large-dataset-threshold)))
     (erase-buffer)
     ;; Header
     (insert (propertize (or title "Query Results") 'face 'dbear-title))
     (insert "\n")
     ;; Info line
-    (insert (format "Rows: %d" (length dbear-result--rows)))
+    (insert (format "Rows: %d" row-count))
+    (when is-large
+      (insert (propertize " (large dataset)" 'face 'warning)))
     (when dbear-result--sql
       (insert (format " | SQL: %s"
                       (truncate-string-to-width
@@ -158,7 +191,7 @@ CONNECTION-ID is the connection used."
     (insert "\n")
     (dbear-result--insert-pagination)
     (insert "\n")
-    (insert (propertize "[n/p]Navigate [SPC]View [c]Copy [s]Sort [e]Export [q]Quit\n"
+    (insert (propertize "[n/p]Navigate [SPC]View [c]Copy [s]Sort [L]Load more [e]Export [q]Quit\n"
                         'face 'dbear-info))
     (goto-char (point-min))))
 
@@ -227,7 +260,14 @@ CONNECTION-ID is the connection used."
       (when (> current-page 1)
         (insert "[<] Previous  "))
       (when (< current-page total-pages)
-        (insert "[>] Next")))))
+        (insert "[>] Next  ")))
+    ;; Show lazy loading status
+    (when dbear-result--has-more
+      (if dbear-result--loading
+          (insert (propertize "[Loading more...]" 'face 'dbear-info))
+        (insert (propertize "[L] Load more rows" 'face 'dbear-info))))
+    (when dbear-result--total-available
+      (insert (format " (total: %d)" dbear-result--total-available)))))
 
 ;;; Navigation
 
@@ -316,17 +356,56 @@ CONNECTION-ID is the connection used."
   (when-let* ((vtable dbear-result--vtable)
               (col-idx (vtable-current-column vtable)))
     (let* ((col-name (nth col-idx dbear-result--columns))
+           (row-count (length dbear-result--rows))
+           (is-large (> row-count dbear-result-large-dataset-threshold))
            (ascending (yes-or-no-p (format "Sort by %s ascending? " col-name))))
-      (setq dbear-result--rows
-            (sort (copy-sequence dbear-result--rows)
-                  (lambda (a b)
-                    (let ((va (nth col-idx a))
-                          (vb (nth col-idx b)))
-                      (if ascending
-                          (dbear-result--compare va vb)
-                        (dbear-result--compare vb va))))))
-      (setq dbear-result--current-page 0)
-      (dbear-result--render))))
+      (if is-large
+          ;; For large datasets, warn user and offer page-only sort
+          (if (yes-or-no-p (format "Dataset has %d rows. Full sort may be slow. Sort current page only? " row-count))
+              (dbear-result--sort-page-only col-idx ascending)
+            (progn
+              (message "Sorting %d rows..." row-count)
+              (dbear-result--sort-all col-idx ascending)))
+        ;; For small datasets, sort all
+        (dbear-result--sort-all col-idx ascending)))))
+
+(defun dbear-result--sort-all (col-idx ascending)
+  "Sort all rows by COL-IDX in ASCENDING order."
+  (let ((start-time (float-time)))
+    (setq dbear-result--rows
+          (sort (copy-sequence dbear-result--rows)
+                (lambda (a b)
+                  (let ((va (nth col-idx a))
+                        (vb (nth col-idx b)))
+                    (if ascending
+                        (dbear-result--compare va vb)
+                      (dbear-result--compare vb va))))))
+    (setq dbear-result--current-page 0)
+    (dbear-result--render)
+    (message "Sorted %d rows in %.2fs"
+             (length dbear-result--rows)
+             (- (float-time) start-time))))
+
+(defun dbear-result--sort-page-only (col-idx ascending)
+  "Sort only the current page by COL-IDX in ASCENDING order.
+This is faster for large datasets but only affects the current view."
+  (let* ((start (* dbear-result--current-page dbear-result-page-size))
+         (end (min (+ start dbear-result-page-size)
+                   (length dbear-result--rows)))
+         (page-rows (cl-subseq dbear-result--rows start end))
+         (sorted-page (sort (copy-sequence page-rows)
+                            (lambda (a b)
+                              (let ((va (nth col-idx a))
+                                    (vb (nth col-idx b)))
+                                (if ascending
+                                    (dbear-result--compare va vb)
+                                  (dbear-result--compare vb va)))))))
+    ;; Replace the page in the original list
+    (cl-loop for i from start below end
+             for j from 0
+             do (setf (nth i dbear-result--rows) (nth j sorted-page)))
+    (dbear-result--render)
+    (message "Sorted current page (%d rows)" (- end start))))
 
 (defun dbear-result--compare (a b)
   "Compare values A and B for sorting."
@@ -351,7 +430,11 @@ CONNECTION-ID is the connection used."
 (defun dbear-result-export-csv ()
   "Export results to CSV."
   (interactive)
-  (let ((file (read-file-name "Export to CSV: " nil nil nil "results.csv")))
+  (let* ((file (read-file-name "Export to CSV: " nil nil nil "results.csv"))
+         (row-count (length dbear-result--rows))
+         (is-large (> row-count dbear-result-large-dataset-threshold))
+         (progress-reporter (when is-large
+                              (make-progress-reporter "Exporting CSV..." 0 row-count))))
     (with-temp-file file
       ;; Header
       (insert (mapconcat (lambda (c)
@@ -359,13 +442,19 @@ CONNECTION-ID is the connection used."
                             (if (stringp c) c (alist-get 'name c))))
                          dbear-result--columns ","))
       (insert "\n")
-      ;; Rows
-      (dolist (row dbear-result--rows)
-        (insert (mapconcat (lambda (v)
-                             (dbear-result--csv-escape (format "%s" (or v ""))))
-                           row ","))
-        (insert "\n")))
-    (message "Exported to %s" file)))
+      ;; Rows with progress for large datasets
+      (cl-loop for row in dbear-result--rows
+               for i from 0
+               do (progn
+                    (insert (mapconcat (lambda (v)
+                                         (dbear-result--csv-escape (format "%s" (or v ""))))
+                                       row ","))
+                    (insert "\n")
+                    (when (and progress-reporter (zerop (mod i 1000)))
+                      (progress-reporter-update progress-reporter i)))))
+    (when progress-reporter
+      (progress-reporter-done progress-reporter))
+    (message "Exported %d rows to %s" row-count file)))
 
 (defun dbear-result--csv-escape (str)
   "Escape STR for CSV output."
@@ -393,26 +482,73 @@ CONNECTION-ID is the connection used."
 (defun dbear-result-export-json ()
   "Export results to JSON."
   (interactive)
-  (let ((file (read-file-name "Export to JSON: " nil nil nil "results.json")))
+  (let* ((file (read-file-name "Export to JSON: " nil nil nil "results.json"))
+         (row-count (length dbear-result--rows))
+         (is-large (> row-count dbear-result-large-dataset-threshold))
+         (progress-reporter (when is-large
+                              (make-progress-reporter "Exporting JSON..." 0 row-count))))
     (with-temp-file file
       (insert "[\n")
-      (let ((first t))
-        (dolist (row dbear-result--rows)
-          (unless first (insert ",\n"))
-          (setq first nil)
-          (insert "  {")
-          (let ((first-col t))
-            (cl-loop for col in dbear-result--columns
-                     for val in row
-                     do (progn
-                          (unless first-col (insert ", "))
-                          (setq first-col nil)
-                          (insert (format "%S: %s"
-                                          (if (stringp col) col (alist-get 'name col))
-                                          (json-encode val))))))
-          (insert "}")))
+      (cl-loop for row in dbear-result--rows
+               for i from 0
+               for first = t then nil
+               do (progn
+                    (unless first (insert ",\n"))
+                    (insert "  {")
+                    (let ((first-col t))
+                      (cl-loop for col in dbear-result--columns
+                               for val in row
+                               do (progn
+                                    (unless first-col (insert ", "))
+                                    (setq first-col nil)
+                                    (insert (format "%S: %s"
+                                                    (if (stringp col) col (alist-get 'name col))
+                                                    (json-encode val))))))
+                    (insert "}")
+                    (when (and progress-reporter (zerop (mod i 1000)))
+                      (progress-reporter-update progress-reporter i))))
       (insert "\n]\n"))
-    (message "Exported to %s" file)))
+    (when progress-reporter
+      (progress-reporter-done progress-reporter))
+    (message "Exported %d rows to %s" row-count file)))
+
+;;; Lazy Loading
+
+(defun dbear-result-load-more ()
+  "Load more rows from the backend."
+  (interactive)
+  (cond
+   ((not dbear-result--has-more)
+    (message "No more rows available"))
+   (dbear-result--loading
+    (message "Already loading..."))
+   ((not dbear-result--connection-id)
+    (message "No connection available"))
+   (t
+    (setq dbear-result--loading t)
+    (dbear-result--render)
+    (require 'dbear-core)
+    (dbear-core-fetch-more
+     dbear-result--connection-id
+     :fetch-size dbear-result-page-size
+     :callback (lambda (response)
+                 (let* ((data (alist-get 'data response))
+                        (new-rows (alist-get 'rows data))
+                        (has-more (alist-get 'has_more data)))
+                   (when (buffer-live-p (current-buffer))
+                     (with-current-buffer (current-buffer)
+                       (setq dbear-result--rows
+                             (append dbear-result--rows new-rows))
+                       (setq dbear-result--has-more has-more)
+                       (setq dbear-result--loading nil)
+                       (dbear-result--render)
+                       (message "Loaded %d more rows (total: %d)"
+                                (length new-rows)
+                                (length dbear-result--rows))))))
+     :error-callback (lambda (err)
+                       (setq dbear-result--loading nil)
+                       (dbear-result--render)
+                       (message "Failed to load more rows: %s" err))))))
 
 ;;; Refresh
 

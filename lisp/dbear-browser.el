@@ -38,6 +38,13 @@
   :type 'boolean
   :group 'dbear-browser)
 
+(defcustom dbear-browser-async-delay 0.3
+  "Delay in seconds before refreshing after async load.
+Lower values make the UI more responsive but may cause flickering.
+Higher values reduce flickering but make the UI feel slower."
+  :type 'number
+  :group 'dbear-browser)
+
 ;;; Section Classes
 
 (defclass dbear-browser-entity-section (magit-section)
@@ -231,7 +238,7 @@
       ;; Load schemas on expand
       (unless (dbear-entity-loaded-p db)
         (dbear-entity-load-children db)
-        (run-with-timer 0.3 nil
+        (run-with-timer dbear-browser-async-delay nil
                         (lambda ()
                           (when (buffer-live-p (current-buffer))
                             (dbear-browser-refresh)))))
@@ -254,7 +261,7 @@
       ;; Load tables/views/procedures on expand
       (unless (dbear-entity-loaded-p schema)
         (dbear-entity-load-children schema)
-        (run-with-timer 0.3 nil
+        (run-with-timer dbear-browser-async-delay nil
                         (lambda ()
                           (when (buffer-live-p (current-buffer))
                             (dbear-browser-refresh)))))
@@ -313,7 +320,7 @@
       ;; Load columns on expand
       (unless (dbear-entity-loaded-p table)
         (dbear-entity-load-children table)
-        (run-with-timer 0.3 nil
+        (run-with-timer dbear-browser-async-delay nil
                         (lambda ()
                           (when (buffer-live-p (current-buffer))
                             (dbear-browser-refresh)))))
@@ -367,7 +374,7 @@
   (interactive)
   (when dbear-browser--connection-entity
     (dbear-entity-refresh dbear-browser--connection-entity)
-    (run-with-timer 0.5 nil
+    (run-with-timer (+ dbear-browser-async-delay 0.2) nil
                     (lambda ()
                       (when (buffer-live-p (current-buffer))
                         (dbear-browser--refresh-content))))))
