@@ -188,12 +188,13 @@ Research and plan LSP/language support for all database query languages.
 
 > 📖 **Details**: See [docs/QUERY_LANGUAGES.md](docs/QUERY_LANGUAGES.md)
 
-### 📋 Milestone 6: SQL Intelligence (Core)
-- [ ] Schema-aware autocompletion (tables, columns, functions)
-- [ ] SQL syntax validation (JSqlParser or LSP)
+### ✅ Milestone 6: SQL Intelligence (Core) - Partial
+- [x] Schema-aware autocompletion (via sqls + DB connection)
+- [x] SQL syntax validation (via sqls LSP diagnostics)
+- [x] SQL linting (via sqlfluff integration)
 - [ ] SQL formatting/beautification
 - [ ] Query explain/analysis visualization
-- [ ] Database-specific SQL dialect support
+- [ ] Database-specific SQL dialect support (partial via sqls)
 
 ### 📋 Milestone 7: NoSQL Intelligence
 - [ ] MongoDB query language support
