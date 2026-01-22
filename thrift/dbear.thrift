@@ -155,9 +155,12 @@ struct CancelQueryRequest {
 
 struct GetMetadataRequest {
     1: required string connectionId,
-    2: optional string catalog,
+    2: optional string metadataType,
     3: optional string schema,
     4: optional string table
+}
+
+struct ListDriversRequest {
 }
 
 struct GetCompletionsRequest {

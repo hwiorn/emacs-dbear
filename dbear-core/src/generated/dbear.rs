@@ -1718,16 +1718,16 @@ impl TSerializable for CancelQueryRequest {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct GetMetadataRequest {
   pub connection_id: String,
-  pub catalog: Option<String>,
+  pub metadata_type: Option<String>,
   pub schema: Option<String>,
   pub table: Option<String>,
 }
 
 impl GetMetadataRequest {
-  pub fn new<F2, F3, F4>(connection_id: String, catalog: F2, schema: F3, table: F4) -> GetMetadataRequest where F2: Into<Option<String>>, F3: Into<Option<String>>, F4: Into<Option<String>> {
+  pub fn new<F2, F3, F4>(connection_id: String, metadata_type: F2, schema: F3, table: F4) -> GetMetadataRequest where F2: Into<Option<String>>, F3: Into<Option<String>>, F4: Into<Option<String>> {
     GetMetadataRequest {
       connection_id,
-      catalog: catalog.into(),
+      metadata_type: metadata_type.into(),
       schema: schema.into(),
       table: table.into(),
     }
@@ -1774,7 +1774,7 @@ impl TSerializable for GetMetadataRequest {
     verify_required_field_exists("GetMetadataRequest.connection_id", &f_1)?;
     let ret = GetMetadataRequest {
       connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
-      catalog: f_2,
+      metadata_type: f_2,
       schema: f_3,
       table: f_4,
     };
@@ -1786,8 +1786,8 @@ impl TSerializable for GetMetadataRequest {
     o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
     o_prot.write_string(&self.connection_id)?;
     o_prot.write_field_end()?;
-    if let Some(ref fld_var) = self.catalog {
-      o_prot.write_field_begin(&TFieldIdentifier::new("catalog", TType::String, 2))?;
+    if let Some(ref fld_var) = self.metadata_type {
+      o_prot.write_field_begin(&TFieldIdentifier::new("metadataType", TType::String, 2))?;
       o_prot.write_string(fld_var)?;
       o_prot.write_field_end()?
     }
@@ -1801,6 +1801,43 @@ impl TSerializable for GetMetadataRequest {
       o_prot.write_string(fld_var)?;
       o_prot.write_field_end()?
     }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ListDriversRequest
+//
+
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ListDriversRequest {
+}
+
+impl ListDriversRequest {
+  pub fn new() -> ListDriversRequest {
+    ListDriversRequest {}
+  }
+}
+
+impl TSerializable for ListDriversRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ListDriversRequest> {
+    i_prot.read_struct_begin()?;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      i_prot.skip(field_ident.field_type)?;
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = ListDriversRequest {};
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ListDriversRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
     o_prot.write_field_stop()?;
     o_prot.write_struct_end()
   }

@@ -294,6 +294,38 @@ public class ThriftRequestHandler {
         return drivers;
     }
 
+    public QueryResult handleGetMetadata(GetMetadataRequest request) throws SQLException, DBearException {
+        String connectionId = request.getConnectionId();
+        String metadataType = request.getMetadataType();
+        String schema = request.getSchema();
+        String table = request.getTable();
+
+        ConnectionContext ctx = connectionRegistry.getContext(connectionId);
+        if (ctx == null) {
+            throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId, null);
+        }
+
+        DatabaseMetaData dbMeta = ctx.connection().getMetaData();
+        ResultSet rs = switch (metadataType) {
+            case "schemas" -> dbMeta.getSchemas();
+            case "tables" -> dbMeta.getTables(null, schema, "%", new String[]{"TABLE", "VIEW"});
+            case "columns" -> dbMeta.getColumns(null, schema, table, "%");
+            case "primary_keys" -> dbMeta.getPrimaryKeys(null, schema, table);
+            case "foreign_keys" -> dbMeta.getImportedKeys(null, schema, table);
+            case "indexes" -> dbMeta.getIndexInfo(null, schema, table, false, false);
+            default -> throw createException("INVALID_METADATA_TYPE", "Unknown metadata type: " + metadataType, null);
+        };
+
+        String cursorId = UUID.randomUUID().toString();
+        QueryResultData queryResult = buildQueryResultData(rs, 1000, cursorId);
+        rs.close();
+
+        QueryResult result = new QueryResult();
+        result.setConnectionId(connectionId);
+        result.setQueryResult(queryResult);
+        return result;
+    }
+
     private QueryResultData buildQueryResultData(ResultSet rs, int fetchSize, String cursorId) throws SQLException {
         ResultSetMetaData meta = rs.getMetaData();
         int columnCount = meta.getColumnCount();

@@ -1,12 +1,3 @@
-//! Msgpack-based IPC with Emacs
-//!
-//! Protocol:
-//! - Request: 4-byte length (little-endian) + msgpack data
-//! - Response: 4-byte length (little-endian) + msgpack data
-//!
-//! All sensitive data (passwords, connection configs) are stored in Rust
-//! using DuckDB with AES-256-GCM encryption.
-
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader, BufWriter};
@@ -15,8 +6,8 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use crate::config::{ConfigStore, ConnectionConfig};
-use crate::ipc::bridge::BridgeManager;
-use crate::ipc::messages::ConnectionInfo;
+use crate::ipc::thrift_bridge::ThriftBridgeManager;
+use crate::generated::ConnectionInfo as ThriftConnectionInfo;
 
 /// Request types from Emacs
 #[derive(Debug, Serialize, Deserialize)]
@@ -142,7 +133,7 @@ pub enum Response {
 }
 
 struct ConnectionState {
-    info: ConnectionInfo,
+    info: ThriftConnectionInfo,
     cursor_id: Option<String>,
 }
 
@@ -150,10 +141,9 @@ struct AppState {
     config_store: Option<ConfigStore>,
     connections: HashMap<String, ConnectionState>,
     completion_cache: HashMap<String, CompletionData>,
-    bridge: Option<Arc<BridgeManager>>,
+    bridge: Option<Arc<ThriftBridgeManager>>,
 }
 
-/// Completion data cached from Java bridge
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct CompletionData {
     tables: Vec<String>,
@@ -178,7 +168,7 @@ impl AppState {
     }
 
     fn init_bridge(&mut self, jar_path: String, driver_path: String, dbeaver_plugins_path: Option<String>) {
-        let mut bridge = BridgeManager::new(jar_path, driver_path);
+        let mut bridge = ThriftBridgeManager::new(jar_path, driver_path);
         if let Some(plugins_path) = dbeaver_plugins_path {
             bridge = bridge.with_dbeaver_plugins(plugins_path);
         }
@@ -555,24 +545,45 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
 
             if let Some(bridge) = bridge {
                 match bridge.execute_query(&connection_id, &sql, fetch_size.unwrap_or(1000) as i32).await {
-                    Ok(response) => {
-                        if let Some(error) = response.error {
-                            Response::Error {
+                    Ok(result) => {
+                        if let Some(ref qr) = result.query_result {
+                            let mut state_guard = state.write().await;
+                            if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
+                                conn_state.cursor_id = Some(qr.cursor_id.clone());
+                            }
+                            
+                            let columns: Vec<_> = qr.columns.iter().map(|c| {
+                                serde_json::json!({
+                                    "name": c.name,
+                                    "label": c.label,
+                                    "type_name": c.type_name,
+                                    "sql_type": c.sql_type,
+                                    "nullable": c.nullable,
+                                })
+                            }).collect();
+                            
+                            Response::Success {
                                 id: None,
-                                code: error.code,
-                                message: error.message,
+                                data: serde_json::json!({
+                                    "query_result": {
+                                        "columns": columns,
+                                        "rows": qr.rows,
+                                        "row_count": qr.row_count,
+                                        "has_more": qr.has_more,
+                                        "cursor_id": qr.cursor_id,
+                                    }
+                                }),
                             }
-                        } else if let Some(data) = response.data {
-                            if let Some(cursor_id) = data.get("query_result")
-                                .and_then(|qr| qr.get("cursor_id"))
-                                .and_then(|c| c.as_str()) 
-                            {
-                                let mut state_guard = state.write().await;
-                                if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
-                                    conn_state.cursor_id = Some(cursor_id.to_string());
-                                }
+                        } else if let Some(ref ur) = result.update_result {
+                            Response::Success {
+                                id: None,
+                                data: serde_json::json!({
+                                    "update_result": {
+                                        "affected_rows": ur.affected_rows,
+                                        "generated_keys": ur.generated_keys,
+                                    }
+                                }),
                             }
-                            Response::Success { id: None, data }
                         } else {
                             Response::Success {
                                 id: None,
@@ -617,25 +628,21 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
 
             if let Some(bridge) = bridge {
                 match bridge.fetch_more(&connection_id, &cursor_id, fetch_size.unwrap_or(1000) as i32).await {
-                    Ok(response) => {
-                        if let Some(error) = response.error {
-                            Response::Error {
-                                id: None,
-                                code: error.code,
-                                message: error.message,
+                    Ok(result) => {
+                        if !result.has_more {
+                            let mut state_guard = state.write().await;
+                            if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
+                                conn_state.cursor_id = None;
                             }
-                        } else {
-                            let data = response.data.unwrap_or(serde_json::json!({}));
-                            let has_more = data.get("has_more").and_then(|v| v.as_bool()).unwrap_or(false);
-                            
-                            if !has_more {
-                                let mut state_guard = state.write().await;
-                                if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
-                                    conn_state.cursor_id = None;
-                                }
-                            }
-                            
-                            Response::Success { id: None, data }
+                        }
+                        
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({
+                                "rows": result.rows,
+                                "row_count": result.row_count,
+                                "has_more": result.has_more,
+                            }),
                         }
                     }
                     Err(e) => Response::Error {
@@ -660,9 +667,8 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
             };
 
             if let Some(bridge) = bridge {
-                let data = serde_json::json!({ "connection_id": connection_id });
-                match bridge.database_request("cancel_query", data).await {
-                    Ok(response) => {
+                match bridge.cancel_query(&connection_id).await {
+                    Ok(_) => {
                         let mut state_guard = state.write().await;
                         if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
                             conn_state.cursor_id = None;
@@ -670,7 +676,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                         
                         Response::Success {
                             id: None,
-                            data: response.data.unwrap_or(serde_json::json!({ "cancelled": true })),
+                            data: serde_json::json!({ "cancelled": true }),
                         }
                     }
                     Err(e) => Response::Error {
@@ -690,7 +696,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
         Request::Metadata {
             connection_id,
             metadata_type,
-            catalog,
+            catalog: _,
             schema,
             table,
         } => {
@@ -721,17 +727,28 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                     schema.as_deref(),
                     table.as_deref(),
                 ).await {
-                    Ok(response) => {
-                        if let Some(error) = response.error {
-                            Response::Error {
+                    Ok(result) => {
+                        if let Some(ref qr) = result.query_result {
+                            let columns: Vec<_> = qr.columns.iter().map(|c| {
+                                serde_json::json!({
+                                    "name": c.name,
+                                    "label": c.label,
+                                    "type_name": c.type_name,
+                                })
+                            }).collect();
+                            
+                            Response::Success {
                                 id: None,
-                                code: error.code,
-                                message: error.message,
+                                data: serde_json::json!({
+                                    "columns": columns,
+                                    "rows": qr.rows,
+                                    "row_count": qr.row_count,
+                                }),
                             }
                         } else {
                             Response::Success {
                                 id: None,
-                                data: response.data.unwrap_or(serde_json::json!({})),
+                                data: serde_json::json!({}),
                             }
                         }
                     }
@@ -959,10 +976,23 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
 
             if let Some(bridge) = bridge {
                 match bridge.list_drivers().await {
-                    Ok(drivers) => Response::Success {
-                        id: None,
-                        data: serde_json::json!({ "drivers": drivers }),
-                    },
+                    Ok(drivers) => {
+                        let drivers_json: Vec<_> = drivers.iter().map(|d| {
+                            serde_json::json!({
+                                "id": d.id,
+                                "name": d.name,
+                                "version": d.version,
+                                "class_name": d.class_name,
+                                "available": d.available,
+                                "default_port": d.default_port,
+                                "url_template": d.url_template,
+                            })
+                        }).collect();
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({ "drivers": drivers_json }),
+                        }
+                    }
                     Err(e) => Response::Error {
                         id: None,
                         code: "DRIVER_ERROR".to_string(),
@@ -997,9 +1027,17 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
 
             if let Some(bridge) = bridge {
                 match bridge.check_driver(&driver_id).await {
-                    Ok(status) => Response::Success {
+                    Ok(info) => Response::Success {
                         id: None,
-                        data: status,
+                        data: serde_json::json!({
+                            "id": info.id,
+                            "name": info.name,
+                            "version": info.version,
+                            "class_name": info.class_name,
+                            "available": info.available,
+                            "default_port": info.default_port,
+                            "url_template": info.url_template,
+                        }),
                     },
                     Err(e) => Response::Error {
                         id: None,
@@ -1024,9 +1062,17 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
 
             if let Some(bridge) = bridge {
                 match bridge.download_driver(&driver_id).await {
-                    Ok(result) => Response::Success {
+                    Ok(info) => Response::Success {
                         id: None,
-                        data: result,
+                        data: serde_json::json!({
+                            "id": info.id,
+                            "name": info.name,
+                            "version": info.version,
+                            "class_name": info.class_name,
+                            "available": info.available,
+                            "default_port": info.default_port,
+                            "url_template": info.url_template,
+                        }),
                     },
                     Err(e) => Response::Error {
                         id: None,

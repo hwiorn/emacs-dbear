@@ -14,6 +14,7 @@ import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -59,6 +60,7 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
     }
 
     private void handleClient(AFUNIXSocket socket) {
+        log.info("Client connected to Thrift Unix socket");
         try (socket;
              DataInputStream input = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
              DataOutputStream output = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()))) {
@@ -68,13 +70,15 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 int read = input.read(lengthBytes);
                 if (read < 4) {
                     if (read == -1) {
-                        log.debug("Client disconnected");
+                        log.info("Client disconnected (EOF)");
                         break;
                     }
+                    log.warn("Incomplete length read: {} bytes", read);
                     continue;
                 }
 
                 int length = ByteBuffer.wrap(lengthBytes).order(ByteOrder.LITTLE_ENDIAN).getInt();
+                log.debug("Received message length: {}", length);
                 byte[] messageBytes = new byte[length];
                 input.readFully(messageBytes);
 
@@ -98,64 +102,35 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
 
     private byte[] processRequest(byte[] requestBytes) {
         try {
-            byte requestType = detectRequestType(requestBytes);
+            if (requestBytes.length < 1) {
+                return createErrorResponse("INVALID_REQUEST", "Empty request");
+            }
+            
+            byte requestType = requestBytes[0];
+            log.info("Processing request type: {}, payload size: {}", requestType, requestBytes.length - 1);
+            byte[] thriftBytes = new byte[requestBytes.length - 1];
+            System.arraycopy(requestBytes, 1, thriftBytes, 0, thriftBytes.length);
 
             return switch (requestType) {
-                case 1 -> handleConnect(requestBytes);
-                case 2 -> handleDisconnect(requestBytes);
-                case 3 -> handleGetConnectionInfo(requestBytes);
-                case 4 -> handleExecuteQuery(requestBytes);
-                case 5 -> handleFetchMore(requestBytes);
-                case 6 -> handleCancelQuery(requestBytes);
-                case 7 -> handleBeginTransaction(requestBytes);
-                case 8 -> handleCommit(requestBytes);
-                case 9 -> handleRollback(requestBytes);
-                case 10 -> handleCheckDriver(requestBytes);
-                case 11 -> handleDownloadDriver(requestBytes);
-                case 12 -> handleListDrivers(requestBytes);
+                case 1 -> handleConnect(thriftBytes);
+                case 2 -> handleDisconnect(thriftBytes);
+                case 3 -> handleGetConnectionInfo(thriftBytes);
+                case 4 -> handleExecuteQuery(thriftBytes);
+                case 5 -> handleFetchMore(thriftBytes);
+                case 6 -> handleCancelQuery(thriftBytes);
+                case 7 -> handleBeginTransaction(thriftBytes);
+                case 8 -> handleCommit(thriftBytes);
+                case 9 -> handleRollback(thriftBytes);
+                case 10 -> handleCheckDriver(thriftBytes);
+                case 11 -> handleDownloadDriver(thriftBytes);
+                case 12 -> handleListDrivers(thriftBytes);
+                case 13 -> handleGetMetadata(thriftBytes);
                 default -> createErrorResponse("UNKNOWN_REQUEST", "Unknown request type: " + requestType);
             };
         } catch (Exception e) {
             log.error("Error processing request", e);
             return createErrorResponse("INTERNAL_ERROR", e.getMessage());
         }
-    }
-
-    private byte detectRequestType(byte[] requestBytes) {
-        if (requestBytes.length < 10) return 0;
-
-        if (containsField(requestBytes, "connectionId") && containsField(requestBytes, "driver")) {
-            return 1;
-        }
-        if (containsField(requestBytes, "connectionId") && containsField(requestBytes, "sql")) {
-            return 4;
-        }
-        if (containsField(requestBytes, "connectionId") && containsField(requestBytes, "cursorId")) {
-            return 5;
-        }
-        if (containsField(requestBytes, "driverId")) {
-            if (requestBytes.length < 50) return 10;
-            return 11;
-        }
-        if (containsField(requestBytes, "connectionId")) {
-            return 2;
-        }
-
-        return 0;
-    }
-
-    private boolean containsField(byte[] data, String fieldName) {
-        byte[] fieldBytes = fieldName.getBytes();
-        outer:
-        for (int i = 0; i < data.length - fieldBytes.length; i++) {
-            for (int j = 0; j < fieldBytes.length; j++) {
-                if (data[i + j] != fieldBytes[j]) {
-                    continue outer;
-                }
-            }
-            return true;
-        }
-        return false;
     }
 
     private byte[] handleConnect(byte[] requestBytes) throws TException {
@@ -294,10 +269,27 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         try {
             List<DriverInfo> drivers = requestHandler.handleListDrivers();
             BridgeStatus status = new BridgeStatus();
+            status.setPid(ProcessHandle.current().pid());
+            status.setUptimeSeconds(0);
+            status.setMemoryUsedBytes(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory());
             status.setLoadedDrivers(drivers);
+            status.setActiveConnections(new ArrayList<>());
+            status.setSocketListening(true);
             return ThriftTransport.serialize(status);
         } catch (Exception e) {
             return createErrorResponse("INTERNAL_ERROR", e.getMessage());
+        }
+    }
+
+    private byte[] handleGetMetadata(byte[] requestBytes) throws TException {
+        GetMetadataRequest request = ThriftTransport.deserialize(requestBytes, GetMetadataRequest.class);
+        try {
+            QueryResult response = requestHandler.handleGetMetadata(request);
+            return ThriftTransport.serialize(response);
+        } catch (DBearException e) {
+            return ThriftTransport.serialize(e);
+        } catch (Exception e) {
+            return createErrorResponse("METADATA_ERROR", e.getMessage());
         }
     }
 

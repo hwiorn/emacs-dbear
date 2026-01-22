@@ -1,8 +1,8 @@
 # Thrift Migration Status
 
-## Current Status: Phase 2 Complete ✅
+## Current Status: Phase 3 Complete ✅
 
-Both Rust and Java Thrift implementations are complete. The system is ready for integration testing.
+Thrift is now the **default** IPC protocol between Rust and Java.
 
 ## Completed Steps ✅
 
@@ -28,8 +28,9 @@ Both Rust and Java Thrift implementations are complete. The system is ready for 
 1. **Rust Thrift Bridge** (`dbear-core/src/ipc/thrift_bridge.rs`) ✅
    - `ThriftBridgeManager` struct with Thrift-based methods
    - `connect()`, `disconnect()`, `execute_query()`, `fetch_more()`
-   - `check_driver()`, `download_driver()`, `get_metadata()`
-   - Uses `serialize_thrift()` and `deserialize_thrift()` for IPC
+   - `check_driver()`, `download_driver()`, `list_drivers()`
+   - `get_metadata()`, `cancel_query()`
+   - Uses `serialize_thrift_with_type()` for request type prefix
 
 2. **Java Thrift Request Handler** (`ThriftRequestHandler.java`) ✅
    - Handles all database operations with Thrift types
@@ -40,95 +41,80 @@ Both Rust and Java Thrift implementations are complete. The system is ready for 
 
 3. **Java Thrift Socket Handler** (`ThriftUnixSocketHandler.java`) ✅
    - Unix socket server for Thrift-serialized messages
-   - Uses same framing as msgpack (4-byte length prefix)
+   - Uses 1-byte request type prefix + Thrift binary payload
    - Routes requests to ThriftRequestHandler
 
-### Build Verification ✅
+### Phase 3: Wiring & Testing (Complete)
 
-- Rust: `cargo build --release` ✅
-- Rust musl: `cargo zigbuild --release --target x86_64-unknown-linux-musl` ✅
-- Java: `mvn package -DskipTests` ✅
-- Rust tests: `cargo test thrift_transport` ✅
+1. **Java Main.java** ✅
+   - Uses `ThriftUnixSocketHandler` by default
+   - Stdin and socket handlers run in separate threads
+   - Proper shutdown handling
+
+2. **Rust msgpack.rs** ✅
+   - Uses `ThriftBridgeManager` by default
+   - All database operations use Thrift serialization
+
+3. **E2E Testing** ✅
+   - `scripts/test-e2e-thrift.py` - Python test script
+   - Verified: ping, bridge_status, list_drivers, shutdown
+   - Connect requires driver installation (expected)
 
 ## Architecture
 
 ```
 Emacs (dbear.el) ↔ msgpack ↔ Rust Core ↔ Thrift Binary ↔ Java Bridge
-                                |                         |
-                                +---- Arrow Flight -------+
+                                 |                         |
+                                 +---- Arrow Flight -------+
 ```
 
-### Thrift Components
+### Request Type Protocol
 
-**Rust Side:**
-- `thrift_transport.rs` - Serialization utilities
-- `thrift_bridge.rs` - Thrift-based bridge manager (client)
+Rust sends requests with a 1-byte type prefix:
 
-**Java Side:**
-- `ThriftTransport.java` - Serialization utilities
-- `ThriftRequestHandler.java` - Request handler with Thrift types
-- `ThriftUnixSocketHandler.java` - Unix socket server (server)
+| Type | Request |
+|------|---------|
+| 1 | Connect |
+| 2 | Disconnect |
+| 3 | GetConnectionInfo |
+| 4 | ExecuteQuery |
+| 5 | FetchMore |
+| 6 | CancelQuery |
+| 7 | BeginTransaction |
+| 8 | Commit |
+| 9 | Rollback |
+| 10 | CheckDriver |
+| 11 | DownloadDriver |
+| 12 | ListDrivers |
+| 13 | GetMetadata |
 
-## Next Steps
+### Framing
 
-### Phase 3: Wiring & Testing
+- 4-byte little-endian length prefix
+- 1-byte request type (Rust → Java only)
+- Thrift binary payload
 
-1. **Wire up Thrift handlers in Main.java**
-   - Add command-line flag to enable Thrift mode
-   - Start ThriftUnixSocketHandler instead of UnixSocketHandler
+## Remaining Work
 
-2. **Integration Testing**
-   - Create E2E test that uses Thrift protocol
-   - Verify all database operations work
+### Optional: Remove Legacy Code
 
-3. **Gradual Migration**
-   - Keep msgpack as fallback
-   - Switch to Thrift once verified
-   - Remove msgpack code
-
-## Files Created
-
-### Phase 1
-- `thrift/dbear.thrift` - Thrift IDL schema
-- `dbear-core/src/generated/` - Generated Rust code
-- `dbear-jdbc/src/main/java/org/dbear/thrift/` - Generated Java code (30 files)
-- `dbear-core/src/ipc/thrift_transport.rs` - Rust transport utilities
-- `dbear-jdbc/src/main/java/org/dbear/ipc/ThriftTransport.java` - Java transport utilities
-- `scripts/generate-thrift.sh` - Code generation script
-- `docs/THRIFT_MIGRATION.md` - Migration guide
-
-### Phase 2
-- `dbear-core/src/ipc/thrift_bridge.rs` - Rust Thrift bridge manager
-- `dbear-jdbc/src/main/java/org/dbear/handler/ThriftRequestHandler.java` - Java request handler
-- `dbear-jdbc/src/main/java/org/dbear/ipc/ThriftUnixSocketHandler.java` - Java socket handler
-
-## Musl Build ✅
-
-Static musl build works using `cargo-zigbuild`:
-
-```bash
-cargo install cargo-zigbuild
-cd dbear-core
-cargo zigbuild --release --target x86_64-unknown-linux-musl
-```
-
-Result:
-- Binary: `target/x86_64-unknown-linux-musl/release/dbear`
-- Size: 28MB
-- Type: ELF 64-bit LSB executable, statically linked, stripped
+The following msgpack-based code can be removed:
+- `dbear-core/src/ipc/bridge.rs` (msgpack BridgeManager)
+- `dbear-jdbc/src/main/java/org/dbear/ipc/UnixSocketHandler.java`
+- `dbear-jdbc/src/main/java/org/dbear/handler/RequestHandler.java`
 
 ## Testing
 
 ```bash
-# Rust tests
-cd dbear-core && cargo test thrift_transport
-
-# Build verification
+# Build
 cd dbear-core && cargo build --release
 cd dbear-jdbc && ./mvnw package -DskipTests
 
-# Musl build
-cd dbear-core && cargo zigbuild --release --target x86_64-unknown-linux-musl
+# Run E2E test
+python3 scripts/test-e2e-thrift.py
+
+# Regenerate Thrift code (if IDL changes)
+./scripts/generate-thrift.sh
 ```
 
 ## Benefits of Thrift

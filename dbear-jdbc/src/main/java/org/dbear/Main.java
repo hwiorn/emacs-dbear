@@ -1,22 +1,21 @@
 package org.dbear;
 
 import org.dbear.ipc.StdioTransport;
-import org.dbear.ipc.UnixSocketHandler;
+import org.dbear.ipc.ThriftUnixSocketHandler;
 import org.dbear.driver.DriverRegistry;
 import org.dbear.handler.ConnectionRegistry;
-import org.dbear.handler.RequestHandler;
+import org.dbear.handler.ThriftRequestHandler;
 import org.dbear.plugin.PluginManagerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.file.Path;
 import java.nio.file.Paths;
 
 public class Main {
     private static final Logger log = LoggerFactory.getLogger(Main.class);
 
     public static void main(String[] args) throws Exception {
-        log.info("DBear JDBC Bridge starting...");
+        log.info("DBear JDBC Bridge starting (Thrift mode)...");
 
         String driverPath = "drivers/";
         String socketPath = null;
@@ -45,23 +44,23 @@ public class Main {
         }
 
         ConnectionRegistry connectionRegistry = new ConnectionRegistry(driverRegistry);
-        RequestHandler requestHandler = new RequestHandler(connectionRegistry);
+        ThriftRequestHandler thriftRequestHandler = new ThriftRequestHandler(connectionRegistry);
 
-        UnixSocketHandler socketHandler = null;
+        ThriftUnixSocketHandler socketHandler = null;
         Thread socketThread = null;
         
         if (socketPath != null) {
-            log.info("Starting Unix socket handler on: {}", socketPath);
-            socketHandler = new UnixSocketHandler(Paths.get(socketPath), requestHandler);
+            log.info("Starting Thrift Unix socket handler on: {}", socketPath);
+            socketHandler = new ThriftUnixSocketHandler(Paths.get(socketPath), thriftRequestHandler);
             
-            final UnixSocketHandler handler = socketHandler;
+            final ThriftUnixSocketHandler handler = socketHandler;
             socketThread = new Thread(() -> {
                 try {
                     handler.run();
                 } catch (Exception e) {
-                    log.error("Unix socket handler error", e);
+                    log.error("Thrift Unix socket handler error", e);
                 }
-            }, "UnixSocket-Handler");
+            }, "ThriftUnixSocket-Handler");
             socketThread.start();
             
             Thread.sleep(200);
@@ -75,7 +74,36 @@ public class Main {
             PluginManagerFactory.shutdown();
         }));
         
-        transport.run();
+        final ThriftUnixSocketHandler finalSocketHandler = socketHandler;
+        final Thread finalSocketThread = socketThread;
+        
+        Thread stdinThread = new Thread(() -> {
+            try {
+                transport.run();
+            } catch (Exception e) {
+                log.error("StdioTransport error", e);
+            } finally {
+                log.info("StdioTransport finished");
+                if (finalSocketHandler != null && finalSocketThread != null) {
+                    log.info("Waiting for socket handler to finish...");
+                }
+            }
+        }, "Stdio-Handler");
+        stdinThread.start();
+        
+        if (socketThread != null) {
+            try {
+                socketThread.join();
+            } catch (InterruptedException e) {
+                log.warn("Socket thread interrupted");
+            }
+        } else {
+            try {
+                stdinThread.join();
+            } catch (InterruptedException e) {
+                log.warn("Stdin thread interrupted");
+            }
+        }
         
         if (socketHandler != null) {
             socketHandler.close();

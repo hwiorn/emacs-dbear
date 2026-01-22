@@ -12,7 +12,7 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
   private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("GetMetadataRequest");
 
   private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
-  private static final org.apache.thrift.protocol.TField CATALOG_FIELD_DESC = new org.apache.thrift.protocol.TField("catalog", org.apache.thrift.protocol.TType.STRING, (short)2);
+  private static final org.apache.thrift.protocol.TField METADATA_TYPE_FIELD_DESC = new org.apache.thrift.protocol.TField("metadataType", org.apache.thrift.protocol.TType.STRING, (short)2);
   private static final org.apache.thrift.protocol.TField SCHEMA_FIELD_DESC = new org.apache.thrift.protocol.TField("schema", org.apache.thrift.protocol.TType.STRING, (short)3);
   private static final org.apache.thrift.protocol.TField TABLE_FIELD_DESC = new org.apache.thrift.protocol.TField("table", org.apache.thrift.protocol.TType.STRING, (short)4);
 
@@ -20,14 +20,14 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetMetadataRequestTupleSchemeFactory();
 
   public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
-  public @org.apache.thrift.annotation.Nullable java.lang.String catalog; // optional
+  public @org.apache.thrift.annotation.Nullable java.lang.String metadataType; // optional
   public @org.apache.thrift.annotation.Nullable java.lang.String schema; // optional
   public @org.apache.thrift.annotation.Nullable java.lang.String table; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
     CONNECTION_ID((short)1, "connectionId"),
-    CATALOG((short)2, "catalog"),
+    METADATA_TYPE((short)2, "metadataType"),
     SCHEMA((short)3, "schema"),
     TABLE((short)4, "table");
 
@@ -47,8 +47,8 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
       switch(fieldId) {
         case 1: // CONNECTION_ID
           return CONNECTION_ID;
-        case 2: // CATALOG
-          return CATALOG;
+        case 2: // METADATA_TYPE
+          return METADATA_TYPE;
         case 3: // SCHEMA
           return SCHEMA;
         case 4: // TABLE
@@ -96,13 +96,13 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
   }
 
   // isset id assignments
-  private static final _Fields[] optionals = {_Fields.CATALOG,_Fields.SCHEMA,_Fields.TABLE};
+  private static final _Fields[] optionals = {_Fields.METADATA_TYPE,_Fields.SCHEMA,_Fields.TABLE};
   public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
   static {
     java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
     tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.REQUIRED, 
         new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
-    tmpMap.put(_Fields.CATALOG, new org.apache.thrift.meta_data.FieldMetaData("catalog", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+    tmpMap.put(_Fields.METADATA_TYPE, new org.apache.thrift.meta_data.FieldMetaData("metadataType", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
         new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
     tmpMap.put(_Fields.SCHEMA, new org.apache.thrift.meta_data.FieldMetaData("schema", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
         new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
@@ -129,8 +129,8 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
     if (other.isSetConnectionId()) {
       this.connectionId = other.connectionId;
     }
-    if (other.isSetCatalog()) {
-      this.catalog = other.catalog;
+    if (other.isSetMetadataType()) {
+      this.metadataType = other.metadataType;
     }
     if (other.isSetSchema()) {
       this.schema = other.schema;
@@ -148,7 +148,7 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
   @Override
   public void clear() {
     this.connectionId = null;
-    this.catalog = null;
+    this.metadataType = null;
     this.schema = null;
     this.table = null;
   }
@@ -179,27 +179,27 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
   }
 
   @org.apache.thrift.annotation.Nullable
-  public java.lang.String getCatalog() {
-    return this.catalog;
+  public java.lang.String getMetadataType() {
+    return this.metadataType;
   }
 
-  public GetMetadataRequest setCatalog(@org.apache.thrift.annotation.Nullable java.lang.String catalog) {
-    this.catalog = catalog;
+  public GetMetadataRequest setMetadataType(@org.apache.thrift.annotation.Nullable java.lang.String metadataType) {
+    this.metadataType = metadataType;
     return this;
   }
 
-  public void unsetCatalog() {
-    this.catalog = null;
+  public void unsetMetadataType() {
+    this.metadataType = null;
   }
 
-  /** Returns true if field catalog is set (has been assigned a value) and false otherwise */
-  public boolean isSetCatalog() {
-    return this.catalog != null;
+  /** Returns true if field metadataType is set (has been assigned a value) and false otherwise */
+  public boolean isSetMetadataType() {
+    return this.metadataType != null;
   }
 
-  public void setCatalogIsSet(boolean value) {
+  public void setMetadataTypeIsSet(boolean value) {
     if (!value) {
-      this.catalog = null;
+      this.metadataType = null;
     }
   }
 
@@ -264,11 +264,11 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
       }
       break;
 
-    case CATALOG:
+    case METADATA_TYPE:
       if (value == null) {
-        unsetCatalog();
+        unsetMetadataType();
       } else {
-        setCatalog((java.lang.String)value);
+        setMetadataType((java.lang.String)value);
       }
       break;
 
@@ -298,8 +298,8 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
     case CONNECTION_ID:
       return getConnectionId();
 
-    case CATALOG:
-      return getCatalog();
+    case METADATA_TYPE:
+      return getMetadataType();
 
     case SCHEMA:
       return getSchema();
@@ -321,8 +321,8 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
     switch (field) {
     case CONNECTION_ID:
       return isSetConnectionId();
-    case CATALOG:
-      return isSetCatalog();
+    case METADATA_TYPE:
+      return isSetMetadataType();
     case SCHEMA:
       return isSetSchema();
     case TABLE:
@@ -353,12 +353,12 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
         return false;
     }
 
-    boolean this_present_catalog = true && this.isSetCatalog();
-    boolean that_present_catalog = true && that.isSetCatalog();
-    if (this_present_catalog || that_present_catalog) {
-      if (!(this_present_catalog && that_present_catalog))
+    boolean this_present_metadataType = true && this.isSetMetadataType();
+    boolean that_present_metadataType = true && that.isSetMetadataType();
+    if (this_present_metadataType || that_present_metadataType) {
+      if (!(this_present_metadataType && that_present_metadataType))
         return false;
-      if (!this.catalog.equals(that.catalog))
+      if (!this.metadataType.equals(that.metadataType))
         return false;
     }
 
@@ -391,9 +391,9 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
     if (isSetConnectionId())
       hashCode = hashCode * 8191 + connectionId.hashCode();
 
-    hashCode = hashCode * 8191 + ((isSetCatalog()) ? 131071 : 524287);
-    if (isSetCatalog())
-      hashCode = hashCode * 8191 + catalog.hashCode();
+    hashCode = hashCode * 8191 + ((isSetMetadataType()) ? 131071 : 524287);
+    if (isSetMetadataType())
+      hashCode = hashCode * 8191 + metadataType.hashCode();
 
     hashCode = hashCode * 8191 + ((isSetSchema()) ? 131071 : 524287);
     if (isSetSchema())
@@ -424,12 +424,12 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
         return lastComparison;
       }
     }
-    lastComparison = java.lang.Boolean.compare(isSetCatalog(), other.isSetCatalog());
+    lastComparison = java.lang.Boolean.compare(isSetMetadataType(), other.isSetMetadataType());
     if (lastComparison != 0) {
       return lastComparison;
     }
-    if (isSetCatalog()) {
-      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.catalog, other.catalog);
+    if (isSetMetadataType()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.metadataType, other.metadataType);
       if (lastComparison != 0) {
         return lastComparison;
       }
@@ -485,13 +485,13 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
       sb.append(this.connectionId);
     }
     first = false;
-    if (isSetCatalog()) {
+    if (isSetMetadataType()) {
       if (!first) sb.append(", ");
-      sb.append("catalog:");
-      if (this.catalog == null) {
+      sb.append("metadataType:");
+      if (this.metadataType == null) {
         sb.append("null");
       } else {
-        sb.append(this.catalog);
+        sb.append(this.metadataType);
       }
       first = false;
     }
@@ -571,10 +571,10 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
               org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
             }
             break;
-          case 2: // CATALOG
+          case 2: // METADATA_TYPE
             if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
-              struct.catalog = iprot.readString();
-              struct.setCatalogIsSet(true);
+              struct.metadataType = iprot.readString();
+              struct.setMetadataTypeIsSet(true);
             } else { 
               org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
             }
@@ -616,10 +616,10 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
         oprot.writeString(struct.connectionId);
         oprot.writeFieldEnd();
       }
-      if (struct.catalog != null) {
-        if (struct.isSetCatalog()) {
-          oprot.writeFieldBegin(CATALOG_FIELD_DESC);
-          oprot.writeString(struct.catalog);
+      if (struct.metadataType != null) {
+        if (struct.isSetMetadataType()) {
+          oprot.writeFieldBegin(METADATA_TYPE_FIELD_DESC);
+          oprot.writeString(struct.metadataType);
           oprot.writeFieldEnd();
         }
       }
@@ -657,7 +657,7 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
       org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       oprot.writeString(struct.connectionId);
       java.util.BitSet optionals = new java.util.BitSet();
-      if (struct.isSetCatalog()) {
+      if (struct.isSetMetadataType()) {
         optionals.set(0);
       }
       if (struct.isSetSchema()) {
@@ -667,8 +667,8 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
         optionals.set(2);
       }
       oprot.writeBitSet(optionals, 3);
-      if (struct.isSetCatalog()) {
-        oprot.writeString(struct.catalog);
+      if (struct.isSetMetadataType()) {
+        oprot.writeString(struct.metadataType);
       }
       if (struct.isSetSchema()) {
         oprot.writeString(struct.schema);
@@ -685,8 +685,8 @@ public class GetMetadataRequest implements org.apache.thrift.TBase<GetMetadataRe
       struct.setConnectionIdIsSet(true);
       java.util.BitSet incoming = iprot.readBitSet(3);
       if (incoming.get(0)) {
-        struct.catalog = iprot.readString();
-        struct.setCatalogIsSet(true);
+        struct.metadataType = iprot.readString();
+        struct.setMetadataTypeIsSet(true);
       }
       if (incoming.get(1)) {
         struct.schema = iprot.readString();

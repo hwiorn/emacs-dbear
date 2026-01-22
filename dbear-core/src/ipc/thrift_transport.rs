@@ -1,15 +1,13 @@
 use anyhow::Result;
-use std::io::{Cursor, Read, Write};
-use std::path::PathBuf;
+use std::io::Cursor;
 
 use thrift::protocol::{TBinaryInputProtocol, TBinaryOutputProtocol, TSerializable};
 
 use crate::generated::{
-    BeginTransactionRequest, BridgeStatus, CancelQueryRequest, CheckDriverRequest, ColumnMeta,
-    CommitRequest, ConnectRequest, ConnectionInfo, DBearError, DisconnectRequest,
-    DownloadDriverRequest, DriverInfo, ExecuteQueryRequest, FetchMoreRequest, FetchMoreResult,
-    GetCompletionsRequest, GetConnectionInfoRequest, GetMetadataRequest, QueryResult,
-    QueryResultData, RollbackRequest, SqlParameter, SqlParameterType, UpdateResult,
+    BeginTransactionRequest, CancelQueryRequest, CheckDriverRequest, CommitRequest, ConnectRequest,
+    DisconnectRequest, DownloadDriverRequest, ExecuteQueryRequest, FetchMoreRequest,
+    GetCompletionsRequest, GetConnectionInfoRequest, GetMetadataRequest, RollbackRequest,
+    SqlParameter, SqlParameterType,
 };
 
 pub fn serialize_thrift<T: TSerializable>(value: &T) -> Result<Vec<u8>> {
@@ -17,6 +15,16 @@ pub fn serialize_thrift<T: TSerializable>(value: &T) -> Result<Vec<u8>> {
     let mut cursor = Cursor::new(&mut buffer);
     let mut o_prot = TBinaryOutputProtocol::new(&mut cursor, true);
     value.write_to_out_protocol(&mut o_prot)?;
+    Ok(buffer)
+}
+
+pub fn serialize_thrift_with_type<T: TSerializable>(
+    request_type: u8,
+    value: &T,
+) -> Result<Vec<u8>> {
+    let mut buffer = vec![request_type];
+    let thrift_bytes = serialize_thrift(value)?;
+    buffer.extend(thrift_bytes);
     Ok(buffer)
 }
 
@@ -152,6 +160,7 @@ pub fn create_sql_parameter_string(value: String) -> SqlParameter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::generated::DriverInfo;
 
     #[test]
     fn test_serialize_connect_request() {
