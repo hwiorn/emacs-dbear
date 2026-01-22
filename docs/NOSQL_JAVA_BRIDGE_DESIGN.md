@@ -1312,16 +1312,13 @@ public class PluginLifecycleManager {
     
     /**
      * Check if a plugin is a core plugin that should not be unloaded.
+     * 
+     * Currently, only the plugin-api itself is protected.
+     * All database plugins (JDBC and NoSQL) can be unloaded when idle.
      */
     private boolean isCorePlugin(String pluginId) {
-        // JDBC plugins are considered core and should not be auto-unloaded
-        // NoSQL plugins can be unloaded when idle
-        return !pluginId.startsWith("dbear-plugin-mongodb") &&
-               !pluginId.startsWith("dbear-plugin-redis") &&
-               !pluginId.startsWith("dbear-plugin-neo4j") &&
-               !pluginId.startsWith("dbear-plugin-cassandra") &&
-               !pluginId.startsWith("dbear-plugin-influxdb") &&
-               !pluginId.startsWith("dbear-plugin-couchdb");
+        // Only the plugin API is protected - it's required for plugin system itself
+        return pluginId.equals("dbear-plugin-api");
     }
     
     /**
