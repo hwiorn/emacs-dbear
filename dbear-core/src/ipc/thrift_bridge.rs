@@ -182,6 +182,7 @@ impl ThriftBridgeManager {
         connection_id: &str,
         sql: &str,
         fetch_size: i32,
+        timeout_ms: Option<i64>,
     ) -> Result<QueryResult> {
         self.ensure_started().await?;
 
@@ -190,6 +191,7 @@ impl ThriftBridgeManager {
             sql.to_string(),
             vec![],
             fetch_size,
+            timeout_ms,
         );
 
         let request_bytes = serialize_thrift_with_type(4, &request)?;

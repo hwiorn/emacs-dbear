@@ -152,7 +152,8 @@ struct ExecuteQueryRequest {
     1: required string connectionId,
     2: required string sql,
     3: required list<SqlParameter> parameters,
-    4: required i32 fetchSize
+    4: required i32 fetchSize,
+    5: optional i64 timeoutMs
 }
 
 struct FetchMoreRequest {

@@ -52,7 +52,7 @@ pub fn create_execute_query_request(
     parameters: Vec<SqlParameter>,
     fetch_size: i32,
 ) -> ExecuteQueryRequest {
-    ExecuteQueryRequest::new(connection_id, sql, parameters, fetch_size)
+    ExecuteQueryRequest::new(connection_id, sql, parameters, fetch_size, None)
 }
 
 pub fn create_fetch_more_request(

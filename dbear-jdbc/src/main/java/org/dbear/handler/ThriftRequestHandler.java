@@ -104,9 +104,14 @@ public class ThriftRequestHandler {
         try {
             ctx.clearResultSet();
 
-            Statement stmt = ctx.connection().createStatement();
-            stmt.setFetchSize(fetchSize);
-            ctx.addStatement(stmt);
+        Statement stmt = ctx.connection().createStatement();
+        stmt.setFetchSize(fetchSize);
+        if (request.isSetTimeoutMs()) {
+            long timeoutMs = request.getTimeoutMs();
+            int timeoutSeconds = (int) Math.max(1, Math.ceil(timeoutMs / 1000.0));
+            stmt.setQueryTimeout(timeoutSeconds);
+        }
+        ctx.addStatement(stmt);
 
             boolean isResultSet = stmt.execute(sql);
 

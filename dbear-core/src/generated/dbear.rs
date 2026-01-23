@@ -1853,15 +1853,17 @@ pub struct ExecuteQueryRequest {
   pub sql: String,
   pub parameters: Vec<SqlParameter>,
   pub fetch_size: i32,
+  pub timeout_ms: Option<i64>,
 }
 
 impl ExecuteQueryRequest {
-  pub fn new(connection_id: String, sql: String, parameters: Vec<SqlParameter>, fetch_size: i32) -> ExecuteQueryRequest {
+  pub fn new<F5>(connection_id: String, sql: String, parameters: Vec<SqlParameter>, fetch_size: i32, timeout_ms: F5) -> ExecuteQueryRequest where F5: Into<Option<i64>> {
     ExecuteQueryRequest {
       connection_id,
       sql,
       parameters,
       fetch_size,
+      timeout_ms: timeout_ms.into(),
     }
   }
 }
@@ -1873,6 +1875,7 @@ impl TSerializable for ExecuteQueryRequest {
     let mut f_2: Option<String> = None;
     let mut f_3: Option<Vec<SqlParameter>> = None;
     let mut f_4: Option<i32> = None;
+    let mut f_5: Option<i64> = None;
     loop {
       let field_ident = i_prot.read_field_begin()?;
       if field_ident.field_type == TType::Stop {
@@ -1902,6 +1905,10 @@ impl TSerializable for ExecuteQueryRequest {
           let val = i_prot.read_i32()?;
           f_4 = Some(val);
         },
+        5 => {
+          let val = i_prot.read_i64()?;
+          f_5 = Some(val);
+        },
         _ => {
           i_prot.skip(field_ident.field_type)?;
         },
@@ -1918,6 +1925,7 @@ impl TSerializable for ExecuteQueryRequest {
       sql: f_2.expect("auto-generated code should have checked for presence of required fields"),
       parameters: f_3.expect("auto-generated code should have checked for presence of required fields"),
       fetch_size: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      timeout_ms: f_5,
     };
     Ok(ret)
   }
@@ -1940,6 +1948,11 @@ impl TSerializable for ExecuteQueryRequest {
     o_prot.write_field_begin(&TFieldIdentifier::new("fetchSize", TType::I32, 4))?;
     o_prot.write_i32(self.fetch_size)?;
     o_prot.write_field_end()?;
+    if let Some(fld_var) = self.timeout_ms {
+      o_prot.write_field_begin(&TFieldIdentifier::new("timeoutMs", TType::I64, 5))?;
+      o_prot.write_i64(fld_var)?;
+      o_prot.write_field_end()?
+    }
     o_prot.write_field_stop()?;
     o_prot.write_struct_end()
   }

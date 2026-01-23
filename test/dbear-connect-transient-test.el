@@ -1425,6 +1425,38 @@
     (should (equal (plist-get captured :properties)
                    '(("ssh.enabled" . "true"))))))
 
+(ert-deftest dbear-connect-apply-saved-properties-network-path ()
+  (let ((dbear-connect--network-hops nil)
+        (dbear-connect--ssh-params nil)
+        (dbear-connect--proxy-params nil))
+    (dbear-connect--apply-saved-properties
+     '(("network.hops.count" . "1")
+       ("network.hops.0.type" . "ssh")
+       ("network.hops.0.host" . "jump.local")
+       ("network.hops.0.port" . "2222")
+       ("network.hops.0.user" . "jump")))
+    (should (equal (length dbear-connect--network-hops) 1))
+    (should (equal (alist-get 'host (car dbear-connect--network-hops)) "jump.local"))
+    (should-not dbear-connect--ssh-params)
+    (should-not dbear-connect--proxy-params)))
+
+(ert-deftest dbear-connect-apply-saved-properties-ssh-proxy ()
+  (let ((dbear-connect--network-hops nil)
+        (dbear-connect--ssh-params nil)
+        (dbear-connect--ssh-jump-hosts nil)
+        (dbear-connect--proxy-params nil))
+    (dbear-connect--apply-saved-properties
+     '(("ssh.enabled" . "true")
+       ("ssh.host" . "ssh.local")
+       ("ssh.port" . "2222")
+       ("ssh.user" . "ssh")
+       ("proxy.type" . "socks5")
+       ("proxy.host" . "proxy.local")
+       ("proxy.port" . "1080")))
+    (should (equal (alist-get 'host dbear-connect--ssh-params) "ssh.local"))
+    (should (equal (alist-get 'type dbear-connect--proxy-params) "socks5"))
+    (should-not dbear-connect--network-hops)))
+
 )
 
 

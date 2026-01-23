@@ -670,6 +670,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                     &connection_id,
                     &sql,
                     fetch_size.unwrap_or(1000) as i32,
+                    timeout_value.map(|value| value as i64),
                 );
 
                 let result = if let Some(ms) = timeout_value {
