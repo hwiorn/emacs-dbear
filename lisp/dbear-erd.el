@@ -375,7 +375,7 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
           (dolist (edge edges)
             (dbear-erd--ascii-draw-edge-v2 grid edge edge-index)
             (cl-incf edge-index)))
-        ;; Draw nodes
+        ;; Draw nodes (will overwrite edge lines inside boxes)
         (dolist (node nodes)
           (dbear-erd--ascii-draw-node-v2 grid node))
         ;; Output grid to buffer
@@ -549,11 +549,18 @@ EDGE-INDEX is used to offset the routing path to avoid overlaps."
             (push (cons mid-x start-y) edge-points)
             (push (cons mid-x end-y) edge-points)
             (push (cons end-x end-y) edge-points))))
-        ;; Draw arrow at end
-        (let ((arrow (cond ((> end-x start-x) ?▶)
-                          ((< end-x start-x) ?◀)
-                          ((> end-y start-y) ?▼)
-                          (t ?▲))))
+        ;; Draw arrow at end - determine direction from the last segment
+        (let* ((prev-x (if (< (abs (- start-y end-y)) 2)
+                           start-x  ; horizontal line
+                         (+ (truncate (+ start-x end-x) 2) (mod idx 3))))  ; mid-x
+               (prev-y (if (< (abs (- start-x end-x)) 2)
+                           start-y  ; vertical line
+                         end-y))    ; same as end-y for Z-path
+               (arrow (cond ((> end-x prev-x) ?▶)
+                           ((< end-x prev-x) ?◀)
+                           ((> end-y prev-y) ?▼)
+                           ((< end-y prev-y) ?▲)
+                           (t ?▶))))  ; default right
           (dbear-erd--ascii-set-char grid end-x end-y arrow))
         ;; Store edge points for click detection
         (push (cons edge (nreverse edge-points)) dbear-erd--ascii-edge-regions)))))
@@ -634,7 +641,9 @@ PREV-X,PREV-Y is where we came from, NEXT-X,NEXT-Y is where we're going."
 EDGE-IDX is used to offset connection points to avoid overlaps.
 Returns (start-x start-y end-x end-y)."
   (let* ((idx (or edge-idx 0))
-         (y-offset (- (mod idx 5) 2))  ; -2, -1, 0, 1, 2
+         ;; Clamp y-offset to stay within box (leave 1 row margin from top/bottom)
+         (max-y-offset (max 1 (- (truncate (min sh th) 2) 2)))
+         (y-offset (- (mod idx (1+ (* 2 max-y-offset))) max-y-offset))
          (s-cx (+ sx (truncate sw 2)))  ; source center x
          (s-cy (+ sy (truncate sh 2)))  ; source center y
          (t-cx (+ tx (truncate tw 2)))  ; target center x
@@ -643,34 +652,35 @@ Returns (start-x start-y end-x end-y)."
     (cond
      ;; Target is to the right
      ((> tx (+ sx sw))
-      (setq start-x (+ sx sw)
-            start-y (+ s-cy y-offset)
-            end-x (1- tx)
-            end-y (+ t-cy y-offset)))
+      (setq start-x (+ sx sw)  ; Start at right edge of source
+            start-y (max (1+ sy) (min (+ sy sh -2) (+ s-cy y-offset)))
+            end-x (- tx 1)     ; End 1 char before target border (arrow position)
+            end-y (max (1+ ty) (min (+ ty th -2) (+ t-cy y-offset)))))
      ;; Target is to the left
      ((< (+ tx tw) sx)
-      (setq start-x (1- sx)
-            start-y (+ s-cy y-offset)
-            end-x (+ tx tw)
-            end-y (+ t-cy y-offset)))
+      (setq start-x (1- sx)    ; Start at left edge of source
+            start-y (max (1+ sy) (min (+ sy sh -2) (+ s-cy y-offset)))
+            end-x (+ tx tw)    ; End at target right edge (arrow position)
+            end-y (max (1+ ty) (min (+ ty th -2) (+ t-cy y-offset)))))
      ;; Target is below
      ((> ty (+ sy sh))
-      (setq start-x (+ s-cx y-offset)
-            start-y (+ sy sh)
-            end-x (+ t-cx y-offset)
-            end-y (1- ty)))
+      (setq start-x (max (1+ sx) (min (+ sx sw -2) (+ s-cx y-offset)))
+            start-y (+ sy sh)  ; Start at bottom of source
+            end-x (max (1+ tx) (min (+ tx tw -2) (+ t-cx y-offset)))
+            end-y (- ty 1)))   ; End 1 row before target (arrow position)
      ;; Target is above
      ((< (+ ty th) sy)
-      (setq start-x (+ s-cx y-offset)
-            start-y (1- sy)
-            end-x (+ t-cx y-offset)
-            end-y (+ ty th)))
-     ;; Overlapping - default to right side
+      (setq start-x (max (1+ sx) (min (+ sx sw -2) (+ s-cx y-offset)))
+            start-y (1- sy)    ; Start at top of source
+            end-x (max (1+ tx) (min (+ tx tw -2) (+ t-cx y-offset)))
+            end-y (+ ty th)))  ; End at target bottom (arrow position)
+     ;; Overlapping (self-reference) - loop around
      (t
+      ;; For self-reference, go right then down then left
       (setq start-x (+ sx sw)
-            start-y (+ s-cy y-offset)
-            end-x (1- tx)
-            end-y (+ t-cy y-offset))))
+            start-y (+ sy 2)   ; Start near top
+            end-x (+ sx sw)    ; End at same x
+            end-y (+ sy sh -2)))) ; End near bottom
     (list start-x start-y end-x end-y)))
 
 (defun dbear-erd--ascii-draw-h-line (grid x1 x2 y char is-selected)
