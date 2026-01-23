@@ -155,10 +155,22 @@
     (define-key map [double-mouse-1] #'dbear-erd-mouse-double-click)
     (define-key map [down-mouse-1] #'dbear-erd-mouse-drag-start)
     (define-key map [drag-mouse-1] #'dbear-erd-mouse-drag)
-    (define-key map [mouse-4] #'dbear-erd-zoom-in)  ; scroll up
-    (define-key map [mouse-5] #'dbear-erd-zoom-out) ; scroll down
-    (define-key map [wheel-up] #'dbear-erd-zoom-in)
-    (define-key map [wheel-down] #'dbear-erd-zoom-out)
+    ;; Scroll = Pan (up/down)
+    (define-key map [mouse-4] #'dbear-erd-scroll-up)
+    (define-key map [mouse-5] #'dbear-erd-scroll-down)
+    (define-key map [wheel-up] #'dbear-erd-scroll-up)
+    (define-key map [wheel-down] #'dbear-erd-scroll-down)
+    ;; Ctrl+Scroll = Zoom
+    (define-key map [C-mouse-4] #'dbear-erd-zoom-in)
+    (define-key map [C-mouse-5] #'dbear-erd-zoom-out)
+    (define-key map [C-wheel-up] #'dbear-erd-zoom-in)
+    (define-key map [C-wheel-down] #'dbear-erd-zoom-out)
+    ;; Shift+Scroll = Pan left/right
+    (define-key map [S-mouse-4] #'dbear-erd-scroll-left)
+    (define-key map [S-mouse-5] #'dbear-erd-scroll-right)
+    (define-key map [S-wheel-up] #'dbear-erd-scroll-left)
+    (define-key map [S-wheel-down] #'dbear-erd-scroll-right)
+    ;; Context menu
     (define-key map [mouse-3] #'dbear-erd-context-menu)
     
     map)
@@ -371,6 +383,37 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
   (setq dbear-erd--pan-y (+ dbear-erd--pan-y dbear-erd-pan-step))
   (dbear-erd--render))
 
+;;; Scroll Commands (Mouse wheel)
+
+(defcustom dbear-erd-scroll-step 30
+  "Scroll distance in pixels for mouse wheel."
+  :type 'number
+  :group 'dbear-erd)
+
+(defun dbear-erd-scroll-up ()
+  "Scroll diagram up (pan down)."
+  (interactive)
+  (setq dbear-erd--pan-y (- dbear-erd--pan-y dbear-erd-scroll-step))
+  (dbear-erd--render-fast))
+
+(defun dbear-erd-scroll-down ()
+  "Scroll diagram down (pan up)."
+  (interactive)
+  (setq dbear-erd--pan-y (+ dbear-erd--pan-y dbear-erd-scroll-step))
+  (dbear-erd--render-fast))
+
+(defun dbear-erd-scroll-left ()
+  "Scroll diagram left."
+  (interactive)
+  (setq dbear-erd--pan-x (- dbear-erd--pan-x dbear-erd-scroll-step))
+  (dbear-erd--render-fast))
+
+(defun dbear-erd-scroll-right ()
+  "Scroll diagram right."
+  (interactive)
+  (setq dbear-erd--pan-x (+ dbear-erd--pan-x dbear-erd-scroll-step))
+  (dbear-erd--render-fast))
+
 (defun dbear-erd-center ()
   "Center diagram in window."
   (interactive)
@@ -582,11 +625,27 @@ Otherwise, show entity information."
   (let* ((pos (posn-x-y (event-start event)))
          (x (+ (car pos) dbear-erd--pan-x))
          (y (+ (cdr pos) dbear-erd--pan-y)))
-    ;; Find entity at click position
-    (when-let ((entity (dbear-erd--entity-at-position x y)))
-      (setq dbear-erd--selected-entity entity)
-      (dbear-erd--render)
-      (message "Selected: %s" entity))))
+    ;; First try to find entity at click position
+    (if-let ((entity (dbear-erd--entity-at-position x y)))
+        (progn
+          (setq dbear-erd--selected-entity entity
+                dbear-erd--selected-edge nil)
+          (dbear-erd--render)
+          (message "Selected: %s" entity))
+      ;; If no entity, try to find edge at click position
+      (if-let ((edge (dbear-erd--edge-at-position x y)))
+          (progn
+            (setq dbear-erd--selected-edge edge
+                  dbear-erd--selected-entity nil)
+            (dbear-erd--render)
+            (message "Relationship: %s → %s"
+                     (dbear-erd-node-name (dbear-erd-edge-source edge))
+                     (dbear-erd-node-name (dbear-erd-edge-target edge))))
+        ;; Click on empty space - clear selection
+        (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
+          (setq dbear-erd--selected-entity nil
+                dbear-erd--selected-edge nil)
+          (dbear-erd--render))))))
 
 (defun dbear-erd-mouse-double-click (event)
   "Handle mouse double-click EVENT to open entity data."
@@ -614,6 +673,48 @@ Otherwise, show entity information."
         (nh (dbear-erd-node-height node)))
     (and (>= x nx) (<= x (+ nx nw))
          (>= y ny) (<= y (+ ny nh)))))
+
+(defcustom dbear-erd-edge-click-tolerance 8
+  "Distance in pixels for edge click detection."
+  :type 'number
+  :group 'dbear-erd)
+
+(defun dbear-erd--edge-at-position (x y)
+  "Find edge at position X, Y."
+  (when dbear-erd--graph
+    (cl-loop for edge in (dbear-erd-graph-edges dbear-erd--graph)
+             when (dbear-erd--point-near-edge-p x y edge)
+             return edge)))
+
+(defun dbear-erd--point-near-edge-p (x y edge)
+  "Check if point X, Y is near EDGE path."
+  (let ((points (dbear-erd-edge-points edge)))
+    (when (and points (>= (length points) 2))
+      ;; Check each segment of the edge
+      (cl-loop for i from 0 below (1- (length points))
+               for p1 = (nth i points)
+               for p2 = (nth (1+ i) points)
+               when (dbear-erd--point-near-segment-p x y
+                                                     (car p1) (cdr p1)
+                                                     (car p2) (cdr p2)
+                                                     dbear-erd-edge-click-tolerance)
+               return t))))
+
+(defun dbear-erd--point-near-segment-p (px py x1 y1 x2 y2 tolerance)
+  "Check if point PX,PY is within TOLERANCE of line segment from X1,Y1 to X2,Y2."
+  (let* ((dx (- x2 x1))
+         (dy (- y2 y1))
+         (len-sq (+ (* dx dx) (* dy dy))))
+    (if (zerop len-sq)
+        ;; Segment is a point
+        (<= (sqrt (+ (expt (- px x1) 2) (expt (- py y1) 2))) tolerance)
+      ;; Calculate projection
+      (let* ((t-val (max 0 (min 1 (/ (+ (* (- px x1) dx) (* (- py y1) dy))
+                                     (float len-sq)))))
+             (proj-x (+ x1 (* t-val dx)))
+             (proj-y (+ y1 (* t-val dy)))
+             (dist (sqrt (+ (expt (- px proj-x) 2) (expt (- py proj-y) 2)))))
+        (<= dist tolerance)))))
 
 (defun dbear-erd-mouse-drag-start (event)
   "Start mouse drag for panning at EVENT."
@@ -766,11 +867,13 @@ Otherwise, show entity information."
       (insert "  ?       Show this help\n")
       (insert "  q       Quit\n\n")
       (insert "MOUSE:\n")
-      (insert "  Click       Select entity\n")
-      (insert "  Double-click Open entity data\n")
-      (insert "  Drag        Pan diagram (real-time)\n")
-      (insert "  Scroll      Zoom in/out\n")
-      (insert "  Right-click Context menu\n")
+      (insert "  Click         Select entity or relationship\n")
+      (insert "  Double-click  Open entity data\n")
+      (insert "  Drag          Pan diagram (real-time)\n")
+      (insert "  Scroll        Pan up/down\n")
+      (insert "  Shift+Scroll  Pan left/right\n")
+      (insert "  Ctrl+Scroll   Zoom in/out\n")
+      (insert "  Right-click   Context menu\n")
       (goto-char (point-min))
       (special-mode))
     (display-buffer help-buffer)))

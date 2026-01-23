@@ -608,7 +608,7 @@ SELECTED indicates if this edge is currently selected."
     
     (when (and points (>= (length points) 2))
       ;; Shorten path to not overlap with entity boxes
-      (let* ((shortened-points (dbear-erd-render--shorten-path points 15))
+      (let* ((shortened-points (dbear-erd-render--shorten-path points 5))
              (path-data (dbear-erd-render--points-to-path shortened-points offset-x offset-y))
              (marker-end (if (eq dbear-erd-render-notation 'crowsfoot)
                             "url(#crowsfoot-many)"

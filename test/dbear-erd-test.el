@@ -576,6 +576,41 @@
   "Test that fast render function exists."
   (should (fboundp 'dbear-erd--render-fast)))
 
+(ert-deftest dbear-erd-test-scroll-functions-exist ()
+  "Test that scroll functions exist."
+  (should (fboundp 'dbear-erd-scroll-up))
+  (should (fboundp 'dbear-erd-scroll-down))
+  (should (fboundp 'dbear-erd-scroll-left))
+  (should (fboundp 'dbear-erd-scroll-right)))
+
+(ert-deftest dbear-erd-test-scroll-keymap ()
+  "Test scroll keys are bound correctly."
+  ;; Scroll = pan
+  (should (lookup-key dbear-erd-mode-map [wheel-up]))
+  (should (lookup-key dbear-erd-mode-map [wheel-down]))
+  ;; Ctrl+Scroll = zoom
+  (should (lookup-key dbear-erd-mode-map [C-wheel-up]))
+  (should (lookup-key dbear-erd-mode-map [C-wheel-down])))
+
+(ert-deftest dbear-erd-test-edge-click-detection ()
+  "Test edge click detection function exists."
+  (should (fboundp 'dbear-erd--edge-at-position))
+  (should (fboundp 'dbear-erd--point-near-edge-p))
+  (should (fboundp 'dbear-erd--point-near-segment-p)))
+
+(ert-deftest dbear-erd-test-point-near-segment ()
+  "Test point near segment detection."
+  ;; Point on horizontal line
+  (should (dbear-erd--point-near-segment-p 50 100 0 100 100 100 5))
+  ;; Point near horizontal line
+  (should (dbear-erd--point-near-segment-p 50 103 0 100 100 100 5))
+  ;; Point too far from horizontal line
+  (should-not (dbear-erd--point-near-segment-p 50 110 0 100 100 100 5))
+  ;; Point on vertical line
+  (should (dbear-erd--point-near-segment-p 100 50 100 0 100 100 5))
+  ;; Point outside segment (but on line extension)
+  (should-not (dbear-erd--point-near-segment-p 150 100 0 100 100 100 5)))
+
 (ert-deftest dbear-erd-test-selected-edge-variable ()
   "Test that selected-edge variable exists."
   (let* ((mock (dbear-erd--mock-ecommerce-schema))
