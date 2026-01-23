@@ -5,7 +5,7 @@
 ;;; Commentary:
 ;;
 ;; Plugin manager for DBear with transient UI.
-;; Features: Install, Uninstall, Reinstall, Update All, Rollback
+;; Features: Install, Uninstall, Reinstall, Update All, Rollback, Search
 
 ;;; Code:
 
@@ -19,26 +19,42 @@
   :group 'dbear
   :prefix "dbear-plugin-")
 
+(defcustom dbear-plugin-local-build-path nil
+  "Path to locally built plugins (e.g., dbear-plugins directory)."
+  :type '(choice (const nil) directory)
+  :group 'dbear-plugin)
+
 (defface dbear-plugin-installed
-  '((t :foreground "green"))
+  '((t :foreground "#00ff00"))
   "Face for installed plugins."
   :group 'dbear-plugin)
 
 (defface dbear-plugin-available
-  '((t :foreground "gray"))
+  '((t :foreground "#888888"))
   "Face for available (not installed) plugins."
   :group 'dbear-plugin)
 
 (defface dbear-plugin-update
-  '((t :foreground "orange" :weight bold))
+  '((t :foreground "#ff8800" :weight bold))
   "Face for plugins with available updates."
   :group 'dbear-plugin)
 
-(defvar dbear-plugin--plugins nil
-  "Cached list of plugins.")
+(defface dbear-plugin-local
+  '((t :foreground "#00aaff"))
+  "Face for locally built plugins."
+  :group 'dbear-plugin)
 
-(defvar dbear-plugin--selected-plugin nil
-  "Currently selected plugin ID.")
+(defvar dbear-plugin--plugins nil
+  "Cached list of plugins from backend.")
+
+(defvar dbear-plugin--local-plugins nil
+  "Cached list of locally built plugins.")
+
+(defvar dbear-plugin--filter-string ""
+  "Current filter string for plugin search.")
+
+(defvar dbear-plugin--filter-status 'all
+  "Current status filter: all, installed, available, update.")
 
 (defvar dbear-plugin-mode-map
   (let ((map (make-sparse-keymap)))
@@ -49,6 +65,11 @@
     (define-key map (kbd "U") #'dbear-plugin-update-all)
     (define-key map (kbd "R") #'dbear-plugin-rollback)
     (define-key map (kbd "b") #'dbear-plugin-list-backups)
+    (define-key map (kbd "s") #'dbear-plugin-search)
+    (define-key map (kbd "/") #'dbear-plugin-search)
+    (define-key map (kbd "f") #'dbear-plugin-filter-status)
+    (define-key map (kbd "c") #'dbear-plugin-clear-filter)
+    (define-key map (kbd "L") #'dbear-plugin-install-local)
     (define-key map (kbd "?") #'dbear-plugin-transient)
     (define-key map (kbd "q") #'quit-window)
     map)
@@ -60,48 +81,50 @@
   (setq buffer-read-only t)
   (setq truncate-lines t))
 
-;;; Core API Functions
+;;; Local Plugin Discovery
 
-(cl-defun dbear-core-uninstall-plugin (plugin-id &key callback error-callback)
-  "Uninstall PLUGIN-ID."
-  (dbear-core-request
-   "uninstall_plugin"
-   `((plugin_id . ,plugin-id))
-   :callback callback
-   :error-callback error-callback))
+(defun dbear-plugin--scan-local-plugins ()
+  "Scan for locally built plugins in dbear-plugins directory."
+  (let ((plugins nil)
+        (base-path (or dbear-plugin-local-build-path
+                       (expand-file-name "dbear-plugins"
+                                         (file-name-directory
+                                          (directory-file-name
+                                           (file-name-directory
+                                            (or load-file-name buffer-file-name))))))))
+    (when (file-directory-p base-path)
+      (dolist (dir (directory-files base-path t "^dbear-"))
+        (let ((target-dir (expand-file-name "target" dir)))
+          (when (file-directory-p target-dir)
+            (dolist (jar (directory-files target-dir t "\\.jar$"))
+              (let ((name (file-name-nondirectory jar)))
+                (when (and (string-prefix-p "dbear-" name)
+                           (not (string-match-p "-sources\\|-javadoc\\|-tests" name)))
+                  (let* ((plugin-id (dbear-plugin--extract-id-from-filename name))
+                         (version (dbear-plugin--extract-version-from-filename name)))
+                    (push `((plugin_id . ,plugin-id)
+                            (name . ,(dbear-plugin--format-name plugin-id))
+                            (version . ,version)
+                            (installed . nil)
+                            (local_build . t)
+                            (local_path . ,jar)
+                            (file_size . ,(file-attribute-size (file-attributes jar))))
+                          plugins)))))))))
+    (nreverse plugins)))
 
-(cl-defun dbear-core-reinstall-plugin (plugin-id &key version callback error-callback)
-  "Reinstall PLUGIN-ID with optional VERSION."
-  (dbear-core-request
-   "reinstall_plugin"
-   (delq nil `((plugin_id . ,plugin-id)
-               ,(when version `(version . ,version))))
-   :callback callback
-   :error-callback error-callback))
+(defun dbear-plugin--extract-id-from-filename (filename)
+  "Extract plugin ID from FILENAME like dbear-plugin-foo-0.1.0.jar."
+  (when (string-match "^dbear-\\(?:plugin-\\)?\\([a-z0-9_-]+\\)-[0-9]" filename)
+    (match-string 1 filename)))
 
-(cl-defun dbear-core-update-all-plugins (&key dry-run callback error-callback)
-  "Update all plugins. If DRY-RUN, just check what would be updated."
-  (dbear-core-request
-   "update_all_plugins"
-   `((dry_run . ,(if dry-run t :false)))
-   :callback callback
-   :error-callback error-callback))
+(defun dbear-plugin--extract-version-from-filename (filename)
+  "Extract version from FILENAME."
+  (when (string-match "\\([0-9]+\\.[0-9]+\\.[0-9]+\\(?:-SNAPSHOT\\)?\\)\\.jar$" filename)
+    (match-string 1 filename)))
 
-(cl-defun dbear-core-rollback-plugin (plugin-id &key callback error-callback)
-  "Rollback PLUGIN-ID to previous version."
-  (dbear-core-request
-   "rollback_plugin"
-   `((plugin_id . ,plugin-id))
-   :callback callback
-   :error-callback error-callback))
-
-(cl-defun dbear-core-list-plugin-backups (&key plugin-id callback error-callback)
-  "List plugin backups, optionally filtered by PLUGIN-ID."
-  (dbear-core-request
-   "list_plugin_backups"
-   (delq nil `(,(when plugin-id `(plugin_id . ,plugin-id))))
-   :callback callback
-   :error-callback error-callback))
+(defun dbear-plugin--format-name (plugin-id)
+  "Format PLUGIN-ID as human-readable name."
+  (capitalize (replace-regexp-in-string "[_-]" " " plugin-id)))
 
 ;;; Plugin List Buffer
 
@@ -116,8 +139,11 @@
 (defun dbear-plugin--format-status (plugin)
   "Format status string for PLUGIN."
   (let ((installed (alist-get 'installed plugin))
-        (has-update (alist-get 'has_update plugin)))
+        (has-update (alist-get 'has_update plugin))
+        (local-build (alist-get 'local_build plugin)))
     (cond
+     (local-build
+      (propertize "Local" 'face 'dbear-plugin-local))
      ((and installed has-update)
       (propertize "Update" 'face 'dbear-plugin-update))
      (installed
@@ -125,45 +151,100 @@
      (t
       (propertize "Available" 'face 'dbear-plugin-available)))))
 
+(defun dbear-plugin--filter-plugins (plugins)
+  "Filter PLUGINS based on current filter settings."
+  (let ((filtered plugins))
+    (unless (string-empty-p dbear-plugin--filter-string)
+      (let ((search (downcase dbear-plugin--filter-string)))
+        (setq filtered
+              (cl-remove-if-not
+               (lambda (p)
+                 (or (string-match-p search (downcase (or (alist-get 'plugin_id p) "")))
+                     (string-match-p search (downcase (or (alist-get 'name p) "")))))
+               filtered))))
+    (pcase dbear-plugin--filter-status
+      ('installed
+       (setq filtered (cl-remove-if-not (lambda (p) (alist-get 'installed p)) filtered)))
+      ('available
+       (setq filtered (cl-remove-if (lambda (p) (or (alist-get 'installed p)
+                                                     (alist-get 'local_build p))) filtered)))
+      ('update
+       (setq filtered (cl-remove-if-not (lambda (p) (alist-get 'has_update p)) filtered)))
+      ('local
+       (setq filtered (cl-remove-if-not (lambda (p) (alist-get 'local_build p)) filtered))))
+    filtered))
+
+(defun dbear-plugin--all-plugins ()
+  "Get combined list of backend plugins and local plugins."
+  (let ((all (copy-sequence (or dbear-plugin--plugins '())))
+        (local-ids (mapcar (lambda (p) (alist-get 'plugin_id p))
+                           dbear-plugin--local-plugins)))
+    (dolist (local dbear-plugin--local-plugins)
+      (let ((id (alist-get 'plugin_id local)))
+        (unless (cl-find-if (lambda (p) (equal (alist-get 'plugin_id p) id)) all)
+          (push local all))))
+    (sort all (lambda (a b)
+                (string< (or (alist-get 'plugin_id a) "")
+                         (or (alist-get 'plugin_id b) ""))))))
+
 (defun dbear-plugin--render-list ()
   "Render the plugin list in the current buffer."
-  (let ((inhibit-read-only t))
+  (let* ((inhibit-read-only t)
+         (all-plugins (dbear-plugin--all-plugins))
+         (filtered (dbear-plugin--filter-plugins all-plugins))
+         (installed (cl-remove-if-not (lambda (p) (alist-get 'installed p)) all-plugins))
+         (updates (cl-remove-if-not (lambda (p) (alist-get 'has_update p)) installed))
+         (local (cl-remove-if-not (lambda (p) (alist-get 'local_build p)) all-plugins))
+         (available (cl-remove-if (lambda (p) (or (alist-get 'installed p)
+                                                   (alist-get 'local_build p))) all-plugins)))
     (erase-buffer)
     (insert (propertize "DBear Plugin Manager\n" 'face 'bold))
-    (insert "Press ? for help, g to refresh\n\n")
+    (insert "Keys: ")
+    (insert (propertize "s" 'face 'bold) "earch  ")
+    (insert (propertize "f" 'face 'bold) "ilter  ")
+    (insert (propertize "c" 'face 'bold) "lear  ")
+    (insert (propertize "g" 'face 'bold) " refresh  ")
+    (insert (propertize "?" 'face 'bold) " help\n")
     
-    (if (null dbear-plugin--plugins)
-        (insert "No plugins found. Press g to refresh.\n")
-      (let* ((installed (cl-remove-if-not (lambda (p) (alist-get 'installed p)) dbear-plugin--plugins))
-             (updates (cl-remove-if-not (lambda (p) (alist-get 'has_update p)) installed))
-             (available (cl-remove-if (lambda (p) (alist-get 'installed p)) dbear-plugin--plugins)))
-        
-        (insert (format "Installed: %d  |  Updates: %d  |  Available: %d\n\n"
-                        (length installed) (length updates) (length available)))
-        
-        (make-vtable
-         :columns '((:name "Plugin" :width 25)
-                    (:name "Status" :width 12)
-                    (:name "Version" :width 15)
-                    (:name "Latest" :width 15)
-                    (:name "Size" :width 10))
-         :objects dbear-plugin--plugins
-         :getter (lambda (plugin column vtable)
-                   (pcase (vtable-column vtable column)
-                     ("Plugin" (alist-get 'name plugin))
-                     ("Status" (dbear-plugin--format-status plugin))
-                     ("Version" (or (alist-get 'installed_version plugin)
-                                    (alist-get 'version plugin) "-"))
-                     ("Latest" (or (alist-get 'latest_version plugin) "-"))
-                     ("Size" (dbear-plugin--format-size (alist-get 'file_size plugin)))))
-         :actions '("i" dbear-plugin-install-at-point
-                    "d" dbear-plugin-uninstall-at-point
-                    "r" dbear-plugin-reinstall-at-point
-                    "R" dbear-plugin-rollback-at-point
-                    "RET" dbear-plugin-show-details))
-        
-        (goto-char (point-min))
-        (forward-line 4)))))
+    (insert (format "\nInstalled: %d  |  Updates: %d  |  Local: %d  |  Available: %d\n"
+                    (length installed) (length updates) (length local) (length available)))
+    
+    (unless (string-empty-p dbear-plugin--filter-string)
+      (insert (format "Search: \"%s\"  " dbear-plugin--filter-string)))
+    (unless (eq dbear-plugin--filter-status 'all)
+      (insert (format "Filter: %s  " dbear-plugin--filter-status)))
+    (when (or (not (string-empty-p dbear-plugin--filter-string))
+              (not (eq dbear-plugin--filter-status 'all)))
+      (insert (format "(%d shown)\n" (length filtered))))
+    (insert "\n")
+    
+    (if (null filtered)
+        (insert (propertize "No plugins match the current filter.\n" 'face 'font-lock-comment-face))
+      (make-vtable
+       :columns '((:name "Plugin" :width 25)
+                  (:name "Status" :width 12)
+                  (:name "Version" :width 15)
+                  (:name "Latest" :width 15)
+                  (:name "Size" :width 10))
+       :objects filtered
+       :getter (lambda (plugin column vtable)
+                 (pcase (vtable-column vtable column)
+                   ("Plugin" (or (alist-get 'name plugin)
+                                 (alist-get 'plugin_id plugin)))
+                   ("Status" (dbear-plugin--format-status plugin))
+                   ("Version" (or (alist-get 'installed_version plugin)
+                                  (alist-get 'version plugin) "-"))
+                   ("Latest" (or (alist-get 'latest_version plugin) "-"))
+                   ("Size" (dbear-plugin--format-size (alist-get 'file_size plugin)))))
+       :actions '("i" dbear-plugin-install-at-point
+                  "d" dbear-plugin-uninstall-at-point
+                  "r" dbear-plugin-reinstall-at-point
+                  "R" dbear-plugin-rollback-at-point
+                  "L" dbear-plugin-install-local-at-point
+                  "RET" dbear-plugin-show-details)))
+    
+    (goto-char (point-min))
+    (forward-line 5)))
 
 (defun dbear-plugin--get-plugin-at-point ()
   "Get the plugin at point."
@@ -174,7 +255,9 @@
   "Install the plugin at point."
   (interactive)
   (when-let ((plugin (dbear-plugin--get-plugin-at-point)))
-    (dbear-plugin-install (alist-get 'plugin_id plugin))))
+    (if (alist-get 'local_build plugin)
+        (dbear-plugin-install-local-at-point)
+      (dbear-plugin-install (alist-get 'plugin_id plugin)))))
 
 (defun dbear-plugin-uninstall-at-point ()
   "Uninstall the plugin at point."
@@ -194,16 +277,53 @@
   (when-let ((plugin (dbear-plugin--get-plugin-at-point)))
     (dbear-plugin-rollback (alist-get 'plugin_id plugin))))
 
+(defun dbear-plugin-install-local-at-point ()
+  "Install the local plugin at point."
+  (interactive)
+  (when-let* ((plugin (dbear-plugin--get-plugin-at-point))
+              (local-path (alist-get 'local_path plugin)))
+    (dbear-plugin--install-local-jar local-path)))
+
 (defun dbear-plugin-show-details ()
   "Show details for the plugin at point."
   (interactive)
   (when-let ((plugin (dbear-plugin--get-plugin-at-point)))
-    (message "Plugin: %s\nID: %s\nVersion: %s\nInstalled: %s\nPath: %s"
-             (alist-get 'name plugin)
-             (alist-get 'plugin_id plugin)
-             (or (alist-get 'installed_version plugin) (alist-get 'version plugin))
-             (if (alist-get 'installed plugin) "Yes" "No")
-             (or (alist-get 'installed_path plugin) "N/A"))))
+    (let ((id (alist-get 'plugin_id plugin))
+          (name (alist-get 'name plugin))
+          (version (or (alist-get 'installed_version plugin) (alist-get 'version plugin)))
+          (installed (alist-get 'installed plugin))
+          (local (alist-get 'local_build plugin))
+          (path (or (alist-get 'installed_path plugin) (alist-get 'local_path plugin))))
+      (message "Plugin: %s (%s)\nVersion: %s\nStatus: %s\nPath: %s"
+               name id version
+               (cond (local "Local Build")
+                     (installed "Installed")
+                     (t "Available"))
+               (or path "N/A")))))
+
+;;; Search and Filter
+
+(defun dbear-plugin-search (query)
+  "Search plugins by QUERY string."
+  (interactive "sSearch plugins: ")
+  (setq dbear-plugin--filter-string query)
+  (dbear-plugin--render-list))
+
+(defun dbear-plugin-filter-status (status)
+  "Filter plugins by STATUS."
+  (interactive
+   (list (intern (completing-read "Filter by status: "
+                                  '("all" "installed" "available" "update" "local")
+                                  nil t))))
+  (setq dbear-plugin--filter-status status)
+  (dbear-plugin--render-list))
+
+(defun dbear-plugin-clear-filter ()
+  "Clear all filters."
+  (interactive)
+  (setq dbear-plugin--filter-string "")
+  (setq dbear-plugin--filter-status 'all)
+  (dbear-plugin--render-list))
 
 ;;; Interactive Commands
 
@@ -214,6 +334,8 @@
   (let ((buf (get-buffer-create "*DBear Plugins*")))
     (with-current-buffer buf
       (dbear-plugin-mode)
+      (setq dbear-plugin--filter-string "")
+      (setq dbear-plugin--filter-status 'all)
       (dbear-plugin-refresh))
     (pop-to-buffer buf)))
 
@@ -221,19 +343,40 @@
   "Refresh the plugin list."
   (interactive)
   (message "Fetching plugins...")
-  (dbear-core-list-plugins
-   :include-installed t
-   :include-available t
-   :callback (lambda (response)
-               (when (equal (alist-get 'type response) "success")
-                 (let ((data (alist-get 'data response)))
-                   (setq dbear-plugin--plugins (alist-get 'plugins data))
-                   (when (get-buffer "*DBear Plugins*")
-                     (with-current-buffer "*DBear Plugins*"
-                       (dbear-plugin--render-list)))
-                   (message "Found %d plugins" (length dbear-plugin--plugins)))))
-   :error-callback (lambda (err)
-                     (message "Failed to fetch plugins: %s" err))))
+  (setq dbear-plugin--local-plugins (dbear-plugin--scan-local-plugins))
+  (if (dbear-core-running-p)
+      (dbear-core-list-plugins
+       :include-installed t
+       :include-available t
+       :callback (lambda (response)
+                   (if (equal (alist-get 'type response) "success")
+                       (let ((data (alist-get 'data response)))
+                         (setq dbear-plugin--plugins (alist-get 'plugins data))
+                         (when (get-buffer "*DBear Plugins*")
+                           (with-current-buffer "*DBear Plugins*"
+                             (dbear-plugin--render-list)))
+                         (message "Found %d plugins (%d local)"
+                                  (length (dbear-plugin--all-plugins))
+                                  (length dbear-plugin--local-plugins)))
+                     (setq dbear-plugin--plugins nil)
+                     (when (get-buffer "*DBear Plugins*")
+                       (with-current-buffer "*DBear Plugins*"
+                         (dbear-plugin--render-list)))
+                     (message "Backend not available, showing %d local plugins"
+                              (length dbear-plugin--local-plugins))))
+       :error-callback (lambda (err)
+                         (setq dbear-plugin--plugins nil)
+                         (when (get-buffer "*DBear Plugins*")
+                           (with-current-buffer "*DBear Plugins*"
+                             (dbear-plugin--render-list)))
+                         (message "Backend error: %s (showing %d local plugins)"
+                                  err (length dbear-plugin--local-plugins))))
+    (setq dbear-plugin--plugins nil)
+    (when (get-buffer "*DBear Plugins*")
+      (with-current-buffer "*DBear Plugins*"
+        (dbear-plugin--render-list)))
+    (message "DBear core not running. Showing %d local plugins. Start with M-x dbear-core-start"
+             (length dbear-plugin--local-plugins))))
 
 (defun dbear-plugin--reload-after-change (plugin-path)
   "Hot reload plugin from PLUGIN-PATH after install/update."
@@ -252,12 +395,14 @@
                        (message "Hot reload failed: %s" err)))))
 
 (defun dbear-plugin-install (plugin-id)
-  "Install PLUGIN-ID."
+  "Install PLUGIN-ID from GitHub releases."
   (interactive
    (list (completing-read "Install plugin: "
                           (mapcar (lambda (p) (alist-get 'plugin_id p))
                                   (cl-remove-if (lambda (p) (alist-get 'installed p))
                                                 dbear-plugin--plugins)))))
+  (unless (dbear-core-running-p)
+    (user-error "DBear core not running. Start with M-x dbear-core-start"))
   (message "Installing %s..." plugin-id)
   (dbear-core-download-plugin
    plugin-id
@@ -277,6 +422,28 @@
    :error-callback (lambda (err)
                      (message "Failed to install %s: %s" plugin-id err))))
 
+(defun dbear-plugin-install-local (jar-path)
+  "Install a local plugin from JAR-PATH."
+  (interactive
+   (list (read-file-name "Install local plugin JAR: "
+                         (or dbear-plugin-local-build-path default-directory)
+                         nil t nil
+                         (lambda (f) (string-suffix-p ".jar" f)))))
+  (dbear-plugin--install-local-jar jar-path))
+
+(defun dbear-plugin--install-local-jar (jar-path)
+  "Copy JAR-PATH to plugin directory and reload."
+  (let* ((plugin-dir (expand-file-name "~/.dbear/plugins/"))
+         (jar-name (file-name-nondirectory jar-path))
+         (dest-path (expand-file-name jar-name plugin-dir)))
+    (unless (file-directory-p plugin-dir)
+      (make-directory plugin-dir t))
+    (copy-file jar-path dest-path t)
+    (message "Copied %s to %s" jar-name plugin-dir)
+    (when (dbear-core-running-p)
+      (dbear-plugin--reload-after-change dest-path))
+    (dbear-plugin-refresh)))
+
 (defun dbear-plugin-uninstall (plugin-id)
   "Uninstall PLUGIN-ID."
   (interactive
@@ -284,6 +451,8 @@
                           (mapcar (lambda (p) (alist-get 'plugin_id p))
                                   (cl-remove-if-not (lambda (p) (alist-get 'installed p))
                                                     dbear-plugin--plugins)))))
+  (unless (dbear-core-running-p)
+    (user-error "DBear core not running. Start with M-x dbear-core-start"))
   (when (yes-or-no-p (format "Uninstall plugin %s? " plugin-id))
     (message "Uninstalling %s..." plugin-id)
     (dbear-core-uninstall-plugin
@@ -311,6 +480,8 @@
                           (mapcar (lambda (p) (alist-get 'plugin_id p))
                                   (cl-remove-if-not (lambda (p) (alist-get 'installed p))
                                                     dbear-plugin--plugins)))))
+  (unless (dbear-core-running-p)
+    (user-error "DBear core not running. Start with M-x dbear-core-start"))
   (when (yes-or-no-p (format "Reinstall plugin %s? " plugin-id))
     (message "Reinstalling %s..." plugin-id)
     (dbear-core-reinstall-plugin
@@ -335,6 +506,8 @@
 (defun dbear-plugin-update-all ()
   "Update all plugins with available updates."
   (interactive)
+  (unless (dbear-core-running-p)
+    (user-error "DBear core not running. Start with M-x dbear-core-start"))
   (message "Checking for updates...")
   (dbear-core-update-all-plugins
    :dry-run t
@@ -353,20 +526,20 @@
                                                            (alist-get 'current_version u)
                                                            (alist-get 'new_version u)))
                                                  updates ", ")))
-                          (message "Updating plugins...")
-                          (dbear-core-update-all-plugins
-                           :callback (lambda (resp)
-                                       (if (equal (alist-get 'type resp) "success")
-                                           (let* ((d (alist-get 'data resp))
-                                                  (success (alist-get 'success_count d))
-                                                  (failure (alist-get 'failure_count d)))
-                                             (message "Updated %d plugin(s), %d failed" success failure)
-                                             (dbear-core-reload-all-plugins
-                                              :callback (lambda (_) (message "Plugins reloaded")))
-                                             (dbear-plugin-refresh))
-                                         (message "Update failed")))
-                           :error-callback (lambda (err)
-                                             (message "Update failed: %s" err))))))
+                         (message "Updating plugins...")
+                         (dbear-core-update-all-plugins
+                          :callback (lambda (resp)
+                                      (if (equal (alist-get 'type resp) "success")
+                                          (let* ((d (alist-get 'data resp))
+                                                 (success (alist-get 'success_count d))
+                                                 (failure (alist-get 'failure_count d)))
+                                            (message "Updated %d plugin(s), %d failed" success failure)
+                                            (dbear-core-reload-all-plugins
+                                             :callback (lambda (_) (message "Plugins reloaded")))
+                                            (dbear-plugin-refresh))
+                                        (message "Update failed")))
+                          :error-callback (lambda (err)
+                                            (message "Update failed: %s" err))))))
                  (message "Failed to check for updates")))
    :error-callback (lambda (err)
                      (message "Failed to check for updates: %s" err))))
@@ -378,6 +551,8 @@
                           (mapcar (lambda (p) (alist-get 'plugin_id p))
                                   (cl-remove-if-not (lambda (p) (alist-get 'installed p))
                                                     dbear-plugin--plugins)))))
+  (unless (dbear-core-running-p)
+    (user-error "DBear core not running. Start with M-x dbear-core-start"))
   (when (yes-or-no-p (format "Rollback plugin %s to previous version? " plugin-id))
     (message "Rolling back %s..." plugin-id)
     (dbear-core-rollback-plugin
@@ -402,6 +577,8 @@
 (defun dbear-plugin-list-backups ()
   "List all plugin backups."
   (interactive)
+  (unless (dbear-core-running-p)
+    (user-error "DBear core not running. Start with M-x dbear-core-start"))
   (message "Fetching backups...")
   (dbear-core-list-plugin-backups
    :callback (lambda (response)
@@ -434,7 +611,8 @@
 (transient-define-prefix dbear-plugin-transient ()
   "DBear Plugin Manager commands."
   ["Plugin Actions"
-   ("i" "Install" dbear-plugin-install)
+   ("i" "Install from GitHub" dbear-plugin-install)
+   ("L" "Install local JAR" dbear-plugin-install-local)
    ("d" "Uninstall" dbear-plugin-uninstall)
    ("r" "Reinstall" dbear-plugin-reinstall)]
   ["Bulk Actions"
@@ -442,6 +620,11 @@
   ["Recovery"
    ("R" "Rollback" dbear-plugin-rollback)
    ("b" "List Backups" dbear-plugin-list-backups)]
+  ["Search & Filter"
+   ("s" "Search" dbear-plugin-search)
+   ("/" "Search" dbear-plugin-search)
+   ("f" "Filter by status" dbear-plugin-filter-status)
+   ("c" "Clear filters" dbear-plugin-clear-filter)]
   ["View"
    ("g" "Refresh" dbear-plugin-refresh)
    ("q" "Quit" quit-window)])
