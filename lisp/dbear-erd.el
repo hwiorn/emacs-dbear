@@ -528,7 +528,7 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
             ;; Vertical segment (excluding corners)
             (let ((vert-start (if (< start-y end-y) (1+ start-y) (1- start-y)))
                   (vert-end (if (< start-y end-y) (1- end-y) (1+ end-y))))
-              (when (< vert-start vert-end)
+              (when (/= vert-start vert-end)
                 (dbear-erd--ascii-draw-v-line grid vert-start vert-end mid-x v-char is-selected)))
             ;; Second corner: turning from vertical to horizontal
             (let* ((corner2 (if (> end-y start-y) ?└ ?┌))
@@ -1247,24 +1247,29 @@ Returns (x . y) in diagram space, accounting for pan, zoom, and render offset."
                     (when (and (<= (abs (- grid-x (car point))) 1)
                                (<= (abs (- grid-y (cdr point))) 1))
                       (setq found-edge edge)))))))
-          ;; Handle selection - don't re-render, just update selection and show info
+          ;; Handle selection - re-render for visual feedback
           (cond
            (found-node
-            (unless (equal dbear-erd--selected-entity found-node)
+            (let ((changed (not (equal dbear-erd--selected-entity found-node))))
               (setq dbear-erd--selected-entity found-node
-                    dbear-erd--selected-edge nil))
-            (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph found-node)))
-              (dbear-erd--ascii-show-entity-info node)))
+                    dbear-erd--selected-edge nil)
+              (when changed
+                (dbear-erd--render-fast))
+              (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph found-node)))
+                (dbear-erd--ascii-show-entity-info node))))
            (found-edge
-            (unless (eq dbear-erd--selected-edge found-edge)
+            (let ((changed (not (eq dbear-erd--selected-edge found-edge))))
               (setq dbear-erd--selected-edge found-edge
-                    dbear-erd--selected-entity nil))
-            (dbear-erd--ascii-show-edge-info found-edge))
+                    dbear-erd--selected-entity nil)
+              (when changed
+                (dbear-erd--render-fast))
+              (dbear-erd--ascii-show-edge-info found-edge)))
            ;; Clear selection
            (t
             (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
               (setq dbear-erd--selected-entity nil
-                    dbear-erd--selected-edge nil)))))))))
+                    dbear-erd--selected-edge nil)
+              (dbear-erd--render-fast)))))))))
 
 (defun dbear-erd-mouse-double-click (event)
   "Handle mouse double-click EVENT to open entity data."
