@@ -1,0 +1,716 @@
+;;; dbear-erd.el --- Interactive ERD diagram viewer for DBear -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2025
+
+;; Author: DBear Team
+;; Keywords: database, erd, diagram
+
+;; This file is part of DBear.
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;;; Commentary:
+
+;; This module provides an interactive ERD (Entity-Relationship Diagram)
+;; viewer for DBear. It displays database schemas as visual diagrams
+;; with support for:
+;;
+;; - Pan and zoom navigation
+;; - Click-to-select entities
+;; - Keyboard navigation between entities
+;; - Context menus for entity actions
+;; - Export to SVG/PNG
+;;
+;; Usage:
+;;   M-x dbear-erd-show    ; Show ERD for current connection
+;;   M-x dbear-erd-demo    ; Show demo ERD with sample data
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'svg)
+(require 'dbear-erd-layout)
+(require 'dbear-erd-render)
+
+;;; Customization
+
+(defgroup dbear-erd nil
+  "ERD diagram viewer settings."
+  :group 'dbear)
+
+(defcustom dbear-erd-zoom-step 0.1
+  "Zoom increment/decrement step."
+  :type 'number
+  :group 'dbear-erd)
+
+(defcustom dbear-erd-pan-step 50
+  "Pan distance in pixels."
+  :type 'number
+  :group 'dbear-erd)
+
+(defcustom dbear-erd-default-zoom 1.0
+  "Default zoom level."
+  :type 'number
+  :group 'dbear-erd)
+
+(defcustom dbear-erd-min-zoom 0.25
+  "Minimum zoom level."
+  :type 'number
+  :group 'dbear-erd)
+
+(defcustom dbear-erd-max-zoom 4.0
+  "Maximum zoom level."
+  :type 'number
+  :group 'dbear-erd)
+
+;;; Buffer-local Variables
+
+(defvar-local dbear-erd--graph nil
+  "Current ERD graph object.")
+
+(defvar-local dbear-erd--entities nil
+  "Original entity data.")
+
+(defvar-local dbear-erd--associations nil
+  "Original association data.")
+
+(defvar-local dbear-erd--zoom 1.0
+  "Current zoom level.")
+
+(defvar-local dbear-erd--pan-x 0
+  "Current horizontal pan offset.")
+
+(defvar-local dbear-erd--pan-y 0
+  "Current vertical pan offset.")
+
+(defvar-local dbear-erd--selected-entity nil
+  "Currently selected entity name.")
+
+(defvar-local dbear-erd--connection-id nil
+  "Database connection ID for this ERD.")
+
+(defvar-local dbear-erd--schema-name nil
+  "Schema name for this ERD.")
+
+(defvar-local dbear-erd--drag-start nil
+  "Mouse drag start position for panning.")
+
+;;; Mode Definition
+
+(defvar dbear-erd-mode-map
+  (let ((map (make-sparse-keymap)))
+    ;; Zoom
+    (define-key map (kbd "+") #'dbear-erd-zoom-in)
+    (define-key map (kbd "=") #'dbear-erd-zoom-in)
+    (define-key map (kbd "-") #'dbear-erd-zoom-out)
+    (define-key map (kbd "0") #'dbear-erd-zoom-reset)
+    (define-key map (kbd "f") #'dbear-erd-zoom-fit)
+    
+    ;; Pan
+    (define-key map (kbd "h") #'dbear-erd-pan-left)
+    (define-key map (kbd "l") #'dbear-erd-pan-right)
+    (define-key map (kbd "j") #'dbear-erd-pan-down)
+    (define-key map (kbd "k") #'dbear-erd-pan-up)
+    (define-key map (kbd "<left>") #'dbear-erd-pan-left)
+    (define-key map (kbd "<right>") #'dbear-erd-pan-right)
+    (define-key map (kbd "<down>") #'dbear-erd-pan-down)
+    (define-key map (kbd "<up>") #'dbear-erd-pan-up)
+    (define-key map (kbd "c") #'dbear-erd-center)
+    
+    ;; Navigation
+    (define-key map (kbd "n") #'dbear-erd-next-entity)
+    (define-key map (kbd "p") #'dbear-erd-prev-entity)
+    (define-key map (kbd "TAB") #'dbear-erd-next-entity)
+    (define-key map (kbd "<backtab>") #'dbear-erd-prev-entity)
+    (define-key map (kbd "RET") #'dbear-erd-select-entity)
+    (define-key map (kbd "SPC") #'dbear-erd-show-entity-info)
+    
+    ;; Actions
+    (define-key map (kbd "g") #'dbear-erd-refresh)
+    (define-key map (kbd "e") #'dbear-erd-export)
+    (define-key map (kbd "t") #'dbear-erd-toggle-theme)
+    (define-key map (kbd "N") #'dbear-erd-toggle-notation)
+    (define-key map (kbd "s") #'dbear-erd-toggle-shadow)
+    (define-key map (kbd "?") #'dbear-erd-help)
+    (define-key map (kbd "q") #'quit-window)
+    
+    ;; Mouse
+    (define-key map [mouse-1] #'dbear-erd-mouse-click)
+    (define-key map [down-mouse-1] #'dbear-erd-mouse-drag-start)
+    (define-key map [drag-mouse-1] #'dbear-erd-mouse-drag)
+    (define-key map [mouse-4] #'dbear-erd-zoom-in)  ; scroll up
+    (define-key map [mouse-5] #'dbear-erd-zoom-out) ; scroll down
+    (define-key map [wheel-up] #'dbear-erd-zoom-in)
+    (define-key map [wheel-down] #'dbear-erd-zoom-out)
+    (define-key map [mouse-3] #'dbear-erd-context-menu)
+    
+    map)
+  "Keymap for `dbear-erd-mode'.")
+
+(define-derived-mode dbear-erd-mode special-mode "DBear-ERD"
+  "Major mode for viewing ERD diagrams.
+
+\\{dbear-erd-mode-map}"
+  :group 'dbear-erd
+  (setq-local revert-buffer-function #'dbear-erd--revert)
+  (setq-local cursor-type nil)
+  (setq-local truncate-lines t)
+  (setq-local buffer-read-only t)
+  (setq-local dbear-erd--zoom dbear-erd-default-zoom)
+  (setq-local dbear-erd--pan-x 0)
+  (setq-local dbear-erd--pan-y 0))
+
+;;; Core Functions
+
+(defun dbear-erd-show (entities associations &optional connection-id schema-name)
+  "Show ERD diagram for ENTITIES and ASSOCIATIONS.
+Optional CONNECTION-ID and SCHEMA-NAME for context."
+  (let ((buf (get-buffer-create "*DBear ERD*")))
+    (with-current-buffer buf
+      (dbear-erd-mode)
+      (setq dbear-erd--entities entities
+            dbear-erd--associations associations
+            dbear-erd--connection-id connection-id
+            dbear-erd--schema-name schema-name)
+      (dbear-erd--render))
+    (switch-to-buffer buf)))
+
+(defun dbear-erd--render ()
+  "Render the ERD diagram in current buffer."
+  (let ((inhibit-read-only t))
+    (erase-buffer)
+    ;; Build and layout graph
+    (setq dbear-erd--graph 
+          (dbear-erd-graph-build dbear-erd--entities dbear-erd--associations))
+    (dbear-erd-layout-graph dbear-erd--graph)
+    
+    ;; Render SVG
+    (let* ((svg (dbear-erd-render-graph dbear-erd--graph))
+           (bounds (dbear-erd-layout-get-bounds dbear-erd--graph))
+           (width (plist-get bounds :width))
+           (height (plist-get bounds :height)))
+      
+      ;; Apply zoom and pan transformations
+      (dbear-erd--apply-transform svg)
+      
+      ;; Insert header
+      (insert (propertize 
+               (format " ERD: %s%s  [Zoom: %.0f%%]  [%d entities, %d relations]\n"
+                       (or dbear-erd--schema-name "Diagram")
+                       (if dbear-erd--selected-entity
+                           (format " - Selected: %s" dbear-erd--selected-entity)
+                         "")
+                       (* dbear-erd--zoom 100)
+                       (length (dbear-erd-graph-nodes dbear-erd--graph))
+                       (length (dbear-erd-graph-edges dbear-erd--graph)))
+               'face '(:weight bold :height 1.1)))
+      (insert (propertize 
+               " [+/-] zoom  [hjkl/arrows] pan  [n/p] navigate  [?] help\n\n"
+               'face 'font-lock-comment-face))
+      
+      ;; Insert SVG image
+      (let ((image (svg-image svg :scale dbear-erd--zoom)))
+        (insert-image image "[ERD Diagram]")
+        (put-text-property (1- (point)) (point) 'dbear-erd-image t)))
+    
+    (goto-char (point-min))))
+
+(defun dbear-erd--apply-transform (svg)
+  "Apply zoom and pan transformations to SVG."
+  ;; For now, we handle zoom via :scale in svg-image
+  ;; Pan is handled by adjusting viewBox
+  (let* ((width-attr (dom-attr svg 'width))
+         (height-attr (dom-attr svg 'height))
+         (width (if (stringp width-attr) (string-to-number width-attr) width-attr))
+         (height (if (stringp height-attr) (string-to-number height-attr) height-attr)))
+    ;; Set viewBox for panning
+    (dom-set-attribute svg 'viewBox 
+                       (format "%d %d %d %d"
+                               dbear-erd--pan-x
+                               dbear-erd--pan-y
+                               (round (/ width dbear-erd--zoom))
+                               (round (/ height dbear-erd--zoom))))))
+
+(defun dbear-erd--revert (_ignore-auto _noconfirm)
+  "Revert buffer function for ERD mode."
+  (dbear-erd--render))
+
+;;; Zoom Commands
+
+(defun dbear-erd-zoom-in ()
+  "Zoom in the ERD diagram."
+  (interactive)
+  (setq dbear-erd--zoom (min dbear-erd-max-zoom 
+                             (+ dbear-erd--zoom dbear-erd-zoom-step)))
+  (dbear-erd--render)
+  (message "Zoom: %.0f%%" (* dbear-erd--zoom 100)))
+
+(defun dbear-erd-zoom-out ()
+  "Zoom out the ERD diagram."
+  (interactive)
+  (setq dbear-erd--zoom (max dbear-erd-min-zoom 
+                             (- dbear-erd--zoom dbear-erd-zoom-step)))
+  (dbear-erd--render)
+  (message "Zoom: %.0f%%" (* dbear-erd--zoom 100)))
+
+(defun dbear-erd-zoom-reset ()
+  "Reset zoom to default level."
+  (interactive)
+  (setq dbear-erd--zoom dbear-erd-default-zoom
+        dbear-erd--pan-x 0
+        dbear-erd--pan-y 0)
+  (dbear-erd--render)
+  (message "Zoom reset to %.0f%%" (* dbear-erd--zoom 100)))
+
+(defun dbear-erd-zoom-fit ()
+  "Fit diagram to window."
+  (interactive)
+  (when dbear-erd--graph
+    (let* ((bounds (dbear-erd-layout-get-bounds dbear-erd--graph))
+           (diagram-width (+ (plist-get bounds :width) 100))
+           (diagram-height (+ (plist-get bounds :height) 100))
+           (window-width (window-body-width nil t))
+           (window-height (- (window-body-height nil t) 60)) ; account for header
+           (zoom-x (/ (float window-width) diagram-width))
+           (zoom-y (/ (float window-height) diagram-height)))
+      (setq dbear-erd--zoom (max dbear-erd-min-zoom 
+                                 (min dbear-erd-max-zoom
+                                      (min zoom-x zoom-y)))
+            dbear-erd--pan-x 0
+            dbear-erd--pan-y 0)
+      (dbear-erd--render)
+      (message "Zoom fit: %.0f%%" (* dbear-erd--zoom 100)))))
+
+;;; Pan Commands
+
+(defun dbear-erd-pan-left ()
+  "Pan diagram left."
+  (interactive)
+  (setq dbear-erd--pan-x (- dbear-erd--pan-x dbear-erd-pan-step))
+  (dbear-erd--render))
+
+(defun dbear-erd-pan-right ()
+  "Pan diagram right."
+  (interactive)
+  (setq dbear-erd--pan-x (+ dbear-erd--pan-x dbear-erd-pan-step))
+  (dbear-erd--render))
+
+(defun dbear-erd-pan-up ()
+  "Pan diagram up."
+  (interactive)
+  (setq dbear-erd--pan-y (- dbear-erd--pan-y dbear-erd-pan-step))
+  (dbear-erd--render))
+
+(defun dbear-erd-pan-down ()
+  "Pan diagram down."
+  (interactive)
+  (setq dbear-erd--pan-y (+ dbear-erd--pan-y dbear-erd-pan-step))
+  (dbear-erd--render))
+
+(defun dbear-erd-center ()
+  "Center diagram in window."
+  (interactive)
+  (setq dbear-erd--pan-x 0
+        dbear-erd--pan-y 0)
+  (dbear-erd--render)
+  (message "Diagram centered"))
+
+;;; Navigation Commands
+
+(defun dbear-erd-next-entity ()
+  "Select next entity in diagram."
+  (interactive)
+  (when dbear-erd--graph
+    (let* ((nodes (dbear-erd-graph-nodes dbear-erd--graph))
+           (names (mapcar #'dbear-erd-node-name nodes))
+           (current-idx (if dbear-erd--selected-entity
+                           (cl-position dbear-erd--selected-entity names :test #'equal)
+                         -1))
+           (next-idx (mod (1+ current-idx) (length names))))
+      (setq dbear-erd--selected-entity (nth next-idx names))
+      (dbear-erd--center-on-entity dbear-erd--selected-entity)
+      (message "Selected: %s" dbear-erd--selected-entity))))
+
+(defun dbear-erd-prev-entity ()
+  "Select previous entity in diagram."
+  (interactive)
+  (when dbear-erd--graph
+    (let* ((nodes (dbear-erd-graph-nodes dbear-erd--graph))
+           (names (mapcar #'dbear-erd-node-name nodes))
+           (current-idx (if dbear-erd--selected-entity
+                           (cl-position dbear-erd--selected-entity names :test #'equal)
+                         0))
+           (prev-idx (mod (1- current-idx) (length names))))
+      (setq dbear-erd--selected-entity (nth prev-idx names))
+      (dbear-erd--center-on-entity dbear-erd--selected-entity)
+      (message "Selected: %s" dbear-erd--selected-entity))))
+
+(defun dbear-erd--center-on-entity (entity-name)
+  "Center view on ENTITY-NAME."
+  (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph entity-name)))
+    (let* ((x (dbear-erd-node-x node))
+           (y (dbear-erd-node-y node))
+           (w (dbear-erd-node-width node))
+           (h (dbear-erd-node-height node)))
+      ;; Center the entity in view
+      (setq dbear-erd--pan-x (- (+ x (/ w 2)) 200)
+            dbear-erd--pan-y (- (+ y (/ h 2)) 150))
+      (dbear-erd--render))))
+
+(defun dbear-erd-select-entity ()
+  "Open selected entity (e.g., show table data)."
+  (interactive)
+  (if dbear-erd--selected-entity
+      (message "Would open entity: %s (not implemented yet)" 
+               dbear-erd--selected-entity)
+    (message "No entity selected. Use n/p to navigate.")))
+
+(defun dbear-erd-show-entity-info ()
+  "Show information about selected entity."
+  (interactive)
+  (if dbear-erd--selected-entity
+      (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph 
+                                                  dbear-erd--selected-entity)))
+        (let* ((data (dbear-erd-node-data node))
+               (attrs (plist-get data :attributes))
+               (incoming (dbear-erd-node-incoming node))
+               (outgoing (dbear-erd-node-outgoing node)))
+          (message "Entity: %s | Columns: %d | Incoming FK: %d | Outgoing FK: %d"
+                   dbear-erd--selected-entity
+                   (length attrs)
+                   (length incoming)
+                   (length outgoing))))
+    (message "No entity selected")))
+
+;;; Mouse Commands
+
+(defun dbear-erd-mouse-click (event)
+  "Handle mouse click EVENT on ERD diagram."
+  (interactive "e")
+  (let* ((pos (posn-x-y (event-start event)))
+         (x (+ (car pos) dbear-erd--pan-x))
+         (y (+ (cdr pos) dbear-erd--pan-y)))
+    ;; Find entity at click position
+    (when-let ((entity (dbear-erd--entity-at-position x y)))
+      (setq dbear-erd--selected-entity entity)
+      (dbear-erd--render)
+      (message "Selected: %s" entity))))
+
+(defun dbear-erd--entity-at-position (x y)
+  "Find entity at position X, Y."
+  (when dbear-erd--graph
+    (cl-loop for node in (dbear-erd-graph-nodes dbear-erd--graph)
+             when (dbear-erd--point-in-node-p x y node)
+             return (dbear-erd-node-name node))))
+
+(defun dbear-erd--point-in-node-p (x y node)
+  "Check if point X, Y is inside NODE."
+  (let ((nx (dbear-erd-node-x node))
+        (ny (dbear-erd-node-y node))
+        (nw (dbear-erd-node-width node))
+        (nh (dbear-erd-node-height node)))
+    (and (>= x nx) (<= x (+ nx nw))
+         (>= y ny) (<= y (+ ny nh)))))
+
+(defun dbear-erd-mouse-drag-start (event)
+  "Start mouse drag for panning at EVENT."
+  (interactive "e")
+  (setq dbear-erd--drag-start (posn-x-y (event-start event))))
+
+(defun dbear-erd-mouse-drag (event)
+  "Handle mouse drag EVENT for panning."
+  (interactive "e")
+  (when dbear-erd--drag-start
+    (let* ((current (posn-x-y (event-end event)))
+           (dx (- (car dbear-erd--drag-start) (car current)))
+           (dy (- (cdr dbear-erd--drag-start) (cdr current))))
+      (setq dbear-erd--pan-x (+ dbear-erd--pan-x dx)
+            dbear-erd--pan-y (+ dbear-erd--pan-y dy)
+            dbear-erd--drag-start current)
+      (dbear-erd--render))))
+
+(defun dbear-erd-context-menu (event)
+  "Show context menu at EVENT position."
+  (interactive "e")
+  (let* ((pos (posn-x-y (event-start event)))
+         (x (+ (car pos) dbear-erd--pan-x))
+         (y (+ (cdr pos) dbear-erd--pan-y))
+         (entity (dbear-erd--entity-at-position x y)))
+    (if entity
+        (popup-menu
+         `("Entity Actions"
+           [,(format "View %s Data" entity) 
+            (lambda () (interactive) (message "View data: %s" ,entity))]
+           [,(format "Edit %s" entity)
+            (lambda () (interactive) (message "Edit: %s" ,entity))]
+           "---"
+           ["Show Related Tables" 
+            (lambda () (interactive) (dbear-erd--show-related ,entity))]
+           ["Copy Name" 
+            (lambda () (interactive) (kill-new ,entity) (message "Copied: %s" ,entity))]))
+      (popup-menu
+       '("ERD Actions"
+         ["Zoom In" dbear-erd-zoom-in]
+         ["Zoom Out" dbear-erd-zoom-out]
+         ["Fit to Window" dbear-erd-zoom-fit]
+         ["Reset View" dbear-erd-zoom-reset]
+         "---"
+         ["Toggle Theme" dbear-erd-toggle-theme]
+         ["Toggle Notation" dbear-erd-toggle-notation]
+         "---"
+         ["Export SVG" (lambda () (interactive) (dbear-erd-export "svg"))]
+         ["Refresh" dbear-erd-refresh])))))
+
+(defun dbear-erd--show-related (entity-name)
+  "Show tables related to ENTITY-NAME."
+  (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph entity-name)))
+    (let ((related '()))
+      (dolist (edge (dbear-erd-node-incoming node))
+        (push (dbear-erd-node-name (dbear-erd-edge-source edge)) related))
+      (dolist (edge (dbear-erd-node-outgoing node))
+        (push (dbear-erd-node-name (dbear-erd-edge-target edge)) related))
+      (message "Related to %s: %s" entity-name 
+               (if related (string-join (delete-dups related) ", ") "none")))))
+
+;;; Action Commands
+
+(defun dbear-erd-refresh ()
+  "Refresh the ERD diagram."
+  (interactive)
+  (dbear-erd--render)
+  (message "ERD refreshed"))
+
+(defun dbear-erd-toggle-theme ()
+  "Toggle between light and dark theme."
+  (interactive)
+  (setq dbear-erd-render-theme 
+        (if (eq dbear-erd-render-theme 'dark) 'light 'dark))
+  (dbear-erd--render)
+  (message "Theme: %s" dbear-erd-render-theme))
+
+(defun dbear-erd-toggle-notation ()
+  "Toggle between IDEF1X and Crow's Foot notation."
+  (interactive)
+  (setq dbear-erd-render-notation
+        (if (eq dbear-erd-render-notation 'crowsfoot) 'idef1x 'crowsfoot))
+  (dbear-erd--render)
+  (message "Notation: %s" dbear-erd-render-notation))
+
+(defun dbear-erd-toggle-shadow ()
+  "Toggle drop shadow effect."
+  (interactive)
+  (setq dbear-erd-render-shadow-enabled (not dbear-erd-render-shadow-enabled))
+  (dbear-erd--render)
+  (message "Shadow: %s" (if dbear-erd-render-shadow-enabled "on" "off")))
+
+(defun dbear-erd-export (format)
+  "Export ERD diagram to FORMAT (svg or png)."
+  (interactive
+   (list (completing-read "Export format: " '("svg" "png") nil t)))
+  (let* ((default-name (format "%s-erd.%s" 
+                               (or dbear-erd--schema-name "diagram")
+                               format))
+         (filename (read-file-name "Export to: " nil nil nil default-name)))
+    (pcase format
+      ("svg"
+       (let ((svg (dbear-erd-render-graph dbear-erd--graph)))
+         (dbear-erd-render-to-file svg filename)
+         (message "Exported to %s" filename)))
+      ("png"
+       (message "PNG export not yet implemented")))))
+
+(defun dbear-erd-help ()
+  "Show help for ERD mode."
+  (interactive)
+  (let ((help-buffer (get-buffer-create "*DBear ERD Help*")))
+    (with-current-buffer help-buffer
+      (erase-buffer)
+      (insert "DBear ERD Viewer - Keyboard Shortcuts\n")
+      (insert "======================================\n\n")
+      (insert "ZOOM:\n")
+      (insert "  +/=     Zoom in\n")
+      (insert "  -       Zoom out\n")
+      (insert "  0       Reset zoom\n")
+      (insert "  f       Fit to window\n\n")
+      (insert "PAN:\n")
+      (insert "  h/Left  Pan left\n")
+      (insert "  l/Right Pan right\n")
+      (insert "  k/Up    Pan up\n")
+      (insert "  j/Down  Pan down\n")
+      (insert "  c       Center diagram\n\n")
+      (insert "NAVIGATION:\n")
+      (insert "  n/TAB   Next entity\n")
+      (insert "  p/S-TAB Previous entity\n")
+      (insert "  RET     Open selected entity\n")
+      (insert "  SPC     Show entity info\n\n")
+      (insert "ACTIONS:\n")
+      (insert "  g       Refresh diagram\n")
+      (insert "  e       Export diagram\n")
+      (insert "  t       Toggle theme (light/dark)\n")
+      (insert "  N       Toggle notation (IDEF1X/Crow's Foot)\n")
+      (insert "  s       Toggle shadow effect\n")
+      (insert "  ?       Show this help\n")
+      (insert "  q       Quit\n\n")
+      (insert "MOUSE:\n")
+      (insert "  Click       Select entity\n")
+      (insert "  Drag        Pan diagram\n")
+      (insert "  Scroll      Zoom in/out\n")
+      (insert "  Right-click Context menu\n")
+      (goto-char (point-min))
+      (special-mode))
+    (display-buffer help-buffer)))
+
+;;; Demo/Mock Data
+
+(defun dbear-erd--mock-ecommerce-schema ()
+  "Generate mock e-commerce schema data."
+  (list
+   :entities
+   (list
+    (list :name "users"
+          :isPrimary t
+          :schemaIndex 0
+          :attributes 
+          (list (list :name "id" :dataType "BIGINT" :isPrimaryKey t)
+                (list :name "email" :dataType "VARCHAR(255)" :isNullable nil)
+                (list :name "username" :dataType "VARCHAR(50)" :isNullable nil)
+                (list :name "password_hash" :dataType "VARCHAR(255)" :isNullable nil)
+                (list :name "created_at" :dataType "TIMESTAMP" :isNullable nil)
+                (list :name "updated_at" :dataType "TIMESTAMP" :isNullable t)))
+    
+    (list :name "user_profiles"
+          :schemaIndex 0
+          :attributes
+          (list (list :name "id" :dataType "BIGINT" :isPrimaryKey t)
+                (list :name "user_id" :dataType "BIGINT" :isForeignKey t :isNullable nil)
+                (list :name "first_name" :dataType "VARCHAR(100)" :isNullable t)
+                (list :name "last_name" :dataType "VARCHAR(100)" :isNullable t)
+                (list :name "phone" :dataType "VARCHAR(20)" :isNullable t)
+                (list :name "avatar_url" :dataType "TEXT" :isNullable t)))
+    
+    (list :name "addresses"
+          :schemaIndex 0
+          :attributes
+          (list (list :name "id" :dataType "BIGINT" :isPrimaryKey t)
+                (list :name "user_id" :dataType "BIGINT" :isForeignKey t :isNullable nil)
+                (list :name "street" :dataType "VARCHAR(255)" :isNullable nil)
+                (list :name "city" :dataType "VARCHAR(100)" :isNullable nil)
+                (list :name "state" :dataType "VARCHAR(50)" :isNullable t)
+                (list :name "postal_code" :dataType "VARCHAR(20)" :isNullable nil)
+                (list :name "country" :dataType "VARCHAR(50)" :isNullable nil)
+                (list :name "is_default" :dataType "BOOLEAN" :isNullable nil)))
+    
+    (list :name "categories"
+          :schemaIndex 1
+          :attributes
+          (list (list :name "id" :dataType "BIGINT" :isPrimaryKey t)
+                (list :name "name" :dataType "VARCHAR(100)" :isNullable nil)
+                (list :name "slug" :dataType "VARCHAR(100)" :isNullable nil)
+                (list :name "parent_id" :dataType "BIGINT" :isForeignKey t :isNullable t)
+                (list :name "description" :dataType "TEXT" :isNullable t)))
+    
+    (list :name "products"
+          :schemaIndex 1
+          :attributes
+          (list (list :name "id" :dataType "BIGINT" :isPrimaryKey t)
+                (list :name "name" :dataType "VARCHAR(200)" :isNullable nil)
+                (list :name "slug" :dataType "VARCHAR(200)" :isNullable nil)
+                (list :name "description" :dataType "TEXT" :isNullable t)
+                (list :name "price" :dataType "DECIMAL(10,2)" :isNullable nil)
+                (list :name "category_id" :dataType "BIGINT" :isForeignKey t :isNullable nil)
+                (list :name "stock_quantity" :dataType "INT" :isNullable nil)
+                (list :name "is_active" :dataType "BOOLEAN" :isNullable nil)))
+    
+    (list :name "product_images"
+          :schemaIndex 1
+          :attributes
+          (list (list :name "id" :dataType "BIGINT" :isPrimaryKey t)
+                (list :name "product_id" :dataType "BIGINT" :isForeignKey t :isNullable nil)
+                (list :name "url" :dataType "TEXT" :isNullable nil)
+                (list :name "alt_text" :dataType "VARCHAR(255)" :isNullable t)
+                (list :name "sort_order" :dataType "INT" :isNullable nil)))
+    
+    (list :name "orders"
+          :schemaIndex 2
+          :attributes
+          (list (list :name "id" :dataType "BIGINT" :isPrimaryKey t)
+                (list :name "user_id" :dataType "BIGINT" :isForeignKey t :isNullable nil)
+                (list :name "shipping_address_id" :dataType "BIGINT" :isForeignKey t :isNullable nil)
+                (list :name "status" :dataType "VARCHAR(20)" :isNullable nil)
+                (list :name "total_amount" :dataType "DECIMAL(12,2)" :isNullable nil)
+                (list :name "created_at" :dataType "TIMESTAMP" :isNullable nil)
+                (list :name "shipped_at" :dataType "TIMESTAMP" :isNullable t)))
+    
+    (list :name "order_items"
+          :schemaIndex 2
+          :attributes
+          (list (list :name "id" :dataType "BIGINT" :isPrimaryKey t)
+                (list :name "order_id" :dataType "BIGINT" :isForeignKey t :isNullable nil)
+                (list :name "product_id" :dataType "BIGINT" :isForeignKey t :isNullable nil)
+                (list :name "quantity" :dataType "INT" :isNullable nil)
+                (list :name "unit_price" :dataType "DECIMAL(10,2)" :isNullable nil)
+                (list :name "subtotal" :dataType "DECIMAL(12,2)" :isNullable nil)))
+    
+    (list :name "payments"
+          :schemaIndex 2
+          :attributes
+          (list (list :name "id" :dataType "BIGINT" :isPrimaryKey t)
+                (list :name "order_id" :dataType "BIGINT" :isForeignKey t :isNullable nil)
+                (list :name "method" :dataType "VARCHAR(50)" :isNullable nil)
+                (list :name "amount" :dataType "DECIMAL(12,2)" :isNullable nil)
+                (list :name "status" :dataType "VARCHAR(20)" :isNullable nil)
+                (list :name "transaction_id" :dataType "VARCHAR(100)" :isNullable t)
+                (list :name "paid_at" :dataType "TIMESTAMP" :isNullable t)))
+    
+    (list :name "reviews"
+          :schemaIndex 3
+          :attributes
+          (list (list :name "id" :dataType "BIGINT" :isPrimaryKey t)
+                (list :name "product_id" :dataType "BIGINT" :isForeignKey t :isNullable nil)
+                (list :name "user_id" :dataType "BIGINT" :isForeignKey t :isNullable nil)
+                (list :name "rating" :dataType "INT" :isNullable nil)
+                (list :name "title" :dataType "VARCHAR(200)" :isNullable t)
+                (list :name "content" :dataType "TEXT" :isNullable t)
+                (list :name "created_at" :dataType "TIMESTAMP" :isNullable nil))))
+   
+   :associations
+   (list
+    (list :sourceTable "user_profiles" :targetTable "users" 
+          :constraintName "fk_profiles_users")
+    (list :sourceTable "addresses" :targetTable "users"
+          :constraintName "fk_addresses_users")
+    (list :sourceTable "categories" :targetTable "categories"
+          :constraintName "fk_categories_parent")
+    (list :sourceTable "products" :targetTable "categories"
+          :constraintName "fk_products_categories")
+    (list :sourceTable "product_images" :targetTable "products"
+          :constraintName "fk_images_products")
+    (list :sourceTable "orders" :targetTable "users"
+          :constraintName "fk_orders_users")
+    (list :sourceTable "orders" :targetTable "addresses"
+          :constraintName "fk_orders_addresses")
+    (list :sourceTable "order_items" :targetTable "orders"
+          :constraintName "fk_items_orders")
+    (list :sourceTable "order_items" :targetTable "products"
+          :constraintName "fk_items_products")
+    (list :sourceTable "payments" :targetTable "orders"
+          :constraintName "fk_payments_orders")
+    (list :sourceTable "reviews" :targetTable "products"
+          :constraintName "fk_reviews_products")
+    (list :sourceTable "reviews" :targetTable "users"
+          :constraintName "fk_reviews_users"))))
+
+;;;###autoload
+(defun dbear-erd-demo ()
+  "Show a demo ERD with mock e-commerce schema."
+  (interactive)
+  (let* ((mock-data (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock-data :entities))
+         (associations (plist-get mock-data :associations)))
+    (dbear-erd-show entities associations nil "E-Commerce Demo")))
+
+(provide 'dbear-erd)
+;;; dbear-erd.el ends here
