@@ -486,5 +486,110 @@
   "Test that dbear-erd-mouse-double-click function exists."
   (should (fboundp 'dbear-erd-mouse-double-click)))
 
+;;; Edge Navigation Tests
+
+(ert-deftest dbear-erd-test-next-edge ()
+  "Test next edge navigation."
+  (let* ((mock (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock :entities))
+         (associations (plist-get mock :associations)))
+    (unwind-protect
+        (progn
+          (dbear-erd-show entities associations nil "Test")
+          (with-current-buffer "*DBear ERD*"
+            (should (null dbear-erd--selected-edge))
+            (dbear-erd-next-edge)
+            (should dbear-erd--selected-edge)
+            ;; Entity selection should be cleared
+            (should (null dbear-erd--selected-entity))))
+      (when (get-buffer "*DBear ERD*")
+        (kill-buffer "*DBear ERD*")))))
+
+(ert-deftest dbear-erd-test-prev-edge ()
+  "Test previous edge navigation."
+  (let* ((mock (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock :entities))
+         (associations (plist-get mock :associations)))
+    (unwind-protect
+        (progn
+          (dbear-erd-show entities associations nil "Test")
+          (with-current-buffer "*DBear ERD*"
+            ;; First select an edge
+            (dbear-erd-next-edge)
+            (should dbear-erd--selected-edge)
+            (let ((first-edge dbear-erd--selected-edge))
+              ;; Move to next twice
+              (dbear-erd-next-edge)
+              (dbear-erd-next-edge)
+              (let ((third-edge dbear-erd--selected-edge))
+                ;; Move back once
+                (dbear-erd-prev-edge)
+                ;; Should be at second edge now (not third)
+                (should (not (eq dbear-erd--selected-edge third-edge)))))))
+      (when (get-buffer "*DBear ERD*")
+        (kill-buffer "*DBear ERD*")))))
+
+(ert-deftest dbear-erd-test-clear-selection ()
+  "Test clear selection command."
+  (let* ((mock (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock :entities))
+         (associations (plist-get mock :associations)))
+    (unwind-protect
+        (progn
+          (dbear-erd-show entities associations nil "Test")
+          (with-current-buffer "*DBear ERD*"
+            (dbear-erd-next-entity)
+            (should dbear-erd--selected-entity)
+            (dbear-erd-clear-selection)
+            (should (null dbear-erd--selected-entity))
+            (should (null dbear-erd--selected-edge))))
+      (when (get-buffer "*DBear ERD*")
+        (kill-buffer "*DBear ERD*")))))
+
+(ert-deftest dbear-erd-test-edge-has-cardinality ()
+  "Test that edges have cardinality data."
+  (let* ((mock (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock :entities))
+         (associations (plist-get mock :associations)))
+    (unwind-protect
+        (progn
+          (dbear-erd-show entities associations nil "Test")
+          (with-current-buffer "*DBear ERD*"
+            (let ((edges (dbear-erd-graph-edges dbear-erd--graph)))
+              (should edges)
+              ;; Check first edge has cardinality
+              (let* ((edge (car edges))
+                     (data (dbear-erd-edge-data edge))
+                     (cardinality (plist-get data :cardinality)))
+                (should cardinality)
+                (should (member cardinality '("1:1" "1:N" "N:1" "N:N")))))))
+      (when (get-buffer "*DBear ERD*")
+        (kill-buffer "*DBear ERD*")))))
+
+(ert-deftest dbear-erd-test-edge-navigation-keymap ()
+  "Test edge navigation keys are bound."
+  (should (lookup-key dbear-erd-mode-map (kbd "N")))
+  (should (lookup-key dbear-erd-mode-map (kbd "P")))
+  (should (lookup-key dbear-erd-mode-map (kbd "ESC"))))
+
+(ert-deftest dbear-erd-test-render-fast-function-exists ()
+  "Test that fast render function exists."
+  (should (fboundp 'dbear-erd--render-fast)))
+
+(ert-deftest dbear-erd-test-selected-edge-variable ()
+  "Test that selected-edge variable exists."
+  (let* ((mock (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock :entities))
+         (associations (plist-get mock :associations)))
+    (unwind-protect
+        (progn
+          (dbear-erd-show entities associations nil "Test")
+          (with-current-buffer "*DBear ERD*"
+            ;; Variable should exist and be nil initially
+            (should (boundp 'dbear-erd--selected-edge))
+            (should (null dbear-erd--selected-edge))))
+      (when (get-buffer "*DBear ERD*")
+        (kill-buffer "*DBear ERD*")))))
+
 (provide 'dbear-erd-test)
 ;;; dbear-erd-test.el ends here

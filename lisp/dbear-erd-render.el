@@ -191,11 +191,30 @@ Available themes: `light' (default), `dark'."
   :type 'string
   :group 'dbear-erd-render)
 
+;;; Selection Highlight Colors
+
+(defcustom dbear-erd-render-selection-color "#FF6B35"
+  "Color for selected entity border."
+  :type 'string
+  :group 'dbear-erd-render)
+
+(defcustom dbear-erd-render-selection-stroke-width 4
+  "Stroke width for selected entity border."
+  :type 'number
+  :group 'dbear-erd-render)
+
+(defcustom dbear-erd-render-edge-selected-width 3
+  "Stroke width for selected edge."
+  :type 'number
+  :group 'dbear-erd-render)
+
 ;;; Main Rendering Function
 
-(defun dbear-erd-render-graph (graph)
+(cl-defun dbear-erd-render-graph (graph &key selected-entity selected-edge)
   "Render GRAPH as SVG.
 GRAPH should be a laid-out `dbear-erd-graph' structure.
+SELECTED-ENTITY is the name of the currently selected entity.
+SELECTED-EDGE is the currently selected edge object.
 Returns an SVG object that can be inserted with `svg-insert-image'."
   (let* ((bounds (dbear-erd-layout-get-bounds graph))
          (shadow-extra (if dbear-erd-render-shadow-enabled 
@@ -221,12 +240,14 @@ Returns an SVG object that can be inserted with `svg-insert-image'."
     
     ;; Render edges first (behind nodes)
     (dolist (edge (dbear-erd-graph-edges graph))
-      (dbear-erd-render--edge svg edge offset-x offset-y))
+      (dbear-erd-render--edge svg edge offset-x offset-y
+                              :selected (eq edge selected-edge)))
     
     ;; Render nodes
     (let ((node-index 0))
       (dolist (node (dbear-erd-graph-nodes graph))
-        (dbear-erd-render--node svg node offset-x offset-y node-index)
+        (dbear-erd-render--node svg node offset-x offset-y node-index
+                                :selected (equal (dbear-erd-node-name node) selected-entity))
         (setq node-index (1+ node-index))))
     
     svg))
@@ -346,9 +367,10 @@ Returns an SVG object that can be inserted with `svg-insert-image'."
 
 ;;; Node Rendering
 
-(defun dbear-erd-render--node (svg node offset-x offset-y &optional node-index)
+(cl-defun dbear-erd-render--node (svg node offset-x offset-y &optional node-index &key selected)
   "Render NODE on SVG with OFFSET-X and OFFSET-Y.
-NODE-INDEX is used for multi-schema color assignment."
+NODE-INDEX is used for multi-schema color assignment.
+SELECTED indicates if this node is currently selected."
   (let* ((x (+ (dbear-erd-node-x node) offset-x))
          (y (+ (dbear-erd-node-y node) offset-y))
          (width (dbear-erd-node-width node))
@@ -360,12 +382,33 @@ NODE-INDEX is used for multi-schema color assignment."
          (schema-index (or (plist-get data :schemaIndex) 0))
          ;; Get colors based on entity type
          (header-color (dbear-erd-render--get-header-color is-primary schema-index))
-         (border-color (dbear-erd-render--get-border-color schema-index))
+         (border-color (if selected
+                          dbear-erd-render-selection-color
+                        (dbear-erd-render--get-border-color schema-index)))
+         (stroke-width (if selected
+                          dbear-erd-render-selection-stroke-width
+                        dbear-erd-render-entity-stroke-width))
          (body-color (dbear-erd-render--color :attr-background))
          (group (dom-node 'g `((id . ,(format "entity-%s" name))
-                               (class . "erd-entity")
+                               (class . ,(if selected "erd-entity selected" "erd-entity"))
                                ,@(when dbear-erd-render-shadow-enabled
                                    '((filter . "url(#shadow)")))))))
+    
+    ;; Selection glow effect (behind entity)
+    (when selected
+      (dom-append-child
+       group
+       (dom-node 'rect
+                 `((x . ,(number-to-string (- x 3)))
+                   (y . ,(number-to-string (- y 3)))
+                   (width . ,(number-to-string (+ width 6)))
+                   (height . ,(number-to-string (+ height 6)))
+                   (fill . "none")
+                   (stroke . ,dbear-erd-render-selection-color)
+                   (stroke-width . "2")
+                   (stroke-opacity . "0.4")
+                   (rx . ,(number-to-string (+ dbear-erd-render-entity-corner-radius 2)))
+                   (ry . ,(number-to-string (+ dbear-erd-render-entity-corner-radius 2)))))))
     
     ;; Entity box background (body area)
     (dom-append-child
@@ -377,7 +420,7 @@ NODE-INDEX is used for multi-schema color assignment."
                  (height . ,(number-to-string height))
                  (fill . ,body-color)
                  (stroke . ,border-color)
-                 (stroke-width . ,(number-to-string dbear-erd-render-entity-stroke-width))
+                 (stroke-width . ,(number-to-string stroke-width))
                  (rx . ,(number-to-string dbear-erd-render-entity-corner-radius))
                  (ry . ,(number-to-string dbear-erd-render-entity-corner-radius)))))
     
@@ -547,47 +590,83 @@ Available: `idef1x' (default), `crowsfoot'."
                  (const :tag "Crow's Foot" crowsfoot))
   :group 'dbear-erd-render)
 
-(defun dbear-erd-render--edge (svg edge offset-x offset-y)
-  "Render EDGE on SVG with OFFSET-X and OFFSET-Y."
+(cl-defun dbear-erd-render--edge (svg edge offset-x offset-y &key selected)
+  "Render EDGE on SVG with OFFSET-X and OFFSET-Y.
+SELECTED indicates if this edge is currently selected."
   (let* ((points (dbear-erd-edge-points edge))
          (label (dbear-erd-edge-label edge))
          (source (dbear-erd-edge-source edge))
          (target (dbear-erd-edge-target edge))
-         (line-color (dbear-erd-render--color :lines-foreground)))
+         (data (dbear-erd-edge-data edge))
+         (cardinality (or (plist-get data :cardinality) "1:N"))
+         (line-color (if selected
+                        dbear-erd-render-selection-color
+                      (dbear-erd-render--color :lines-foreground)))
+         (stroke-width (if selected
+                          dbear-erd-render-edge-selected-width
+                        dbear-erd-render-edge-stroke-width)))
     
     (when (and points (>= (length points) 2))
-      (let ((path-data (dbear-erd-render--points-to-path points offset-x offset-y))
-            (marker-end (if (eq dbear-erd-render-notation 'crowsfoot)
-                           "url(#crowsfoot-many)"
-                         "url(#idef1x-identifying)")))
+      ;; Shorten path to not overlap with entity boxes
+      (let* ((shortened-points (dbear-erd-render--shorten-path points 15))
+             (path-data (dbear-erd-render--points-to-path shortened-points offset-x offset-y))
+             (marker-end (if (eq dbear-erd-render-notation 'crowsfoot)
+                            "url(#crowsfoot-many)"
+                          "url(#idef1x-identifying)"))
+             (marker-start (when (eq dbear-erd-render-notation 'crowsfoot)
+                            "url(#crowsfoot-one)")))
+        
+        ;; Selection glow effect (behind edge)
+        (when selected
+          (dom-append-child
+           svg
+           (dom-node 'path
+                     `((d . ,path-data)
+                       (stroke . ,dbear-erd-render-selection-color)
+                       (stroke-width . "6")
+                       (stroke-opacity . "0.3")
+                       (fill . "none")
+                       (stroke-linejoin . "round")
+                       (class . "erd-edge-glow")))))
+        
         ;; Main line (DBeaver style - clean orthogonal lines)
         (dom-append-child
          svg
          (dom-node 'path
                    `((d . ,path-data)
                      (stroke . ,line-color)
-                     (stroke-width . ,(number-to-string dbear-erd-render-edge-stroke-width))
+                     (stroke-width . ,(number-to-string stroke-width))
                      (fill . "none")
                      (stroke-linejoin . "round")
+                     ,@(when marker-start `((marker-start . ,marker-start)))
                      (marker-end . ,marker-end)
-                     (class . "erd-edge"))))
+                     (class . ,(if selected "erd-edge selected" "erd-edge")))))
         
-        ;; Label (at midpoint, with background for readability)
+        ;; Cardinality labels at both ends
+        (dbear-erd-render--cardinality-labels svg shortened-points offset-x offset-y 
+                                              cardinality line-color selected)
+        
+        ;; FK constraint label (at midpoint, with background for readability)
         (when (and label (not (string-empty-p label)))
-          (let* ((mid-idx (/ (length points) 2))
-                 (mid-point (nth mid-idx points))
+          (let* ((mid-idx (/ (length shortened-points) 2))
+                 (mid-point (nth mid-idx shortened-points))
                  (mid-x (+ (car mid-point) offset-x))
-                 (mid-y (+ (cdr mid-point) offset-y -8)))
+                 (mid-y (+ (cdr mid-point) offset-y -8))
+                 (label-bg-color (if selected
+                                    dbear-erd-render-selection-color
+                                  (dbear-erd-render--color :background))))
             ;; Label background
             (dom-append-child
              svg
              (dom-node 'rect
-                       `((x . ,(number-to-string (- mid-x 30)))
+                       `((x . ,(number-to-string (- mid-x 40)))
                          (y . ,(number-to-string (- mid-y 10)))
-                         (width . "60")
+                         (width . "80")
                          (height . "14")
-                         (fill . ,(dbear-erd-render--color :background))
-                         (fill-opacity . "0.8"))))
+                         (fill . ,label-bg-color)
+                         (fill-opacity . ,(if selected "0.9" "0.8"))
+                         (rx . "3")
+                         (ry . "3"))))
             ;; Label text
             (dom-append-child
              svg
@@ -595,10 +674,96 @@ Available: `idef1x' (default), `crowsfoot'."
                        `((x . ,(number-to-string mid-x))
                          (y . ,(number-to-string mid-y))
                          (font-family . "Segoe UI, Arial, sans-serif")
-                         (font-size . "9")
-                         (fill . ,(dbear-erd-render--color :attr-type-color))
+                         (font-size . ,(if selected "10" "9"))
+                         (font-weight . ,(if selected "bold" "normal"))
+                         (fill . ,(if selected "#FFFFFF" (dbear-erd-render--color :attr-type-color)))
                          (text-anchor . "middle"))
                        label))))))))
+
+(defun dbear-erd-render--shorten-path (points amount)
+  "Shorten POINTS path by AMOUNT pixels at both ends."
+  (when (>= (length points) 2)
+    (let* ((first (car points))
+           (second (cadr points))
+           (last (car (last points)))
+           (second-last (car (last points 2))))
+      ;; Shorten start
+      (let* ((dx1 (- (car second) (car first)))
+             (dy1 (- (cdr second) (cdr first)))
+             (len1 (sqrt (+ (* dx1 dx1) (* dy1 dy1)))))
+        (when (> len1 amount)
+          (setcar points (cons (+ (car first) (round (* amount (/ dx1 len1))))
+                               (+ (cdr first) (round (* amount (/ dy1 len1))))))))
+      ;; Shorten end
+      (let* ((dx2 (- (car second-last) (car last)))
+             (dy2 (- (cdr second-last) (cdr last)))
+             (len2 (sqrt (+ (* dx2 dx2) (* dy2 dy2)))))
+        (when (> len2 amount)
+          (setcar (last points) (cons (+ (car last) (round (* amount (/ dx2 len2))))
+                                      (+ (cdr last) (round (* amount (/ dy2 len2))))))))
+      points)))
+
+(defun dbear-erd-render--cardinality-labels (svg points offset-x offset-y cardinality line-color selected)
+  "Render cardinality labels for edge.
+SVG is the target, POINTS are edge points, OFFSET-X/Y are offsets.
+CARDINALITY is like \"1:N\", LINE-COLOR is the text color, SELECTED for highlight."
+  (when (and points (>= (length points) 2))
+    (let* ((parts (split-string cardinality ":"))
+           (source-card (or (car parts) "1"))
+           (target-card (or (cadr parts) "N"))
+           ;; Source label position (near first point)
+           (first (car points))
+           (second (cadr points))
+           (src-x (+ (car first) offset-x))
+           (src-y (+ (cdr first) offset-y))
+           ;; Offset label based on direction
+           (dx1 (- (car second) (car first)))
+           (dy1 (- (cdr second) (cdr first)))
+           (src-label-x (+ src-x (if (> (abs dx1) (abs dy1)) 
+                                    (if (> dx1 0) 20 -20) 
+                                  0)))
+           (src-label-y (+ src-y (if (<= (abs dx1) (abs dy1))
+                                    (if (> dy1 0) 15 -10)
+                                  -5)))
+           ;; Target label position (near last point)
+           (last-pt (car (last points)))
+           (second-last (car (last points 2)))
+           (tgt-x (+ (car last-pt) offset-x))
+           (tgt-y (+ (cdr last-pt) offset-y))
+           (dx2 (- (car second-last) (car last-pt)))
+           (dy2 (- (cdr second-last) (cdr last-pt)))
+           (tgt-label-x (+ tgt-x (if (> (abs dx2) (abs dy2))
+                                    (if (> dx2 0) 20 -20)
+                                  0)))
+           (tgt-label-y (+ tgt-y (if (<= (abs dx2) (abs dy2))
+                                    (if (> dy2 0) 15 -10)
+                                  -5)))
+           (font-size (if selected "11" "10"))
+           (font-weight (if selected "bold" "normal")))
+      ;; Source cardinality (e.g., "1")
+      (dom-append-child
+       svg
+       (dom-node 'text
+                 `((x . ,(number-to-string src-label-x))
+                   (y . ,(number-to-string src-label-y))
+                   (font-family . "Segoe UI, Arial, sans-serif")
+                   (font-size . ,font-size)
+                   (font-weight . ,font-weight)
+                   (fill . ,line-color)
+                   (text-anchor . "middle"))
+                 source-card))
+      ;; Target cardinality (e.g., "N")
+      (dom-append-child
+       svg
+       (dom-node 'text
+                 `((x . ,(number-to-string tgt-label-x))
+                   (y . ,(number-to-string tgt-label-y))
+                   (font-family . "Segoe UI, Arial, sans-serif")
+                   (font-size . ,font-size)
+                   (font-weight . ,font-weight)
+                   (fill . ,line-color)
+                   (text-anchor . "middle"))
+                 target-card)))))
 
 (defun dbear-erd-render--points-to-path (points offset-x offset-y)
   "Convert POINTS to SVG path data with OFFSET-X and OFFSET-Y."

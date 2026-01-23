@@ -52,7 +52,8 @@
   source        ; Source node (dbear-erd-node)
   target        ; Target node (dbear-erd-node)
   label         ; Edge label (string)
-  points)       ; Calculated bend points (list of (x . y))
+  points        ; Calculated bend points (list of (x . y))
+  data)         ; Additional data (plist, e.g., :cardinality)
 
 (cl-defstruct (dbear-erd-graph (:constructor dbear-erd-graph-create))
   "A directed graph for ERD layout."
@@ -153,7 +154,8 @@ ASSOCIATIONS is a list of plists with :sourceTable, :targetTable, :constraintNam
                        :source source-node
                        :target target-node
                        :label (plist-get assoc :constraintName)
-                       :points '())))
+                       :points '()
+                       :data (list :cardinality (or (plist-get assoc :cardinality) "1:N")))))
             (push edge (dbear-erd-node-outgoing source-node))
             (push edge (dbear-erd-node-incoming target-node))
             (push edge (dbear-erd-graph-edges graph))))))

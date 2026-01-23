@@ -98,6 +98,15 @@
 (defvar-local dbear-erd--drag-start nil
   "Mouse drag start position for panning.")
 
+(defvar-local dbear-erd--drag-pan-start nil
+  "Pan position at drag start for smooth dragging.")
+
+(defvar-local dbear-erd--selected-edge nil
+  "Currently selected edge/relationship.")
+
+(defvar-local dbear-erd--window-size nil
+  "Cached window size for resize detection.")
+
 ;;; Mode Definition
 
 (defvar dbear-erd-mode-map
@@ -120,13 +129,17 @@
     (define-key map (kbd "<up>") #'dbear-erd-pan-up)
     (define-key map (kbd "c") #'dbear-erd-center)
     
-    ;; Navigation
+    ;; Navigation - entities
     (define-key map (kbd "n") #'dbear-erd-next-entity)
     (define-key map (kbd "p") #'dbear-erd-prev-entity)
     (define-key map (kbd "TAB") #'dbear-erd-next-entity)
     (define-key map (kbd "<backtab>") #'dbear-erd-prev-entity)
     (define-key map (kbd "RET") #'dbear-erd-select-entity)
     (define-key map (kbd "SPC") #'dbear-erd-show-entity-info)
+    ;; Navigation - edges/relationships
+    (define-key map (kbd "N") #'dbear-erd-next-edge)
+    (define-key map (kbd "P") #'dbear-erd-prev-edge)
+    (define-key map (kbd "ESC") #'dbear-erd-clear-selection)
     
     ;; Actions
     (define-key map (kbd "g") #'dbear-erd-refresh)
@@ -162,7 +175,10 @@
   (setq-local buffer-read-only t)
   (setq-local dbear-erd--zoom dbear-erd-default-zoom)
   (setq-local dbear-erd--pan-x 0)
-  (setq-local dbear-erd--pan-y 0))
+  (setq-local dbear-erd--pan-y 0)
+  (setq-local dbear-erd--selected-edge nil)
+  ;; Window resize handler
+  (add-hook 'window-size-change-functions #'dbear-erd--on-window-resize nil t))
 
 ;;; Core Functions
 
@@ -188,8 +204,10 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
           (dbear-erd-graph-build dbear-erd--entities dbear-erd--associations))
     (dbear-erd-layout-graph dbear-erd--graph)
     
-    ;; Render SVG
-    (let* ((svg (dbear-erd-render-graph dbear-erd--graph))
+    ;; Render SVG with selection state
+    (let* ((svg (dbear-erd-render-graph dbear-erd--graph
+                                        :selected-entity dbear-erd--selected-entity
+                                        :selected-edge dbear-erd--selected-edge))
            (bounds (dbear-erd-layout-get-bounds dbear-erd--graph))
            (width (plist-get bounds :width))
            (height (plist-get bounds :height)))
@@ -238,6 +256,48 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
 (defun dbear-erd--revert (_ignore-auto _noconfirm)
   "Revert buffer function for ERD mode."
   (dbear-erd--render))
+
+(defun dbear-erd--render-fast ()
+  "Fast render for drag operations - reuses existing graph layout."
+  (when dbear-erd--graph
+    (let ((inhibit-read-only t))
+      (erase-buffer)
+      ;; Render SVG with selection state (skip layout rebuild)
+      (let* ((svg (dbear-erd-render-graph dbear-erd--graph
+                                          :selected-entity dbear-erd--selected-entity
+                                          :selected-edge dbear-erd--selected-edge)))
+        ;; Apply zoom and pan transformations
+        (dbear-erd--apply-transform svg)
+        ;; Insert minimal header during drag
+        (insert (propertize 
+                 (format " ERD: %s  [Zoom: %.0f%%]\n"
+                         (or dbear-erd--schema-name "Diagram")
+                         (* dbear-erd--zoom 100))
+                 'face '(:weight bold :height 1.1)))
+        (insert (propertize " [Dragging...]\n\n" 'face 'font-lock-comment-face))
+        ;; Insert SVG image
+        (let ((image (svg-image svg :scale dbear-erd--zoom)))
+          (insert-image image "[ERD Diagram]")))
+      (goto-char (point-min)))))
+
+(defun dbear-erd--on-window-resize (frame)
+  "Handle window resize for FRAME."
+  (dolist (window (window-list frame))
+    (when (and (buffer-live-p (window-buffer window))
+               (with-current-buffer (window-buffer window)
+                 (eq major-mode 'dbear-erd-mode)))
+      (let* ((new-size (cons (window-body-width window t)
+                             (window-body-height window t))))
+        (with-current-buffer (window-buffer window)
+          (unless (equal new-size dbear-erd--window-size)
+            (setq dbear-erd--window-size new-size)
+            ;; Debounce: only re-render after resize settles
+            (run-with-idle-timer 0.2 nil
+                                 (lambda (buf)
+                                   (when (buffer-live-p buf)
+                                     (with-current-buffer buf
+                                       (dbear-erd--render))))
+                                 (current-buffer))))))))
 
 ;;; Zoom Commands
 
@@ -356,10 +416,69 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
            (y (dbear-erd-node-y node))
            (w (dbear-erd-node-width node))
            (h (dbear-erd-node-height node)))
+      ;; Clear edge selection when selecting entity
+      (setq dbear-erd--selected-edge nil)
       ;; Center the entity in view
       (setq dbear-erd--pan-x (- (+ x (/ w 2)) 200)
             dbear-erd--pan-y (- (+ y (/ h 2)) 150))
       (dbear-erd--render))))
+
+(defun dbear-erd-next-edge ()
+  "Select next edge/relationship in diagram."
+  (interactive)
+  (when dbear-erd--graph
+    (let* ((edges (dbear-erd-graph-edges dbear-erd--graph)))
+      (when (and edges (> (length edges) 0))
+        (let* ((current-idx (or (and dbear-erd--selected-edge
+                                     (cl-position dbear-erd--selected-edge edges :test #'eq))
+                                -1))
+               (next-idx (mod (1+ current-idx) (length edges)))
+               (edge (nth next-idx edges)))
+          ;; Clear entity selection when selecting edge
+          (setq dbear-erd--selected-entity nil
+                dbear-erd--selected-edge edge)
+          (dbear-erd--center-on-edge edge)
+          (message "Relationship: %s → %s"
+                   (dbear-erd-node-name (dbear-erd-edge-source edge))
+                   (dbear-erd-node-name (dbear-erd-edge-target edge))))))))
+
+(defun dbear-erd-prev-edge ()
+  "Select previous edge/relationship in diagram."
+  (interactive)
+  (when dbear-erd--graph
+    (let* ((edges (dbear-erd-graph-edges dbear-erd--graph)))
+      (when (and edges (> (length edges) 0))
+        (let* ((current-idx (or (and dbear-erd--selected-edge
+                                     (cl-position dbear-erd--selected-edge edges :test #'eq))
+                                0))
+               (prev-idx (mod (1- current-idx) (length edges)))
+               (edge (nth prev-idx edges)))
+          ;; Clear entity selection when selecting edge
+          (setq dbear-erd--selected-entity nil
+                dbear-erd--selected-edge edge)
+          (dbear-erd--center-on-edge edge)
+          (message "Relationship: %s → %s"
+                   (dbear-erd-node-name (dbear-erd-edge-source edge))
+                   (dbear-erd-node-name (dbear-erd-edge-target edge))))))))
+
+(defun dbear-erd--center-on-edge (edge)
+  "Center view on EDGE midpoint."
+  (when-let ((points (dbear-erd-edge-points edge)))
+    (let* ((mid-idx (/ (length points) 2))
+           (mid-point (nth mid-idx points))
+           (x (car mid-point))
+           (y (cdr mid-point)))
+      (setq dbear-erd--pan-x (- x 200)
+            dbear-erd--pan-y (- y 150))
+      (dbear-erd--render))))
+
+(defun dbear-erd-clear-selection ()
+  "Clear current selection (entity or edge)."
+  (interactive)
+  (setq dbear-erd--selected-entity nil
+        dbear-erd--selected-edge nil)
+  (dbear-erd--render)
+  (message "Selection cleared"))
 
 (defun dbear-erd-select-entity ()
   "Open selected entity (e.g., show table data)."
@@ -499,19 +618,20 @@ Otherwise, show entity information."
 (defun dbear-erd-mouse-drag-start (event)
   "Start mouse drag for panning at EVENT."
   (interactive "e")
-  (setq dbear-erd--drag-start (posn-x-y (event-start event))))
+  (setq dbear-erd--drag-start (posn-x-y (event-start event))
+        dbear-erd--drag-pan-start (cons dbear-erd--pan-x dbear-erd--pan-y)))
 
 (defun dbear-erd-mouse-drag (event)
   "Handle mouse drag EVENT for panning."
   (interactive "e")
-  (when dbear-erd--drag-start
+  (when (and dbear-erd--drag-start dbear-erd--drag-pan-start)
     (let* ((current (posn-x-y (event-end event)))
            (dx (- (car dbear-erd--drag-start) (car current)))
            (dy (- (cdr dbear-erd--drag-start) (cdr current))))
-      (setq dbear-erd--pan-x (+ dbear-erd--pan-x dx)
-            dbear-erd--pan-y (+ dbear-erd--pan-y dy)
-            dbear-erd--drag-start current)
-      (dbear-erd--render))))
+      (setq dbear-erd--pan-x (+ (car dbear-erd--drag-pan-start) dx)
+            dbear-erd--pan-y (+ (cdr dbear-erd--drag-pan-start) dy))
+      ;; Real-time update during drag
+      (dbear-erd--render-fast))))
 
 (defun dbear-erd-context-menu (event)
   "Show context menu at EVENT position."
@@ -632,6 +752,9 @@ Otherwise, show entity information."
       (insert "NAVIGATION:\n")
       (insert "  n/TAB   Next entity\n")
       (insert "  p/S-TAB Previous entity\n")
+      (insert "  N       Next relationship\n")
+      (insert "  P       Previous relationship\n")
+      (insert "  ESC     Clear selection\n")
       (insert "  RET     Open selected entity\n")
       (insert "  SPC     Show entity info\n\n")
       (insert "ACTIONS:\n")
@@ -644,7 +767,8 @@ Otherwise, show entity information."
       (insert "  q       Quit\n\n")
       (insert "MOUSE:\n")
       (insert "  Click       Select entity\n")
-      (insert "  Drag        Pan diagram\n")
+      (insert "  Double-click Open entity data\n")
+      (insert "  Drag        Pan diagram (real-time)\n")
       (insert "  Scroll      Zoom in/out\n")
       (insert "  Right-click Context menu\n")
       (goto-char (point-min))
@@ -767,29 +891,41 @@ Otherwise, show entity information."
    :associations
    (list
     (list :sourceTable "user_profiles" :targetTable "users" 
-          :constraintName "fk_profiles_users")
+          :constraintName "fk_profiles_users"
+          :cardinality "1:1")  ; One user has one profile
     (list :sourceTable "addresses" :targetTable "users"
-          :constraintName "fk_addresses_users")
+          :constraintName "fk_addresses_users"
+          :cardinality "N:1")  ; Many addresses per user
     (list :sourceTable "categories" :targetTable "categories"
-          :constraintName "fk_categories_parent")
+          :constraintName "fk_categories_parent"
+          :cardinality "N:1")  ; Self-referencing hierarchy
     (list :sourceTable "products" :targetTable "categories"
-          :constraintName "fk_products_categories")
+          :constraintName "fk_products_categories"
+          :cardinality "N:1")  ; Many products per category
     (list :sourceTable "product_images" :targetTable "products"
-          :constraintName "fk_images_products")
+          :constraintName "fk_images_products"
+          :cardinality "N:1")  ; Many images per product
     (list :sourceTable "orders" :targetTable "users"
-          :constraintName "fk_orders_users")
+          :constraintName "fk_orders_users"
+          :cardinality "N:1")  ; Many orders per user
     (list :sourceTable "orders" :targetTable "addresses"
-          :constraintName "fk_orders_addresses")
+          :constraintName "fk_orders_addresses"
+          :cardinality "N:1")  ; Many orders to one address
     (list :sourceTable "order_items" :targetTable "orders"
-          :constraintName "fk_items_orders")
+          :constraintName "fk_items_orders"
+          :cardinality "N:1")  ; Many items per order
     (list :sourceTable "order_items" :targetTable "products"
-          :constraintName "fk_items_products")
+          :constraintName "fk_items_products"
+          :cardinality "N:1")  ; Many order items per product
     (list :sourceTable "payments" :targetTable "orders"
-          :constraintName "fk_payments_orders")
+          :constraintName "fk_payments_orders"
+          :cardinality "1:1")  ; One payment per order
     (list :sourceTable "reviews" :targetTable "products"
-          :constraintName "fk_reviews_products")
+          :constraintName "fk_reviews_products"
+          :cardinality "N:1")  ; Many reviews per product
     (list :sourceTable "reviews" :targetTable "users"
-          :constraintName "fk_reviews_users"))))
+          :constraintName "fk_reviews_users"
+          :cardinality "N:1"))))
 
 ;;;###autoload
 (defun dbear-erd-demo ()
