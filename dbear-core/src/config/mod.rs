@@ -3,6 +3,7 @@ use duckdb::{params, Connection};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ConnectionConfig {
@@ -13,6 +14,8 @@ pub struct ConnectionConfig {
     pub port: Option<u16>,
     pub database: String,
     pub user: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub properties: Option<HashMap<String, String>>,
 }
 
 pub struct ConfigStore {
@@ -225,6 +228,7 @@ mod tests {
             port: Some(5432),
             database: "testdb".to_string(),
             user: Some("testuser".to_string()),
+            properties: None,
         };
 
         store.save_connection(&config, Some("secret")).unwrap();

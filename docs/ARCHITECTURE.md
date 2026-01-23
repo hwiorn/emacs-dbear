@@ -237,11 +237,11 @@ pub struct MavenArtifact {
 }
 ```
 
-Emacs sends requests with a unique `request_id` over `stdin/stdout` using `msgpack`. Rust processes these requests concurrently in separate tasks and correlates asynchronous responses using the `request_id`, serializing them back to `stdout`. Requests for a single connection are serialized in Rust with an async lock to avoid concurrent JDBC operations on the same connection.
+Emacs sends requests with a unique `request_id` over `stdin/stdout` using `msgpack`. Rust processes these requests concurrently in separate tasks and correlates asynchronous responses using the `request_id`, serializing them back to `stdout`. Requests for a single connection are serialized in Rust with an async lock to avoid concurrent JDBC operations on the same connection. The `DBEAR_RESPONSE_CHANNEL_SIZE` environment variable controls the buffer size for responses sent from Rust to Emacs. Per-connection serialization ensures that concurrent JDBC operations are prevented on the same connection.
 
 ### 3.2 Rust ↔ Java (Thrift over Unix socket)
 
-Rust communicates with the Java Bridge via Apache Thrift, using a dedicated Unix socket per request and a bounded socket pool to allow concurrent processing. JDBC operations within the Java Bridge are synchronous, but Rust can initiate multiple concurrent requests up to a configurable concurrency cap. This design enables parallel operations across connections while preventing the Java process from being overwhelmed.
+Rust communicates with the Java Bridge via Apache Thrift, using a dedicated Unix socket per request and a bounded socket pool to allow concurrent processing. JDBC operations within the Java Bridge are synchronous, but Rust can initiate multiple concurrent requests up to a configurable concurrency cap. This design enables parallel operations across connections while preventing the Java process from being overwhelmed. The concurrency cap is set by `DBEAR_SOCKET_CONCURRENCY`, and the `DBEAR_SOCKET_POOL_SIZE` defines the number of reusable Thrift sockets. `DBEAR_QUERY_TIMEOUT_MS` sets the maximum duration for a query. The `cancel_inflight` test in `dbear-core/tests/cancel_inflight.rs` uses these environment variables to verify cancellation behavior, but the actual test is currently ignored.
 
 ```
 // Example: Thrift service definition (IDL)

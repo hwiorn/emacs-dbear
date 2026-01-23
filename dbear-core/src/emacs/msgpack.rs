@@ -61,6 +61,7 @@ pub enum Request {
         sql: String,
         params: Option<Vec<serde_json::Value>>,
         fetch_size: Option<u32>,
+        timeout_ms: Option<u64>,
     },
     #[serde(rename = "fetch_more")]
     FetchMore {
@@ -256,7 +257,13 @@ pub async fn run_message_loop() -> Result<()> {
         tracing::info!("Bridge manager initialized");
     }
 
-    let (response_tx, mut response_rx) = tokio::sync::mpsc::channel::<Response>(64);
+    let response_buffer_size = std::env::var("DBEAR_RESPONSE_CHANNEL_SIZE")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(64);
+    let (response_tx, mut response_rx) =
+        tokio::sync::mpsc::channel::<Response>(response_buffer_size);
     let writer_handle = tokio::task::spawn_local(async move {
         let mut writer = writer;
         while let Some(response) = response_rx.recv().await {
@@ -376,6 +383,8 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                 if has_ssh { " [SSH tunnel]" } else { "" }
             );
 
+            let properties_clone = properties.clone();
+
             // Save connection config if requested
             if save_password.unwrap_or(false) {
                 let mut state_guard = state.write().await;
@@ -388,6 +397,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                         port,
                         database: database.clone(),
                         user: user.clone(),
+                        properties: properties_clone,
                     };
                     if let Err(e) = store.save_connection(&config, password.as_deref()) {
                         tracing::warn!("Failed to save connection: {}", e);
@@ -562,6 +572,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                             "port": config.port,
                             "database": config.database,
                             "user": config.user,
+                            "properties": config.properties,
                             "has_password": true, // Password is stored but not returned
                         }),
                     },
@@ -618,6 +629,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
             sql,
             params: _,
             fetch_size,
+            timeout_ms,
         } => {
             tracing::info!("Query request: {} -> {}", connection_id, sql);
 
@@ -648,7 +660,35 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
 
             if let Some(bridge) = bridge {
                 let _guard = lock.lock().await;
-                match bridge.execute_query(&connection_id, &sql, fetch_size.unwrap_or(1000) as i32).await {
+                let timeout_value = timeout_ms.or_else(|| {
+                    std::env::var("DBEAR_QUERY_TIMEOUT_MS")
+                        .ok()
+                        .and_then(|value| value.parse::<u64>().ok())
+                });
+
+                let query_future = bridge.execute_query(
+                    &connection_id,
+                    &sql,
+                    fetch_size.unwrap_or(1000) as i32,
+                );
+
+                let result = if let Some(ms) = timeout_value {
+                    match tokio::time::timeout(std::time::Duration::from_millis(ms), query_future).await {
+                        Ok(res) => res,
+                        Err(_) => {
+                            let _ = bridge.cancel_query(&connection_id).await;
+                            return Response::Error {
+                                id: None,
+                                code: "QUERY_TIMEOUT".to_string(),
+                                message: format!("Query timed out after {}ms", ms),
+                            };
+                        }
+                    }
+                } else {
+                    query_future.await
+                };
+
+                match result {
                     Ok(result) => {
                         if let Some(ref qr) = result.query_result {
                             let mut state_guard = state.write().await;
@@ -1678,6 +1718,20 @@ mod tests {
         let bytes = rmp_serde::to_vec(&request).unwrap();
         let decoded: Request = rmp_serde::from_slice(&bytes).unwrap();
         assert!(matches!(decoded, Request::Connect { .. }));
+    }
+
+    #[test]
+    fn test_query_request_with_timeout() {
+        let request = Request::Query {
+            connection_id: "conn-1".to_string(),
+            sql: "select 1".to_string(),
+            params: None,
+            fetch_size: Some(500),
+            timeout_ms: Some(1500),
+        };
+        let bytes = rmp_serde::to_vec(&request).unwrap();
+        let decoded: Request = rmp_serde::from_slice(&bytes).unwrap();
+        assert!(matches!(decoded, Request::Query { .. }));
     }
 
     #[test]

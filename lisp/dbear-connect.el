@@ -182,15 +182,16 @@ Functions are called with the connection ID as argument.")
       (dbear-core-get-saved-connection
        id
        :callback (lambda (response)
-                   (let ((data (alist-get 'data response)))
-                     (setq dbear-connect--current-params
-                           `((driver . ,(alist-get 'driver data))
-                             (host . ,(alist-get 'host data))
-                             (port . ,(alist-get 'port data))
-                             (database . ,(alist-get 'database data))
-                             (user . ,(alist-get 'user data))))
-                     (when (alist-get 'has_password data)
-                       (dbear-connect--do-connect-with-saved-password id))))
+                    (let ((data (alist-get 'data response)))
+                      (setq dbear-connect--current-params
+                            `((driver . ,(alist-get 'driver data))
+                              (host . ,(alist-get 'host data))
+                              (port . ,(alist-get 'port data))
+                              (database . ,(alist-get 'database data))
+                              (user . ,(alist-get 'user data))
+                              (properties . ,(alist-get 'properties data))))
+                      (when (alist-get 'has_password data)
+                        (dbear-connect--do-connect-with-saved-password id))))
        :error-callback (lambda (err)
                          (dbear-error-handle (format "Failed to load connection: %s" err)
                                              "Loading saved connection" t))))))
@@ -201,15 +202,18 @@ Functions are called with the connection ID as argument.")
          (driver (alist-get 'driver params))
          (database (alist-get 'database params)))
     (message "Connecting to %s..." database)
-    (dbear-core-request
-     "connect"
-     `((id . ,saved-id)
-       (driver . ,driver)
-       (host . ,(alist-get 'host params))
-       (port . ,(alist-get 'port params))
-       (database . ,database)
-       (user . ,(alist-get 'user params)))
-     :callback (lambda (response)
+     (dbear-core-request
+      "connect"
+      (delq nil
+            `((id . ,saved-id)
+              (driver . ,driver)
+              (host . ,(alist-get 'host params))
+              (port . ,(alist-get 'port params))
+              (database . ,database)
+              (user . ,(alist-get 'user params))
+              ,(when (alist-get 'properties params)
+                 `(properties . ,(alist-get 'properties params)))))
+      :callback (lambda (response)
                   (let ((data (alist-get 'data response)))
                     (puthash saved-id data dbear-connect--active-connections)
                     (run-with-timer 0 nil (lambda () (run-hook-with-args 'dbear-connect--connection-added-hook saved-id)))
@@ -1425,17 +1429,19 @@ CONN-ID and DISPLAY-NAME are used for retry after download."
    saved-id
    :callback (lambda (response)
                (let* ((data (alist-get 'data response))
-                      (driver (alist-get 'driver data))
-                      (host (alist-get 'host data))
-                      (port (alist-get 'port data))
-                      (database (alist-get 'database data))
-                      (user (alist-get 'user data)))
+                       (driver (alist-get 'driver data))
+                       (host (alist-get 'host data))
+                       (port (alist-get 'port data))
+                       (database (alist-get 'database data))
+                       (user (alist-get 'user data))
+                       (properties (alist-get 'properties data)))
                  (setq dbear-connect--current-params
                        `((driver . ,driver)
                          (host . ,host)
                          (port . ,port)
                          (database . ,database)
-                         (user . ,user)))
+                         (user . ,user)
+                         (properties . ,properties)))
                  (let ((password (read-passwd (format "Password for %s@%s: " user host))))
                    (dbear-core-connect
                     :id saved-id
@@ -1445,6 +1451,7 @@ CONN-ID and DISPLAY-NAME are used for retry after download."
                     :database database
                     :user user
                     :password password
+                    :properties properties
                     :callback (lambda (resp)
                                 (let ((conn-data (alist-get 'data resp)))
                                   (puthash saved-id conn-data dbear-connect--active-connections)

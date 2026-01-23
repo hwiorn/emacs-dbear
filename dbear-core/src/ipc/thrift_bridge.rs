@@ -31,10 +31,28 @@ pub struct ThriftBridgeManager {
 }
 
 impl ThriftBridgeManager {
-    const SOCKET_POOL_SIZE: usize = 8;
+    const DEFAULT_SOCKET_POOL_SIZE: usize = 8;
+    const DEFAULT_SOCKET_CONCURRENCY: usize = 8;
 
     pub fn new(jar_path: String, driver_path: String) -> Self {
         let socket_path = std::env::temp_dir().join(format!("dbear-{}.sock", std::process::id()));
+
+        let pool_size = std::env::var("DBEAR_SOCKET_POOL_SIZE")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|value| *value > 0)
+            .unwrap_or(Self::DEFAULT_SOCKET_POOL_SIZE);
+        let concurrency = std::env::var("DBEAR_SOCKET_CONCURRENCY")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|value| *value > 0)
+            .unwrap_or(Self::DEFAULT_SOCKET_CONCURRENCY);
+
+        tracing::info!(
+            "Socket pool initialized (size: {}, concurrency: {})",
+            pool_size,
+            concurrency
+        );
 
         Self {
             bridge: Arc::new(RwLock::new(None)),
@@ -43,8 +61,8 @@ impl ThriftBridgeManager {
             dbeaver_plugins_path: None,
             plugin_path: None,
             socket_path,
-            socket_semaphore: Arc::new(Semaphore::new(8)),
-            socket_pool: Arc::new(Mutex::new(Vec::new())),
+            socket_semaphore: Arc::new(Semaphore::new(concurrency)),
+            socket_pool: Arc::new(Mutex::new(Vec::with_capacity(pool_size))),
         }
     }
 
@@ -372,8 +390,14 @@ impl ThriftBridgeManager {
         match response {
             Ok(response_bytes) => {
                 let mut pool = self.socket_pool.lock().await;
-                if pool.len() < Self::SOCKET_POOL_SIZE {
+                let max_size = pool.capacity();
+                if pool.len() < max_size {
                     pool.push(client);
+                    tracing::debug!(
+                        "Returned socket to pool (size: {}/{})",
+                        pool.len(),
+                        max_size
+                    );
                 }
                 Ok(response_bytes)
             }

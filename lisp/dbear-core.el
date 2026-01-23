@@ -637,15 +637,18 @@ PROPERTIES is an alist of additional connection properties."
 
 ;;; Query Execution
 
-(cl-defun dbear-core-query (connection-id sql &key params fetch-size
+(cl-defun dbear-core-query (connection-id sql &key params fetch-size timeout-ms
                                           callback error-callback)
-  "Execute SQL on CONNECTION-ID."
+  "Execute SQL on CONNECTION-ID.
+TIMEOUT-MS optionally limits execution time in milliseconds."
   (dbear-core-request
    "query"
-   `((connection_id . ,connection-id)
-     (sql . ,sql)
-     (params . ,(or params []))
-     (fetch_size . ,(or fetch-size 1000)))
+   (delq nil
+         `((connection_id . ,connection-id)
+           (sql . ,sql)
+           (params . ,(or params []))
+           (fetch_size . ,(or fetch-size 1000))
+           ,(when timeout-ms `(timeout_ms . ,timeout-ms))))
    :callback callback
    :error-callback error-callback))
 

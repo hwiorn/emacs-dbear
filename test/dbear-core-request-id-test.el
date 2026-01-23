@@ -38,4 +38,14 @@
     (should result)
     (should-not (gethash 7 dbear-core--pending-requests))))
 
+(ert-deftest dbear-core-query-timeout-param ()
+  (let ((captured nil))
+    (cl-letf (((symbol-function 'dbear-core-request)
+               (lambda (_type params &rest _args)
+                 (setq captured params))))
+      (dbear-core-query "conn-1" "select 1" :timeout-ms 1500))
+    (should captured)
+    (should (assoc 'timeout_ms captured))
+    (should (equal (cdr (assoc 'timeout_ms captured)) 1500))))
+
 (provide 'dbear-core-request-id-test)

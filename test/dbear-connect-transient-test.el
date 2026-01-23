@@ -1383,6 +1383,48 @@
       (should (equal (alist-get 'driver dbear-connect--current-params) "postgresql"))
       (should (equal saved-id "saved-2")))))
 
+(ert-deftest dbear-connect-saved-connection-properties-smoke ()
+  (let ((dbear-connect--current-params
+         '((driver . "postgresql")
+           (host . "db.local")
+           (port . 5432)
+           (database . "app")
+           (user . "user")
+           (properties . (("ssh.enabled" . "true")
+                          ("ssh.host" . "jump.local")))))
+        (captured nil))
+    (cl-letf (((symbol-function 'dbear-core-request)
+               (lambda (_type params &rest _args)
+                 (setq captured params))))
+      (dbear-connect--do-connect-with-saved-password "saved-props"))
+    (should captured)
+    (should (assoc 'properties captured))
+    (should (equal (cdr (assoc 'properties captured))
+                   '(("ssh.enabled" . "true")
+                     ("ssh.host" . "jump.local"))))))
+
+(ert-deftest dbear-connect-from-saved-properties-smoke ()
+  (let ((captured nil))
+    (cl-letf (((symbol-function 'dbear-core-get-saved-connection)
+               (lambda (_id &key callback error-callback)
+                 (when callback
+                   (funcall callback
+                            '((type . "success")
+                              (data
+                               (driver . "postgresql")
+                               (host . "db.local")
+                               (port . 5432)
+                               (database . "app")
+                               (user . "user")
+                               (properties . (("ssh.enabled" . "true")))))))))
+              ((symbol-function 'dbear-core-connect)
+               (lambda (&rest args)
+                 (setq captured args))))
+      (dbear-connect-from-saved "saved-3"))
+    (should (plist-get captured :properties))
+    (should (equal (plist-get captured :properties)
+                   '(("ssh.enabled" . "true"))))))
+
 )
 
 
