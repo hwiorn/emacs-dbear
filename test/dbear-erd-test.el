@@ -137,6 +137,8 @@
         (progn
           (dbear-erd-show entities associations nil "Test")
           (with-current-buffer "*DBear ERD*"
+            ;; Force GUI mode for testing zoom
+            (setq dbear-erd--ascii-mode nil)
             (let ((initial-zoom dbear-erd--zoom))
               (dbear-erd-zoom-in)
               (should (> dbear-erd--zoom initial-zoom)))))
@@ -152,6 +154,8 @@
         (progn
           (dbear-erd-show entities associations nil "Test")
           (with-current-buffer "*DBear ERD*"
+            ;; Force GUI mode for testing zoom
+            (setq dbear-erd--ascii-mode nil)
             (let ((initial-zoom dbear-erd--zoom))
               (dbear-erd-zoom-out)
               (should (< dbear-erd--zoom initial-zoom)))))
@@ -167,6 +171,8 @@
         (progn
           (dbear-erd-show entities associations nil "Test")
           (with-current-buffer "*DBear ERD*"
+            ;; Force GUI mode for testing zoom
+            (setq dbear-erd--ascii-mode nil)
             (dbear-erd-zoom-in)
             (dbear-erd-zoom-in)
             (dbear-erd-zoom-reset)
@@ -185,6 +191,8 @@
         (progn
           (dbear-erd-show entities associations nil "Test")
           (with-current-buffer "*DBear ERD*"
+            ;; Force GUI mode for testing zoom
+            (setq dbear-erd--ascii-mode nil)
             (dotimes (_ 100)
               (dbear-erd-zoom-in))
             (should (<= dbear-erd--zoom dbear-erd-max-zoom))))
@@ -200,6 +208,8 @@
         (progn
           (dbear-erd-show entities associations nil "Test")
           (with-current-buffer "*DBear ERD*"
+            ;; Force GUI mode for testing zoom
+            (setq dbear-erd--ascii-mode nil)
             (dotimes (_ 100)
               (dbear-erd-zoom-out))
             (should (>= dbear-erd--zoom dbear-erd-min-zoom))))
@@ -217,6 +227,8 @@
         (progn
           (dbear-erd-show entities associations nil "Test")
           (with-current-buffer "*DBear ERD*"
+            ;; Force GUI mode for testing pan
+            (setq dbear-erd--ascii-mode nil)
             (let ((initial-x dbear-erd--pan-x))
               (dbear-erd-pan-left)
               (should (< dbear-erd--pan-x initial-x)))))
@@ -232,6 +244,8 @@
         (progn
           (dbear-erd-show entities associations nil "Test")
           (with-current-buffer "*DBear ERD*"
+            ;; Force GUI mode for testing pan
+            (setq dbear-erd--ascii-mode nil)
             (let ((initial-x dbear-erd--pan-x))
               (dbear-erd-pan-right)
               (should (> dbear-erd--pan-x initial-x)))))

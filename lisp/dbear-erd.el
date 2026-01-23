@@ -433,6 +433,32 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
         (substring str 0 width)
       (concat str (make-string (- width len) ?\s)))))
 
+(defun dbear-erd--ascii-show-entity-info (node)
+  "Show detailed info for NODE in minibuffer/echo area."
+  (let* ((name (dbear-erd-node-name node))
+         (data (dbear-erd-node-data node))
+         (attrs (plist-get data :attributes))
+         (incoming (dbear-erd-node-incoming node))
+         (outgoing (dbear-erd-node-outgoing node))
+         (pk-count (cl-count-if (lambda (a) (plist-get a :isPrimaryKey)) attrs))
+         (fk-count (cl-count-if (lambda (a) (plist-get a :isForeignKey)) attrs)))
+    (message "[%s] %d columns (PK:%d FK:%d) | %d incoming, %d outgoing relations"
+             name (length attrs) pk-count fk-count
+             (length incoming) (length outgoing))))
+
+(defun dbear-erd--ascii-show-edge-info (edge)
+  "Show detailed info for EDGE in minibuffer/echo area."
+  (let* ((source (dbear-erd-edge-source edge))
+         (target (dbear-erd-edge-target edge))
+         (label (or (dbear-erd-edge-label edge) "FK"))
+         (data (dbear-erd-edge-data edge))
+         (cardinality (or (plist-get data :cardinality) "1:N")))
+    (message "[%s] %s --%s--> %s"
+             cardinality
+             (dbear-erd-node-name source)
+             label
+             (dbear-erd-node-name target))))
+
 (defun dbear-erd--revert (_ignore-auto _noconfirm)
   "Revert buffer function for ERD mode."
   (dbear-erd--render t))
@@ -446,8 +472,10 @@ Keeps header stable to prevent screen jumping."
       (erase-buffer)
       ;; Keep header stable
       (dbear-erd--insert-header)
-      ;; Render and insert SVG
-      (dbear-erd--insert-svg)
+      ;; Render based on mode
+      (if dbear-erd--ascii-mode
+          (dbear-erd--insert-ascii)
+        (dbear-erd--insert-svg))
       (goto-char (point-min)))))
 
 (defun dbear-erd--on-window-resize (frame)
@@ -474,18 +502,22 @@ Keeps header stable to prevent screen jumping."
 (defun dbear-erd-zoom-in ()
   "Zoom in the ERD diagram."
   (interactive)
-  (setq dbear-erd--zoom (min dbear-erd-max-zoom 
-                             (+ dbear-erd--zoom dbear-erd-zoom-step)))
-  (dbear-erd--render)
-  (message "Zoom: %.0f%%" (* dbear-erd--zoom 100)))
+  (if dbear-erd--ascii-mode
+      (message "Zoom not available in ASCII mode")
+    (setq dbear-erd--zoom (min dbear-erd-max-zoom 
+                               (+ dbear-erd--zoom dbear-erd-zoom-step)))
+    (dbear-erd--render)
+    (message "Zoom: %.0f%%" (* dbear-erd--zoom 100))))
 
 (defun dbear-erd-zoom-out ()
   "Zoom out the ERD diagram."
   (interactive)
-  (setq dbear-erd--zoom (max dbear-erd-min-zoom 
-                             (- dbear-erd--zoom dbear-erd-zoom-step)))
-  (dbear-erd--render)
-  (message "Zoom: %.0f%%" (* dbear-erd--zoom 100)))
+  (if dbear-erd--ascii-mode
+      (message "Zoom not available in ASCII mode")
+    (setq dbear-erd--zoom (max dbear-erd-min-zoom 
+                               (- dbear-erd--zoom dbear-erd-zoom-step)))
+    (dbear-erd--render)
+    (message "Zoom: %.0f%%" (* dbear-erd--zoom 100))))
 
 (defun dbear-erd-zoom-reset ()
   "Reset zoom to default level."
@@ -520,26 +552,34 @@ Keeps header stable to prevent screen jumping."
 (defun dbear-erd-pan-left ()
   "Pan diagram left."
   (interactive)
-  (setq dbear-erd--pan-x (- dbear-erd--pan-x dbear-erd-pan-step))
-  (dbear-erd--render))
+  (if dbear-erd--ascii-mode
+      (scroll-right 10)
+    (setq dbear-erd--pan-x (- dbear-erd--pan-x dbear-erd-pan-step))
+    (dbear-erd--render)))
 
 (defun dbear-erd-pan-right ()
   "Pan diagram right."
   (interactive)
-  (setq dbear-erd--pan-x (+ dbear-erd--pan-x dbear-erd-pan-step))
-  (dbear-erd--render))
+  (if dbear-erd--ascii-mode
+      (scroll-left 10)
+    (setq dbear-erd--pan-x (+ dbear-erd--pan-x dbear-erd-pan-step))
+    (dbear-erd--render)))
 
 (defun dbear-erd-pan-up ()
   "Pan diagram up."
   (interactive)
-  (setq dbear-erd--pan-y (- dbear-erd--pan-y dbear-erd-pan-step))
-  (dbear-erd--render))
+  (if dbear-erd--ascii-mode
+      (scroll-down 3)
+    (setq dbear-erd--pan-y (- dbear-erd--pan-y dbear-erd-pan-step))
+    (dbear-erd--render)))
 
 (defun dbear-erd-pan-down ()
   "Pan diagram down."
   (interactive)
-  (setq dbear-erd--pan-y (+ dbear-erd--pan-y dbear-erd-pan-step))
-  (dbear-erd--render))
+  (if dbear-erd--ascii-mode
+      (scroll-up 3)
+    (setq dbear-erd--pan-y (+ dbear-erd--pan-y dbear-erd-pan-step))
+    (dbear-erd--render)))
 
 ;;; Scroll Commands (Mouse wheel)
 
@@ -551,34 +591,44 @@ Keeps header stable to prevent screen jumping."
 (defun dbear-erd-scroll-up ()
   "Scroll diagram up (pan down)."
   (interactive)
-  (setq dbear-erd--pan-y (- dbear-erd--pan-y dbear-erd-scroll-step))
-  (dbear-erd--render-fast))
+  (if dbear-erd--ascii-mode
+      (scroll-down 3)
+    (setq dbear-erd--pan-y (- dbear-erd--pan-y dbear-erd-scroll-step))
+    (dbear-erd--render-fast)))
 
 (defun dbear-erd-scroll-down ()
   "Scroll diagram down (pan up)."
   (interactive)
-  (setq dbear-erd--pan-y (+ dbear-erd--pan-y dbear-erd-scroll-step))
-  (dbear-erd--render-fast))
+  (if dbear-erd--ascii-mode
+      (scroll-up 3)
+    (setq dbear-erd--pan-y (+ dbear-erd--pan-y dbear-erd-scroll-step))
+    (dbear-erd--render-fast)))
 
 (defun dbear-erd-scroll-left ()
   "Scroll diagram left."
   (interactive)
-  (setq dbear-erd--pan-x (- dbear-erd--pan-x dbear-erd-scroll-step))
-  (dbear-erd--render-fast))
+  (if dbear-erd--ascii-mode
+      (scroll-right 10)
+    (setq dbear-erd--pan-x (- dbear-erd--pan-x dbear-erd-scroll-step))
+    (dbear-erd--render-fast)))
 
 (defun dbear-erd-scroll-right ()
   "Scroll diagram right."
   (interactive)
-  (setq dbear-erd--pan-x (+ dbear-erd--pan-x dbear-erd-scroll-step))
-  (dbear-erd--render-fast))
+  (if dbear-erd--ascii-mode
+      (scroll-left 10)
+    (setq dbear-erd--pan-x (+ dbear-erd--pan-x dbear-erd-scroll-step))
+    (dbear-erd--render-fast)))
 
 (defun dbear-erd-center ()
   "Center diagram in window."
   (interactive)
-  (setq dbear-erd--pan-x 0
-        dbear-erd--pan-y 0)
-  (dbear-erd--render)
-  (message "Diagram centered"))
+  (if dbear-erd--ascii-mode
+      (goto-char (point-min))
+    (setq dbear-erd--pan-x 0
+          dbear-erd--pan-y 0)
+    (dbear-erd--render)
+    (message "Diagram centered")))
 
 ;;; Navigation Commands
 
@@ -613,16 +663,21 @@ Keeps header stable to prevent screen jumping."
 (defun dbear-erd--center-on-entity (entity-name)
   "Center view on ENTITY-NAME."
   (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph entity-name)))
-    (let* ((x (dbear-erd-node-x node))
-           (y (dbear-erd-node-y node))
-           (w (dbear-erd-node-width node))
-           (h (dbear-erd-node-height node)))
-      ;; Clear edge selection when selecting entity
-      (setq dbear-erd--selected-edge nil)
-      ;; Center the entity in view
-      (setq dbear-erd--pan-x (- (+ x (/ w 2)) 200)
-            dbear-erd--pan-y (- (+ y (/ h 2)) 150))
-      (dbear-erd--render))))
+    ;; Clear edge selection when selecting entity
+    (setq dbear-erd--selected-edge nil)
+    (if dbear-erd--ascii-mode
+        ;; In ASCII mode, re-render and show entity info
+        (progn
+          (dbear-erd--render)
+          (dbear-erd--ascii-show-entity-info node))
+      ;; In GUI mode, center the entity in view
+      (let* ((x (dbear-erd-node-x node))
+             (y (dbear-erd-node-y node))
+             (w (dbear-erd-node-width node))
+             (h (dbear-erd-node-height node)))
+        (setq dbear-erd--pan-x (- (+ x (/ w 2)) 200)
+              dbear-erd--pan-y (- (+ y (/ h 2)) 150))
+        (dbear-erd--render)))))
 
 (defun dbear-erd-next-edge ()
   "Select next edge/relationship in diagram."
@@ -664,14 +719,20 @@ Keeps header stable to prevent screen jumping."
 
 (defun dbear-erd--center-on-edge (edge)
   "Center view on EDGE midpoint."
-  (when-let ((points (dbear-erd-edge-points edge)))
-    (let* ((mid-idx (/ (length points) 2))
-           (mid-point (nth mid-idx points))
-           (x (car mid-point))
-           (y (cdr mid-point)))
-      (setq dbear-erd--pan-x (- x 200)
-            dbear-erd--pan-y (- y 150))
-      (dbear-erd--render))))
+  (if dbear-erd--ascii-mode
+      ;; In ASCII mode, re-render and show edge info
+      (progn
+        (dbear-erd--render)
+        (dbear-erd--ascii-show-edge-info edge))
+    ;; In GUI mode, center on edge midpoint
+    (when-let ((points (dbear-erd-edge-points edge)))
+      (let* ((mid-idx (/ (length points) 2))
+             (mid-point (nth mid-idx points))
+             (x (car mid-point))
+             (y (cdr mid-point)))
+        (setq dbear-erd--pan-x (- x 200)
+              dbear-erd--pan-y (- y 150))
+        (dbear-erd--render)))))
 
 (defun dbear-erd-clear-selection ()
   "Clear current selection (entity or edge)."
@@ -804,41 +865,92 @@ Returns (x . y) in diagram space, accounting for pan, zoom, and render offset."
 (defun dbear-erd-mouse-click (event)
   "Handle mouse click EVENT on ERD diagram."
   (interactive "e")
-  (when-let ((coords (dbear-erd--mouse-to-diagram-coords event)))
-    (let ((x (car coords))
-          (y (cdr coords)))
-      ;; First try to find entity at click position
-      (if-let ((entity (dbear-erd--entity-at-position x y)))
-          (progn
-            (setq dbear-erd--selected-entity entity
-                  dbear-erd--selected-edge nil)
-            (dbear-erd--render)
-            (message "Selected: %s" entity))
-        ;; If no entity, try to find edge at click position
-        (if-let ((edge (dbear-erd--edge-at-position x y)))
+  (if dbear-erd--ascii-mode
+      ;; ASCII mode - try to find entity/edge at click line
+      (dbear-erd--ascii-mouse-click event)
+    ;; GUI mode - use coordinate-based detection
+    (when-let ((coords (dbear-erd--mouse-to-diagram-coords event)))
+      (let ((x (car coords))
+            (y (cdr coords)))
+        ;; First try to find entity at click position
+        (if-let ((entity (dbear-erd--entity-at-position x y)))
             (progn
-              (setq dbear-erd--selected-edge edge
-                    dbear-erd--selected-entity nil)
+              (setq dbear-erd--selected-entity entity
+                    dbear-erd--selected-edge nil)
               (dbear-erd--render)
-              (message "Relationship: %s → %s"
-                       (dbear-erd-node-name (dbear-erd-edge-source edge))
-                       (dbear-erd-node-name (dbear-erd-edge-target edge))))
-          ;; Click on empty space - clear selection
-          (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
-            (setq dbear-erd--selected-entity nil
-                  dbear-erd--selected-edge nil)
-            (dbear-erd--render)))))))
+              (message "Selected: %s" entity))
+          ;; If no entity, try to find edge at click position
+          (if-let ((edge (dbear-erd--edge-at-position x y)))
+              (progn
+                (setq dbear-erd--selected-edge edge
+                      dbear-erd--selected-entity nil)
+                (dbear-erd--render)
+                (message "Relationship: %s → %s"
+                         (dbear-erd-node-name (dbear-erd-edge-source edge))
+                         (dbear-erd-node-name (dbear-erd-edge-target edge))))
+            ;; Click on empty space - clear selection
+            (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
+              (setq dbear-erd--selected-entity nil
+                    dbear-erd--selected-edge nil)
+              (dbear-erd--render))))))))
+
+(defun dbear-erd--ascii-mouse-click (event)
+  "Handle mouse click in ASCII mode by finding entity/edge at click line."
+  (let* ((posn (event-start event))
+         (pos (posn-point posn)))
+    (when pos
+      (save-excursion
+        (goto-char pos)
+        (let ((line (buffer-substring-no-properties
+                     (line-beginning-position) (line-end-position))))
+          ;; Check if line contains entity name (header line in box)
+          (cond
+           ;; Entity header line (centered name in box)
+           ((and (string-match "^[|#]\\s-*\\([A-Za-z_][A-Za-z0-9_]*\\)\\s-*[|#]$" line)
+                 (let ((name (match-string 1 line)))
+                   (dbear-erd-graph-get-node dbear-erd--graph name)))
+            (let ((name (match-string 1 line)))
+              (setq dbear-erd--selected-entity name
+                    dbear-erd--selected-edge nil)
+              (dbear-erd--render)
+              (dbear-erd--ascii-show-entity-info 
+               (dbear-erd-graph-get-node dbear-erd--graph name))))
+           ;; Relationship line
+           ((string-match "^\\s-*\\([A-Za-z_][A-Za-z0-9_]*\\)\\s-+[0-9N].*>\\s-*\\([A-Za-z_][A-Za-z0-9_]*\\)" line)
+            (let* ((source-name (match-string 1 line))
+                   (target-name (match-string 2 line))
+                   (edge (cl-find-if 
+                          (lambda (e)
+                            (and (equal (dbear-erd-node-name (dbear-erd-edge-source e)) source-name)
+                                 (equal (dbear-erd-node-name (dbear-erd-edge-target e)) target-name)))
+                          (dbear-erd-graph-edges dbear-erd--graph))))
+              (when edge
+                (setq dbear-erd--selected-edge edge
+                      dbear-erd--selected-entity nil)
+                (dbear-erd--render)
+                (dbear-erd--ascii-show-edge-info edge))))
+           ;; Clear selection
+           (t
+            (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
+              (setq dbear-erd--selected-entity nil
+                    dbear-erd--selected-edge nil)
+              (dbear-erd--render)))))))))
 
 (defun dbear-erd-mouse-double-click (event)
   "Handle mouse double-click EVENT to open entity data."
   (interactive "e")
-  (when-let ((coords (dbear-erd--mouse-to-diagram-coords event)))
-    (let ((x (car coords))
-          (y (cdr coords)))
-      ;; Find entity at click position and open it
-      (when-let ((entity (dbear-erd--entity-at-position x y)))
-        (setq dbear-erd--selected-entity entity)
-        (dbear-erd-open-entity entity)))))
+  (if dbear-erd--ascii-mode
+      ;; In ASCII mode, open selected entity
+      (when dbear-erd--selected-entity
+        (dbear-erd-open-entity dbear-erd--selected-entity))
+    ;; GUI mode
+    (when-let ((coords (dbear-erd--mouse-to-diagram-coords event)))
+      (let ((x (car coords))
+            (y (cdr coords)))
+        ;; Find entity at click position and open it
+        (when-let ((entity (dbear-erd--entity-at-position x y)))
+          (setq dbear-erd--selected-entity entity)
+          (dbear-erd-open-entity entity))))))
 
 (defun dbear-erd--entity-at-position (x y)
   "Find entity at position X, Y."
