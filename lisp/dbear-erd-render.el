@@ -657,6 +657,13 @@ SELECTED indicates if this edge is currently selected."
                  (mid-point (nth mid-idx shortened-points))
                  (mid-x (+ (car mid-point) offset-x))
                  (mid-y (+ (cdr mid-point) offset-y -8))
+                 (font-size (if selected 10 9))
+                 ;; Estimate text width: ~6px per char for 9pt, ~7px for 10pt
+                 (char-width (if selected 7 6))
+                 (text-width (* (length label) char-width))
+                 (padding 8)
+                 (bg-width (+ text-width padding))
+                 (bg-height 14)
                  (label-bg-color (if selected
                                     dbear-erd-render-selection-color
                                   "#888888")))
@@ -664,10 +671,10 @@ SELECTED indicates if this edge is currently selected."
             (dom-append-child
              svg
              (dom-node 'rect
-                       `((x . ,(number-to-string (- mid-x 40)))
+                       `((x . ,(number-to-string (- mid-x (/ bg-width 2))))
                          (y . ,(number-to-string (- mid-y 10)))
-                         (width . "80")
-                         (height . "14")
+                         (width . ,(number-to-string bg-width))
+                         (height . ,(number-to-string bg-height))
                          (fill . ,label-bg-color)
                          (fill-opacity . ,(if selected "0.9" "0.8"))
                          (rx . "3")
@@ -679,7 +686,7 @@ SELECTED indicates if this edge is currently selected."
                        `((x . ,(number-to-string mid-x))
                          (y . ,(number-to-string mid-y))
                          (font-family . "Segoe UI, Arial, sans-serif")
-                         (font-size . ,(if selected "10" "9"))
+                         (font-size . ,(number-to-string font-size))
                          (font-weight . ,(if selected "bold" "normal"))
                          (fill . ,(if selected "#FFFFFF" (dbear-erd-render--color :attr-type-color)))
                          (text-anchor . "middle"))

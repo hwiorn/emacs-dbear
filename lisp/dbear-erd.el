@@ -322,8 +322,9 @@ Otherwise, reuse existing graph layout (faster for selection changes)."
              " [+/-] zoom  [hjkl] pan  [n/p] navigate  [a] ASCII  [R] reset  [?] help\n")
            'face 'font-lock-comment-face)))
 
-(defun dbear-erd--insert-svg ()
-  "Render and insert the SVG image, sized to fit window."
+(defun dbear-erd--insert-svg (&optional use-cache)
+  "Render and insert the SVG image, sized to fit window.
+If USE-CACHE is non-nil and cached SVG exists, reuse it (for pan-only updates)."
   ;; Calculate render offset (same as in dbear-erd-render-graph)
   (let* ((bounds (dbear-erd-layout-get-bounds dbear-erd--graph))
          (offset-x (- dbear-erd-render-padding (plist-get bounds :x)))
@@ -331,10 +332,14 @@ Otherwise, reuse existing graph layout (faster for selection changes)."
     ;; Store offsets for coordinate conversion
     (setq dbear-erd--render-offset-x offset-x
           dbear-erd--render-offset-y offset-y))
-  ;; Render SVG
-  (let* ((svg (dbear-erd-render-graph dbear-erd--graph
-                                      :selected-entity dbear-erd--selected-entity
-                                      :selected-edge dbear-erd--selected-edge))
+  ;; Render SVG (or use cache)
+  (let* ((svg (if (and use-cache dbear-erd--cached-svg)
+                  (copy-tree dbear-erd--cached-svg t)
+                (let ((new-svg (dbear-erd-render-graph dbear-erd--graph
+                                                       :selected-entity dbear-erd--selected-entity
+                                                       :selected-edge dbear-erd--selected-edge)))
+                  (setq dbear-erd--cached-svg (copy-tree new-svg t))
+                  new-svg)))
          ;; Get window dimensions
          (win-width (window-body-width nil t))
          (win-height (- (window-body-height nil t) 40)))  ; Reserve space for header
@@ -1081,9 +1086,10 @@ IS-SELECTED indicates if this node is currently selected."
   "Revert buffer function for ERD mode."
   (dbear-erd--render t))
 
-(defun dbear-erd--render-fast ()
+(defun dbear-erd--render-fast (&optional pan-only)
   "Fast render for drag operations - reuses existing graph layout.
-Preserves scroll position to prevent screen jumping."
+Preserves scroll position to prevent screen jumping.
+If PAN-ONLY is non-nil, reuse cached SVG (only viewBox changes)."
   (when dbear-erd--graph
     (let ((inhibit-read-only t)
           (inhibit-redisplay t)
@@ -1098,7 +1104,7 @@ Preserves scroll position to prevent screen jumping."
       ;; Render based on mode
       (if dbear-erd--ascii-mode
           (dbear-erd--insert-ascii)
-        (dbear-erd--insert-svg))
+        (dbear-erd--insert-svg pan-only))
       ;; Restore scroll position
       (goto-char (point-min))
       (forward-line (1- saved-line))
@@ -1606,14 +1612,16 @@ Selects entity or edge at position, or clears selection if empty space."
   (if-let ((entity (dbear-erd--entity-at-position x y)))
       (progn
         (setq dbear-erd--selected-entity entity
-              dbear-erd--selected-edge nil)
+              dbear-erd--selected-edge nil
+              dbear-erd--cached-svg nil)  ; Invalidate cache on selection change
         (dbear-erd--render)
         (redisplay t)
         (message "Selected: %s" entity))
     (if-let ((edge (dbear-erd--edge-at-position x y)))
         (progn
           (setq dbear-erd--selected-edge edge
-                dbear-erd--selected-entity nil)
+                dbear-erd--selected-entity nil
+                dbear-erd--cached-svg nil)  ; Invalidate cache on selection change
           (dbear-erd--render)
           (redisplay t)
           (message "Relationship: %s → %s"
@@ -1622,7 +1630,8 @@ Selects entity or edge at position, or clears selection if empty space."
       ;; Click on empty space - clear selection
       (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
         (setq dbear-erd--selected-entity nil
-              dbear-erd--selected-edge nil)
+              dbear-erd--selected-edge nil
+              dbear-erd--cached-svg nil)  ; Invalidate cache on selection change
         (dbear-erd--render)
         (redisplay t)))))
 
@@ -1759,16 +1768,17 @@ Uses `track-mouse' for real-time updates during drag."
                         (setq last-render-time now
                               moved t)
                         (if node
-                            ;; Moving a node
+                            ;; Moving a node - need full re-render
                             (progn
                               (setf (dbear-erd-node-x node) (+ node-start-x diagram-dx))
                               (setf (dbear-erd-node-y node) (+ node-start-y diagram-dy))
                               (dbear-erd--recalculate-node-edges node)
+                              (setq dbear-erd--cached-svg nil)  ; Invalidate cache
                               (dbear-erd--render-fast))
-                          ;; Panning
+                          ;; Panning - use cached SVG (only viewBox changes)
                           (setq dbear-erd--pan-x (- pan-start-x diagram-dx)
                                 dbear-erd--pan-y (- pan-start-y diagram-dy))
-                          (dbear-erd--render-fast)))))))
+                          (dbear-erd--render-fast t)))))))
                ((memq (car-safe ev) '(mouse-1 drag-mouse-1 up-mouse-1))
                 (setq dragging nil))
                ((not (mouse-event-p ev))
