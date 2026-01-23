@@ -160,6 +160,7 @@ impl NoSqlCategory {
   pub const VECTOR: NoSqlCategory = NoSqlCategory(5);
   pub const TIME_SERIES: NoSqlCategory = NoSqlCategory(6);
   pub const SEARCH: NoSqlCategory = NoSqlCategory(7);
+  pub const DISTRIBUTED_SQL: NoSqlCategory = NoSqlCategory(8);
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::DOCUMENT,
     Self::KEY_VALUE,
@@ -168,6 +169,7 @@ impl NoSqlCategory {
     Self::VECTOR,
     Self::TIME_SERIES,
     Self::SEARCH,
+    Self::DISTRIBUTED_SQL,
   ];
 }
 
@@ -192,6 +194,7 @@ impl From<i32> for NoSqlCategory {
       5 => NoSqlCategory::VECTOR,
       6 => NoSqlCategory::TIME_SERIES,
       7 => NoSqlCategory::SEARCH,
+      8 => NoSqlCategory::DISTRIBUTED_SQL,
       _ => NoSqlCategory(i)
     }
   }
@@ -10193,6 +10196,1419 @@ impl TSerializable for MongoSchemaInfo {
 }
 
 //
+// TursoDatabaseInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TursoDatabaseInfo {
+  pub name: String,
+  pub db_id: String,
+  pub hostname: String,
+  pub group: Option<String>,
+  pub primary_region: Option<String>,
+  pub regions: Option<Vec<String>>,
+  pub db_type: Option<String>,
+  pub version: Option<String>,
+  pub sleeping: Option<bool>,
+  pub blocked: Option<bool>,
+  pub size_bytes: Option<i64>,
+}
+
+impl TursoDatabaseInfo {
+  pub fn new<F4, F5, F6, F7, F8, F9, F10, F11>(name: String, db_id: String, hostname: String, group: F4, primary_region: F5, regions: F6, db_type: F7, version: F8, sleeping: F9, blocked: F10, size_bytes: F11) -> TursoDatabaseInfo where F4: Into<Option<String>>, F5: Into<Option<String>>, F6: Into<Option<Vec<String>>>, F7: Into<Option<String>>, F8: Into<Option<String>>, F9: Into<Option<bool>>, F10: Into<Option<bool>>, F11: Into<Option<i64>> {
+    TursoDatabaseInfo {
+      name,
+      db_id,
+      hostname,
+      group: group.into(),
+      primary_region: primary_region.into(),
+      regions: regions.into(),
+      db_type: db_type.into(),
+      version: version.into(),
+      sleeping: sleeping.into(),
+      blocked: blocked.into(),
+      size_bytes: size_bytes.into(),
+    }
+  }
+}
+
+impl TSerializable for TursoDatabaseInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<TursoDatabaseInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    let mut f_5: Option<String> = None;
+    let mut f_6: Option<Vec<String>> = None;
+    let mut f_7: Option<String> = None;
+    let mut f_8: Option<String> = None;
+    let mut f_9: Option<bool> = None;
+    let mut f_10: Option<bool> = None;
+    let mut f_11: Option<i64> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        6 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_55 = i_prot.read_string()?;
+            val.push(list_elem_55);
+          }
+          i_prot.read_list_end()?;
+          f_6 = Some(val);
+        },
+        7 => {
+          let val = i_prot.read_string()?;
+          f_7 = Some(val);
+        },
+        8 => {
+          let val = i_prot.read_string()?;
+          f_8 = Some(val);
+        },
+        9 => {
+          let val = i_prot.read_bool()?;
+          f_9 = Some(val);
+        },
+        10 => {
+          let val = i_prot.read_bool()?;
+          f_10 = Some(val);
+        },
+        11 => {
+          let val = i_prot.read_i64()?;
+          f_11 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("TursoDatabaseInfo.name", &f_1)?;
+    verify_required_field_exists("TursoDatabaseInfo.db_id", &f_2)?;
+    verify_required_field_exists("TursoDatabaseInfo.hostname", &f_3)?;
+    let ret = TursoDatabaseInfo {
+      name: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      db_id: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      hostname: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      group: f_4,
+      primary_region: f_5,
+      regions: f_6,
+      db_type: f_7,
+      version: f_8,
+      sleeping: f_9,
+      blocked: f_10,
+      size_bytes: f_11,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("TursoDatabaseInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("name", TType::String, 1))?;
+    o_prot.write_string(&self.name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("dbId", TType::String, 2))?;
+    o_prot.write_string(&self.db_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("hostname", TType::String, 3))?;
+    o_prot.write_string(&self.hostname)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.group {
+      o_prot.write_field_begin(&TFieldIdentifier::new("group", TType::String, 4))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.primary_region {
+      o_prot.write_field_begin(&TFieldIdentifier::new("primaryRegion", TType::String, 5))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.regions {
+      o_prot.write_field_begin(&TFieldIdentifier::new("regions", TType::List, 6))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::String, fld_var.len() as i32))?;
+      for e in fld_var {
+        o_prot.write_string(e)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.db_type {
+      o_prot.write_field_begin(&TFieldIdentifier::new("dbType", TType::String, 7))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.version {
+      o_prot.write_field_begin(&TFieldIdentifier::new("version", TType::String, 8))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.sleeping {
+      o_prot.write_field_begin(&TFieldIdentifier::new("sleeping", TType::Bool, 9))?;
+      o_prot.write_bool(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.blocked {
+      o_prot.write_field_begin(&TFieldIdentifier::new("blocked", TType::Bool, 10))?;
+      o_prot.write_bool(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.size_bytes {
+      o_prot.write_field_begin(&TFieldIdentifier::new("sizeBytes", TType::I64, 11))?;
+      o_prot.write_i64(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// TursoGroupInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TursoGroupInfo {
+  pub name: String,
+  pub uuid: String,
+  pub primary_region: String,
+  pub locations: Option<Vec<String>>,
+  pub archived: Option<bool>,
+  pub version: Option<String>,
+}
+
+impl TursoGroupInfo {
+  pub fn new<F4, F5, F6>(name: String, uuid: String, primary_region: String, locations: F4, archived: F5, version: F6) -> TursoGroupInfo where F4: Into<Option<Vec<String>>>, F5: Into<Option<bool>>, F6: Into<Option<String>> {
+    TursoGroupInfo {
+      name,
+      uuid,
+      primary_region,
+      locations: locations.into(),
+      archived: archived.into(),
+      version: version.into(),
+    }
+  }
+}
+
+impl TSerializable for TursoGroupInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<TursoGroupInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<Vec<String>> = None;
+    let mut f_5: Option<bool> = None;
+    let mut f_6: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_56 = i_prot.read_string()?;
+            val.push(list_elem_56);
+          }
+          i_prot.read_list_end()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_bool()?;
+          f_5 = Some(val);
+        },
+        6 => {
+          let val = i_prot.read_string()?;
+          f_6 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("TursoGroupInfo.name", &f_1)?;
+    verify_required_field_exists("TursoGroupInfo.uuid", &f_2)?;
+    verify_required_field_exists("TursoGroupInfo.primary_region", &f_3)?;
+    let ret = TursoGroupInfo {
+      name: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      uuid: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      primary_region: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      locations: f_4,
+      archived: f_5,
+      version: f_6,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("TursoGroupInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("name", TType::String, 1))?;
+    o_prot.write_string(&self.name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("uuid", TType::String, 2))?;
+    o_prot.write_string(&self.uuid)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("primaryRegion", TType::String, 3))?;
+    o_prot.write_string(&self.primary_region)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.locations {
+      o_prot.write_field_begin(&TFieldIdentifier::new("locations", TType::List, 4))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::String, fld_var.len() as i32))?;
+      for e in fld_var {
+        o_prot.write_string(e)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.archived {
+      o_prot.write_field_begin(&TFieldIdentifier::new("archived", TType::Bool, 5))?;
+      o_prot.write_bool(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.version {
+      o_prot.write_field_begin(&TFieldIdentifier::new("version", TType::String, 6))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// TursoLocationInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TursoLocationInfo {
+  pub code: String,
+  pub description: String,
+}
+
+impl TursoLocationInfo {
+  pub fn new(code: String, description: String) -> TursoLocationInfo {
+    TursoLocationInfo {
+      code,
+      description,
+    }
+  }
+}
+
+impl TSerializable for TursoLocationInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<TursoLocationInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("TursoLocationInfo.code", &f_1)?;
+    verify_required_field_exists("TursoLocationInfo.description", &f_2)?;
+    let ret = TursoLocationInfo {
+      code: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      description: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("TursoLocationInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("code", TType::String, 1))?;
+    o_prot.write_string(&self.code)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("description", TType::String, 2))?;
+    o_prot.write_string(&self.description)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// TursoReplicaInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TursoReplicaInfo {
+  pub region: String,
+  pub hostname: String,
+  pub status: String,
+  pub lag_bytes: Option<i64>,
+  pub lag_ms: Option<i64>,
+}
+
+impl TursoReplicaInfo {
+  pub fn new<F4, F5>(region: String, hostname: String, status: String, lag_bytes: F4, lag_ms: F5) -> TursoReplicaInfo where F4: Into<Option<i64>>, F5: Into<Option<i64>> {
+    TursoReplicaInfo {
+      region,
+      hostname,
+      status,
+      lag_bytes: lag_bytes.into(),
+      lag_ms: lag_ms.into(),
+    }
+  }
+}
+
+impl TSerializable for TursoReplicaInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<TursoReplicaInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<i64> = None;
+    let mut f_5: Option<i64> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_i64()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_i64()?;
+          f_5 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("TursoReplicaInfo.region", &f_1)?;
+    verify_required_field_exists("TursoReplicaInfo.hostname", &f_2)?;
+    verify_required_field_exists("TursoReplicaInfo.status", &f_3)?;
+    let ret = TursoReplicaInfo {
+      region: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      hostname: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      status: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      lag_bytes: f_4,
+      lag_ms: f_5,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("TursoReplicaInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("region", TType::String, 1))?;
+    o_prot.write_string(&self.region)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("hostname", TType::String, 2))?;
+    o_prot.write_string(&self.hostname)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("status", TType::String, 3))?;
+    o_prot.write_string(&self.status)?;
+    o_prot.write_field_end()?;
+    if let Some(fld_var) = self.lag_bytes {
+      o_prot.write_field_begin(&TFieldIdentifier::new("lagBytes", TType::I64, 4))?;
+      o_prot.write_i64(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.lag_ms {
+      o_prot.write_field_begin(&TFieldIdentifier::new("lagMs", TType::I64, 5))?;
+      o_prot.write_i64(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// TursoBranchInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TursoBranchInfo {
+  pub name: String,
+  pub parent_database: String,
+  pub created_at: Option<String>,
+}
+
+impl TursoBranchInfo {
+  pub fn new<F3>(name: String, parent_database: String, created_at: F3) -> TursoBranchInfo where F3: Into<Option<String>> {
+    TursoBranchInfo {
+      name,
+      parent_database,
+      created_at: created_at.into(),
+    }
+  }
+}
+
+impl TSerializable for TursoBranchInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<TursoBranchInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("TursoBranchInfo.name", &f_1)?;
+    verify_required_field_exists("TursoBranchInfo.parent_database", &f_2)?;
+    let ret = TursoBranchInfo {
+      name: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      parent_database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      created_at: f_3,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("TursoBranchInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("name", TType::String, 1))?;
+    o_prot.write_string(&self.name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("parentDatabase", TType::String, 2))?;
+    o_prot.write_string(&self.parent_database)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.created_at {
+      o_prot.write_field_begin(&TFieldIdentifier::new("createdAt", TType::String, 3))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// TursoTokenInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TursoTokenInfo {
+  pub jwt: String,
+  pub expires_at: Option<String>,
+}
+
+impl TursoTokenInfo {
+  pub fn new<F2>(jwt: String, expires_at: F2) -> TursoTokenInfo where F2: Into<Option<String>> {
+    TursoTokenInfo {
+      jwt,
+      expires_at: expires_at.into(),
+    }
+  }
+}
+
+impl TSerializable for TursoTokenInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<TursoTokenInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("TursoTokenInfo.jwt", &f_1)?;
+    let ret = TursoTokenInfo {
+      jwt: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      expires_at: f_2,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("TursoTokenInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("jwt", TType::String, 1))?;
+    o_prot.write_string(&self.jwt)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.expires_at {
+      o_prot.write_field_begin(&TFieldIdentifier::new("expiresAt", TType::String, 2))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// TursoUsageInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TursoUsageInfo {
+  pub organization: Option<String>,
+  pub database: Option<String>,
+  pub rows_read: i64,
+  pub rows_written: i64,
+  pub storage_bytes: i64,
+  pub bytes_synced: i64,
+  pub period_start: Option<String>,
+  pub period_end: Option<String>,
+}
+
+impl TursoUsageInfo {
+  pub fn new<F1, F2, F7, F8>(organization: F1, database: F2, rows_read: i64, rows_written: i64, storage_bytes: i64, bytes_synced: i64, period_start: F7, period_end: F8) -> TursoUsageInfo where F1: Into<Option<String>>, F2: Into<Option<String>>, F7: Into<Option<String>>, F8: Into<Option<String>> {
+    TursoUsageInfo {
+      organization: organization.into(),
+      database: database.into(),
+      rows_read,
+      rows_written,
+      storage_bytes,
+      bytes_synced,
+      period_start: period_start.into(),
+      period_end: period_end.into(),
+    }
+  }
+}
+
+impl TSerializable for TursoUsageInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<TursoUsageInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<i64> = None;
+    let mut f_4: Option<i64> = None;
+    let mut f_5: Option<i64> = None;
+    let mut f_6: Option<i64> = None;
+    let mut f_7: Option<String> = None;
+    let mut f_8: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_i64()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_i64()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_i64()?;
+          f_5 = Some(val);
+        },
+        6 => {
+          let val = i_prot.read_i64()?;
+          f_6 = Some(val);
+        },
+        7 => {
+          let val = i_prot.read_string()?;
+          f_7 = Some(val);
+        },
+        8 => {
+          let val = i_prot.read_string()?;
+          f_8 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("TursoUsageInfo.rows_read", &f_3)?;
+    verify_required_field_exists("TursoUsageInfo.rows_written", &f_4)?;
+    verify_required_field_exists("TursoUsageInfo.storage_bytes", &f_5)?;
+    verify_required_field_exists("TursoUsageInfo.bytes_synced", &f_6)?;
+    let ret = TursoUsageInfo {
+      organization: f_1,
+      database: f_2,
+      rows_read: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      rows_written: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      storage_bytes: f_5.expect("auto-generated code should have checked for presence of required fields"),
+      bytes_synced: f_6.expect("auto-generated code should have checked for presence of required fields"),
+      period_start: f_7,
+      period_end: f_8,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("TursoUsageInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.organization {
+      o_prot.write_field_begin(&TFieldIdentifier::new("organization", TType::String, 1))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.database {
+      o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_begin(&TFieldIdentifier::new("rowsRead", TType::I64, 3))?;
+    o_prot.write_i64(self.rows_read)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("rowsWritten", TType::I64, 4))?;
+    o_prot.write_i64(self.rows_written)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("storageBytes", TType::I64, 5))?;
+    o_prot.write_i64(self.storage_bytes)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("bytesSynced", TType::I64, 6))?;
+    o_prot.write_i64(self.bytes_synced)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.period_start {
+      o_prot.write_field_begin(&TFieldIdentifier::new("periodStart", TType::String, 7))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.period_end {
+      o_prot.write_field_begin(&TFieldIdentifier::new("periodEnd", TType::String, 8))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ScyllaTableInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ScyllaTableInfo {
+  pub table_name: String,
+  pub table_status: String,
+  pub attribute_definitions: Vec<Box<ScyllaAttributeDefinition>>,
+  pub key_schema: Vec<Box<ScyllaKeySchemaElement>>,
+  pub item_count: i64,
+  pub table_size_bytes: i64,
+  pub creation_date_time: Option<String>,
+}
+
+impl ScyllaTableInfo {
+  pub fn new<F7>(table_name: String, table_status: String, attribute_definitions: Vec<Box<ScyllaAttributeDefinition>>, key_schema: Vec<Box<ScyllaKeySchemaElement>>, item_count: i64, table_size_bytes: i64, creation_date_time: F7) -> ScyllaTableInfo where F7: Into<Option<String>> {
+    ScyllaTableInfo {
+      table_name,
+      table_status,
+      attribute_definitions,
+      key_schema,
+      item_count,
+      table_size_bytes,
+      creation_date_time: creation_date_time.into(),
+    }
+  }
+}
+
+impl TSerializable for ScyllaTableInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ScyllaTableInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<Vec<Box<ScyllaAttributeDefinition>>> = None;
+    let mut f_4: Option<Vec<Box<ScyllaKeySchemaElement>>> = None;
+    let mut f_5: Option<i64> = None;
+    let mut f_6: Option<i64> = None;
+    let mut f_7: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<Box<ScyllaAttributeDefinition>> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_57 = Box::new(ScyllaAttributeDefinition::read_from_in_protocol(i_prot)?);
+            val.push(list_elem_57);
+          }
+          i_prot.read_list_end()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<Box<ScyllaKeySchemaElement>> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_58 = Box::new(ScyllaKeySchemaElement::read_from_in_protocol(i_prot)?);
+            val.push(list_elem_58);
+          }
+          i_prot.read_list_end()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_i64()?;
+          f_5 = Some(val);
+        },
+        6 => {
+          let val = i_prot.read_i64()?;
+          f_6 = Some(val);
+        },
+        7 => {
+          let val = i_prot.read_string()?;
+          f_7 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ScyllaTableInfo.table_name", &f_1)?;
+    verify_required_field_exists("ScyllaTableInfo.table_status", &f_2)?;
+    verify_required_field_exists("ScyllaTableInfo.attribute_definitions", &f_3)?;
+    verify_required_field_exists("ScyllaTableInfo.key_schema", &f_4)?;
+    verify_required_field_exists("ScyllaTableInfo.item_count", &f_5)?;
+    verify_required_field_exists("ScyllaTableInfo.table_size_bytes", &f_6)?;
+    let ret = ScyllaTableInfo {
+      table_name: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      table_status: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      attribute_definitions: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      key_schema: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      item_count: f_5.expect("auto-generated code should have checked for presence of required fields"),
+      table_size_bytes: f_6.expect("auto-generated code should have checked for presence of required fields"),
+      creation_date_time: f_7,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ScyllaTableInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableName", TType::String, 1))?;
+    o_prot.write_string(&self.table_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableStatus", TType::String, 2))?;
+    o_prot.write_string(&self.table_status)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("attributeDefinitions", TType::List, 3))?;
+    o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, self.attribute_definitions.len() as i32))?;
+    for e in &self.attribute_definitions {
+      e.write_to_out_protocol(o_prot)?;
+    }
+    o_prot.write_list_end()?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("keySchema", TType::List, 4))?;
+    o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, self.key_schema.len() as i32))?;
+    for e in &self.key_schema {
+      e.write_to_out_protocol(o_prot)?;
+    }
+    o_prot.write_list_end()?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("itemCount", TType::I64, 5))?;
+    o_prot.write_i64(self.item_count)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableSizeBytes", TType::I64, 6))?;
+    o_prot.write_i64(self.table_size_bytes)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.creation_date_time {
+      o_prot.write_field_begin(&TFieldIdentifier::new("creationDateTime", TType::String, 7))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ScyllaAttributeDefinition
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ScyllaAttributeDefinition {
+  pub attribute_name: String,
+  pub attribute_type: String,
+}
+
+impl ScyllaAttributeDefinition {
+  pub fn new(attribute_name: String, attribute_type: String) -> ScyllaAttributeDefinition {
+    ScyllaAttributeDefinition {
+      attribute_name,
+      attribute_type,
+    }
+  }
+}
+
+impl TSerializable for ScyllaAttributeDefinition {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ScyllaAttributeDefinition> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ScyllaAttributeDefinition.attribute_name", &f_1)?;
+    verify_required_field_exists("ScyllaAttributeDefinition.attribute_type", &f_2)?;
+    let ret = ScyllaAttributeDefinition {
+      attribute_name: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      attribute_type: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ScyllaAttributeDefinition");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("attributeName", TType::String, 1))?;
+    o_prot.write_string(&self.attribute_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("attributeType", TType::String, 2))?;
+    o_prot.write_string(&self.attribute_type)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ScyllaKeySchemaElement
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ScyllaKeySchemaElement {
+  pub attribute_name: String,
+  pub key_type: String,
+}
+
+impl ScyllaKeySchemaElement {
+  pub fn new(attribute_name: String, key_type: String) -> ScyllaKeySchemaElement {
+    ScyllaKeySchemaElement {
+      attribute_name,
+      key_type,
+    }
+  }
+}
+
+impl TSerializable for ScyllaKeySchemaElement {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ScyllaKeySchemaElement> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ScyllaKeySchemaElement.attribute_name", &f_1)?;
+    verify_required_field_exists("ScyllaKeySchemaElement.key_type", &f_2)?;
+    let ret = ScyllaKeySchemaElement {
+      attribute_name: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      key_type: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ScyllaKeySchemaElement");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("attributeName", TType::String, 1))?;
+    o_prot.write_string(&self.attribute_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("keyType", TType::String, 2))?;
+    o_prot.write_string(&self.key_type)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ScyllaScanResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ScyllaScanResult {
+  pub items: JsonString,
+  pub count: i32,
+  pub scanned_count: i32,
+  pub last_evaluated_key: Option<String>,
+}
+
+impl ScyllaScanResult {
+  pub fn new<F4>(items: JsonString, count: i32, scanned_count: i32, last_evaluated_key: F4) -> ScyllaScanResult where F4: Into<Option<String>> {
+    ScyllaScanResult {
+      items,
+      count,
+      scanned_count,
+      last_evaluated_key: last_evaluated_key.into(),
+    }
+  }
+}
+
+impl TSerializable for ScyllaScanResult {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ScyllaScanResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<JsonString> = None;
+    let mut f_2: Option<i32> = None;
+    let mut f_3: Option<i32> = None;
+    let mut f_4: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_i32()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_i32()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ScyllaScanResult.items", &f_1)?;
+    verify_required_field_exists("ScyllaScanResult.count", &f_2)?;
+    verify_required_field_exists("ScyllaScanResult.scanned_count", &f_3)?;
+    let ret = ScyllaScanResult {
+      items: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      count: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      scanned_count: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      last_evaluated_key: f_4,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ScyllaScanResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("items", TType::String, 1))?;
+    o_prot.write_string(&self.items)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("count", TType::I32, 2))?;
+    o_prot.write_i32(self.count)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("scannedCount", TType::I32, 3))?;
+    o_prot.write_i32(self.scanned_count)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.last_evaluated_key {
+      o_prot.write_field_begin(&TFieldIdentifier::new("lastEvaluatedKey", TType::String, 4))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ScyllaQueryResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ScyllaQueryResult {
+  pub items: JsonString,
+  pub count: i32,
+  pub scanned_count: i32,
+  pub last_evaluated_key: Option<String>,
+}
+
+impl ScyllaQueryResult {
+  pub fn new<F4>(items: JsonString, count: i32, scanned_count: i32, last_evaluated_key: F4) -> ScyllaQueryResult where F4: Into<Option<String>> {
+    ScyllaQueryResult {
+      items,
+      count,
+      scanned_count,
+      last_evaluated_key: last_evaluated_key.into(),
+    }
+  }
+}
+
+impl TSerializable for ScyllaQueryResult {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ScyllaQueryResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<JsonString> = None;
+    let mut f_2: Option<i32> = None;
+    let mut f_3: Option<i32> = None;
+    let mut f_4: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_i32()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_i32()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ScyllaQueryResult.items", &f_1)?;
+    verify_required_field_exists("ScyllaQueryResult.count", &f_2)?;
+    verify_required_field_exists("ScyllaQueryResult.scanned_count", &f_3)?;
+    let ret = ScyllaQueryResult {
+      items: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      count: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      scanned_count: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      last_evaluated_key: f_4,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ScyllaQueryResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("items", TType::String, 1))?;
+    o_prot.write_string(&self.items)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("count", TType::I32, 2))?;
+    o_prot.write_i32(self.count)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("scannedCount", TType::I32, 3))?;
+    o_prot.write_i32(self.scanned_count)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.last_evaluated_key {
+      o_prot.write_field_begin(&TFieldIdentifier::new("lastEvaluatedKey", TType::String, 4))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DataStaxCollectionInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DataStaxCollectionInfo {
+  pub name: String,
+  pub upgrade_available: Option<bool>,
+  pub upgrade_type: Option<String>,
+}
+
+impl DataStaxCollectionInfo {
+  pub fn new<F2, F3>(name: String, upgrade_available: F2, upgrade_type: F3) -> DataStaxCollectionInfo where F2: Into<Option<bool>>, F3: Into<Option<String>> {
+    DataStaxCollectionInfo {
+      name,
+      upgrade_available: upgrade_available.into(),
+      upgrade_type: upgrade_type.into(),
+    }
+  }
+}
+
+impl TSerializable for DataStaxCollectionInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DataStaxCollectionInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<bool> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_bool()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DataStaxCollectionInfo.name", &f_1)?;
+    let ret = DataStaxCollectionInfo {
+      name: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      upgrade_available: f_2,
+      upgrade_type: f_3,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DataStaxCollectionInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("name", TType::String, 1))?;
+    o_prot.write_string(&self.name)?;
+    o_prot.write_field_end()?;
+    if let Some(fld_var) = self.upgrade_available {
+      o_prot.write_field_begin(&TFieldIdentifier::new("upgradeAvailable", TType::Bool, 2))?;
+      o_prot.write_bool(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.upgrade_type {
+      o_prot.write_field_begin(&TFieldIdentifier::new("upgradeType", TType::String, 3))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DataStaxDocumentResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DataStaxDocumentResult {
+  pub documents: JsonString,
+  pub page_state: Option<String>,
+}
+
+impl DataStaxDocumentResult {
+  pub fn new<F2>(documents: JsonString, page_state: F2) -> DataStaxDocumentResult where F2: Into<Option<String>> {
+    DataStaxDocumentResult {
+      documents,
+      page_state: page_state.into(),
+    }
+  }
+}
+
+impl TSerializable for DataStaxDocumentResult {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DataStaxDocumentResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<JsonString> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DataStaxDocumentResult.documents", &f_1)?;
+    let ret = DataStaxDocumentResult {
+      documents: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      page_state: f_2,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DataStaxDocumentResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("documents", TType::String, 1))?;
+    o_prot.write_string(&self.documents)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.page_state {
+      o_prot.write_field_begin(&TFieldIdentifier::new("pageState", TType::String, 2))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
 // ControlService service client
 //
 
@@ -10895,8 +12311,8 @@ impl ControlServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_55 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_55);
+            let list_elem_59 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_59);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -14214,8 +15630,8 @@ impl DatabaseServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_56 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_56);
+            let list_elem_60 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_60);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -14759,6 +16175,53 @@ pub trait TNoSqlServiceSyncClient {
   fn cassandra_execute_with_tracing(&mut self, connection_id: String, cql: String) -> thrift::Result<CassandraTraceResult>;
   fn cassandra_get_cluster_info(&mut self, connection_id: String) -> thrift::Result<JsonString>;
   fn cassandra_list_nodes(&mut self, connection_id: String) -> thrift::Result<Vec<CassandraNodeInfo>>;
+  fn turso_list_databases(&mut self, connection_id: String) -> thrift::Result<Vec<TursoDatabaseInfo>>;
+  fn turso_get_database_info(&mut self, connection_id: String, database: String) -> thrift::Result<TursoDatabaseInfo>;
+  fn turso_create_database(&mut self, connection_id: String, name: String, group: String, region: String) -> thrift::Result<TursoDatabaseInfo>;
+  fn turso_delete_database(&mut self, connection_id: String, database: String) -> thrift::Result<()>;
+  fn turso_list_groups(&mut self, connection_id: String) -> thrift::Result<Vec<TursoGroupInfo>>;
+  fn turso_create_group(&mut self, connection_id: String, name: String, primary_region: String, replica_regions: Vec<String>) -> thrift::Result<TursoGroupInfo>;
+  fn turso_delete_group(&mut self, connection_id: String, group: String) -> thrift::Result<()>;
+  fn turso_list_locations(&mut self, connection_id: String) -> thrift::Result<Vec<TursoLocationInfo>>;
+  fn turso_list_replicas(&mut self, connection_id: String, database: String) -> thrift::Result<Vec<TursoReplicaInfo>>;
+  fn turso_add_replica(&mut self, connection_id: String, database: String, region: String) -> thrift::Result<TursoReplicaInfo>;
+  fn turso_remove_replica(&mut self, connection_id: String, database: String, region: String) -> thrift::Result<()>;
+  fn turso_create_branch(&mut self, connection_id: String, database: String, branch_name: String) -> thrift::Result<TursoBranchInfo>;
+  fn turso_list_branches(&mut self, connection_id: String, database: String) -> thrift::Result<Vec<TursoBranchInfo>>;
+  fn turso_delete_branch(&mut self, connection_id: String, database: String, branch_name: String) -> thrift::Result<()>;
+  fn turso_create_token(&mut self, connection_id: String, database: String, expiration: String, authorization: String) -> thrift::Result<TursoTokenInfo>;
+  fn turso_revoke_tokens(&mut self, connection_id: String, database: String) -> thrift::Result<()>;
+  fn turso_get_usage(&mut self, connection_id: String) -> thrift::Result<TursoUsageInfo>;
+  fn turso_get_database_usage(&mut self, connection_id: String, database: String) -> thrift::Result<TursoUsageInfo>;
+  fn scylla_list_tables(&mut self, connection_id: String) -> thrift::Result<Vec<String>>;
+  fn scylla_describe_table(&mut self, connection_id: String, table_name: String) -> thrift::Result<ScyllaTableInfo>;
+  fn scylla_create_table(&mut self, connection_id: String, table_name: String, attributes: Vec<ScyllaAttributeDefinition>, key_schema: Vec<ScyllaKeySchemaElement>, options: JsonString) -> thrift::Result<()>;
+  fn scylla_delete_table(&mut self, connection_id: String, table_name: String) -> thrift::Result<()>;
+  fn scylla_get_item(&mut self, connection_id: String, table_name: String, key: JsonString) -> thrift::Result<JsonString>;
+  fn scylla_put_item(&mut self, connection_id: String, table_name: String, item: JsonString) -> thrift::Result<()>;
+  fn scylla_update_item(&mut self, connection_id: String, table_name: String, key: JsonString, updates: JsonString) -> thrift::Result<()>;
+  fn scylla_delete_item(&mut self, connection_id: String, table_name: String, key: JsonString) -> thrift::Result<()>;
+  fn scylla_scan(&mut self, connection_id: String, table_name: String, filter_expression: String, expression_values: JsonString, limit: i32, start_key: String) -> thrift::Result<ScyllaScanResult>;
+  fn scylla_query(&mut self, connection_id: String, table_name: String, key_condition_expression: String, filter_expression: String, expression_values: JsonString, limit: i32, start_key: String) -> thrift::Result<ScyllaQueryResult>;
+  fn scylla_batch_write_items(&mut self, connection_id: String, request_items: JsonString) -> thrift::Result<()>;
+  fn scylla_batch_get_items(&mut self, connection_id: String, request_items: JsonString) -> thrift::Result<JsonString>;
+  fn datastax_list_namespaces(&mut self, connection_id: String) -> thrift::Result<Vec<String>>;
+  fn datastax_create_namespace(&mut self, connection_id: String, namespace: String) -> thrift::Result<()>;
+  fn datastax_delete_namespace(&mut self, connection_id: String, namespace: String) -> thrift::Result<()>;
+  fn datastax_list_collections(&mut self, connection_id: String, namespace: String) -> thrift::Result<Vec<DataStaxCollectionInfo>>;
+  fn datastax_create_collection(&mut self, connection_id: String, namespace: String, collection: String) -> thrift::Result<()>;
+  fn datastax_delete_collection(&mut self, connection_id: String, namespace: String, collection: String) -> thrift::Result<()>;
+  fn datastax_search_documents(&mut self, connection_id: String, namespace: String, collection: String, where_clause: String, page_size: i32, page_state: String) -> thrift::Result<DataStaxDocumentResult>;
+  fn datastax_create_document(&mut self, connection_id: String, namespace: String, collection: String, document_json: JsonString) -> thrift::Result<String>;
+  fn datastax_get_document(&mut self, connection_id: String, namespace: String, collection: String, document_id: String) -> thrift::Result<JsonString>;
+  fn datastax_update_document(&mut self, connection_id: String, namespace: String, collection: String, document_id: String, document_json: JsonString) -> thrift::Result<()>;
+  fn datastax_patch_document(&mut self, connection_id: String, namespace: String, collection: String, document_id: String, patch_json: JsonString) -> thrift::Result<()>;
+  fn datastax_delete_document(&mut self, connection_id: String, namespace: String, collection: String, document_id: String) -> thrift::Result<()>;
+  fn datastax_get_document_path(&mut self, connection_id: String, namespace: String, collection: String, document_id: String, path: String) -> thrift::Result<JsonString>;
+  fn datastax_update_document_path(&mut self, connection_id: String, namespace: String, collection: String, document_id: String, path: String, value_json: JsonString) -> thrift::Result<()>;
+  fn datastax_delete_document_path(&mut self, connection_id: String, namespace: String, collection: String, document_id: String, path: String) -> thrift::Result<()>;
+  fn datastax_get_json_schema(&mut self, connection_id: String, namespace: String, collection: String) -> thrift::Result<JsonString>;
+  fn datastax_set_json_schema(&mut self, connection_id: String, namespace: String, collection: String, schema_json: JsonString) -> thrift::Result<()>;
 }
 
 pub trait TNoSqlServiceSyncClientMarker {}
@@ -18592,6 +20055,1275 @@ impl <C: TThriftClient + TNoSqlServiceSyncClientMarker> TNoSqlServiceSyncClient 
       result.ok_or()
     }
   }
+  fn turso_list_databases(&mut self, connection_id: String) -> thrift::Result<Vec<TursoDatabaseInfo>> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoListDatabases", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoListDatabasesArgs { connection_id };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoListDatabases", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoListDatabasesResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_get_database_info(&mut self, connection_id: String, database: String) -> thrift::Result<TursoDatabaseInfo> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoGetDatabaseInfo", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoGetDatabaseInfoArgs { connection_id, database };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoGetDatabaseInfo", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoGetDatabaseInfoResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_create_database(&mut self, connection_id: String, name: String, group: String, region: String) -> thrift::Result<TursoDatabaseInfo> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoCreateDatabase", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoCreateDatabaseArgs { connection_id, name, group, region };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoCreateDatabase", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoCreateDatabaseResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_delete_database(&mut self, connection_id: String, database: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoDeleteDatabase", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoDeleteDatabaseArgs { connection_id, database };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoDeleteDatabase", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoDeleteDatabaseResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_list_groups(&mut self, connection_id: String) -> thrift::Result<Vec<TursoGroupInfo>> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoListGroups", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoListGroupsArgs { connection_id };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoListGroups", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoListGroupsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_create_group(&mut self, connection_id: String, name: String, primary_region: String, replica_regions: Vec<String>) -> thrift::Result<TursoGroupInfo> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoCreateGroup", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoCreateGroupArgs { connection_id, name, primary_region, replica_regions };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoCreateGroup", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoCreateGroupResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_delete_group(&mut self, connection_id: String, group: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoDeleteGroup", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoDeleteGroupArgs { connection_id, group };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoDeleteGroup", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoDeleteGroupResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_list_locations(&mut self, connection_id: String) -> thrift::Result<Vec<TursoLocationInfo>> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoListLocations", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoListLocationsArgs { connection_id };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoListLocations", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoListLocationsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_list_replicas(&mut self, connection_id: String, database: String) -> thrift::Result<Vec<TursoReplicaInfo>> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoListReplicas", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoListReplicasArgs { connection_id, database };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoListReplicas", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoListReplicasResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_add_replica(&mut self, connection_id: String, database: String, region: String) -> thrift::Result<TursoReplicaInfo> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoAddReplica", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoAddReplicaArgs { connection_id, database, region };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoAddReplica", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoAddReplicaResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_remove_replica(&mut self, connection_id: String, database: String, region: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoRemoveReplica", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoRemoveReplicaArgs { connection_id, database, region };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoRemoveReplica", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoRemoveReplicaResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_create_branch(&mut self, connection_id: String, database: String, branch_name: String) -> thrift::Result<TursoBranchInfo> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoCreateBranch", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoCreateBranchArgs { connection_id, database, branch_name };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoCreateBranch", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoCreateBranchResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_list_branches(&mut self, connection_id: String, database: String) -> thrift::Result<Vec<TursoBranchInfo>> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoListBranches", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoListBranchesArgs { connection_id, database };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoListBranches", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoListBranchesResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_delete_branch(&mut self, connection_id: String, database: String, branch_name: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoDeleteBranch", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoDeleteBranchArgs { connection_id, database, branch_name };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoDeleteBranch", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoDeleteBranchResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_create_token(&mut self, connection_id: String, database: String, expiration: String, authorization: String) -> thrift::Result<TursoTokenInfo> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoCreateToken", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoCreateTokenArgs { connection_id, database, expiration, authorization };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoCreateToken", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoCreateTokenResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_revoke_tokens(&mut self, connection_id: String, database: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoRevokeTokens", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoRevokeTokensArgs { connection_id, database };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoRevokeTokens", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoRevokeTokensResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_get_usage(&mut self, connection_id: String) -> thrift::Result<TursoUsageInfo> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoGetUsage", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoGetUsageArgs { connection_id };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoGetUsage", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoGetUsageResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn turso_get_database_usage(&mut self, connection_id: String, database: String) -> thrift::Result<TursoUsageInfo> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("tursoGetDatabaseUsage", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceTursoGetDatabaseUsageArgs { connection_id, database };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("tursoGetDatabaseUsage", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceTursoGetDatabaseUsageResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_list_tables(&mut self, connection_id: String) -> thrift::Result<Vec<String>> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaListTables", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaListTablesArgs { connection_id };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaListTables", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaListTablesResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_describe_table(&mut self, connection_id: String, table_name: String) -> thrift::Result<ScyllaTableInfo> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaDescribeTable", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaDescribeTableArgs { connection_id, table_name };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaDescribeTable", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaDescribeTableResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_create_table(&mut self, connection_id: String, table_name: String, attributes: Vec<ScyllaAttributeDefinition>, key_schema: Vec<ScyllaKeySchemaElement>, options: JsonString) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaCreateTable", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaCreateTableArgs { connection_id, table_name, attributes, key_schema, options };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaCreateTable", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaCreateTableResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_delete_table(&mut self, connection_id: String, table_name: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaDeleteTable", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaDeleteTableArgs { connection_id, table_name };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaDeleteTable", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaDeleteTableResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_get_item(&mut self, connection_id: String, table_name: String, key: JsonString) -> thrift::Result<JsonString> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaGetItem", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaGetItemArgs { connection_id, table_name, key };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaGetItem", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaGetItemResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_put_item(&mut self, connection_id: String, table_name: String, item: JsonString) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaPutItem", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaPutItemArgs { connection_id, table_name, item };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaPutItem", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaPutItemResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_update_item(&mut self, connection_id: String, table_name: String, key: JsonString, updates: JsonString) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaUpdateItem", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaUpdateItemArgs { connection_id, table_name, key, updates };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaUpdateItem", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaUpdateItemResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_delete_item(&mut self, connection_id: String, table_name: String, key: JsonString) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaDeleteItem", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaDeleteItemArgs { connection_id, table_name, key };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaDeleteItem", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaDeleteItemResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_scan(&mut self, connection_id: String, table_name: String, filter_expression: String, expression_values: JsonString, limit: i32, start_key: String) -> thrift::Result<ScyllaScanResult> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaScan", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaScanArgs { connection_id, table_name, filter_expression, expression_values, limit, start_key };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaScan", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaScanResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_query(&mut self, connection_id: String, table_name: String, key_condition_expression: String, filter_expression: String, expression_values: JsonString, limit: i32, start_key: String) -> thrift::Result<ScyllaQueryResult> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaQuery", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaQueryArgs { connection_id, table_name, key_condition_expression, filter_expression, expression_values, limit, start_key };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaQuery", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaQueryResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_batch_write_items(&mut self, connection_id: String, request_items: JsonString) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaBatchWriteItems", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaBatchWriteItemsArgs { connection_id, request_items };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaBatchWriteItems", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaBatchWriteItemsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn scylla_batch_get_items(&mut self, connection_id: String, request_items: JsonString) -> thrift::Result<JsonString> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("scyllaBatchGetItems", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceScyllaBatchGetItemsArgs { connection_id, request_items };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("scyllaBatchGetItems", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceScyllaBatchGetItemsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_list_namespaces(&mut self, connection_id: String) -> thrift::Result<Vec<String>> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxListNamespaces", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxListNamespacesArgs { connection_id };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxListNamespaces", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxListNamespacesResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_create_namespace(&mut self, connection_id: String, namespace: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxCreateNamespace", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxCreateNamespaceArgs { connection_id, namespace };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxCreateNamespace", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxCreateNamespaceResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_delete_namespace(&mut self, connection_id: String, namespace: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxDeleteNamespace", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxDeleteNamespaceArgs { connection_id, namespace };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxDeleteNamespace", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxDeleteNamespaceResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_list_collections(&mut self, connection_id: String, namespace: String) -> thrift::Result<Vec<DataStaxCollectionInfo>> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxListCollections", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxListCollectionsArgs { connection_id, namespace };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxListCollections", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxListCollectionsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_create_collection(&mut self, connection_id: String, namespace: String, collection: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxCreateCollection", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxCreateCollectionArgs { connection_id, namespace, collection };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxCreateCollection", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxCreateCollectionResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_delete_collection(&mut self, connection_id: String, namespace: String, collection: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxDeleteCollection", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxDeleteCollectionArgs { connection_id, namespace, collection };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxDeleteCollection", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxDeleteCollectionResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_search_documents(&mut self, connection_id: String, namespace: String, collection: String, where_clause: String, page_size: i32, page_state: String) -> thrift::Result<DataStaxDocumentResult> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxSearchDocuments", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxSearchDocumentsArgs { connection_id, namespace, collection, where_clause, page_size, page_state };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxSearchDocuments", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxSearchDocumentsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_create_document(&mut self, connection_id: String, namespace: String, collection: String, document_json: JsonString) -> thrift::Result<String> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxCreateDocument", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxCreateDocumentArgs { connection_id, namespace, collection, document_json };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxCreateDocument", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxCreateDocumentResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_get_document(&mut self, connection_id: String, namespace: String, collection: String, document_id: String) -> thrift::Result<JsonString> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxGetDocument", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxGetDocumentArgs { connection_id, namespace, collection, document_id };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxGetDocument", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxGetDocumentResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_update_document(&mut self, connection_id: String, namespace: String, collection: String, document_id: String, document_json: JsonString) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxUpdateDocument", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxUpdateDocumentArgs { connection_id, namespace, collection, document_id, document_json };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxUpdateDocument", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxUpdateDocumentResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_patch_document(&mut self, connection_id: String, namespace: String, collection: String, document_id: String, patch_json: JsonString) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxPatchDocument", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxPatchDocumentArgs { connection_id, namespace, collection, document_id, patch_json };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxPatchDocument", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxPatchDocumentResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_delete_document(&mut self, connection_id: String, namespace: String, collection: String, document_id: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxDeleteDocument", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxDeleteDocumentArgs { connection_id, namespace, collection, document_id };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxDeleteDocument", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxDeleteDocumentResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_get_document_path(&mut self, connection_id: String, namespace: String, collection: String, document_id: String, path: String) -> thrift::Result<JsonString> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxGetDocumentPath", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxGetDocumentPathArgs { connection_id, namespace, collection, document_id, path };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxGetDocumentPath", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxGetDocumentPathResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_update_document_path(&mut self, connection_id: String, namespace: String, collection: String, document_id: String, path: String, value_json: JsonString) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxUpdateDocumentPath", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxUpdateDocumentPathArgs { connection_id, namespace, collection, document_id, path, value_json };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxUpdateDocumentPath", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxUpdateDocumentPathResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_delete_document_path(&mut self, connection_id: String, namespace: String, collection: String, document_id: String, path: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxDeleteDocumentPath", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxDeleteDocumentPathArgs { connection_id, namespace, collection, document_id, path };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxDeleteDocumentPath", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxDeleteDocumentPathResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_get_json_schema(&mut self, connection_id: String, namespace: String, collection: String) -> thrift::Result<JsonString> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxGetJsonSchema", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxGetJsonSchemaArgs { connection_id, namespace, collection };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxGetJsonSchema", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxGetJsonSchemaResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn datastax_set_json_schema(&mut self, connection_id: String, namespace: String, collection: String, schema_json: JsonString) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("datastaxSetJsonSchema", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDatastaxSetJsonSchemaArgs { connection_id, namespace, collection, schema_json };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("datastaxSetJsonSchema", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDatastaxSetJsonSchemaResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
 }
 
 //
@@ -18740,6 +21472,53 @@ pub trait NoSqlServiceSyncHandler {
   fn handle_cassandra_execute_with_tracing(&self, connection_id: String, cql: String) -> thrift::Result<CassandraTraceResult>;
   fn handle_cassandra_get_cluster_info(&self, connection_id: String) -> thrift::Result<JsonString>;
   fn handle_cassandra_list_nodes(&self, connection_id: String) -> thrift::Result<Vec<CassandraNodeInfo>>;
+  fn handle_turso_list_databases(&self, connection_id: String) -> thrift::Result<Vec<TursoDatabaseInfo>>;
+  fn handle_turso_get_database_info(&self, connection_id: String, database: String) -> thrift::Result<TursoDatabaseInfo>;
+  fn handle_turso_create_database(&self, connection_id: String, name: String, group: String, region: String) -> thrift::Result<TursoDatabaseInfo>;
+  fn handle_turso_delete_database(&self, connection_id: String, database: String) -> thrift::Result<()>;
+  fn handle_turso_list_groups(&self, connection_id: String) -> thrift::Result<Vec<TursoGroupInfo>>;
+  fn handle_turso_create_group(&self, connection_id: String, name: String, primary_region: String, replica_regions: Vec<String>) -> thrift::Result<TursoGroupInfo>;
+  fn handle_turso_delete_group(&self, connection_id: String, group: String) -> thrift::Result<()>;
+  fn handle_turso_list_locations(&self, connection_id: String) -> thrift::Result<Vec<TursoLocationInfo>>;
+  fn handle_turso_list_replicas(&self, connection_id: String, database: String) -> thrift::Result<Vec<TursoReplicaInfo>>;
+  fn handle_turso_add_replica(&self, connection_id: String, database: String, region: String) -> thrift::Result<TursoReplicaInfo>;
+  fn handle_turso_remove_replica(&self, connection_id: String, database: String, region: String) -> thrift::Result<()>;
+  fn handle_turso_create_branch(&self, connection_id: String, database: String, branch_name: String) -> thrift::Result<TursoBranchInfo>;
+  fn handle_turso_list_branches(&self, connection_id: String, database: String) -> thrift::Result<Vec<TursoBranchInfo>>;
+  fn handle_turso_delete_branch(&self, connection_id: String, database: String, branch_name: String) -> thrift::Result<()>;
+  fn handle_turso_create_token(&self, connection_id: String, database: String, expiration: String, authorization: String) -> thrift::Result<TursoTokenInfo>;
+  fn handle_turso_revoke_tokens(&self, connection_id: String, database: String) -> thrift::Result<()>;
+  fn handle_turso_get_usage(&self, connection_id: String) -> thrift::Result<TursoUsageInfo>;
+  fn handle_turso_get_database_usage(&self, connection_id: String, database: String) -> thrift::Result<TursoUsageInfo>;
+  fn handle_scylla_list_tables(&self, connection_id: String) -> thrift::Result<Vec<String>>;
+  fn handle_scylla_describe_table(&self, connection_id: String, table_name: String) -> thrift::Result<ScyllaTableInfo>;
+  fn handle_scylla_create_table(&self, connection_id: String, table_name: String, attributes: Vec<ScyllaAttributeDefinition>, key_schema: Vec<ScyllaKeySchemaElement>, options: JsonString) -> thrift::Result<()>;
+  fn handle_scylla_delete_table(&self, connection_id: String, table_name: String) -> thrift::Result<()>;
+  fn handle_scylla_get_item(&self, connection_id: String, table_name: String, key: JsonString) -> thrift::Result<JsonString>;
+  fn handle_scylla_put_item(&self, connection_id: String, table_name: String, item: JsonString) -> thrift::Result<()>;
+  fn handle_scylla_update_item(&self, connection_id: String, table_name: String, key: JsonString, updates: JsonString) -> thrift::Result<()>;
+  fn handle_scylla_delete_item(&self, connection_id: String, table_name: String, key: JsonString) -> thrift::Result<()>;
+  fn handle_scylla_scan(&self, connection_id: String, table_name: String, filter_expression: String, expression_values: JsonString, limit: i32, start_key: String) -> thrift::Result<ScyllaScanResult>;
+  fn handle_scylla_query(&self, connection_id: String, table_name: String, key_condition_expression: String, filter_expression: String, expression_values: JsonString, limit: i32, start_key: String) -> thrift::Result<ScyllaQueryResult>;
+  fn handle_scylla_batch_write_items(&self, connection_id: String, request_items: JsonString) -> thrift::Result<()>;
+  fn handle_scylla_batch_get_items(&self, connection_id: String, request_items: JsonString) -> thrift::Result<JsonString>;
+  fn handle_datastax_list_namespaces(&self, connection_id: String) -> thrift::Result<Vec<String>>;
+  fn handle_datastax_create_namespace(&self, connection_id: String, namespace: String) -> thrift::Result<()>;
+  fn handle_datastax_delete_namespace(&self, connection_id: String, namespace: String) -> thrift::Result<()>;
+  fn handle_datastax_list_collections(&self, connection_id: String, namespace: String) -> thrift::Result<Vec<DataStaxCollectionInfo>>;
+  fn handle_datastax_create_collection(&self, connection_id: String, namespace: String, collection: String) -> thrift::Result<()>;
+  fn handle_datastax_delete_collection(&self, connection_id: String, namespace: String, collection: String) -> thrift::Result<()>;
+  fn handle_datastax_search_documents(&self, connection_id: String, namespace: String, collection: String, where_clause: String, page_size: i32, page_state: String) -> thrift::Result<DataStaxDocumentResult>;
+  fn handle_datastax_create_document(&self, connection_id: String, namespace: String, collection: String, document_json: JsonString) -> thrift::Result<String>;
+  fn handle_datastax_get_document(&self, connection_id: String, namespace: String, collection: String, document_id: String) -> thrift::Result<JsonString>;
+  fn handle_datastax_update_document(&self, connection_id: String, namespace: String, collection: String, document_id: String, document_json: JsonString) -> thrift::Result<()>;
+  fn handle_datastax_patch_document(&self, connection_id: String, namespace: String, collection: String, document_id: String, patch_json: JsonString) -> thrift::Result<()>;
+  fn handle_datastax_delete_document(&self, connection_id: String, namespace: String, collection: String, document_id: String) -> thrift::Result<()>;
+  fn handle_datastax_get_document_path(&self, connection_id: String, namespace: String, collection: String, document_id: String, path: String) -> thrift::Result<JsonString>;
+  fn handle_datastax_update_document_path(&self, connection_id: String, namespace: String, collection: String, document_id: String, path: String, value_json: JsonString) -> thrift::Result<()>;
+  fn handle_datastax_delete_document_path(&self, connection_id: String, namespace: String, collection: String, document_id: String, path: String) -> thrift::Result<()>;
+  fn handle_datastax_get_json_schema(&self, connection_id: String, namespace: String, collection: String) -> thrift::Result<JsonString>;
+  fn handle_datastax_set_json_schema(&self, connection_id: String, namespace: String, collection: String, schema_json: JsonString) -> thrift::Result<()>;
 }
 
 pub struct NoSqlServiceSyncProcessor<H: NoSqlServiceSyncHandler> {
@@ -19174,6 +21953,147 @@ impl <H: NoSqlServiceSyncHandler> NoSqlServiceSyncProcessor<H> {
   }
   fn process_cassandra_list_nodes(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_cassandra_list_nodes(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_list_databases(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_list_databases(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_get_database_info(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_get_database_info(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_create_database(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_create_database(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_delete_database(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_delete_database(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_list_groups(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_list_groups(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_create_group(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_create_group(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_delete_group(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_delete_group(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_list_locations(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_list_locations(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_list_replicas(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_list_replicas(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_add_replica(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_add_replica(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_remove_replica(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_remove_replica(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_create_branch(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_create_branch(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_list_branches(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_list_branches(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_delete_branch(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_delete_branch(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_create_token(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_create_token(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_revoke_tokens(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_revoke_tokens(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_get_usage(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_get_usage(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_turso_get_database_usage(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_turso_get_database_usage(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_list_tables(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_list_tables(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_describe_table(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_describe_table(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_create_table(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_create_table(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_delete_table(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_delete_table(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_get_item(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_get_item(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_put_item(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_put_item(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_update_item(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_update_item(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_delete_item(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_delete_item(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_scan(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_scan(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_query(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_query(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_batch_write_items(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_batch_write_items(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_scylla_batch_get_items(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_scylla_batch_get_items(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_list_namespaces(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_list_namespaces(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_create_namespace(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_create_namespace(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_delete_namespace(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_delete_namespace(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_list_collections(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_list_collections(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_create_collection(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_create_collection(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_delete_collection(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_delete_collection(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_search_documents(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_search_documents(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_create_document(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_create_document(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_get_document(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_get_document(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_update_document(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_update_document(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_patch_document(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_patch_document(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_delete_document(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_delete_document(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_get_document_path(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_get_document_path(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_update_document_path(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_update_document_path(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_delete_document_path(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_delete_document_path(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_get_json_schema(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_get_json_schema(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_datastax_set_json_schema(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_datastax_set_json_schema(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
 }
 
@@ -27640,6 +30560,2826 @@ impl TNoSqlServiceProcessFunctions {
       },
     }
   }
+  pub fn process_turso_list_databases<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoListDatabasesArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_list_databases(args.connection_id) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoListDatabases", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoListDatabasesResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoListDatabasesResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoListDatabases", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoListDatabases", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoListDatabases", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoListDatabases", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_get_database_info<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoGetDatabaseInfoArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_get_database_info(args.connection_id, args.database) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoGetDatabaseInfo", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoGetDatabaseInfoResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoGetDatabaseInfoResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoGetDatabaseInfo", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoGetDatabaseInfo", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoGetDatabaseInfo", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoGetDatabaseInfo", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_create_database<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoCreateDatabaseArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_create_database(args.connection_id, args.name, args.group, args.region) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoCreateDatabase", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoCreateDatabaseResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoCreateDatabaseResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoCreateDatabase", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoCreateDatabase", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoCreateDatabase", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoCreateDatabase", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_delete_database<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoDeleteDatabaseArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_delete_database(args.connection_id, args.database) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("tursoDeleteDatabase", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoDeleteDatabaseResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoDeleteDatabaseResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoDeleteDatabase", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoDeleteDatabase", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoDeleteDatabase", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoDeleteDatabase", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_list_groups<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoListGroupsArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_list_groups(args.connection_id) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoListGroups", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoListGroupsResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoListGroupsResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoListGroups", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoListGroups", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoListGroups", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoListGroups", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_create_group<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoCreateGroupArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_create_group(args.connection_id, args.name, args.primary_region, args.replica_regions) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoCreateGroup", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoCreateGroupResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoCreateGroupResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoCreateGroup", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoCreateGroup", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoCreateGroup", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoCreateGroup", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_delete_group<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoDeleteGroupArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_delete_group(args.connection_id, args.group) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("tursoDeleteGroup", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoDeleteGroupResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoDeleteGroupResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoDeleteGroup", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoDeleteGroup", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoDeleteGroup", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoDeleteGroup", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_list_locations<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoListLocationsArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_list_locations(args.connection_id) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoListLocations", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoListLocationsResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoListLocationsResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoListLocations", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoListLocations", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoListLocations", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoListLocations", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_list_replicas<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoListReplicasArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_list_replicas(args.connection_id, args.database) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoListReplicas", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoListReplicasResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoListReplicasResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoListReplicas", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoListReplicas", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoListReplicas", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoListReplicas", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_add_replica<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoAddReplicaArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_add_replica(args.connection_id, args.database, args.region) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoAddReplica", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoAddReplicaResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoAddReplicaResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoAddReplica", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoAddReplica", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoAddReplica", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoAddReplica", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_remove_replica<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoRemoveReplicaArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_remove_replica(args.connection_id, args.database, args.region) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("tursoRemoveReplica", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoRemoveReplicaResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoRemoveReplicaResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoRemoveReplica", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoRemoveReplica", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoRemoveReplica", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoRemoveReplica", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_create_branch<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoCreateBranchArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_create_branch(args.connection_id, args.database, args.branch_name) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoCreateBranch", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoCreateBranchResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoCreateBranchResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoCreateBranch", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoCreateBranch", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoCreateBranch", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoCreateBranch", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_list_branches<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoListBranchesArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_list_branches(args.connection_id, args.database) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoListBranches", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoListBranchesResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoListBranchesResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoListBranches", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoListBranches", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoListBranches", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoListBranches", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_delete_branch<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoDeleteBranchArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_delete_branch(args.connection_id, args.database, args.branch_name) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("tursoDeleteBranch", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoDeleteBranchResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoDeleteBranchResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoDeleteBranch", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoDeleteBranch", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoDeleteBranch", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoDeleteBranch", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_create_token<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoCreateTokenArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_create_token(args.connection_id, args.database, args.expiration, args.authorization) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoCreateToken", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoCreateTokenResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoCreateTokenResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoCreateToken", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoCreateToken", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoCreateToken", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoCreateToken", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_revoke_tokens<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoRevokeTokensArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_revoke_tokens(args.connection_id, args.database) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("tursoRevokeTokens", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoRevokeTokensResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoRevokeTokensResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoRevokeTokens", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoRevokeTokens", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoRevokeTokens", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoRevokeTokens", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_get_usage<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoGetUsageArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_get_usage(args.connection_id) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoGetUsage", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoGetUsageResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoGetUsageResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoGetUsage", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoGetUsage", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoGetUsage", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoGetUsage", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_turso_get_database_usage<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceTursoGetDatabaseUsageArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_turso_get_database_usage(args.connection_id, args.database) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("tursoGetDatabaseUsage", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceTursoGetDatabaseUsageResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceTursoGetDatabaseUsageResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("tursoGetDatabaseUsage", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("tursoGetDatabaseUsage", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("tursoGetDatabaseUsage", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("tursoGetDatabaseUsage", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_list_tables<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaListTablesArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_list_tables(args.connection_id) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("scyllaListTables", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaListTablesResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaListTablesResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaListTables", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaListTables", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaListTables", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaListTables", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_describe_table<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaDescribeTableArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_describe_table(args.connection_id, args.table_name) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("scyllaDescribeTable", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaDescribeTableResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaDescribeTableResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaDescribeTable", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaDescribeTable", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaDescribeTable", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaDescribeTable", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_create_table<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaCreateTableArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_create_table(args.connection_id, args.table_name, args.attributes, args.key_schema, args.options) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("scyllaCreateTable", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaCreateTableResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaCreateTableResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaCreateTable", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaCreateTable", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaCreateTable", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaCreateTable", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_delete_table<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaDeleteTableArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_delete_table(args.connection_id, args.table_name) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("scyllaDeleteTable", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaDeleteTableResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaDeleteTableResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaDeleteTable", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaDeleteTable", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaDeleteTable", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaDeleteTable", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_get_item<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaGetItemArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_get_item(args.connection_id, args.table_name, args.key) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("scyllaGetItem", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaGetItemResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaGetItemResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaGetItem", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaGetItem", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaGetItem", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaGetItem", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_put_item<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaPutItemArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_put_item(args.connection_id, args.table_name, args.item) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("scyllaPutItem", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaPutItemResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaPutItemResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaPutItem", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaPutItem", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaPutItem", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaPutItem", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_update_item<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaUpdateItemArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_update_item(args.connection_id, args.table_name, args.key, args.updates) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("scyllaUpdateItem", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaUpdateItemResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaUpdateItemResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaUpdateItem", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaUpdateItem", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaUpdateItem", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaUpdateItem", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_delete_item<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaDeleteItemArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_delete_item(args.connection_id, args.table_name, args.key) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("scyllaDeleteItem", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaDeleteItemResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaDeleteItemResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaDeleteItem", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaDeleteItem", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaDeleteItem", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaDeleteItem", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_scan<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaScanArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_scan(args.connection_id, args.table_name, args.filter_expression, args.expression_values, args.limit, args.start_key) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("scyllaScan", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaScanResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaScanResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaScan", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaScan", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaScan", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaScan", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_query<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaQueryArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_query(args.connection_id, args.table_name, args.key_condition_expression, args.filter_expression, args.expression_values, args.limit, args.start_key) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("scyllaQuery", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaQueryResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaQueryResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaQuery", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaQuery", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaQuery", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaQuery", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_batch_write_items<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaBatchWriteItemsArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_batch_write_items(args.connection_id, args.request_items) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("scyllaBatchWriteItems", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaBatchWriteItemsResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaBatchWriteItemsResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaBatchWriteItems", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaBatchWriteItems", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaBatchWriteItems", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaBatchWriteItems", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_scylla_batch_get_items<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceScyllaBatchGetItemsArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_scylla_batch_get_items(args.connection_id, args.request_items) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("scyllaBatchGetItems", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceScyllaBatchGetItemsResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceScyllaBatchGetItemsResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("scyllaBatchGetItems", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("scyllaBatchGetItems", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("scyllaBatchGetItems", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("scyllaBatchGetItems", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_list_namespaces<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxListNamespacesArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_list_namespaces(args.connection_id) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("datastaxListNamespaces", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxListNamespacesResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxListNamespacesResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxListNamespaces", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxListNamespaces", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxListNamespaces", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxListNamespaces", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_create_namespace<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxCreateNamespaceArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_create_namespace(args.connection_id, args.namespace) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("datastaxCreateNamespace", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxCreateNamespaceResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxCreateNamespaceResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxCreateNamespace", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxCreateNamespace", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxCreateNamespace", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxCreateNamespace", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_delete_namespace<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxDeleteNamespaceArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_delete_namespace(args.connection_id, args.namespace) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("datastaxDeleteNamespace", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxDeleteNamespaceResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxDeleteNamespaceResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxDeleteNamespace", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxDeleteNamespace", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxDeleteNamespace", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxDeleteNamespace", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_list_collections<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxListCollectionsArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_list_collections(args.connection_id, args.namespace) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("datastaxListCollections", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxListCollectionsResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxListCollectionsResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxListCollections", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxListCollections", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxListCollections", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxListCollections", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_create_collection<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxCreateCollectionArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_create_collection(args.connection_id, args.namespace, args.collection) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("datastaxCreateCollection", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxCreateCollectionResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxCreateCollectionResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxCreateCollection", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxCreateCollection", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxCreateCollection", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxCreateCollection", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_delete_collection<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxDeleteCollectionArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_delete_collection(args.connection_id, args.namespace, args.collection) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("datastaxDeleteCollection", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxDeleteCollectionResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxDeleteCollectionResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxDeleteCollection", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxDeleteCollection", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxDeleteCollection", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxDeleteCollection", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_search_documents<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxSearchDocumentsArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_search_documents(args.connection_id, args.namespace, args.collection, args.where_clause, args.page_size, args.page_state) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("datastaxSearchDocuments", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxSearchDocumentsResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxSearchDocumentsResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxSearchDocuments", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxSearchDocuments", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxSearchDocuments", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxSearchDocuments", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_create_document<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxCreateDocumentArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_create_document(args.connection_id, args.namespace, args.collection, args.document_json) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("datastaxCreateDocument", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxCreateDocumentResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxCreateDocumentResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxCreateDocument", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxCreateDocument", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxCreateDocument", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxCreateDocument", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_get_document<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxGetDocumentArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_get_document(args.connection_id, args.namespace, args.collection, args.document_id) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("datastaxGetDocument", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxGetDocumentResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxGetDocumentResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxGetDocument", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxGetDocument", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxGetDocument", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxGetDocument", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_update_document<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxUpdateDocumentArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_update_document(args.connection_id, args.namespace, args.collection, args.document_id, args.document_json) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("datastaxUpdateDocument", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxUpdateDocumentResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxUpdateDocumentResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxUpdateDocument", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxUpdateDocument", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxUpdateDocument", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxUpdateDocument", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_patch_document<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxPatchDocumentArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_patch_document(args.connection_id, args.namespace, args.collection, args.document_id, args.patch_json) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("datastaxPatchDocument", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxPatchDocumentResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxPatchDocumentResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxPatchDocument", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxPatchDocument", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxPatchDocument", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxPatchDocument", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_delete_document<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxDeleteDocumentArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_delete_document(args.connection_id, args.namespace, args.collection, args.document_id) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("datastaxDeleteDocument", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxDeleteDocumentResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxDeleteDocumentResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxDeleteDocument", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxDeleteDocument", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxDeleteDocument", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxDeleteDocument", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_get_document_path<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxGetDocumentPathArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_get_document_path(args.connection_id, args.namespace, args.collection, args.document_id, args.path) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("datastaxGetDocumentPath", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxGetDocumentPathResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxGetDocumentPathResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxGetDocumentPath", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxGetDocumentPath", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxGetDocumentPath", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxGetDocumentPath", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_update_document_path<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxUpdateDocumentPathArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_update_document_path(args.connection_id, args.namespace, args.collection, args.document_id, args.path, args.value_json) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("datastaxUpdateDocumentPath", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxUpdateDocumentPathResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxUpdateDocumentPathResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxUpdateDocumentPath", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxUpdateDocumentPath", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxUpdateDocumentPath", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxUpdateDocumentPath", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_delete_document_path<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxDeleteDocumentPathArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_delete_document_path(args.connection_id, args.namespace, args.collection, args.document_id, args.path) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("datastaxDeleteDocumentPath", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxDeleteDocumentPathResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxDeleteDocumentPathResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxDeleteDocumentPath", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxDeleteDocumentPath", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxDeleteDocumentPath", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxDeleteDocumentPath", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_get_json_schema<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxGetJsonSchemaArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_get_json_schema(args.connection_id, args.namespace, args.collection) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("datastaxGetJsonSchema", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxGetJsonSchemaResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxGetJsonSchemaResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxGetJsonSchema", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxGetJsonSchema", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxGetJsonSchema", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxGetJsonSchema", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_datastax_set_json_schema<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDatastaxSetJsonSchemaArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_datastax_set_json_schema(args.connection_id, args.namespace, args.collection, args.schema_json) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("datastaxSetJsonSchema", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDatastaxSetJsonSchemaResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDatastaxSetJsonSchemaResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("datastaxSetJsonSchema", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("datastaxSetJsonSchema", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("datastaxSetJsonSchema", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("datastaxSetJsonSchema", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
 }
 
 impl <H: NoSqlServiceSyncHandler> TProcessor for NoSqlServiceSyncProcessor<H> {
@@ -28069,6 +33809,147 @@ impl <H: NoSqlServiceSyncHandler> TProcessor for NoSqlServiceSyncProcessor<H> {
       "cassandraListNodes" => {
         self.process_cassandra_list_nodes(message_ident.sequence_number, i_prot, o_prot)
       },
+      "tursoListDatabases" => {
+        self.process_turso_list_databases(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoGetDatabaseInfo" => {
+        self.process_turso_get_database_info(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoCreateDatabase" => {
+        self.process_turso_create_database(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoDeleteDatabase" => {
+        self.process_turso_delete_database(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoListGroups" => {
+        self.process_turso_list_groups(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoCreateGroup" => {
+        self.process_turso_create_group(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoDeleteGroup" => {
+        self.process_turso_delete_group(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoListLocations" => {
+        self.process_turso_list_locations(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoListReplicas" => {
+        self.process_turso_list_replicas(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoAddReplica" => {
+        self.process_turso_add_replica(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoRemoveReplica" => {
+        self.process_turso_remove_replica(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoCreateBranch" => {
+        self.process_turso_create_branch(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoListBranches" => {
+        self.process_turso_list_branches(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoDeleteBranch" => {
+        self.process_turso_delete_branch(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoCreateToken" => {
+        self.process_turso_create_token(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoRevokeTokens" => {
+        self.process_turso_revoke_tokens(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoGetUsage" => {
+        self.process_turso_get_usage(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "tursoGetDatabaseUsage" => {
+        self.process_turso_get_database_usage(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaListTables" => {
+        self.process_scylla_list_tables(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaDescribeTable" => {
+        self.process_scylla_describe_table(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaCreateTable" => {
+        self.process_scylla_create_table(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaDeleteTable" => {
+        self.process_scylla_delete_table(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaGetItem" => {
+        self.process_scylla_get_item(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaPutItem" => {
+        self.process_scylla_put_item(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaUpdateItem" => {
+        self.process_scylla_update_item(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaDeleteItem" => {
+        self.process_scylla_delete_item(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaScan" => {
+        self.process_scylla_scan(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaQuery" => {
+        self.process_scylla_query(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaBatchWriteItems" => {
+        self.process_scylla_batch_write_items(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "scyllaBatchGetItems" => {
+        self.process_scylla_batch_get_items(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxListNamespaces" => {
+        self.process_datastax_list_namespaces(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxCreateNamespace" => {
+        self.process_datastax_create_namespace(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxDeleteNamespace" => {
+        self.process_datastax_delete_namespace(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxListCollections" => {
+        self.process_datastax_list_collections(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxCreateCollection" => {
+        self.process_datastax_create_collection(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxDeleteCollection" => {
+        self.process_datastax_delete_collection(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxSearchDocuments" => {
+        self.process_datastax_search_documents(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxCreateDocument" => {
+        self.process_datastax_create_document(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxGetDocument" => {
+        self.process_datastax_get_document(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxUpdateDocument" => {
+        self.process_datastax_update_document(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxPatchDocument" => {
+        self.process_datastax_patch_document(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxDeleteDocument" => {
+        self.process_datastax_delete_document(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxGetDocumentPath" => {
+        self.process_datastax_get_document_path(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxUpdateDocumentPath" => {
+        self.process_datastax_update_document_path(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxDeleteDocumentPath" => {
+        self.process_datastax_delete_document_path(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxGetJsonSchema" => {
+        self.process_datastax_get_json_schema(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "datastaxSetJsonSchema" => {
+        self.process_datastax_set_json_schema(message_ident.sequence_number, i_prot, o_prot)
+      },
       method => {
         Err(
           thrift::Error::Application(
@@ -28490,8 +34371,8 @@ impl NoSqlServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<NoSqlDriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_57 = NoSqlDriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_57);
+            let list_elem_61 = NoSqlDriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_61);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -29229,8 +35110,8 @@ impl NoSqlServiceListDatabasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_58 = i_prot.read_string()?;
-            val.push(list_elem_58);
+            let list_elem_62 = i_prot.read_string()?;
+            val.push(list_elem_62);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -29375,8 +35256,8 @@ impl NoSqlServiceListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<CollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_59 = CollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_59);
+            let list_elem_63 = CollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_63);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -30908,8 +36789,8 @@ impl NoSqlServiceGraphListLabelsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_60 = i_prot.read_string()?;
-            val.push(list_elem_60);
+            let list_elem_64 = i_prot.read_string()?;
+            val.push(list_elem_64);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -31043,8 +36924,8 @@ impl NoSqlServiceGraphListRelationshipTypesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_61 = i_prot.read_string()?;
-            val.push(list_elem_61);
+            let list_elem_65 = i_prot.read_string()?;
+            val.push(list_elem_65);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -31178,8 +37059,8 @@ impl NoSqlServiceGraphListPropertyKeysResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_62 = i_prot.read_string()?;
-            val.push(list_elem_62);
+            let list_elem_66 = i_prot.read_string()?;
+            val.push(list_elem_66);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -31380,8 +37261,8 @@ impl NoSqlServiceGraphCreateNodeArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_63 = i_prot.read_string()?;
-            val.push(list_elem_63);
+            let list_elem_67 = i_prot.read_string()?;
+            val.push(list_elem_67);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -32832,8 +38713,8 @@ impl NoSqlServiceVectorListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<VectorCollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_64 = VectorCollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_64);
+            let list_elem_68 = VectorCollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_68);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -34011,8 +39892,8 @@ impl NoSqlServiceVectorDeleteArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_65 = i_prot.read_string()?;
-            val.push(list_elem_65);
+            let list_elem_69 = i_prot.read_string()?;
+            val.push(list_elem_69);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -34701,8 +40582,8 @@ impl NoSqlServiceMongoGridFsListResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoGridFsFileInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_66 = MongoGridFsFileInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_66);
+            let list_elem_70 = MongoGridFsFileInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_70);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -35818,8 +41699,8 @@ impl NoSqlServiceMongoListIndexesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoIndexInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_67 = MongoIndexInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_67);
+            let list_elem_71 = MongoIndexInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_71);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -36958,9 +42839,9 @@ impl NoSqlServiceRedisXaddArgs {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_68 = i_prot.read_string()?;
-            let map_val_69 = i_prot.read_string()?;
-            val.insert(map_key_68, map_val_69);
+            let map_key_72 = i_prot.read_string()?;
+            let map_val_73 = i_prot.read_string()?;
+            val.insert(map_key_72, map_val_73);
           }
           i_prot.read_map_end()?;
           f_3 = Some(val);
@@ -37215,8 +43096,8 @@ impl NoSqlServiceRedisXrangeResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_70 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_70);
+            let list_elem_74 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_74);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -37350,8 +43231,8 @@ impl NoSqlServiceRedisXreadResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_71 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_71);
+            let list_elem_75 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_75);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -37633,8 +43514,8 @@ impl NoSqlServiceRedisXreadGroupResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_72 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_72);
+            let list_elem_76 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_76);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -37720,8 +43601,8 @@ impl NoSqlServiceRedisXackArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_73 = i_prot.read_string()?;
-            val.push(list_elem_73);
+            let list_elem_77 = i_prot.read_string()?;
+            val.push(list_elem_77);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -38281,8 +44162,8 @@ impl NoSqlServiceRedisEvalshaArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_74 = i_prot.read_string()?;
-            val.push(list_elem_74);
+            let list_elem_78 = i_prot.read_string()?;
+            val.push(list_elem_78);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -38291,8 +44172,8 @@ impl NoSqlServiceRedisEvalshaArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_75 = i_prot.read_string()?;
-            val.push(list_elem_75);
+            let list_elem_79 = i_prot.read_string()?;
+            val.push(list_elem_79);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -38544,8 +44425,8 @@ impl NoSqlServiceRedisZrangeWithScoresResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisScoredValue> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_76 = RedisScoredValue::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_76);
+            let list_elem_80 = RedisScoredValue::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_80);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -38734,8 +44615,8 @@ impl NoSqlServiceRedisZrangeByScoreResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisScoredValue> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_77 = RedisScoredValue::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_77);
+            let list_elem_81 = RedisScoredValue::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_81);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -38815,8 +44696,8 @@ impl NoSqlServiceRedisPfaddArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_78 = i_prot.read_string()?;
-            val.push(list_elem_78);
+            let list_elem_82 = i_prot.read_string()?;
+            val.push(list_elem_82);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -38966,8 +44847,8 @@ impl NoSqlServiceRedisPfcountArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_79 = i_prot.read_string()?;
-            val.push(list_elem_79);
+            let list_elem_83 = i_prot.read_string()?;
+            val.push(list_elem_83);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -39341,8 +45222,8 @@ impl NoSqlServiceRedisGeosearchResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisGeoResult> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_80 = RedisGeoResult::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_80);
+            let list_elem_84 = RedisGeoResult::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_84);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -40212,8 +46093,8 @@ impl NoSqlServiceNeo4jExecuteBatchArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jBatchQuery> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_81 = Neo4jBatchQuery::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_81);
+            let list_elem_85 = Neo4jBatchQuery::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_85);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -40418,8 +46299,8 @@ impl NoSqlServiceNeo4jListDatabasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_82 = i_prot.read_string()?;
-            val.push(list_elem_82);
+            let list_elem_86 = i_prot.read_string()?;
+            val.push(list_elem_86);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -40783,8 +46664,8 @@ impl NoSqlServiceNeo4jListIndexesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jIndexInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_83 = Neo4jIndexInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_83);
+            let list_elem_87 = Neo4jIndexInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_87);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -40872,8 +46753,8 @@ impl NoSqlServiceNeo4jCreateIndexArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_84 = i_prot.read_string()?;
-            val.push(list_elem_84);
+            let list_elem_88 = i_prot.read_string()?;
+            val.push(list_elem_88);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -41191,8 +47072,8 @@ impl NoSqlServiceNeo4jListConstraintsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jConstraintInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_85 = Neo4jConstraintInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_85);
+            let list_elem_89 = Neo4jConstraintInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_89);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -41280,8 +47161,8 @@ impl NoSqlServiceNeo4jCreateConstraintArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_86 = i_prot.read_string()?;
-            val.push(list_elem_86);
+            let list_elem_90 = i_prot.read_string()?;
+            val.push(list_elem_90);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -42029,8 +47910,8 @@ impl NoSqlServiceMilvusListPartitionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_87 = i_prot.read_string()?;
-            val.push(list_elem_87);
+            let list_elem_91 = i_prot.read_string()?;
+            val.push(list_elem_91);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -42362,8 +48243,8 @@ impl NoSqlServiceMilvusLoadPartitionsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_88 = i_prot.read_string()?;
-            val.push(list_elem_88);
+            let list_elem_92 = i_prot.read_string()?;
+            val.push(list_elem_92);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -42498,8 +48379,8 @@ impl NoSqlServiceMilvusReleasePartitionsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_89 = i_prot.read_string()?;
-            val.push(list_elem_89);
+            let list_elem_93 = i_prot.read_string()?;
+            val.push(list_elem_93);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -42994,8 +48875,8 @@ impl NoSqlServiceMilvusFlushArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_90 = i_prot.read_string()?;
-            val.push(list_elem_90);
+            let list_elem_94 = i_prot.read_string()?;
+            val.push(list_elem_94);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -43133,8 +49014,8 @@ impl NoSqlServiceMilvusQueryArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_91 = i_prot.read_string()?;
-            val.push(list_elem_91);
+            let list_elem_95 = i_prot.read_string()?;
+            val.push(list_elem_95);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -43306,8 +49187,8 @@ impl NoSqlServiceMilvusGetByIdsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_92 = i_prot.read_string()?;
-            val.push(list_elem_92);
+            let list_elem_96 = i_prot.read_string()?;
+            val.push(list_elem_96);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -43316,8 +49197,8 @@ impl NoSqlServiceMilvusGetByIdsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_93 = i_prot.read_string()?;
-            val.push(list_elem_93);
+            let list_elem_97 = i_prot.read_string()?;
+            val.push(list_elem_97);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -43819,8 +49700,8 @@ impl NoSqlServiceMilvusListAliasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_94 = i_prot.read_string()?;
-            val.push(list_elem_94);
+            let list_elem_98 = i_prot.read_string()?;
+            val.push(list_elem_98);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -44588,8 +50469,8 @@ impl NoSqlServiceQdrantRecommendArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_95 = i_prot.read_string()?;
-            val.push(list_elem_95);
+            let list_elem_99 = i_prot.read_string()?;
+            val.push(list_elem_99);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -44598,8 +50479,8 @@ impl NoSqlServiceQdrantRecommendArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_96 = i_prot.read_string()?;
-            val.push(list_elem_96);
+            let list_elem_100 = i_prot.read_string()?;
+            val.push(list_elem_100);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -44974,8 +50855,8 @@ impl NoSqlServiceQdrantListSnapshotsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<QdrantSnapshotInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_97 = QdrantSnapshotInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_97);
+            let list_elem_101 = QdrantSnapshotInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_101);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -45332,8 +51213,8 @@ impl NoSqlServiceQdrantGetPointsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_98 = i_prot.read_string()?;
-            val.push(list_elem_98);
+            let list_elem_102 = i_prot.read_string()?;
+            val.push(list_elem_102);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -45503,8 +51384,8 @@ impl NoSqlServiceCassandraExecuteBatchArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_99 = i_prot.read_string()?;
-            val.push(list_elem_99);
+            let list_elem_103 = i_prot.read_string()?;
+            val.push(list_elem_103);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -47213,8 +53094,8 @@ impl NoSqlServiceCassandraListNodesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<CassandraNodeInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_100 = CassandraNodeInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_100);
+            let list_elem_104 = CassandraNodeInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_104);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -47248,6 +53129,6639 @@ impl NoSqlServiceCassandraListNodesResult {
       o_prot.write_list_end()?;
       o_prot.write_field_end()?
     }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoListDatabasesArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoListDatabasesArgs {
+  connection_id: String,
+}
+
+impl NoSqlServiceTursoListDatabasesArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoListDatabasesArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoListDatabasesArgs.connection_id", &f_1)?;
+    let ret = NoSqlServiceTursoListDatabasesArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoListDatabases_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoListDatabasesResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoListDatabasesResult {
+  result_value: Option<Vec<TursoDatabaseInfo>>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoListDatabasesResult {
+  fn ok_or(self) -> thrift::Result<Vec<TursoDatabaseInfo>> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoListDatabases"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoListDatabasesResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<Vec<TursoDatabaseInfo>> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<TursoDatabaseInfo> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_105 = TursoDatabaseInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_105);
+          }
+          i_prot.read_list_end()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoListDatabasesResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoListDatabasesResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::List, 0))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, fld_var.len() as i32))?;
+      for e in fld_var {
+        e.write_to_out_protocol(o_prot)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoGetDatabaseInfoArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoGetDatabaseInfoArgs {
+  connection_id: String,
+  database: String,
+}
+
+impl NoSqlServiceTursoGetDatabaseInfoArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoGetDatabaseInfoArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoGetDatabaseInfoArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoGetDatabaseInfoArgs.database", &f_2)?;
+    let ret = NoSqlServiceTursoGetDatabaseInfoArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoGetDatabaseInfo_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoGetDatabaseInfoResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoGetDatabaseInfoResult {
+  result_value: Option<TursoDatabaseInfo>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoGetDatabaseInfoResult {
+  fn ok_or(self) -> thrift::Result<TursoDatabaseInfo> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoGetDatabaseInfo"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoGetDatabaseInfoResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<TursoDatabaseInfo> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = TursoDatabaseInfo::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoGetDatabaseInfoResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoGetDatabaseInfoResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoCreateDatabaseArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoCreateDatabaseArgs {
+  connection_id: String,
+  name: String,
+  group: String,
+  region: String,
+}
+
+impl NoSqlServiceTursoCreateDatabaseArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoCreateDatabaseArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoCreateDatabaseArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoCreateDatabaseArgs.name", &f_2)?;
+    verify_required_field_exists("NoSqlServiceTursoCreateDatabaseArgs.group", &f_3)?;
+    verify_required_field_exists("NoSqlServiceTursoCreateDatabaseArgs.region", &f_4)?;
+    let ret = NoSqlServiceTursoCreateDatabaseArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      group: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      region: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoCreateDatabase_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("name", TType::String, 2))?;
+    o_prot.write_string(&self.name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("group", TType::String, 3))?;
+    o_prot.write_string(&self.group)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("region", TType::String, 4))?;
+    o_prot.write_string(&self.region)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoCreateDatabaseResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoCreateDatabaseResult {
+  result_value: Option<TursoDatabaseInfo>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoCreateDatabaseResult {
+  fn ok_or(self) -> thrift::Result<TursoDatabaseInfo> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoCreateDatabase"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoCreateDatabaseResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<TursoDatabaseInfo> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = TursoDatabaseInfo::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoCreateDatabaseResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoCreateDatabaseResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoDeleteDatabaseArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoDeleteDatabaseArgs {
+  connection_id: String,
+  database: String,
+}
+
+impl NoSqlServiceTursoDeleteDatabaseArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoDeleteDatabaseArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoDeleteDatabaseArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoDeleteDatabaseArgs.database", &f_2)?;
+    let ret = NoSqlServiceTursoDeleteDatabaseArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoDeleteDatabase_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoDeleteDatabaseResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoDeleteDatabaseResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoDeleteDatabaseResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoDeleteDatabaseResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoDeleteDatabaseResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoDeleteDatabaseResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoListGroupsArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoListGroupsArgs {
+  connection_id: String,
+}
+
+impl NoSqlServiceTursoListGroupsArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoListGroupsArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoListGroupsArgs.connection_id", &f_1)?;
+    let ret = NoSqlServiceTursoListGroupsArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoListGroups_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoListGroupsResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoListGroupsResult {
+  result_value: Option<Vec<TursoGroupInfo>>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoListGroupsResult {
+  fn ok_or(self) -> thrift::Result<Vec<TursoGroupInfo>> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoListGroups"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoListGroupsResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<Vec<TursoGroupInfo>> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<TursoGroupInfo> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_106 = TursoGroupInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_106);
+          }
+          i_prot.read_list_end()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoListGroupsResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoListGroupsResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::List, 0))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, fld_var.len() as i32))?;
+      for e in fld_var {
+        e.write_to_out_protocol(o_prot)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoCreateGroupArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoCreateGroupArgs {
+  connection_id: String,
+  name: String,
+  primary_region: String,
+  replica_regions: Vec<String>,
+}
+
+impl NoSqlServiceTursoCreateGroupArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoCreateGroupArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<Vec<String>> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_107 = i_prot.read_string()?;
+            val.push(list_elem_107);
+          }
+          i_prot.read_list_end()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoCreateGroupArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoCreateGroupArgs.name", &f_2)?;
+    verify_required_field_exists("NoSqlServiceTursoCreateGroupArgs.primary_region", &f_3)?;
+    verify_required_field_exists("NoSqlServiceTursoCreateGroupArgs.replica_regions", &f_4)?;
+    let ret = NoSqlServiceTursoCreateGroupArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      primary_region: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      replica_regions: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoCreateGroup_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("name", TType::String, 2))?;
+    o_prot.write_string(&self.name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("primaryRegion", TType::String, 3))?;
+    o_prot.write_string(&self.primary_region)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("replicaRegions", TType::List, 4))?;
+    o_prot.write_list_begin(&TListIdentifier::new(TType::String, self.replica_regions.len() as i32))?;
+    for e in &self.replica_regions {
+      o_prot.write_string(e)?;
+    }
+    o_prot.write_list_end()?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoCreateGroupResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoCreateGroupResult {
+  result_value: Option<TursoGroupInfo>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoCreateGroupResult {
+  fn ok_or(self) -> thrift::Result<TursoGroupInfo> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoCreateGroup"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoCreateGroupResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<TursoGroupInfo> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = TursoGroupInfo::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoCreateGroupResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoCreateGroupResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoDeleteGroupArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoDeleteGroupArgs {
+  connection_id: String,
+  group: String,
+}
+
+impl NoSqlServiceTursoDeleteGroupArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoDeleteGroupArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoDeleteGroupArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoDeleteGroupArgs.group", &f_2)?;
+    let ret = NoSqlServiceTursoDeleteGroupArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      group: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoDeleteGroup_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("group", TType::String, 2))?;
+    o_prot.write_string(&self.group)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoDeleteGroupResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoDeleteGroupResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoDeleteGroupResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoDeleteGroupResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoDeleteGroupResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoDeleteGroupResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoListLocationsArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoListLocationsArgs {
+  connection_id: String,
+}
+
+impl NoSqlServiceTursoListLocationsArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoListLocationsArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoListLocationsArgs.connection_id", &f_1)?;
+    let ret = NoSqlServiceTursoListLocationsArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoListLocations_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoListLocationsResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoListLocationsResult {
+  result_value: Option<Vec<TursoLocationInfo>>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoListLocationsResult {
+  fn ok_or(self) -> thrift::Result<Vec<TursoLocationInfo>> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoListLocations"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoListLocationsResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<Vec<TursoLocationInfo>> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<TursoLocationInfo> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_108 = TursoLocationInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_108);
+          }
+          i_prot.read_list_end()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoListLocationsResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoListLocationsResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::List, 0))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, fld_var.len() as i32))?;
+      for e in fld_var {
+        e.write_to_out_protocol(o_prot)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoListReplicasArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoListReplicasArgs {
+  connection_id: String,
+  database: String,
+}
+
+impl NoSqlServiceTursoListReplicasArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoListReplicasArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoListReplicasArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoListReplicasArgs.database", &f_2)?;
+    let ret = NoSqlServiceTursoListReplicasArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoListReplicas_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoListReplicasResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoListReplicasResult {
+  result_value: Option<Vec<TursoReplicaInfo>>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoListReplicasResult {
+  fn ok_or(self) -> thrift::Result<Vec<TursoReplicaInfo>> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoListReplicas"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoListReplicasResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<Vec<TursoReplicaInfo>> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<TursoReplicaInfo> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_109 = TursoReplicaInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_109);
+          }
+          i_prot.read_list_end()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoListReplicasResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoListReplicasResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::List, 0))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, fld_var.len() as i32))?;
+      for e in fld_var {
+        e.write_to_out_protocol(o_prot)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoAddReplicaArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoAddReplicaArgs {
+  connection_id: String,
+  database: String,
+  region: String,
+}
+
+impl NoSqlServiceTursoAddReplicaArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoAddReplicaArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoAddReplicaArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoAddReplicaArgs.database", &f_2)?;
+    verify_required_field_exists("NoSqlServiceTursoAddReplicaArgs.region", &f_3)?;
+    let ret = NoSqlServiceTursoAddReplicaArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      region: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoAddReplica_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("region", TType::String, 3))?;
+    o_prot.write_string(&self.region)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoAddReplicaResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoAddReplicaResult {
+  result_value: Option<TursoReplicaInfo>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoAddReplicaResult {
+  fn ok_or(self) -> thrift::Result<TursoReplicaInfo> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoAddReplica"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoAddReplicaResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<TursoReplicaInfo> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = TursoReplicaInfo::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoAddReplicaResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoAddReplicaResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoRemoveReplicaArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoRemoveReplicaArgs {
+  connection_id: String,
+  database: String,
+  region: String,
+}
+
+impl NoSqlServiceTursoRemoveReplicaArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoRemoveReplicaArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoRemoveReplicaArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoRemoveReplicaArgs.database", &f_2)?;
+    verify_required_field_exists("NoSqlServiceTursoRemoveReplicaArgs.region", &f_3)?;
+    let ret = NoSqlServiceTursoRemoveReplicaArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      region: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoRemoveReplica_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("region", TType::String, 3))?;
+    o_prot.write_string(&self.region)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoRemoveReplicaResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoRemoveReplicaResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoRemoveReplicaResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoRemoveReplicaResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoRemoveReplicaResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoRemoveReplicaResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoCreateBranchArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoCreateBranchArgs {
+  connection_id: String,
+  database: String,
+  branch_name: String,
+}
+
+impl NoSqlServiceTursoCreateBranchArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoCreateBranchArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoCreateBranchArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoCreateBranchArgs.database", &f_2)?;
+    verify_required_field_exists("NoSqlServiceTursoCreateBranchArgs.branch_name", &f_3)?;
+    let ret = NoSqlServiceTursoCreateBranchArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      branch_name: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoCreateBranch_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("branchName", TType::String, 3))?;
+    o_prot.write_string(&self.branch_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoCreateBranchResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoCreateBranchResult {
+  result_value: Option<TursoBranchInfo>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoCreateBranchResult {
+  fn ok_or(self) -> thrift::Result<TursoBranchInfo> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoCreateBranch"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoCreateBranchResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<TursoBranchInfo> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = TursoBranchInfo::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoCreateBranchResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoCreateBranchResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoListBranchesArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoListBranchesArgs {
+  connection_id: String,
+  database: String,
+}
+
+impl NoSqlServiceTursoListBranchesArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoListBranchesArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoListBranchesArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoListBranchesArgs.database", &f_2)?;
+    let ret = NoSqlServiceTursoListBranchesArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoListBranches_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoListBranchesResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoListBranchesResult {
+  result_value: Option<Vec<TursoBranchInfo>>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoListBranchesResult {
+  fn ok_or(self) -> thrift::Result<Vec<TursoBranchInfo>> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoListBranches"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoListBranchesResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<Vec<TursoBranchInfo>> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<TursoBranchInfo> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_110 = TursoBranchInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_110);
+          }
+          i_prot.read_list_end()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoListBranchesResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoListBranchesResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::List, 0))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, fld_var.len() as i32))?;
+      for e in fld_var {
+        e.write_to_out_protocol(o_prot)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoDeleteBranchArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoDeleteBranchArgs {
+  connection_id: String,
+  database: String,
+  branch_name: String,
+}
+
+impl NoSqlServiceTursoDeleteBranchArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoDeleteBranchArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoDeleteBranchArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoDeleteBranchArgs.database", &f_2)?;
+    verify_required_field_exists("NoSqlServiceTursoDeleteBranchArgs.branch_name", &f_3)?;
+    let ret = NoSqlServiceTursoDeleteBranchArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      branch_name: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoDeleteBranch_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("branchName", TType::String, 3))?;
+    o_prot.write_string(&self.branch_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoDeleteBranchResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoDeleteBranchResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoDeleteBranchResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoDeleteBranchResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoDeleteBranchResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoDeleteBranchResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoCreateTokenArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoCreateTokenArgs {
+  connection_id: String,
+  database: String,
+  expiration: String,
+  authorization: String,
+}
+
+impl NoSqlServiceTursoCreateTokenArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoCreateTokenArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoCreateTokenArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoCreateTokenArgs.database", &f_2)?;
+    verify_required_field_exists("NoSqlServiceTursoCreateTokenArgs.expiration", &f_3)?;
+    verify_required_field_exists("NoSqlServiceTursoCreateTokenArgs.authorization", &f_4)?;
+    let ret = NoSqlServiceTursoCreateTokenArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      expiration: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      authorization: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoCreateToken_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("expiration", TType::String, 3))?;
+    o_prot.write_string(&self.expiration)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("authorization", TType::String, 4))?;
+    o_prot.write_string(&self.authorization)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoCreateTokenResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoCreateTokenResult {
+  result_value: Option<TursoTokenInfo>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoCreateTokenResult {
+  fn ok_or(self) -> thrift::Result<TursoTokenInfo> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoCreateToken"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoCreateTokenResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<TursoTokenInfo> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = TursoTokenInfo::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoCreateTokenResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoCreateTokenResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoRevokeTokensArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoRevokeTokensArgs {
+  connection_id: String,
+  database: String,
+}
+
+impl NoSqlServiceTursoRevokeTokensArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoRevokeTokensArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoRevokeTokensArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoRevokeTokensArgs.database", &f_2)?;
+    let ret = NoSqlServiceTursoRevokeTokensArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoRevokeTokens_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoRevokeTokensResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoRevokeTokensResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoRevokeTokensResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoRevokeTokensResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoRevokeTokensResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoRevokeTokensResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoGetUsageArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoGetUsageArgs {
+  connection_id: String,
+}
+
+impl NoSqlServiceTursoGetUsageArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoGetUsageArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoGetUsageArgs.connection_id", &f_1)?;
+    let ret = NoSqlServiceTursoGetUsageArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoGetUsage_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoGetUsageResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoGetUsageResult {
+  result_value: Option<TursoUsageInfo>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoGetUsageResult {
+  fn ok_or(self) -> thrift::Result<TursoUsageInfo> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoGetUsage"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoGetUsageResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<TursoUsageInfo> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = TursoUsageInfo::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoGetUsageResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoGetUsageResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoGetDatabaseUsageArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoGetDatabaseUsageArgs {
+  connection_id: String,
+  database: String,
+}
+
+impl NoSqlServiceTursoGetDatabaseUsageArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoGetDatabaseUsageArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceTursoGetDatabaseUsageArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceTursoGetDatabaseUsageArgs.database", &f_2)?;
+    let ret = NoSqlServiceTursoGetDatabaseUsageArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("tursoGetDatabaseUsage_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceTursoGetDatabaseUsageResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceTursoGetDatabaseUsageResult {
+  result_value: Option<TursoUsageInfo>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceTursoGetDatabaseUsageResult {
+  fn ok_or(self) -> thrift::Result<TursoUsageInfo> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceTursoGetDatabaseUsage"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceTursoGetDatabaseUsageResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<TursoUsageInfo> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = TursoUsageInfo::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceTursoGetDatabaseUsageResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceTursoGetDatabaseUsageResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaListTablesArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaListTablesArgs {
+  connection_id: String,
+}
+
+impl NoSqlServiceScyllaListTablesArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaListTablesArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaListTablesArgs.connection_id", &f_1)?;
+    let ret = NoSqlServiceScyllaListTablesArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaListTables_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaListTablesResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaListTablesResult {
+  result_value: Option<Vec<String>>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaListTablesResult {
+  fn ok_or(self) -> thrift::Result<Vec<String>> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceScyllaListTables"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaListTablesResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<Vec<String>> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_111 = i_prot.read_string()?;
+            val.push(list_elem_111);
+          }
+          i_prot.read_list_end()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaListTablesResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaListTablesResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::List, 0))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::String, fld_var.len() as i32))?;
+      for e in fld_var {
+        o_prot.write_string(e)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaDescribeTableArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaDescribeTableArgs {
+  connection_id: String,
+  table_name: String,
+}
+
+impl NoSqlServiceScyllaDescribeTableArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaDescribeTableArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaDescribeTableArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceScyllaDescribeTableArgs.table_name", &f_2)?;
+    let ret = NoSqlServiceScyllaDescribeTableArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      table_name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaDescribeTable_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableName", TType::String, 2))?;
+    o_prot.write_string(&self.table_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaDescribeTableResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaDescribeTableResult {
+  result_value: Option<ScyllaTableInfo>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaDescribeTableResult {
+  fn ok_or(self) -> thrift::Result<ScyllaTableInfo> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceScyllaDescribeTable"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaDescribeTableResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<ScyllaTableInfo> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = ScyllaTableInfo::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaDescribeTableResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaDescribeTableResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaCreateTableArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaCreateTableArgs {
+  connection_id: String,
+  table_name: String,
+  attributes: Vec<ScyllaAttributeDefinition>,
+  key_schema: Vec<ScyllaKeySchemaElement>,
+  options: JsonString,
+}
+
+impl NoSqlServiceScyllaCreateTableArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaCreateTableArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<Vec<ScyllaAttributeDefinition>> = None;
+    let mut f_4: Option<Vec<ScyllaKeySchemaElement>> = None;
+    let mut f_5: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<ScyllaAttributeDefinition> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_112 = ScyllaAttributeDefinition::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_112);
+          }
+          i_prot.read_list_end()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<ScyllaKeySchemaElement> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_113 = ScyllaKeySchemaElement::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_113);
+          }
+          i_prot.read_list_end()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaCreateTableArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceScyllaCreateTableArgs.table_name", &f_2)?;
+    verify_required_field_exists("NoSqlServiceScyllaCreateTableArgs.attributes", &f_3)?;
+    verify_required_field_exists("NoSqlServiceScyllaCreateTableArgs.key_schema", &f_4)?;
+    verify_required_field_exists("NoSqlServiceScyllaCreateTableArgs.options", &f_5)?;
+    let ret = NoSqlServiceScyllaCreateTableArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      table_name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      attributes: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      key_schema: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      options: f_5.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaCreateTable_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableName", TType::String, 2))?;
+    o_prot.write_string(&self.table_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("attributes", TType::List, 3))?;
+    o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, self.attributes.len() as i32))?;
+    for e in &self.attributes {
+      e.write_to_out_protocol(o_prot)?;
+    }
+    o_prot.write_list_end()?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("keySchema", TType::List, 4))?;
+    o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, self.key_schema.len() as i32))?;
+    for e in &self.key_schema {
+      e.write_to_out_protocol(o_prot)?;
+    }
+    o_prot.write_list_end()?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("options", TType::String, 5))?;
+    o_prot.write_string(&self.options)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaCreateTableResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaCreateTableResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaCreateTableResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaCreateTableResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaCreateTableResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaCreateTableResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaDeleteTableArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaDeleteTableArgs {
+  connection_id: String,
+  table_name: String,
+}
+
+impl NoSqlServiceScyllaDeleteTableArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaDeleteTableArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaDeleteTableArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceScyllaDeleteTableArgs.table_name", &f_2)?;
+    let ret = NoSqlServiceScyllaDeleteTableArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      table_name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaDeleteTable_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableName", TType::String, 2))?;
+    o_prot.write_string(&self.table_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaDeleteTableResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaDeleteTableResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaDeleteTableResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaDeleteTableResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaDeleteTableResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaDeleteTableResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaGetItemArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaGetItemArgs {
+  connection_id: String,
+  table_name: String,
+  key: JsonString,
+}
+
+impl NoSqlServiceScyllaGetItemArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaGetItemArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaGetItemArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceScyllaGetItemArgs.table_name", &f_2)?;
+    verify_required_field_exists("NoSqlServiceScyllaGetItemArgs.key", &f_3)?;
+    let ret = NoSqlServiceScyllaGetItemArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      table_name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      key: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaGetItem_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableName", TType::String, 2))?;
+    o_prot.write_string(&self.table_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("key", TType::String, 3))?;
+    o_prot.write_string(&self.key)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaGetItemResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaGetItemResult {
+  result_value: Option<JsonString>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaGetItemResult {
+  fn ok_or(self) -> thrift::Result<JsonString> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceScyllaGetItem"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaGetItemResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<JsonString> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = i_prot.read_string()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaGetItemResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaGetItemResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::String, 0))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaPutItemArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaPutItemArgs {
+  connection_id: String,
+  table_name: String,
+  item: JsonString,
+}
+
+impl NoSqlServiceScyllaPutItemArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaPutItemArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaPutItemArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceScyllaPutItemArgs.table_name", &f_2)?;
+    verify_required_field_exists("NoSqlServiceScyllaPutItemArgs.item", &f_3)?;
+    let ret = NoSqlServiceScyllaPutItemArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      table_name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      item: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaPutItem_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableName", TType::String, 2))?;
+    o_prot.write_string(&self.table_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("item", TType::String, 3))?;
+    o_prot.write_string(&self.item)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaPutItemResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaPutItemResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaPutItemResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaPutItemResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaPutItemResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaPutItemResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaUpdateItemArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaUpdateItemArgs {
+  connection_id: String,
+  table_name: String,
+  key: JsonString,
+  updates: JsonString,
+}
+
+impl NoSqlServiceScyllaUpdateItemArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaUpdateItemArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<JsonString> = None;
+    let mut f_4: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaUpdateItemArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceScyllaUpdateItemArgs.table_name", &f_2)?;
+    verify_required_field_exists("NoSqlServiceScyllaUpdateItemArgs.key", &f_3)?;
+    verify_required_field_exists("NoSqlServiceScyllaUpdateItemArgs.updates", &f_4)?;
+    let ret = NoSqlServiceScyllaUpdateItemArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      table_name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      key: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      updates: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaUpdateItem_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableName", TType::String, 2))?;
+    o_prot.write_string(&self.table_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("key", TType::String, 3))?;
+    o_prot.write_string(&self.key)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("updates", TType::String, 4))?;
+    o_prot.write_string(&self.updates)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaUpdateItemResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaUpdateItemResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaUpdateItemResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaUpdateItemResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaUpdateItemResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaUpdateItemResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaDeleteItemArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaDeleteItemArgs {
+  connection_id: String,
+  table_name: String,
+  key: JsonString,
+}
+
+impl NoSqlServiceScyllaDeleteItemArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaDeleteItemArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaDeleteItemArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceScyllaDeleteItemArgs.table_name", &f_2)?;
+    verify_required_field_exists("NoSqlServiceScyllaDeleteItemArgs.key", &f_3)?;
+    let ret = NoSqlServiceScyllaDeleteItemArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      table_name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      key: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaDeleteItem_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableName", TType::String, 2))?;
+    o_prot.write_string(&self.table_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("key", TType::String, 3))?;
+    o_prot.write_string(&self.key)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaDeleteItemResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaDeleteItemResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaDeleteItemResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaDeleteItemResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaDeleteItemResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaDeleteItemResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaScanArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaScanArgs {
+  connection_id: String,
+  table_name: String,
+  filter_expression: String,
+  expression_values: JsonString,
+  limit: i32,
+  start_key: String,
+}
+
+impl NoSqlServiceScyllaScanArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaScanArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<JsonString> = None;
+    let mut f_5: Option<i32> = None;
+    let mut f_6: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_i32()?;
+          f_5 = Some(val);
+        },
+        6 => {
+          let val = i_prot.read_string()?;
+          f_6 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaScanArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceScyllaScanArgs.table_name", &f_2)?;
+    verify_required_field_exists("NoSqlServiceScyllaScanArgs.filter_expression", &f_3)?;
+    verify_required_field_exists("NoSqlServiceScyllaScanArgs.expression_values", &f_4)?;
+    verify_required_field_exists("NoSqlServiceScyllaScanArgs.limit", &f_5)?;
+    verify_required_field_exists("NoSqlServiceScyllaScanArgs.start_key", &f_6)?;
+    let ret = NoSqlServiceScyllaScanArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      table_name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      filter_expression: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      expression_values: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      limit: f_5.expect("auto-generated code should have checked for presence of required fields"),
+      start_key: f_6.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaScan_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableName", TType::String, 2))?;
+    o_prot.write_string(&self.table_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("filterExpression", TType::String, 3))?;
+    o_prot.write_string(&self.filter_expression)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("expressionValues", TType::String, 4))?;
+    o_prot.write_string(&self.expression_values)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("limit", TType::I32, 5))?;
+    o_prot.write_i32(self.limit)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("startKey", TType::String, 6))?;
+    o_prot.write_string(&self.start_key)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaScanResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaScanResult {
+  result_value: Option<ScyllaScanResult>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaScanResult {
+  fn ok_or(self) -> thrift::Result<ScyllaScanResult> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceScyllaScan"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaScanResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<ScyllaScanResult> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = ScyllaScanResult::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaScanResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaScanResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaQueryArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaQueryArgs {
+  connection_id: String,
+  table_name: String,
+  key_condition_expression: String,
+  filter_expression: String,
+  expression_values: JsonString,
+  limit: i32,
+  start_key: String,
+}
+
+impl NoSqlServiceScyllaQueryArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaQueryArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    let mut f_5: Option<JsonString> = None;
+    let mut f_6: Option<i32> = None;
+    let mut f_7: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        6 => {
+          let val = i_prot.read_i32()?;
+          f_6 = Some(val);
+        },
+        7 => {
+          let val = i_prot.read_string()?;
+          f_7 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaQueryArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceScyllaQueryArgs.table_name", &f_2)?;
+    verify_required_field_exists("NoSqlServiceScyllaQueryArgs.key_condition_expression", &f_3)?;
+    verify_required_field_exists("NoSqlServiceScyllaQueryArgs.filter_expression", &f_4)?;
+    verify_required_field_exists("NoSqlServiceScyllaQueryArgs.expression_values", &f_5)?;
+    verify_required_field_exists("NoSqlServiceScyllaQueryArgs.limit", &f_6)?;
+    verify_required_field_exists("NoSqlServiceScyllaQueryArgs.start_key", &f_7)?;
+    let ret = NoSqlServiceScyllaQueryArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      table_name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      key_condition_expression: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      filter_expression: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      expression_values: f_5.expect("auto-generated code should have checked for presence of required fields"),
+      limit: f_6.expect("auto-generated code should have checked for presence of required fields"),
+      start_key: f_7.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaQuery_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("tableName", TType::String, 2))?;
+    o_prot.write_string(&self.table_name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("keyConditionExpression", TType::String, 3))?;
+    o_prot.write_string(&self.key_condition_expression)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("filterExpression", TType::String, 4))?;
+    o_prot.write_string(&self.filter_expression)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("expressionValues", TType::String, 5))?;
+    o_prot.write_string(&self.expression_values)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("limit", TType::I32, 6))?;
+    o_prot.write_i32(self.limit)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("startKey", TType::String, 7))?;
+    o_prot.write_string(&self.start_key)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaQueryResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaQueryResult {
+  result_value: Option<ScyllaQueryResult>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaQueryResult {
+  fn ok_or(self) -> thrift::Result<ScyllaQueryResult> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceScyllaQuery"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaQueryResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<ScyllaQueryResult> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = ScyllaQueryResult::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaQueryResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaQueryResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaBatchWriteItemsArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaBatchWriteItemsArgs {
+  connection_id: String,
+  request_items: JsonString,
+}
+
+impl NoSqlServiceScyllaBatchWriteItemsArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaBatchWriteItemsArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaBatchWriteItemsArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceScyllaBatchWriteItemsArgs.request_items", &f_2)?;
+    let ret = NoSqlServiceScyllaBatchWriteItemsArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      request_items: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaBatchWriteItems_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("requestItems", TType::String, 2))?;
+    o_prot.write_string(&self.request_items)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaBatchWriteItemsResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaBatchWriteItemsResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaBatchWriteItemsResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaBatchWriteItemsResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaBatchWriteItemsResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaBatchWriteItemsResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaBatchGetItemsArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaBatchGetItemsArgs {
+  connection_id: String,
+  request_items: JsonString,
+}
+
+impl NoSqlServiceScyllaBatchGetItemsArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaBatchGetItemsArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceScyllaBatchGetItemsArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceScyllaBatchGetItemsArgs.request_items", &f_2)?;
+    let ret = NoSqlServiceScyllaBatchGetItemsArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      request_items: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("scyllaBatchGetItems_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("requestItems", TType::String, 2))?;
+    o_prot.write_string(&self.request_items)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceScyllaBatchGetItemsResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceScyllaBatchGetItemsResult {
+  result_value: Option<JsonString>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceScyllaBatchGetItemsResult {
+  fn ok_or(self) -> thrift::Result<JsonString> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceScyllaBatchGetItems"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceScyllaBatchGetItemsResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<JsonString> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = i_prot.read_string()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceScyllaBatchGetItemsResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceScyllaBatchGetItemsResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::String, 0))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxListNamespacesArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxListNamespacesArgs {
+  connection_id: String,
+}
+
+impl NoSqlServiceDatastaxListNamespacesArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxListNamespacesArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxListNamespacesArgs.connection_id", &f_1)?;
+    let ret = NoSqlServiceDatastaxListNamespacesArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxListNamespaces_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxListNamespacesResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxListNamespacesResult {
+  result_value: Option<Vec<String>>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxListNamespacesResult {
+  fn ok_or(self) -> thrift::Result<Vec<String>> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceDatastaxListNamespaces"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxListNamespacesResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<Vec<String>> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_114 = i_prot.read_string()?;
+            val.push(list_elem_114);
+          }
+          i_prot.read_list_end()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxListNamespacesResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxListNamespacesResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::List, 0))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::String, fld_var.len() as i32))?;
+      for e in fld_var {
+        o_prot.write_string(e)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxCreateNamespaceArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxCreateNamespaceArgs {
+  connection_id: String,
+  namespace: String,
+}
+
+impl NoSqlServiceDatastaxCreateNamespaceArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxCreateNamespaceArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxCreateNamespaceArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxCreateNamespaceArgs.namespace", &f_2)?;
+    let ret = NoSqlServiceDatastaxCreateNamespaceArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxCreateNamespace_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxCreateNamespaceResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxCreateNamespaceResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxCreateNamespaceResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxCreateNamespaceResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxCreateNamespaceResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxCreateNamespaceResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxDeleteNamespaceArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxDeleteNamespaceArgs {
+  connection_id: String,
+  namespace: String,
+}
+
+impl NoSqlServiceDatastaxDeleteNamespaceArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxDeleteNamespaceArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteNamespaceArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteNamespaceArgs.namespace", &f_2)?;
+    let ret = NoSqlServiceDatastaxDeleteNamespaceArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxDeleteNamespace_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxDeleteNamespaceResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxDeleteNamespaceResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxDeleteNamespaceResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxDeleteNamespaceResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxDeleteNamespaceResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxDeleteNamespaceResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxListCollectionsArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxListCollectionsArgs {
+  connection_id: String,
+  namespace: String,
+}
+
+impl NoSqlServiceDatastaxListCollectionsArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxListCollectionsArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxListCollectionsArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxListCollectionsArgs.namespace", &f_2)?;
+    let ret = NoSqlServiceDatastaxListCollectionsArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxListCollections_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxListCollectionsResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxListCollectionsResult {
+  result_value: Option<Vec<DataStaxCollectionInfo>>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxListCollectionsResult {
+  fn ok_or(self) -> thrift::Result<Vec<DataStaxCollectionInfo>> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceDatastaxListCollections"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxListCollectionsResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<Vec<DataStaxCollectionInfo>> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<DataStaxCollectionInfo> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_115 = DataStaxCollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_115);
+          }
+          i_prot.read_list_end()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxListCollectionsResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxListCollectionsResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::List, 0))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, fld_var.len() as i32))?;
+      for e in fld_var {
+        e.write_to_out_protocol(o_prot)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxCreateCollectionArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxCreateCollectionArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+}
+
+impl NoSqlServiceDatastaxCreateCollectionArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxCreateCollectionArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxCreateCollectionArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxCreateCollectionArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxCreateCollectionArgs.collection", &f_3)?;
+    let ret = NoSqlServiceDatastaxCreateCollectionArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxCreateCollection_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxCreateCollectionResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxCreateCollectionResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxCreateCollectionResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxCreateCollectionResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxCreateCollectionResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxCreateCollectionResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxDeleteCollectionArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxDeleteCollectionArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+}
+
+impl NoSqlServiceDatastaxDeleteCollectionArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxDeleteCollectionArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteCollectionArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteCollectionArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteCollectionArgs.collection", &f_3)?;
+    let ret = NoSqlServiceDatastaxDeleteCollectionArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxDeleteCollection_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxDeleteCollectionResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxDeleteCollectionResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxDeleteCollectionResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxDeleteCollectionResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxDeleteCollectionResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxDeleteCollectionResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxSearchDocumentsArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxSearchDocumentsArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+  where_clause: String,
+  page_size: i32,
+  page_state: String,
+}
+
+impl NoSqlServiceDatastaxSearchDocumentsArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxSearchDocumentsArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    let mut f_5: Option<i32> = None;
+    let mut f_6: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_i32()?;
+          f_5 = Some(val);
+        },
+        6 => {
+          let val = i_prot.read_string()?;
+          f_6 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxSearchDocumentsArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxSearchDocumentsArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxSearchDocumentsArgs.collection", &f_3)?;
+    verify_required_field_exists("NoSqlServiceDatastaxSearchDocumentsArgs.where_clause", &f_4)?;
+    verify_required_field_exists("NoSqlServiceDatastaxSearchDocumentsArgs.page_size", &f_5)?;
+    verify_required_field_exists("NoSqlServiceDatastaxSearchDocumentsArgs.page_state", &f_6)?;
+    let ret = NoSqlServiceDatastaxSearchDocumentsArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      where_clause: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      page_size: f_5.expect("auto-generated code should have checked for presence of required fields"),
+      page_state: f_6.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxSearchDocuments_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("whereClause", TType::String, 4))?;
+    o_prot.write_string(&self.where_clause)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pageSize", TType::I32, 5))?;
+    o_prot.write_i32(self.page_size)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pageState", TType::String, 6))?;
+    o_prot.write_string(&self.page_state)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxSearchDocumentsResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxSearchDocumentsResult {
+  result_value: Option<DataStaxDocumentResult>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxSearchDocumentsResult {
+  fn ok_or(self) -> thrift::Result<DataStaxDocumentResult> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceDatastaxSearchDocuments"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxSearchDocumentsResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<DataStaxDocumentResult> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = DataStaxDocumentResult::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxSearchDocumentsResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxSearchDocumentsResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxCreateDocumentArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxCreateDocumentArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+  document_json: JsonString,
+}
+
+impl NoSqlServiceDatastaxCreateDocumentArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxCreateDocumentArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxCreateDocumentArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxCreateDocumentArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxCreateDocumentArgs.collection", &f_3)?;
+    verify_required_field_exists("NoSqlServiceDatastaxCreateDocumentArgs.document_json", &f_4)?;
+    let ret = NoSqlServiceDatastaxCreateDocumentArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      document_json: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxCreateDocument_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("documentJson", TType::String, 4))?;
+    o_prot.write_string(&self.document_json)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxCreateDocumentResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxCreateDocumentResult {
+  result_value: Option<String>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxCreateDocumentResult {
+  fn ok_or(self) -> thrift::Result<String> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceDatastaxCreateDocument"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxCreateDocumentResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<String> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = i_prot.read_string()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxCreateDocumentResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxCreateDocumentResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::String, 0))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxGetDocumentArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxGetDocumentArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+  document_id: String,
+}
+
+impl NoSqlServiceDatastaxGetDocumentArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxGetDocumentArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetDocumentArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetDocumentArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetDocumentArgs.collection", &f_3)?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetDocumentArgs.document_id", &f_4)?;
+    let ret = NoSqlServiceDatastaxGetDocumentArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      document_id: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxGetDocument_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("documentId", TType::String, 4))?;
+    o_prot.write_string(&self.document_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxGetDocumentResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxGetDocumentResult {
+  result_value: Option<JsonString>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxGetDocumentResult {
+  fn ok_or(self) -> thrift::Result<JsonString> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceDatastaxGetDocument"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxGetDocumentResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<JsonString> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = i_prot.read_string()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxGetDocumentResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxGetDocumentResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::String, 0))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxUpdateDocumentArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxUpdateDocumentArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+  document_id: String,
+  document_json: JsonString,
+}
+
+impl NoSqlServiceDatastaxUpdateDocumentArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxUpdateDocumentArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    let mut f_5: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxUpdateDocumentArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxUpdateDocumentArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxUpdateDocumentArgs.collection", &f_3)?;
+    verify_required_field_exists("NoSqlServiceDatastaxUpdateDocumentArgs.document_id", &f_4)?;
+    verify_required_field_exists("NoSqlServiceDatastaxUpdateDocumentArgs.document_json", &f_5)?;
+    let ret = NoSqlServiceDatastaxUpdateDocumentArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      document_id: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      document_json: f_5.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxUpdateDocument_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("documentId", TType::String, 4))?;
+    o_prot.write_string(&self.document_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("documentJson", TType::String, 5))?;
+    o_prot.write_string(&self.document_json)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxUpdateDocumentResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxUpdateDocumentResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxUpdateDocumentResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxUpdateDocumentResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxUpdateDocumentResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxUpdateDocumentResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxPatchDocumentArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxPatchDocumentArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+  document_id: String,
+  patch_json: JsonString,
+}
+
+impl NoSqlServiceDatastaxPatchDocumentArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxPatchDocumentArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    let mut f_5: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxPatchDocumentArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxPatchDocumentArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxPatchDocumentArgs.collection", &f_3)?;
+    verify_required_field_exists("NoSqlServiceDatastaxPatchDocumentArgs.document_id", &f_4)?;
+    verify_required_field_exists("NoSqlServiceDatastaxPatchDocumentArgs.patch_json", &f_5)?;
+    let ret = NoSqlServiceDatastaxPatchDocumentArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      document_id: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      patch_json: f_5.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxPatchDocument_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("documentId", TType::String, 4))?;
+    o_prot.write_string(&self.document_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("patchJson", TType::String, 5))?;
+    o_prot.write_string(&self.patch_json)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxPatchDocumentResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxPatchDocumentResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxPatchDocumentResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxPatchDocumentResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxPatchDocumentResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxPatchDocumentResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxDeleteDocumentArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxDeleteDocumentArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+  document_id: String,
+}
+
+impl NoSqlServiceDatastaxDeleteDocumentArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxDeleteDocumentArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteDocumentArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteDocumentArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteDocumentArgs.collection", &f_3)?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteDocumentArgs.document_id", &f_4)?;
+    let ret = NoSqlServiceDatastaxDeleteDocumentArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      document_id: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxDeleteDocument_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("documentId", TType::String, 4))?;
+    o_prot.write_string(&self.document_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxDeleteDocumentResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxDeleteDocumentResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxDeleteDocumentResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxDeleteDocumentResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxDeleteDocumentResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxDeleteDocumentResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxGetDocumentPathArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxGetDocumentPathArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+  document_id: String,
+  path: String,
+}
+
+impl NoSqlServiceDatastaxGetDocumentPathArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxGetDocumentPathArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    let mut f_5: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetDocumentPathArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetDocumentPathArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetDocumentPathArgs.collection", &f_3)?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetDocumentPathArgs.document_id", &f_4)?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetDocumentPathArgs.path", &f_5)?;
+    let ret = NoSqlServiceDatastaxGetDocumentPathArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      document_id: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      path: f_5.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxGetDocumentPath_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("documentId", TType::String, 4))?;
+    o_prot.write_string(&self.document_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("path", TType::String, 5))?;
+    o_prot.write_string(&self.path)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxGetDocumentPathResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxGetDocumentPathResult {
+  result_value: Option<JsonString>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxGetDocumentPathResult {
+  fn ok_or(self) -> thrift::Result<JsonString> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceDatastaxGetDocumentPath"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxGetDocumentPathResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<JsonString> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = i_prot.read_string()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxGetDocumentPathResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxGetDocumentPathResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::String, 0))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxUpdateDocumentPathArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxUpdateDocumentPathArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+  document_id: String,
+  path: String,
+  value_json: JsonString,
+}
+
+impl NoSqlServiceDatastaxUpdateDocumentPathArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxUpdateDocumentPathArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    let mut f_5: Option<String> = None;
+    let mut f_6: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        6 => {
+          let val = i_prot.read_string()?;
+          f_6 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxUpdateDocumentPathArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxUpdateDocumentPathArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxUpdateDocumentPathArgs.collection", &f_3)?;
+    verify_required_field_exists("NoSqlServiceDatastaxUpdateDocumentPathArgs.document_id", &f_4)?;
+    verify_required_field_exists("NoSqlServiceDatastaxUpdateDocumentPathArgs.path", &f_5)?;
+    verify_required_field_exists("NoSqlServiceDatastaxUpdateDocumentPathArgs.value_json", &f_6)?;
+    let ret = NoSqlServiceDatastaxUpdateDocumentPathArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      document_id: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      path: f_5.expect("auto-generated code should have checked for presence of required fields"),
+      value_json: f_6.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxUpdateDocumentPath_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("documentId", TType::String, 4))?;
+    o_prot.write_string(&self.document_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("path", TType::String, 5))?;
+    o_prot.write_string(&self.path)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("valueJson", TType::String, 6))?;
+    o_prot.write_string(&self.value_json)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxUpdateDocumentPathResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxUpdateDocumentPathResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxUpdateDocumentPathResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxUpdateDocumentPathResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxUpdateDocumentPathResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxUpdateDocumentPathResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxDeleteDocumentPathArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxDeleteDocumentPathArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+  document_id: String,
+  path: String,
+}
+
+impl NoSqlServiceDatastaxDeleteDocumentPathArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxDeleteDocumentPathArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<String> = None;
+    let mut f_5: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteDocumentPathArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteDocumentPathArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteDocumentPathArgs.collection", &f_3)?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteDocumentPathArgs.document_id", &f_4)?;
+    verify_required_field_exists("NoSqlServiceDatastaxDeleteDocumentPathArgs.path", &f_5)?;
+    let ret = NoSqlServiceDatastaxDeleteDocumentPathArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      document_id: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      path: f_5.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxDeleteDocumentPath_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("documentId", TType::String, 4))?;
+    o_prot.write_string(&self.document_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("path", TType::String, 5))?;
+    o_prot.write_string(&self.path)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxDeleteDocumentPathResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxDeleteDocumentPathResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxDeleteDocumentPathResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxDeleteDocumentPathResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxDeleteDocumentPathResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxDeleteDocumentPathResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxGetJsonSchemaArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxGetJsonSchemaArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+}
+
+impl NoSqlServiceDatastaxGetJsonSchemaArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxGetJsonSchemaArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetJsonSchemaArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetJsonSchemaArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxGetJsonSchemaArgs.collection", &f_3)?;
+    let ret = NoSqlServiceDatastaxGetJsonSchemaArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxGetJsonSchema_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxGetJsonSchemaResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxGetJsonSchemaResult {
+  result_value: Option<JsonString>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxGetJsonSchemaResult {
+  fn ok_or(self) -> thrift::Result<JsonString> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceDatastaxGetJsonSchema"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxGetJsonSchemaResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<JsonString> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = i_prot.read_string()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxGetJsonSchemaResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxGetJsonSchemaResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::String, 0))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxSetJsonSchemaArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxSetJsonSchemaArgs {
+  connection_id: String,
+  namespace: String,
+  collection: String,
+  schema_json: JsonString,
+}
+
+impl NoSqlServiceDatastaxSetJsonSchemaArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxSetJsonSchemaArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDatastaxSetJsonSchemaArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceDatastaxSetJsonSchemaArgs.namespace", &f_2)?;
+    verify_required_field_exists("NoSqlServiceDatastaxSetJsonSchemaArgs.collection", &f_3)?;
+    verify_required_field_exists("NoSqlServiceDatastaxSetJsonSchemaArgs.schema_json", &f_4)?;
+    let ret = NoSqlServiceDatastaxSetJsonSchemaArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      namespace: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      schema_json: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("datastaxSetJsonSchema_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("namespace", TType::String, 2))?;
+    o_prot.write_string(&self.namespace)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("schemaJson", TType::String, 4))?;
+    o_prot.write_string(&self.schema_json)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDatastaxSetJsonSchemaResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDatastaxSetJsonSchemaResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDatastaxSetJsonSchemaResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDatastaxSetJsonSchemaResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDatastaxSetJsonSchemaResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDatastaxSetJsonSchemaResult");
+    o_prot.write_struct_begin(&struct_ident)?;
     if let Some(ref fld_var) = self.error {
       o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
       fld_var.write_to_out_protocol(o_prot)?;

@@ -73,6 +73,12 @@
         <!-- Vector Database Plugins -->
         <module>dbear-milvus</module>
         <module>dbear-qdrant</module>
+        <!-- Distributed SQL Plugins -->
+        <module>dbear-turso</module>
+        <!-- ScyllaDB (Alternator API) -->
+        <module>dbear-scylladb</module>
+        <!-- DataStax Astra (Document API) -->
+        <module>dbear-datastax</module>
     </modules>
 
     <properties>

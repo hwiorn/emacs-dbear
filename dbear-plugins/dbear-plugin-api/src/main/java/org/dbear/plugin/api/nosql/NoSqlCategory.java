@@ -7,5 +7,6 @@ public enum NoSqlCategory {
     GRAPH,
     VECTOR,
     TIME_SERIES,
-    SEARCH
+    SEARCH,
+    DISTRIBUTED_SQL  // For Turso, PlanetScale, etc. - SQL databases with platform APIs
 }

@@ -79,12 +79,12 @@ JDBC connectivity via:
 
 ### 4. Plugin System (dbear-plugins)
 
-**55 plugins supporting 130+ SQL databases + 13 NoSQL databases** using DBeaver-style architecture.
+**58 plugins supporting 130+ SQL databases + 16 NoSQL databases** using DBeaver-style architecture.
 
 | Plugin Type | Count | Examples |
 |-------------|-------|----------|
 | **SQL Plugins** | 42 | PostgreSQL, MySQL, Oracle, SQL Server, SQLite |
-| **NoSQL Plugins** | 13 | MongoDB, Redis, Neo4j, Cassandra, Milvus |
+| **NoSQL Plugins** | 16 | MongoDB, Redis, Neo4j, Cassandra, Milvus, Turso, ScyllaDB, DataStax |
 
 **SQL Plugin Examples**:
 | Plugin | Drivers | Examples |
@@ -101,10 +101,13 @@ JDBC connectivity via:
 | mongodb | Document | mongodb-driver-sync 5.3.1 |
 | redis | Key-Value | jedis 5.2.0 |
 | neo4j | Graph | neo4j-java-driver 5.27.0 |
-| cassandra | Wide-Column | java-driver-core 4.18.1 |
+| cassandra | Wide-Column | java-driver-core 4.18.1 + AWS SigV4 auth |
 | milvus | Vector | milvus-sdk-java 2.4.8 |
+| turso | Distributed SQL | OkHttp 4.12.0 (Platform API) |
+| scylladb | Wide-Column | AWS SDK DynamoDB v2 (Alternator API) |
+| datastax | Document | Stargate SDK 2.3.7 (Document API) |
 
-**Build Status**: 55/55 plugins compile successfully (100%)
+**Build Status**: 58/58 plugins compile successfully (100%)
 
 > 📖 **Plugin Details**: See [docs/PLUGINS.md](docs/PLUGINS.md)
 
@@ -128,7 +131,7 @@ emacs-dbear/
 ├── dbear-jdbc/                  # Java bridge
 │   ├── pom.xml
 │   └── src/
-├── dbear-plugins/               # Database plugins (42 plugins)
+├── dbear-plugins/               # Database plugins (58 plugins: 42 SQL + 16 NoSQL)
 │   ├── pom.xml
 │   ├── dbear-plugin-api/        # Core plugin API
 │   ├── dbear-plugin-postgresql/
@@ -236,14 +239,15 @@ NoSQL databases require native protocol implementations and different query lang
 - [x] Plugin API interfaces (DocumentProvider, KeyValueProvider, GraphProvider, VectorProvider, WideColumnProvider)
 - [x] Emacs UI layer (dbear-nosql.el, dbear-nosql-browser.el, dbear-nosql-query.el, dbear-nosql-result.el)
 
-#### Phase 2: NoSQL Plugins (13 plugins implemented)
-- [x] **Document**: MongoDB (mongodb-driver-sync 5.3.1)
+#### Phase 2: NoSQL Plugins (16 plugins implemented)
+- [x] **Document**: MongoDB (mongodb-driver-sync 5.3.1), DataStax Astra (stargate-sdk 2.3.7)
 - [x] **Key-Value**: Redis (jedis 5.2.0), Valkey (valkey-java 5.3.0)
 - [x] **Key-Value (Redis-compatible)**: KeyDB, DragonflyDB, Garnet, Kvrocks (all using jedis 5.2.0)
 - [x] **Key-Value (Embedded)**: Hazelcast (hazelcast 5.5.0), Apache Ignite (ignite-core 2.16.0)
 - [x] **Graph**: Neo4j (neo4j-java-driver 5.27.0)
-- [x] **Wide-Column**: Cassandra (java-driver-core 4.18.1)
+- [x] **Wide-Column**: Cassandra (java-driver-core 4.18.1 + AWS SigV4), ScyllaDB (AWS DynamoDB SDK v2)
 - [x] **Vector**: Milvus (milvus-sdk-java 2.4.8), Qdrant (qdrant-client 1.12.0)
+- [x] **Distributed SQL**: Turso (OkHttp 4.12.0 Platform API)
 
 #### Phase 3: Java Bridge Implementation (Complete)
 - [x] NoSqlRequestHandler with all operation handlers
@@ -267,7 +271,10 @@ NoSQL databases require native protocol implementations and different query lang
   - Neo4j: Transactions, Batch Ops, Database Management, Indexes, Constraints, Query Explain/Profile
   - Milvus: Partitions, Collection Loading/Release, Flush, Query, Stats, Aliases
   - Qdrant: Payload Indexes, Scroll, Recommend, Snapshots, Count/Get Points
-  - Cassandra: Batch Ops, TTL, Lightweight Transactions, Prepared Statements, Paging, Tracing, Cluster Info
+  - Cassandra: Batch Ops, TTL, Lightweight Transactions, Prepared Statements, Paging, Tracing, Cluster Info, AWS SigV4 Auth
+  - Turso: Database/Group/Replica/Branch/Token Management, Usage Tracking (Platform API)
+  - ScyllaDB: DynamoDB-compatible operations via Alternator API (Table/Item/Query/Batch)
+  - DataStax: Document API operations (Namespace/Collection/Document/Schema Management)
 
 #### Phase 5: Query Language Support (Research Complete)
 - [x] **Cypher (Neo4j)**: Official LSP server available (`@neo4j-cypher/language-server`)
@@ -278,7 +285,7 @@ NoSQL databases require native protocol implementations and different query lang
   - VS Code extension has built-in autocompletion
   - Natural language → MQL via LangChain integration
 
-**Build Status**: All 13 NoSQL plugins compile successfully
+**Build Status**: All 16 NoSQL plugins compile successfully
 
 > 📖 **Details**: See [docs/NOSQL_PLAN.md](docs/NOSQL_PLAN.md)
 

@@ -15,9 +15,11 @@ import org.pf4j.Extension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.net.ssl.SSLContext;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.ByteBuffer;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.Base64;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,7 +42,8 @@ public class CassandraProvider implements CassandraExtendedProvider {
     @Override
     public List<MavenArtifact> getMavenArtifacts() {
         return List.of(
-            new MavenArtifact("org.apache.cassandra", "java-driver-core", "4.18.1")
+            new MavenArtifact("org.apache.cassandra", "java-driver-core", "4.18.1"),
+            new MavenArtifact("software.aws.mcs", "aws-sigv4-auth-cassandra-java-driver-plugin", "4.0.9")
         );
     }
     
@@ -68,7 +71,36 @@ public class CassandraProvider implements CassandraExtendedProvider {
                 .addContactPoint(new InetSocketAddress(host, port))
                 .withLocalDatacenter(properties != null ? properties.getOrDefault("datacenter", "datacenter1") : "datacenter1");
             
-            if (user != null && password != null) {
+            // Check if this is Amazon Keyspaces (requires SigV4 auth)
+            boolean useAwsSigV4 = properties != null && "true".equalsIgnoreCase(properties.get("aws_sigv4"));
+            
+            if (useAwsSigV4) {
+                // Amazon Keyspaces SigV4 authentication
+                String awsRegion = properties.getOrDefault("aws_region", "us-east-1");
+                
+                try {
+                    // Use reflection to avoid compile-time dependency
+                    Class<?> sigV4Class = Class.forName("software.aws.mcs.auth.SigV4AuthProvider");
+                    Object authProvider = sigV4Class.getConstructor(String.class).newInstance(awsRegion);
+                    builder.withAuthProvider((com.datastax.oss.driver.api.core.auth.AuthProvider) authProvider);
+                    
+                    log.info("Using AWS SigV4 authentication for region: {}", awsRegion);
+                } catch (ClassNotFoundException e) {
+                    throw new NoSqlException("AUTH_FAILED", 
+                        "AWS SigV4 auth plugin not available. Add aws-sigv4-auth-cassandra-java-driver-plugin dependency.");
+                } catch (Exception e) {
+                    throw new NoSqlException("AUTH_FAILED", "Failed to initialize AWS SigV4 auth: " + e.getMessage());
+                }
+                
+                // Amazon Keyspaces requires SSL - use default TLS context
+                try {
+                    SSLContext sslContext = SSLContext.getDefault();
+                    builder.withSslContext(sslContext);
+                } catch (NoSuchAlgorithmException e) {
+                    throw new NoSqlException("SSL_FAILED", "Failed to initialize SSL context: " + e.getMessage());
+                }
+            } else if (user != null && password != null) {
+                // Standard username/password authentication
                 builder.withAuthCredentials(user, password);
             }
             
@@ -84,6 +116,8 @@ public class CassandraProvider implements CassandraExtendedProvider {
             log.info("Connected to Cassandra at {}:{}", host, port);
             
             return new CassandraConnection(connectionId, getDriverId(), session);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to Cassandra: " + e.getMessage());
         }

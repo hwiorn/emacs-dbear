@@ -15,7 +15,8 @@ public enum NoSqlCategory implements org.apache.thrift.TEnum {
   GRAPH(4),
   VECTOR(5),
   TIME_SERIES(6),
-  SEARCH(7);
+  SEARCH(7),
+  DISTRIBUTED_SQL(8);
 
   private final int value;
 
@@ -52,6 +53,8 @@ public enum NoSqlCategory implements org.apache.thrift.TEnum {
         return TIME_SERIES;
       case 7:
         return SEARCH;
+      case 8:
+        return DISTRIBUTED_SQL;
       default:
         return null;
     }

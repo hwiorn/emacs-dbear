@@ -927,6 +927,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             case VECTOR -> org.dbear.thrift.NoSqlCategory.VECTOR;
             case TIME_SERIES -> org.dbear.thrift.NoSqlCategory.TIME_SERIES;
             case SEARCH -> org.dbear.thrift.NoSqlCategory.SEARCH;
+            case DISTRIBUTED_SQL -> org.dbear.thrift.NoSqlCategory.DISTRIBUTED_SQL;
         };
     }
     
@@ -3351,6 +3352,1053 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             
             return result;
             
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    // ========================================================================
+    // Turso/LibSQL-specific operations
+    // ========================================================================
+    
+    private org.dbear.plugin.api.nosql.turso.TursoProvider getTursoProvider(String connectionId) 
+            throws DBearException {
+        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        if (provider == null) {
+            throw createException("INVALID_CONNECTION", "Connection not found");
+        }
+        if (!(provider instanceof org.dbear.plugin.api.nosql.turso.TursoProvider)) {
+            throw createException("INVALID_PROVIDER", "Connection is not a Turso connection");
+        }
+        return (org.dbear.plugin.api.nosql.turso.TursoProvider) provider;
+    }
+    
+    @Override
+    public java.util.List<org.dbear.thrift.TursoDatabaseInfo> tursoListDatabases(String connectionId) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.List<org.dbear.plugin.api.nosql.turso.TursoDatabaseInfo> databases = 
+                getTursoProvider(connectionId).listDatabases(conn);
+            
+            return databases.stream()
+                .map(this::convertTursoDatabaseInfo)
+                .collect(java.util.stream.Collectors.toList());
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.TursoDatabaseInfo tursoGetDatabaseInfo(String connectionId, String database) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.turso.TursoDatabaseInfo dbInfo = 
+                getTursoProvider(connectionId).getDatabaseInfo(conn, database);
+            
+            return convertTursoDatabaseInfo(dbInfo);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.TursoDatabaseInfo tursoCreateDatabase(String connectionId, String name, 
+            String group, String region) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.turso.TursoDatabaseInfo dbInfo = 
+                getTursoProvider(connectionId).createDatabase(conn, name, group, region);
+            
+            return convertTursoDatabaseInfo(dbInfo);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void tursoDeleteDatabase(String connectionId, String database) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            getTursoProvider(connectionId).deleteDatabase(conn, database);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<org.dbear.thrift.TursoGroupInfo> tursoListGroups(String connectionId) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.List<org.dbear.plugin.api.nosql.turso.TursoGroupInfo> groups = 
+                getTursoProvider(connectionId).listGroups(conn);
+            
+            return groups.stream()
+                .map(this::convertTursoGroupInfo)
+                .collect(java.util.stream.Collectors.toList());
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.TursoGroupInfo tursoCreateGroup(String connectionId, String name, 
+            String primaryRegion, java.util.List<String> replicaRegions) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.turso.TursoGroupInfo groupInfo = 
+                getTursoProvider(connectionId).createGroup(conn, name, primaryRegion, replicaRegions);
+            
+            return convertTursoGroupInfo(groupInfo);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void tursoDeleteGroup(String connectionId, String group) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            getTursoProvider(connectionId).deleteGroup(conn, group);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<org.dbear.thrift.TursoLocationInfo> tursoListLocations(String connectionId) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.List<org.dbear.plugin.api.nosql.turso.TursoLocationInfo> locations = 
+                getTursoProvider(connectionId).listLocations(conn);
+            
+            return locations.stream()
+                .map(loc -> {
+                    org.dbear.thrift.TursoLocationInfo info = new org.dbear.thrift.TursoLocationInfo();
+                    info.setCode(loc.code());
+                    info.setDescription(loc.description());
+                    return info;
+                })
+                .collect(java.util.stream.Collectors.toList());
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<org.dbear.thrift.TursoReplicaInfo> tursoListReplicas(String connectionId, 
+            String database) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.List<org.dbear.plugin.api.nosql.turso.TursoReplicaInfo> replicas = 
+                getTursoProvider(connectionId).listReplicas(conn, database);
+            
+            return replicas.stream()
+                .map(this::convertTursoReplicaInfo)
+                .collect(java.util.stream.Collectors.toList());
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.TursoReplicaInfo tursoAddReplica(String connectionId, String database, 
+            String region) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.turso.TursoReplicaInfo replicaInfo = 
+                getTursoProvider(connectionId).addReplica(conn, database, region);
+            
+            return convertTursoReplicaInfo(replicaInfo);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void tursoRemoveReplica(String connectionId, String database, String region) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            getTursoProvider(connectionId).removeReplica(conn, database, region);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.TursoBranchInfo tursoCreateBranch(String connectionId, String database, 
+            String branchName) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.turso.TursoBranchInfo branchInfo = 
+                getTursoProvider(connectionId).createBranch(conn, database, branchName);
+            
+            return convertTursoBranchInfo(branchInfo);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<org.dbear.thrift.TursoBranchInfo> tursoListBranches(String connectionId, 
+            String database) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.List<org.dbear.plugin.api.nosql.turso.TursoBranchInfo> branches = 
+                getTursoProvider(connectionId).listBranches(conn, database);
+            
+            return branches.stream()
+                .map(this::convertTursoBranchInfo)
+                .collect(java.util.stream.Collectors.toList());
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void tursoDeleteBranch(String connectionId, String database, String branchName) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            getTursoProvider(connectionId).deleteBranch(conn, database, branchName);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.TursoTokenInfo tursoCreateToken(String connectionId, String database, 
+            String expiration, String authorization) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.turso.TursoTokenInfo tokenInfo = 
+                getTursoProvider(connectionId).createToken(conn, database, expiration, authorization);
+            
+            org.dbear.thrift.TursoTokenInfo result = new org.dbear.thrift.TursoTokenInfo();
+            result.setJwt(tokenInfo.jwt());
+            if (tokenInfo.expiresAt() != null) {
+                result.setExpiresAt(tokenInfo.expiresAt());
+            }
+            return result;
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void tursoRevokeTokens(String connectionId, String database) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            getTursoProvider(connectionId).revokeTokens(conn, database);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.TursoUsageInfo tursoGetUsage(String connectionId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.turso.TursoUsageInfo usageInfo = 
+                getTursoProvider(connectionId).getUsage(conn);
+            
+            return convertTursoUsageInfo(usageInfo);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.TursoUsageInfo tursoGetDatabaseUsage(String connectionId, String database) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.turso.TursoUsageInfo usageInfo = 
+                getTursoProvider(connectionId).getDatabaseUsage(conn, database);
+            
+            return convertTursoUsageInfo(usageInfo);
+                
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    private org.dbear.thrift.TursoDatabaseInfo convertTursoDatabaseInfo(
+            org.dbear.plugin.api.nosql.turso.TursoDatabaseInfo db) {
+        org.dbear.thrift.TursoDatabaseInfo info = new org.dbear.thrift.TursoDatabaseInfo();
+        info.setName(db.name());
+        info.setDbId(db.dbId());
+        info.setHostname(db.hostname());
+        if (db.group() != null) info.setGroup(db.group());
+        if (db.primaryRegion() != null) info.setPrimaryRegion(db.primaryRegion());
+        if (db.regions() != null) info.setRegions(db.regions());
+        if (db.type() != null) info.setDbType(db.type());
+        if (db.version() != null) info.setVersion(db.version());
+        info.setSleeping(db.sleeping());
+        info.setBlocked(db.blocked());
+        info.setSizeBytes(db.sizeBytes());
+        return info;
+    }
+    
+    private org.dbear.thrift.TursoGroupInfo convertTursoGroupInfo(
+            org.dbear.plugin.api.nosql.turso.TursoGroupInfo group) {
+        org.dbear.thrift.TursoGroupInfo info = new org.dbear.thrift.TursoGroupInfo();
+        info.setName(group.name());
+        info.setUuid(group.uuid());
+        info.setPrimaryRegion(group.primaryRegion());
+        if (group.locations() != null) info.setLocations(group.locations());
+        info.setArchived(group.archived());
+        if (group.version() != null) info.setVersion(group.version());
+        return info;
+    }
+    
+    private org.dbear.thrift.TursoReplicaInfo convertTursoReplicaInfo(
+            org.dbear.plugin.api.nosql.turso.TursoReplicaInfo replica) {
+        org.dbear.thrift.TursoReplicaInfo info = new org.dbear.thrift.TursoReplicaInfo();
+        info.setRegion(replica.region());
+        info.setHostname(replica.hostname());
+        info.setStatus(replica.status());
+        info.setLagBytes(replica.lagBytes());
+        info.setLagMs(replica.lagMs());
+        return info;
+    }
+    
+    private org.dbear.thrift.TursoBranchInfo convertTursoBranchInfo(
+            org.dbear.plugin.api.nosql.turso.TursoBranchInfo branch) {
+        org.dbear.thrift.TursoBranchInfo info = new org.dbear.thrift.TursoBranchInfo();
+        info.setName(branch.name());
+        info.setParentDatabase(branch.parentDatabase());
+        if (branch.createdAt() != null) info.setCreatedAt(branch.createdAt());
+        return info;
+    }
+    
+    private org.dbear.thrift.TursoUsageInfo convertTursoUsageInfo(
+            org.dbear.plugin.api.nosql.turso.TursoUsageInfo usage) {
+        org.dbear.thrift.TursoUsageInfo info = new org.dbear.thrift.TursoUsageInfo();
+        if (usage.organization() != null) info.setOrganization(usage.organization());
+        if (usage.database() != null) info.setDatabase(usage.database());
+        info.setRowsRead(usage.rowsRead());
+        info.setRowsWritten(usage.rowsWritten());
+        info.setStorageBytes(usage.storageBytes());
+        info.setBytesSynced(usage.bytesSynced());
+        if (usage.periodStart() != null) info.setPeriodStart(usage.periodStart());
+        if (usage.periodEnd() != null) info.setPeriodEnd(usage.periodEnd());
+        return info;
+    }
+    
+    private org.dbear.plugin.api.nosql.scylladb.ScyllaDbProvider getScyllaDbProvider(String connectionId) 
+            throws DBearException {
+        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        if (provider == null) {
+            throw createException("INVALID_CONNECTION", "Connection not found");
+        }
+        if (!(provider instanceof org.dbear.plugin.api.nosql.scylladb.ScyllaDbProvider)) {
+            throw createException("INVALID_PROVIDER", "Connection is not a ScyllaDB connection");
+        }
+        return (org.dbear.plugin.api.nosql.scylladb.ScyllaDbProvider) provider;
+    }
+    
+    @Override
+    public java.util.List<String> scyllaListTables(String connectionId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            return getScyllaDbProvider(connectionId).listTables(conn);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.ScyllaTableInfo scyllaDescribeTable(String connectionId, String tableName) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.scylladb.ScyllaTableInfo tableInfo = 
+                getScyllaDbProvider(connectionId).describeTable(conn, tableName);
+            
+            return convertScyllaTableInfo(tableInfo);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void scyllaCreateTable(String connectionId, String tableName,
+            java.util.List<org.dbear.thrift.ScyllaAttributeDefinition> attributes,
+            java.util.List<org.dbear.thrift.ScyllaKeySchemaElement> keySchema,
+            String options) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.List<org.dbear.plugin.api.nosql.scylladb.ScyllaAttributeDefinition> attrs = 
+                attributes.stream()
+                    .map(a -> new org.dbear.plugin.api.nosql.scylladb.ScyllaAttributeDefinition(
+                        a.getAttributeName(), a.getAttributeType()))
+                    .collect(java.util.stream.Collectors.toList());
+            
+            java.util.List<org.dbear.plugin.api.nosql.scylladb.ScyllaKeySchemaElement> keys = 
+                keySchema.stream()
+                    .map(k -> new org.dbear.plugin.api.nosql.scylladb.ScyllaKeySchemaElement(
+                        k.getAttributeName(), k.getKeyType()))
+                    .collect(java.util.stream.Collectors.toList());
+            
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> optionsMap = options != null && !options.isEmpty() 
+                ? objectMapper.readValue(options, java.util.Map.class) 
+                : new java.util.HashMap<>();
+            
+            getScyllaDbProvider(connectionId).createTable(conn, tableName, attrs, keys, optionsMap);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("CREATE_TABLE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void scyllaDeleteTable(String connectionId, String tableName) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            getScyllaDbProvider(connectionId).deleteTable(conn, tableName);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String scyllaGetItem(String connectionId, String tableName, String key) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> keyMap = objectMapper.readValue(key, java.util.Map.class);
+            
+            java.util.Map<String, Object> item = getScyllaDbProvider(connectionId).getItem(conn, tableName, keyMap);
+            return objectMapper.writeValueAsString(item);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("GET_ITEM_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void scyllaPutItem(String connectionId, String tableName, String item) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> itemMap = objectMapper.readValue(item, java.util.Map.class);
+            
+            getScyllaDbProvider(connectionId).putItem(conn, tableName, itemMap);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("PUT_ITEM_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void scyllaUpdateItem(String connectionId, String tableName, String key, String updates) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> keyMap = objectMapper.readValue(key, java.util.Map.class);
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> updatesMap = objectMapper.readValue(updates, java.util.Map.class);
+            
+            getScyllaDbProvider(connectionId).updateItem(conn, tableName, keyMap, updatesMap);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("UPDATE_ITEM_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void scyllaDeleteItem(String connectionId, String tableName, String key) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> keyMap = objectMapper.readValue(key, java.util.Map.class);
+            
+            getScyllaDbProvider(connectionId).deleteItem(conn, tableName, keyMap);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("DELETE_ITEM_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.ScyllaScanResult scyllaScan(String connectionId, String tableName,
+            String filterExpression, String expressionValues, int limit, String startKey) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> exprValues = expressionValues != null && !expressionValues.isEmpty()
+                ? objectMapper.readValue(expressionValues, java.util.Map.class)
+                : null;
+            
+            org.dbear.plugin.api.nosql.scylladb.ScyllaScanResult result = 
+                getScyllaDbProvider(connectionId).scan(conn, tableName, filterExpression, exprValues, limit, startKey);
+            
+            org.dbear.thrift.ScyllaScanResult thriftResult = new org.dbear.thrift.ScyllaScanResult();
+            thriftResult.setItems(objectMapper.writeValueAsString(result.items()));
+            thriftResult.setCount(result.count());
+            thriftResult.setScannedCount(result.scannedCount());
+            if (result.lastEvaluatedKey() != null) {
+                thriftResult.setLastEvaluatedKey(result.lastEvaluatedKey());
+            }
+            return thriftResult;
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("SCAN_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.ScyllaQueryResult scyllaQuery(String connectionId, String tableName,
+            String keyConditionExpression, String filterExpression, String expressionValues, 
+            int limit, String startKey) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> exprValues = expressionValues != null && !expressionValues.isEmpty()
+                ? objectMapper.readValue(expressionValues, java.util.Map.class)
+                : null;
+            
+            org.dbear.plugin.api.nosql.scylladb.ScyllaQueryResult result = 
+                getScyllaDbProvider(connectionId).query(conn, tableName, keyConditionExpression, 
+                    filterExpression, exprValues, limit, startKey);
+            
+            org.dbear.thrift.ScyllaQueryResult thriftResult = new org.dbear.thrift.ScyllaQueryResult();
+            thriftResult.setItems(objectMapper.writeValueAsString(result.items()));
+            thriftResult.setCount(result.count());
+            thriftResult.setScannedCount(result.scannedCount());
+            if (result.lastEvaluatedKey() != null) {
+                thriftResult.setLastEvaluatedKey(result.lastEvaluatedKey());
+            }
+            return thriftResult;
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("QUERY_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void scyllaBatchWriteItems(String connectionId, String requestItems) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, java.util.List<java.util.Map<String, Object>>> rawItems = 
+                objectMapper.readValue(requestItems, java.util.Map.class);
+            
+            java.util.Map<String, java.util.List<org.dbear.plugin.api.nosql.scylladb.ScyllaBatchWriteRequest>> items = 
+                new java.util.HashMap<>();
+            
+            for (java.util.Map.Entry<String, java.util.List<java.util.Map<String, Object>>> entry : rawItems.entrySet()) {
+                java.util.List<org.dbear.plugin.api.nosql.scylladb.ScyllaBatchWriteRequest> requests = 
+                    entry.getValue().stream()
+                        .map(m -> {
+                            String op = (String) m.get("operation");
+                            @SuppressWarnings("unchecked")
+                            java.util.Map<String, Object> item = (java.util.Map<String, Object>) m.get("item");
+                            @SuppressWarnings("unchecked")
+                            java.util.Map<String, Object> key = (java.util.Map<String, Object>) m.get("key");
+                            return new org.dbear.plugin.api.nosql.scylladb.ScyllaBatchWriteRequest(op, item, key);
+                        })
+                        .collect(java.util.stream.Collectors.toList());
+                items.put(entry.getKey(), requests);
+            }
+            
+            getScyllaDbProvider(connectionId).batchWriteItems(conn, items);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("BATCH_WRITE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public String scyllaBatchGetItems(String connectionId, String requestItems) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, java.util.Map<String, Object>> rawItems = 
+                objectMapper.readValue(requestItems, java.util.Map.class);
+            
+            java.util.Map<String, org.dbear.plugin.api.nosql.scylladb.ScyllaBatchGetRequest> items = 
+                new java.util.HashMap<>();
+            
+            for (java.util.Map.Entry<String, java.util.Map<String, Object>> entry : rawItems.entrySet()) {
+                @SuppressWarnings("unchecked")
+                java.util.List<java.util.Map<String, Object>> keys = 
+                    (java.util.List<java.util.Map<String, Object>>) entry.getValue().get("keys");
+                @SuppressWarnings("unchecked")
+                java.util.List<String> projection = 
+                    (java.util.List<String>) entry.getValue().get("projectionExpression");
+                items.put(entry.getKey(), 
+                    new org.dbear.plugin.api.nosql.scylladb.ScyllaBatchGetRequest(keys, projection));
+            }
+            
+            java.util.Map<String, java.util.List<java.util.Map<String, Object>>> result = 
+                getScyllaDbProvider(connectionId).batchGetItems(conn, items);
+            
+            return objectMapper.writeValueAsString(result);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("BATCH_GET_FAILED", e.getMessage());
+        }
+    }
+    
+    private org.dbear.thrift.ScyllaTableInfo convertScyllaTableInfo(
+            org.dbear.plugin.api.nosql.scylladb.ScyllaTableInfo table) {
+        org.dbear.thrift.ScyllaTableInfo info = new org.dbear.thrift.ScyllaTableInfo();
+        info.setTableName(table.tableName());
+        info.setTableStatus(table.tableStatus());
+        
+        java.util.List<org.dbear.thrift.ScyllaAttributeDefinition> attrs = 
+            table.attributeDefinitions().stream()
+                .map(a -> {
+                    org.dbear.thrift.ScyllaAttributeDefinition attr = new org.dbear.thrift.ScyllaAttributeDefinition();
+                    attr.setAttributeName(a.attributeName());
+                    attr.setAttributeType(a.attributeType());
+                    return attr;
+                })
+                .collect(java.util.stream.Collectors.toList());
+        info.setAttributeDefinitions(attrs);
+        
+        java.util.List<org.dbear.thrift.ScyllaKeySchemaElement> keys = 
+            table.keySchema().stream()
+                .map(k -> {
+                    org.dbear.thrift.ScyllaKeySchemaElement key = new org.dbear.thrift.ScyllaKeySchemaElement();
+                    key.setAttributeName(k.attributeName());
+                    key.setKeyType(k.keyType());
+                    return key;
+                })
+                .collect(java.util.stream.Collectors.toList());
+        info.setKeySchema(keys);
+        
+        info.setItemCount(table.itemCount());
+        info.setTableSizeBytes(table.tableSizeBytes());
+        if (table.creationDateTime() != null) {
+            info.setCreationDateTime(table.creationDateTime());
+        }
+        
+        return info;
+    }
+    
+    private org.dbear.plugin.api.nosql.datastax.DataStaxProvider getDataStaxProvider(String connectionId) 
+            throws DBearException {
+        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        if (provider == null) {
+            throw createException("INVALID_CONNECTION", "Connection not found");
+        }
+        if (!(provider instanceof org.dbear.plugin.api.nosql.datastax.DataStaxProvider)) {
+            throw createException("INVALID_PROVIDER", "Connection is not a DataStax connection");
+        }
+        return (org.dbear.plugin.api.nosql.datastax.DataStaxProvider) provider;
+    }
+    
+    @Override
+    public java.util.List<String> datastaxListNamespaces(String connectionId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            return getDataStaxProvider(connectionId).listNamespaces(conn);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void datastaxCreateNamespace(String connectionId, String namespace) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            getDataStaxProvider(connectionId).createNamespace(conn, namespace);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void datastaxDeleteNamespace(String connectionId, String namespace) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            getDataStaxProvider(connectionId).deleteNamespace(conn, namespace);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<org.dbear.thrift.DataStaxCollectionInfo> datastaxListCollections(
+            String connectionId, String namespace) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.List<org.dbear.plugin.api.nosql.datastax.DataStaxCollectionInfo> collections = 
+                getDataStaxProvider(connectionId).listCollections(conn, namespace);
+            
+            return collections.stream()
+                .map(c -> {
+                    org.dbear.thrift.DataStaxCollectionInfo info = new org.dbear.thrift.DataStaxCollectionInfo();
+                    info.setName(c.name());
+                    info.setUpgradeAvailable(c.upgradeAvailable());
+                    if (c.upgradeType() != null) {
+                        info.setUpgradeType(c.upgradeType());
+                    }
+                    return info;
+                })
+                .collect(java.util.stream.Collectors.toList());
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void datastaxCreateCollection(String connectionId, String namespace, String collection) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            getDataStaxProvider(connectionId).createCollection(conn, namespace, collection);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void datastaxDeleteCollection(String connectionId, String namespace, String collection) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            getDataStaxProvider(connectionId).deleteCollection(conn, namespace, collection);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.DataStaxDocumentResult datastaxSearchDocuments(String connectionId, 
+            String namespace, String collection, String whereClause, int pageSize, String pageState) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.datastax.DataStaxDocumentResult result = 
+                getDataStaxProvider(connectionId).searchDocuments(conn, namespace, collection, 
+                    whereClause, pageSize, pageState);
+            
+            org.dbear.thrift.DataStaxDocumentResult thriftResult = new org.dbear.thrift.DataStaxDocumentResult();
+            thriftResult.setDocuments(objectMapper.writeValueAsString(result.documents()));
+            if (result.pageState() != null) {
+                thriftResult.setPageState(result.pageState());
+            }
+            return thriftResult;
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("SEARCH_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public String datastaxCreateDocument(String connectionId, String namespace, String collection, 
+            String documentJson) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            return getDataStaxProvider(connectionId).createDocument(conn, namespace, collection, documentJson);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String datastaxGetDocument(String connectionId, String namespace, String collection, 
+            String documentId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            return getDataStaxProvider(connectionId).getDocument(conn, namespace, collection, documentId);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void datastaxUpdateDocument(String connectionId, String namespace, String collection, 
+            String documentId, String documentJson) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            getDataStaxProvider(connectionId).updateDocument(conn, namespace, collection, documentId, documentJson);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void datastaxPatchDocument(String connectionId, String namespace, String collection, 
+            String documentId, String patchJson) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            getDataStaxProvider(connectionId).patchDocument(conn, namespace, collection, documentId, patchJson);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void datastaxDeleteDocument(String connectionId, String namespace, String collection, 
+            String documentId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            getDataStaxProvider(connectionId).deleteDocument(conn, namespace, collection, documentId);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String datastaxGetDocumentPath(String connectionId, String namespace, String collection, 
+            String documentId, String path) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            return getDataStaxProvider(connectionId).getDocumentPath(conn, namespace, collection, documentId, path);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void datastaxUpdateDocumentPath(String connectionId, String namespace, String collection, 
+            String documentId, String path, String valueJson) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            getDataStaxProvider(connectionId).updateDocumentPath(conn, namespace, collection, documentId, path, valueJson);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void datastaxDeleteDocumentPath(String connectionId, String namespace, String collection, 
+            String documentId, String path) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            getDataStaxProvider(connectionId).deleteDocumentPath(conn, namespace, collection, documentId, path);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String datastaxGetJsonSchema(String connectionId, String namespace, String collection) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            return getDataStaxProvider(connectionId).getJsonSchema(conn, namespace, collection);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void datastaxSetJsonSchema(String connectionId, String namespace, String collection, 
+            String schemaJson) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            getDataStaxProvider(connectionId).setJsonSchema(conn, namespace, collection, schemaJson);
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }

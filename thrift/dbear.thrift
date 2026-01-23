@@ -279,7 +279,8 @@ enum NoSqlCategory {
     GRAPH = 4,
     VECTOR = 5,
     TIME_SERIES = 6,
-    SEARCH = 7
+    SEARCH = 7,
+    DISTRIBUTED_SQL = 8
 }
 
 struct NoSqlDriverInfo {
@@ -807,6 +808,110 @@ struct MongoSchemaInfo {
     3: required i64 sampleSize
 }
 
+// Turso/LibSQL-specific types
+struct TursoDatabaseInfo {
+    1: required string name,
+    2: required string dbId,
+    3: required string hostname,
+    4: optional string group,
+    5: optional string primaryRegion,
+    6: optional list<string> regions,
+    7: optional string dbType,
+    8: optional string version,
+    9: optional bool sleeping,
+    10: optional bool blocked,
+    11: optional i64 sizeBytes
+}
+
+struct TursoGroupInfo {
+    1: required string name,
+    2: required string uuid,
+    3: required string primaryRegion,
+    4: optional list<string> locations,
+    5: optional bool archived,
+    6: optional string version
+}
+
+struct TursoLocationInfo {
+    1: required string code,
+    2: required string description
+}
+
+struct TursoReplicaInfo {
+    1: required string region,
+    2: required string hostname,
+    3: required string status,
+    4: optional i64 lagBytes,
+    5: optional i64 lagMs
+}
+
+struct TursoBranchInfo {
+    1: required string name,
+    2: required string parentDatabase,
+    3: optional string createdAt
+}
+
+struct TursoTokenInfo {
+    1: required string jwt,
+    2: optional string expiresAt
+}
+
+struct TursoUsageInfo {
+    1: optional string organization,
+    2: optional string database,
+    3: required i64 rowsRead,
+    4: required i64 rowsWritten,
+    5: required i64 storageBytes,
+    6: required i64 bytesSynced,
+    7: optional string periodStart,
+    8: optional string periodEnd
+}
+
+struct ScyllaTableInfo {
+    1: required string tableName,
+    2: required string tableStatus,
+    3: required list<ScyllaAttributeDefinition> attributeDefinitions,
+    4: required list<ScyllaKeySchemaElement> keySchema,
+    5: required i64 itemCount,
+    6: required i64 tableSizeBytes,
+    7: optional string creationDateTime
+}
+
+struct ScyllaAttributeDefinition {
+    1: required string attributeName,
+    2: required string attributeType
+}
+
+struct ScyllaKeySchemaElement {
+    1: required string attributeName,
+    2: required string keyType
+}
+
+struct ScyllaScanResult {
+    1: required JsonString items,
+    2: required i32 count,
+    3: required i32 scannedCount,
+    4: optional string lastEvaluatedKey
+}
+
+struct ScyllaQueryResult {
+    1: required JsonString items,
+    2: required i32 count,
+    3: required i32 scannedCount,
+    4: optional string lastEvaluatedKey
+}
+
+struct DataStaxCollectionInfo {
+    1: required string name,
+    2: optional bool upgradeAvailable,
+    3: optional string upgradeType
+}
+
+struct DataStaxDocumentResult {
+    1: required JsonString documents,
+    2: optional string pageState
+}
+
 // ============================================================================
 // Control Service (stdin/stdout)
 // ============================================================================
@@ -1032,5 +1137,58 @@ service NoSqlService {
     CassandraPagedResult cassandraExecuteQueryPaged(1: string connectionId, 2: string cql, 3: i32 pageSize, 4: string pagingState) throws (1: DBearException error),
     CassandraTraceResult cassandraExecuteWithTracing(1: string connectionId, 2: string cql) throws (1: DBearException error),
     JsonString cassandraGetClusterInfo(1: string connectionId) throws (1: DBearException error),
-    list<CassandraNodeInfo> cassandraListNodes(1: string connectionId) throws (1: DBearException error)
+    list<CassandraNodeInfo> cassandraListNodes(1: string connectionId) throws (1: DBearException error),
+    
+    // Turso/LibSQL-specific operations (Platform API)
+    list<TursoDatabaseInfo> tursoListDatabases(1: string connectionId) throws (1: DBearException error),
+    TursoDatabaseInfo tursoGetDatabaseInfo(1: string connectionId, 2: string database) throws (1: DBearException error),
+    TursoDatabaseInfo tursoCreateDatabase(1: string connectionId, 2: string name, 3: string group, 4: string region) throws (1: DBearException error),
+    void tursoDeleteDatabase(1: string connectionId, 2: string database) throws (1: DBearException error),
+    list<TursoGroupInfo> tursoListGroups(1: string connectionId) throws (1: DBearException error),
+    TursoGroupInfo tursoCreateGroup(1: string connectionId, 2: string name, 3: string primaryRegion, 4: list<string> replicaRegions) throws (1: DBearException error),
+    void tursoDeleteGroup(1: string connectionId, 2: string group) throws (1: DBearException error),
+    list<TursoLocationInfo> tursoListLocations(1: string connectionId) throws (1: DBearException error),
+    list<TursoReplicaInfo> tursoListReplicas(1: string connectionId, 2: string database) throws (1: DBearException error),
+    TursoReplicaInfo tursoAddReplica(1: string connectionId, 2: string database, 3: string region) throws (1: DBearException error),
+    void tursoRemoveReplica(1: string connectionId, 2: string database, 3: string region) throws (1: DBearException error),
+    TursoBranchInfo tursoCreateBranch(1: string connectionId, 2: string database, 3: string branchName) throws (1: DBearException error),
+    list<TursoBranchInfo> tursoListBranches(1: string connectionId, 2: string database) throws (1: DBearException error),
+    void tursoDeleteBranch(1: string connectionId, 2: string database, 3: string branchName) throws (1: DBearException error),
+    TursoTokenInfo tursoCreateToken(1: string connectionId, 2: string database, 3: string expiration, 4: string authorization) throws (1: DBearException error),
+    void tursoRevokeTokens(1: string connectionId, 2: string database) throws (1: DBearException error),
+    TursoUsageInfo tursoGetUsage(1: string connectionId) throws (1: DBearException error),
+    TursoUsageInfo tursoGetDatabaseUsage(1: string connectionId, 2: string database) throws (1: DBearException error),
+    
+    // ScyllaDB Alternator (DynamoDB-compatible) operations
+    list<string> scyllaListTables(1: string connectionId) throws (1: DBearException error),
+    ScyllaTableInfo scyllaDescribeTable(1: string connectionId, 2: string tableName) throws (1: DBearException error),
+    void scyllaCreateTable(1: string connectionId, 2: string tableName, 3: list<ScyllaAttributeDefinition> attributes, 4: list<ScyllaKeySchemaElement> keySchema, 5: JsonString options) throws (1: DBearException error),
+    void scyllaDeleteTable(1: string connectionId, 2: string tableName) throws (1: DBearException error),
+    JsonString scyllaGetItem(1: string connectionId, 2: string tableName, 3: JsonString key) throws (1: DBearException error),
+    void scyllaPutItem(1: string connectionId, 2: string tableName, 3: JsonString item) throws (1: DBearException error),
+    void scyllaUpdateItem(1: string connectionId, 2: string tableName, 3: JsonString key, 4: JsonString updates) throws (1: DBearException error),
+    void scyllaDeleteItem(1: string connectionId, 2: string tableName, 3: JsonString key) throws (1: DBearException error),
+    ScyllaScanResult scyllaScan(1: string connectionId, 2: string tableName, 3: string filterExpression, 4: JsonString expressionValues, 5: i32 limit, 6: string startKey) throws (1: DBearException error),
+    ScyllaQueryResult scyllaQuery(1: string connectionId, 2: string tableName, 3: string keyConditionExpression, 4: string filterExpression, 5: JsonString expressionValues, 6: i32 limit, 7: string startKey) throws (1: DBearException error),
+    void scyllaBatchWriteItems(1: string connectionId, 2: JsonString requestItems) throws (1: DBearException error),
+    JsonString scyllaBatchGetItems(1: string connectionId, 2: JsonString requestItems) throws (1: DBearException error),
+    
+    // DataStax Astra Document API operations
+    list<string> datastaxListNamespaces(1: string connectionId) throws (1: DBearException error),
+    void datastaxCreateNamespace(1: string connectionId, 2: string namespace) throws (1: DBearException error),
+    void datastaxDeleteNamespace(1: string connectionId, 2: string namespace) throws (1: DBearException error),
+    list<DataStaxCollectionInfo> datastaxListCollections(1: string connectionId, 2: string namespace) throws (1: DBearException error),
+    void datastaxCreateCollection(1: string connectionId, 2: string namespace, 3: string collection) throws (1: DBearException error),
+    void datastaxDeleteCollection(1: string connectionId, 2: string namespace, 3: string collection) throws (1: DBearException error),
+    DataStaxDocumentResult datastaxSearchDocuments(1: string connectionId, 2: string namespace, 3: string collection, 4: string whereClause, 5: i32 pageSize, 6: string pageState) throws (1: DBearException error),
+    string datastaxCreateDocument(1: string connectionId, 2: string namespace, 3: string collection, 4: JsonString documentJson) throws (1: DBearException error),
+    JsonString datastaxGetDocument(1: string connectionId, 2: string namespace, 3: string collection, 4: string documentId) throws (1: DBearException error),
+    void datastaxUpdateDocument(1: string connectionId, 2: string namespace, 3: string collection, 4: string documentId, 5: JsonString documentJson) throws (1: DBearException error),
+    void datastaxPatchDocument(1: string connectionId, 2: string namespace, 3: string collection, 4: string documentId, 5: JsonString patchJson) throws (1: DBearException error),
+    void datastaxDeleteDocument(1: string connectionId, 2: string namespace, 3: string collection, 4: string documentId) throws (1: DBearException error),
+    JsonString datastaxGetDocumentPath(1: string connectionId, 2: string namespace, 3: string collection, 4: string documentId, 5: string path) throws (1: DBearException error),
+    void datastaxUpdateDocumentPath(1: string connectionId, 2: string namespace, 3: string collection, 4: string documentId, 5: string path, 6: JsonString valueJson) throws (1: DBearException error),
+    void datastaxDeleteDocumentPath(1: string connectionId, 2: string namespace, 3: string collection, 4: string documentId, 5: string path) throws (1: DBearException error),
+    JsonString datastaxGetJsonSchema(1: string connectionId, 2: string namespace, 3: string collection) throws (1: DBearException error),
+    void datastaxSetJsonSchema(1: string connectionId, 2: string namespace, 3: string collection, 4: JsonString schemaJson) throws (1: DBearException error)
 }
