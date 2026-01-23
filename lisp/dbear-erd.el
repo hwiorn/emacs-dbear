@@ -71,6 +71,47 @@
   :type 'boolean
   :group 'dbear-erd)
 
+;;; Faces for ASCII mode
+
+(defface dbear-erd-table-name
+  '((t :weight bold))
+  "Face for table names in ERD ASCII mode."
+  :group 'dbear-erd)
+
+(defface dbear-erd-pk-field
+  '((((class color) (background light)) :foreground "goldenrod4")
+    (((class color) (background dark)) :foreground "gold"))
+  "Face for primary key fields in ERD ASCII mode."
+  :group 'dbear-erd)
+
+(defface dbear-erd-fk-field
+  '((((class color) (background light)) :foreground "blue4")
+    (((class color) (background dark)) :foreground "dodger blue"))
+  "Face for foreign key fields in ERD ASCII mode."
+  :group 'dbear-erd)
+
+(defface dbear-erd-field
+  '((((class color) (background light)) :foreground "gray50")
+    (((class color) (background dark)) :foreground "gray60"))
+  "Face for regular fields in ERD ASCII mode."
+  :group 'dbear-erd)
+
+(defface dbear-erd-border
+  '((t :foreground "gray40"))
+  "Face for box borders in ERD ASCII mode."
+  :group 'dbear-erd)
+
+(defface dbear-erd-selected
+  '((((class color) (background light)) :foreground "dark orange" :weight bold)
+    (((class color) (background dark)) :foreground "orange" :weight bold))
+  "Face for selected entity in ERD ASCII mode."
+  :group 'dbear-erd)
+
+(defface dbear-erd-edge
+  '((t :foreground "gray50"))
+  "Face for relationship edges in ERD ASCII mode."
+  :group 'dbear-erd)
+
 ;;; Buffer-local Variables
 
 (defvar-local dbear-erd--graph nil
@@ -466,7 +507,7 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
                  (attr-type (or (plist-get attr :dataType) ""))
                  (is-pk (plist-get attr :isPrimaryKey))
                  (is-fk (plist-get attr :isForeignKey))
-                 (icon (cond (is-pk "◆") (is-fk "◇") (t " ")))
+                 (icon (cond (is-pk "◆") (is-fk "◇") (t "─")))
                  (line (format "%s%s:%s" icon attr-name attr-type))
                  (padded (dbear-erd--ascii-pad-right line inner-width)))
             (dbear-erd--ascii-set-char grid cx attr-y vt)
@@ -768,7 +809,8 @@ Returns (start-x start-y end-x end-y)."
 
 (defun dbear-erd--ascii-output-grid (grid)
   "Output GRID to current buffer with proper formatting."
-  (let ((start-line (line-number-at-pos)))
+  (let ((start-line (line-number-at-pos))
+        (grid-start (point)))
     (dotimes (y (length grid))
       (let ((row (aref grid y))
             (line-start (point)))
@@ -778,7 +820,94 @@ Returns (start-x start-y end-x end-y)."
         (put-text-property line-start (point) 'dbear-ascii-line y)
         (insert "\n")))
     ;; Store start line for coordinate calculation
-    (setq-local dbear-erd--ascii-start-line start-line)))
+    (setq-local dbear-erd--ascii-start-line start-line)
+    ;; Apply colors to the rendered grid
+    (dbear-erd--ascii-apply-colors grid-start)))
+
+(defun dbear-erd--ascii-apply-colors (grid-start)
+  "Apply faces to ASCII ERD starting at GRID-START position.
+Uses node regions and graph data to colorize table names, fields, and borders."
+  (when (and dbear-erd--graph dbear-erd--ascii-node-regions)
+    (let ((nodes (dbear-erd-graph-nodes dbear-erd--graph)))
+      ;; Apply colors to each node
+      (dolist (region dbear-erd--ascii-node-regions)
+        (let* ((name (car region))
+               (x1 (nth 1 region))
+               (y1 (nth 2 region))
+               (x2 (nth 3 region))
+               (y2 (nth 4 region))
+               (node (cl-find name nodes
+                              :key #'dbear-erd-node-name
+                              :test #'equal))
+               (is-selected (equal name dbear-erd--selected-entity)))
+          (when node
+            (let* ((data (dbear-erd-node-data node))
+                   (attrs (plist-get data :attributes)))
+              ;; Apply colors line by line within the node region
+              (dbear-erd--ascii-colorize-node
+               grid-start name x1 y1 x2 y2 attrs is-selected))))))))
+
+(defun dbear-erd--ascii-colorize-node (grid-start name x1 y1 x2 y2 attrs is-selected)
+  "Colorize a single node in the ASCII grid.
+GRID-START is buffer position where grid begins.
+NAME is the table name.
+X1, Y1, X2, Y2 are the node bounds in character coordinates.
+ATTRS is the list of attributes.
+IS-SELECTED indicates if this node is currently selected."
+  (save-excursion
+    (let ((box-width (1+ (- x2 x1))))
+      ;; Line 0: Top border
+      (dbear-erd--ascii-apply-face-at-line
+       grid-start y1 x1 box-width
+       (if is-selected 'dbear-erd-selected 'dbear-erd-border))
+      ;; Line 1: Table name row
+      (dbear-erd--ascii-apply-face-at-line
+       grid-start (1+ y1) x1 box-width
+       (if is-selected 'dbear-erd-selected 'dbear-erd-table-name))
+      ;; Line 2: Separator
+      (dbear-erd--ascii-apply-face-at-line
+       grid-start (+ y1 2) x1 box-width
+       (if is-selected 'dbear-erd-selected 'dbear-erd-border))
+      ;; Lines 3+: Attributes
+      (let ((attr-y (+ y1 3)))
+        (dolist (attr attrs)
+          (when (<= attr-y y2)
+            (let* ((is-pk (plist-get attr :isPrimaryKey))
+                   (is-fk (plist-get attr :isForeignKey))
+                   (face (cond
+                          (is-selected 'dbear-erd-selected)
+                          (is-pk 'dbear-erd-pk-field)
+                          (is-fk 'dbear-erd-fk-field)
+                          (t 'dbear-erd-field))))
+              ;; Apply face to the attribute line (inner content)
+              (dbear-erd--ascii-apply-face-at-line
+               grid-start attr-y (1+ x1) (- box-width 2) face)
+              ;; Apply border face to the vertical bars
+              (dbear-erd--ascii-apply-face-at-line
+               grid-start attr-y x1 1
+               (if is-selected 'dbear-erd-selected 'dbear-erd-border))
+              (dbear-erd--ascii-apply-face-at-line
+               grid-start attr-y x2 1
+               (if is-selected 'dbear-erd-selected 'dbear-erd-border)))
+            (cl-incf attr-y))))
+      ;; Bottom border
+      (dbear-erd--ascii-apply-face-at-line
+       grid-start y2 x1 box-width
+       (if is-selected 'dbear-erd-selected 'dbear-erd-border)))))
+
+(defun dbear-erd--ascii-apply-face-at-line (grid-start line-y col-x width face)
+  "Apply FACE to WIDTH characters at LINE-Y, COL-X relative to GRID-START."
+  (save-excursion
+    (goto-char grid-start)
+    (forward-line line-y)
+    (let* ((line-start (point))
+           (start-pos (+ line-start col-x))
+           (end-pos (+ start-pos width)))
+      ;; Ensure we don't go past end of line
+      (end-of-line)
+      (setq end-pos (min end-pos (point)))
+      (when (< start-pos end-pos)
+        (put-text-property start-pos end-pos 'face face)))))
 
 (defun dbear-erd--ascii-center (str width)
   "Center STR in WIDTH characters."
