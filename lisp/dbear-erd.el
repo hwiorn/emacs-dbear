@@ -368,8 +368,11 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
               dbear-erd--ascii-grid-width grid-width
               dbear-erd--ascii-grid-height grid-height)
         ;; Draw edges first (so nodes draw over them)
-        (dolist (edge edges)
-          (dbear-erd--ascii-draw-edge-v2 grid edge))
+        ;; Pass edge index for unique routing
+        (let ((edge-index 0))
+          (dolist (edge edges)
+            (dbear-erd--ascii-draw-edge-v2 grid edge edge-index)
+            (cl-incf edge-index)))
         ;; Draw nodes
         (dolist (node nodes)
           (dbear-erd--ascii-draw-node-v2 grid node))
@@ -476,15 +479,17 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
         (dbear-erd--ascii-set-char grid (+ cx 1 i) bot-y hz))
       (dbear-erd--ascii-set-char grid (+ cx box-width -1) bot-y br))))
 
-(defun dbear-erd--ascii-draw-edge-v2 (grid edge)
-  "Draw EDGE onto GRID connecting source and target nodes."
+(defun dbear-erd--ascii-draw-edge-v2 (grid edge &optional edge-index)
+  "Draw EDGE onto GRID connecting source and target nodes.
+EDGE-INDEX is used to offset the routing path to avoid overlaps."
   (let* ((source (dbear-erd-edge-source edge))
          (target (dbear-erd-edge-target edge))
          (source-name (dbear-erd-node-name source))
          (target-name (dbear-erd-node-name target))
          (source-bounds (gethash source-name dbear-erd--ascii-node-char-bounds))
          (target-bounds (gethash target-name dbear-erd--ascii-node-char-bounds))
-         (is-selected (eq edge dbear-erd--selected-edge)))
+         (is-selected (eq edge dbear-erd--selected-edge))
+         (idx (or edge-index 0)))
     (when (and source-bounds target-bounds)
       (let* ((sx (nth 0 source-bounds))
              (sy (nth 1 source-bounds))
@@ -494,8 +499,8 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
              (ty (nth 1 target-bounds))
              (tw (nth 2 target-bounds))
              (th (nth 3 target-bounds))
-             ;; Calculate connection points
-             (conn (dbear-erd--ascii-calc-connection sx sy sw sh tx ty tw th))
+             ;; Calculate connection points with offset based on edge index
+             (conn (dbear-erd--ascii-calc-connection sx sy sw sh tx ty tw th idx))
              (start-x (nth 0 conn))
              (start-y (nth 1 conn))
              (end-x (nth 2 conn))
@@ -517,7 +522,8 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
           (push (cons start-x end-y) edge-points))
          ;; L-shaped or Z-shaped path - draw with corners
          (t
-          (let ((mid-x (/ (+ start-x end-x) 2)))
+          ;; Use edge index to offset mid-x to avoid overlapping paths
+          (let ((mid-x (+ (/ (+ start-x end-x) 2) (mod idx 3))))
             ;; Horizontal from source to mid (not including corner)
             (dbear-erd--ascii-draw-h-line grid start-x (1- mid-x) start-y h-char is-selected)
             ;; First corner: turning from horizontal to vertical
@@ -621,10 +627,13 @@ PREV-X,PREV-Y is where we came from, NEXT-X,NEXT-Y is where we're going."
      ;; Default
      (t (if is-selected ?╋ ?┼)))))
 
-(defun dbear-erd--ascii-calc-connection (sx sy sw sh tx ty tw th)
+(defun dbear-erd--ascii-calc-connection (sx sy sw sh tx ty tw th &optional edge-idx)
   "Calculate connection points between source and target boxes.
+EDGE-IDX is used to offset connection points to avoid overlaps.
 Returns (start-x start-y end-x end-y)."
-  (let* ((s-cx (+ sx (/ sw 2)))  ; source center x
+  (let* ((idx (or edge-idx 0))
+         (y-offset (- (mod idx 5) 2))  ; -2, -1, 0, 1, 2
+         (s-cx (+ sx (/ sw 2)))  ; source center x
          (s-cy (+ sy (/ sh 2)))  ; source center y
          (t-cx (+ tx (/ tw 2)))  ; target center x
          (t-cy (+ ty (/ th 2))) ; target center y
@@ -633,33 +642,33 @@ Returns (start-x start-y end-x end-y)."
      ;; Target is to the right
      ((> tx (+ sx sw))
       (setq start-x (+ sx sw)
-            start-y s-cy
+            start-y (+ s-cy y-offset)
             end-x (1- tx)
-            end-y t-cy))
+            end-y (+ t-cy y-offset)))
      ;; Target is to the left
      ((< (+ tx tw) sx)
       (setq start-x (1- sx)
-            start-y s-cy
+            start-y (+ s-cy y-offset)
             end-x (+ tx tw)
-            end-y t-cy))
+            end-y (+ t-cy y-offset)))
      ;; Target is below
      ((> ty (+ sy sh))
-      (setq start-x s-cx
+      (setq start-x (+ s-cx y-offset)
             start-y (+ sy sh)
-            end-x t-cx
+            end-x (+ t-cx y-offset)
             end-y (1- ty)))
      ;; Target is above
      ((< (+ ty th) sy)
-      (setq start-x s-cx
+      (setq start-x (+ s-cx y-offset)
             start-y (1- sy)
-            end-x t-cx
+            end-x (+ t-cx y-offset)
             end-y (+ ty th)))
      ;; Overlapping - default to right side
      (t
       (setq start-x (+ sx sw)
-            start-y s-cy
+            start-y (+ s-cy y-offset)
             end-x (1- tx)
-            end-y t-cy)))
+            end-y (+ t-cy y-offset))))
     (list start-x start-y end-x end-y)))
 
 (defun dbear-erd--ascii-draw-h-line (grid x1 x2 y char is-selected)
@@ -1211,65 +1220,61 @@ Returns (x . y) in diagram space, accounting for pan, zoom, and render offset."
 (defun dbear-erd--ascii-mouse-click (event)
   "Handle mouse click in ASCII mode using grid coordinates."
   (let* ((posn (event-start event))
-         (pos (posn-point posn)))
+         (pos (posn-point posn))
+         grid-x grid-y found-node found-edge)
     (when pos
-      (save-excursion
-        (goto-char pos)
-        ;; Calculate grid coordinates from buffer position
-        (let* ((col (current-column))
-               (line (line-number-at-pos))
-               (grid-y (- line (or dbear-erd--ascii-start-line 1)))
-               (grid-x col)
-               (found-node nil)
-               (found-edge nil))
-          ;; Check node regions
-          (dolist (region dbear-erd--ascii-node-regions)
-            (let ((name (car region))
-                  (x1 (nth 1 region))
-                  (y1 (nth 2 region))
-                  (x2 (nth 3 region))
-                  (y2 (nth 4 region)))
-              (when (and (>= grid-x x1) (<= grid-x x2)
-                         (>= grid-y y1) (<= grid-y y2))
-                (setq found-node name))))
-          ;; Check edge regions if no node found
-          (unless found-node
-            (dolist (edge-region dbear-erd--ascii-edge-regions)
-              (let ((edge (car edge-region))
-                    (points (cdr edge-region)))
-                (dolist (point points)
-                  (when (and (= grid-x (car point))
-                             (= grid-y (cdr point)))
-                    (setq found-edge edge)))
-                ;; Also check nearby points (tolerance of 1)
-                (unless found-edge
-                  (dolist (point points)
-                    (when (and (<= (abs (- grid-x (car point))) 1)
-                               (<= (abs (- grid-y (cdr point))) 1))
-                      (setq found-edge edge)))))))
-          ;; Handle selection - re-render for visual feedback
-          (cond
-           (found-node
-            (let ((changed (not (equal dbear-erd--selected-entity found-node))))
-              (setq dbear-erd--selected-entity found-node
-                    dbear-erd--selected-edge nil)
-              (when changed
-                (dbear-erd--render-fast))
-              (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph found-node)))
-                (dbear-erd--ascii-show-entity-info node))))
-           (found-edge
-            (let ((changed (not (eq dbear-erd--selected-edge found-edge))))
-              (setq dbear-erd--selected-edge found-edge
-                    dbear-erd--selected-entity nil)
-              (when changed
-                (dbear-erd--render-fast))
-              (dbear-erd--ascii-show-edge-info found-edge)))
-           ;; Clear selection
-           (t
-            (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
-              (setq dbear-erd--selected-entity nil
-                    dbear-erd--selected-edge nil)
-              (dbear-erd--render-fast)))))))))
+      ;; Calculate grid coordinates from buffer position (without save-excursion)
+      (goto-char pos)
+      (setq grid-x (current-column)
+            grid-y (- (line-number-at-pos) (or dbear-erd--ascii-start-line 1)))
+      ;; Check node regions
+      (dolist (region dbear-erd--ascii-node-regions)
+        (let ((name (car region))
+              (x1 (nth 1 region))
+              (y1 (nth 2 region))
+              (x2 (nth 3 region))
+              (y2 (nth 4 region)))
+          (when (and (>= grid-x x1) (<= grid-x x2)
+                     (>= grid-y y1) (<= grid-y y2))
+            (setq found-node name))))
+      ;; Check edge regions if no node found
+      (unless found-node
+        (dolist (edge-region dbear-erd--ascii-edge-regions)
+          (let ((edge (car edge-region))
+                (points (cdr edge-region)))
+            (dolist (point points)
+              (when (and (= grid-x (car point))
+                         (= grid-y (cdr point)))
+                (setq found-edge edge)))
+            ;; Also check nearby points (tolerance of 1)
+            (unless found-edge
+              (dolist (point points)
+                (when (and (<= (abs (- grid-x (car point))) 1)
+                           (<= (abs (- grid-y (cdr point))) 1))
+                  (setq found-edge edge)))))))
+      ;; Handle selection - re-render for visual feedback
+      (cond
+       (found-node
+        (let ((changed (not (equal dbear-erd--selected-entity found-node))))
+          (setq dbear-erd--selected-entity found-node
+                dbear-erd--selected-edge nil)
+          (when changed
+            (dbear-erd--render-fast))
+          (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph found-node)))
+            (dbear-erd--ascii-show-entity-info node))))
+       (found-edge
+        (let ((changed (not (eq dbear-erd--selected-edge found-edge))))
+          (setq dbear-erd--selected-edge found-edge
+                dbear-erd--selected-entity nil)
+          (when changed
+            (dbear-erd--render-fast))
+          (dbear-erd--ascii-show-edge-info found-edge)))
+       ;; Clear selection
+       (t
+        (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
+          (setq dbear-erd--selected-entity nil
+                dbear-erd--selected-edge nil)
+          (dbear-erd--render-fast)))))))
 
 (defun dbear-erd-mouse-double-click (event)
   "Handle mouse double-click EVENT to open entity data."
