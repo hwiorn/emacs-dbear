@@ -15,7 +15,8 @@ use crate::generated::{
     GetMetadataRequest, ListDriversRequest, ListPluginsRequest, ListPluginsResponse, QueryResult,
     UninstallPluginRequest, UninstallPluginResponse, ReinstallPluginRequest, ReinstallPluginResponse,
     UpdateAllPluginsRequest, UpdateAllPluginsResponse, RollbackPluginRequest, RollbackPluginResponse,
-    ListPluginBackupsRequest, ListPluginBackupsResponse,
+    ListPluginBackupsRequest, ListPluginBackupsResponse, ReloadPluginRequest, ReloadPluginResponse,
+    ReloadAllPluginsRequest, ReloadAllPluginsResponse,
 };
 
 pub struct ThriftBridgeManager {
@@ -327,6 +328,24 @@ impl ThriftBridgeManager {
 
         let request = ListPluginBackupsRequest::new(plugin_id.map(|s| s.to_string()));
         let request_bytes = serialize_thrift_with_type(20, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn reload_plugin(&self, plugin_path: &str) -> Result<ReloadPluginResponse> {
+        self.ensure_started().await?;
+
+        let request = ReloadPluginRequest::new(plugin_path.to_string());
+        let request_bytes = serialize_thrift_with_type(21, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn reload_all_plugins(&self) -> Result<ReloadAllPluginsResponse> {
+        self.ensure_started().await?;
+
+        let request = ReloadAllPluginsRequest::default();
+        let request_bytes = serialize_thrift_with_type(22, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
         parse_response(&response_bytes)
     }

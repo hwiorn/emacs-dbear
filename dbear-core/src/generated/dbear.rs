@@ -4546,6 +4546,262 @@ impl TSerializable for ListPluginBackupsResponse {
 }
 
 //
+// ReloadPluginRequest
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ReloadPluginRequest {
+  pub plugin_path: String,
+}
+
+impl ReloadPluginRequest {
+  pub fn new(plugin_path: String) -> ReloadPluginRequest {
+    ReloadPluginRequest {
+      plugin_path,
+    }
+  }
+}
+
+impl TSerializable for ReloadPluginRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ReloadPluginRequest> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ReloadPluginRequest.plugin_path", &f_1)?;
+    let ret = ReloadPluginRequest {
+      plugin_path: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ReloadPluginRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginPath", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_path)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ReloadPluginResponse
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ReloadPluginResponse {
+  pub success: bool,
+  pub plugin_id: Option<String>,
+  pub error_message: Option<String>,
+}
+
+impl ReloadPluginResponse {
+  pub fn new<F2, F3>(success: bool, plugin_id: F2, error_message: F3) -> ReloadPluginResponse where F2: Into<Option<String>>, F3: Into<Option<String>> {
+    ReloadPluginResponse {
+      success,
+      plugin_id: plugin_id.into(),
+      error_message: error_message.into(),
+    }
+  }
+}
+
+impl TSerializable for ReloadPluginResponse {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ReloadPluginResponse> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<bool> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_bool()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ReloadPluginResponse.success", &f_1)?;
+    let ret = ReloadPluginResponse {
+      success: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      plugin_id: f_2,
+      error_message: f_3,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ReloadPluginResponse");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("success", TType::Bool, 1))?;
+    o_prot.write_bool(self.success)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.plugin_id {
+      o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 2))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error_message {
+      o_prot.write_field_begin(&TFieldIdentifier::new("errorMessage", TType::String, 3))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ReloadAllPluginsRequest
+//
+
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ReloadAllPluginsRequest {
+}
+
+impl ReloadAllPluginsRequest {
+  pub fn new() -> ReloadAllPluginsRequest {
+    ReloadAllPluginsRequest {}
+  }
+}
+
+impl TSerializable for ReloadAllPluginsRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ReloadAllPluginsRequest> {
+    i_prot.read_struct_begin()?;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      i_prot.skip(field_ident.field_type)?;
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = ReloadAllPluginsRequest {};
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ReloadAllPluginsRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ReloadAllPluginsResponse
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ReloadAllPluginsResponse {
+  pub success: bool,
+  pub loaded_count: i32,
+  pub error_message: Option<String>,
+}
+
+impl ReloadAllPluginsResponse {
+  pub fn new<F3>(success: bool, loaded_count: i32, error_message: F3) -> ReloadAllPluginsResponse where F3: Into<Option<String>> {
+    ReloadAllPluginsResponse {
+      success,
+      loaded_count,
+      error_message: error_message.into(),
+    }
+  }
+}
+
+impl TSerializable for ReloadAllPluginsResponse {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ReloadAllPluginsResponse> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<bool> = None;
+    let mut f_2: Option<i32> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_bool()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_i32()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ReloadAllPluginsResponse.success", &f_1)?;
+    verify_required_field_exists("ReloadAllPluginsResponse.loaded_count", &f_2)?;
+    let ret = ReloadAllPluginsResponse {
+      success: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      loaded_count: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      error_message: f_3,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ReloadAllPluginsResponse");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("success", TType::Bool, 1))?;
+    o_prot.write_bool(self.success)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("loadedCount", TType::I32, 2))?;
+    o_prot.write_i32(self.loaded_count)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.error_message {
+      o_prot.write_field_begin(&TFieldIdentifier::new("errorMessage", TType::String, 3))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
 // BridgeStatus
 //
 
@@ -14108,6 +14364,8 @@ pub trait TDatabaseServiceSyncClient {
   fn update_all_plugins(&mut self, request: UpdateAllPluginsRequest) -> thrift::Result<UpdateAllPluginsResponse>;
   fn rollback_plugin(&mut self, request: RollbackPluginRequest) -> thrift::Result<RollbackPluginResponse>;
   fn list_plugin_backups(&mut self, request: ListPluginBackupsRequest) -> thrift::Result<ListPluginBackupsResponse>;
+  fn reload_plugin(&mut self, request: ReloadPluginRequest) -> thrift::Result<ReloadPluginResponse>;
+  fn reload_all_plugins(&mut self, request: ReloadAllPluginsRequest) -> thrift::Result<ReloadAllPluginsResponse>;
 }
 
 pub trait TDatabaseServiceSyncClientMarker {}
@@ -14782,6 +15040,60 @@ impl <C: TThriftClient + TDatabaseServiceSyncClientMarker> TDatabaseServiceSyncC
       result.ok_or()
     }
   }
+  fn reload_plugin(&mut self, request: ReloadPluginRequest) -> thrift::Result<ReloadPluginResponse> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("reloadPlugin", TMessageType::Call, self.sequence_number());
+        let call_args = DatabaseServiceReloadPluginArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("reloadPlugin", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = DatabaseServiceReloadPluginResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn reload_all_plugins(&mut self, request: ReloadAllPluginsRequest) -> thrift::Result<ReloadAllPluginsResponse> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("reloadAllPlugins", TMessageType::Call, self.sequence_number());
+        let call_args = DatabaseServiceReloadAllPluginsArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("reloadAllPlugins", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = DatabaseServiceReloadAllPluginsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
 }
 
 //
@@ -14813,6 +15125,8 @@ pub trait DatabaseServiceSyncHandler {
   fn handle_update_all_plugins(&self, request: UpdateAllPluginsRequest) -> thrift::Result<UpdateAllPluginsResponse>;
   fn handle_rollback_plugin(&self, request: RollbackPluginRequest) -> thrift::Result<RollbackPluginResponse>;
   fn handle_list_plugin_backups(&self, request: ListPluginBackupsRequest) -> thrift::Result<ListPluginBackupsResponse>;
+  fn handle_reload_plugin(&self, request: ReloadPluginRequest) -> thrift::Result<ReloadPluginResponse>;
+  fn handle_reload_all_plugins(&self, request: ReloadAllPluginsRequest) -> thrift::Result<ReloadAllPluginsResponse>;
 }
 
 pub struct DatabaseServiceSyncProcessor<H: DatabaseServiceSyncHandler> {
@@ -14896,6 +15210,12 @@ impl <H: DatabaseServiceSyncHandler> DatabaseServiceSyncProcessor<H> {
   }
   fn process_list_plugin_backups(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TDatabaseServiceProcessFunctions::process_list_plugin_backups(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_reload_plugin(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TDatabaseServiceProcessFunctions::process_reload_plugin(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_reload_all_plugins(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TDatabaseServiceProcessFunctions::process_reload_all_plugins(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
 }
 
@@ -16342,6 +16662,126 @@ impl TDatabaseServiceProcessFunctions {
       },
     }
   }
+  pub fn process_reload_plugin<H: DatabaseServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = DatabaseServiceReloadPluginArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_reload_plugin(args.request) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("reloadPlugin", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = DatabaseServiceReloadPluginResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = DatabaseServiceReloadPluginResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("reloadPlugin", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("reloadPlugin", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("reloadPlugin", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("reloadPlugin", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_reload_all_plugins<H: DatabaseServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = DatabaseServiceReloadAllPluginsArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_reload_all_plugins(args.request) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("reloadAllPlugins", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = DatabaseServiceReloadAllPluginsResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = DatabaseServiceReloadAllPluginsResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("reloadAllPlugins", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("reloadAllPlugins", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("reloadAllPlugins", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("reloadAllPlugins", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
 }
 
 impl <H: DatabaseServiceSyncHandler> TProcessor for DatabaseServiceSyncProcessor<H> {
@@ -16419,6 +16859,12 @@ impl <H: DatabaseServiceSyncHandler> TProcessor for DatabaseServiceSyncProcessor
       },
       "listPluginBackups" => {
         self.process_list_plugin_backups(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "reloadPlugin" => {
+        self.process_reload_plugin(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "reloadAllPlugins" => {
+        self.process_reload_all_plugins(message_ident.sequence_number, i_prot, o_prot)
       },
       method => {
         Err(
@@ -19296,6 +19742,256 @@ impl DatabaseServiceListPluginBackupsResult {
   }
   fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     let struct_ident = TStructIdentifier::new("DatabaseServiceListPluginBackupsResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceReloadPluginArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceReloadPluginArgs {
+  request: ReloadPluginRequest,
+}
+
+impl DatabaseServiceReloadPluginArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceReloadPluginArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<ReloadPluginRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = ReloadPluginRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DatabaseServiceReloadPluginArgs.request", &f_1)?;
+    let ret = DatabaseServiceReloadPluginArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("reloadPlugin_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceReloadPluginResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceReloadPluginResult {
+  result_value: Option<ReloadPluginResponse>,
+  error: Option<DBearException>,
+}
+
+impl DatabaseServiceReloadPluginResult {
+  fn ok_or(self) -> thrift::Result<ReloadPluginResponse> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for DatabaseServiceReloadPlugin"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceReloadPluginResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<ReloadPluginResponse> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = ReloadPluginResponse::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = DatabaseServiceReloadPluginResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DatabaseServiceReloadPluginResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceReloadAllPluginsArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceReloadAllPluginsArgs {
+  request: ReloadAllPluginsRequest,
+}
+
+impl DatabaseServiceReloadAllPluginsArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceReloadAllPluginsArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<ReloadAllPluginsRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = ReloadAllPluginsRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DatabaseServiceReloadAllPluginsArgs.request", &f_1)?;
+    let ret = DatabaseServiceReloadAllPluginsArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("reloadAllPlugins_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceReloadAllPluginsResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceReloadAllPluginsResult {
+  result_value: Option<ReloadAllPluginsResponse>,
+  error: Option<DBearException>,
+}
+
+impl DatabaseServiceReloadAllPluginsResult {
+  fn ok_or(self) -> thrift::Result<ReloadAllPluginsResponse> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for DatabaseServiceReloadAllPlugins"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceReloadAllPluginsResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<ReloadAllPluginsResponse> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = ReloadAllPluginsResponse::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = DatabaseServiceReloadAllPluginsResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DatabaseServiceReloadAllPluginsResult");
     o_prot.write_struct_begin(&struct_ident)?;
     if let Some(ref fld_var) = self.result_value {
       o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;

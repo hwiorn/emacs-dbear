@@ -8,6 +8,7 @@ import org.dbear.driver.MavenDownloader;
 import org.dbear.driver.ParallelMavenDownloader;
 import org.dbear.ipc.ThriftTransport;
 import org.dbear.plugin.PluginDownloader;
+import org.dbear.plugin.PluginManagerFactory;
 import org.dbear.thrift.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -944,6 +945,46 @@ public class ThriftRequestHandler {
             backupInfos.add(info);
         }
         response.setBackups(backupInfos);
+        
+        return response;
+    }
+    
+    public ReloadPluginResponse handleReloadPlugin(ReloadPluginRequest request) throws DBearException {
+        String pluginPath = request.getPluginPath();
+        log.info("Reloading plugin from: {}", pluginPath);
+        
+        ReloadPluginResponse response = new ReloadPluginResponse();
+        try {
+            String pluginId = PluginManagerFactory.reloadPlugin(java.nio.file.Paths.get(pluginPath));
+            if (pluginId != null) {
+                response.setSuccess(true);
+                response.setPluginId(pluginId);
+            } else {
+                response.setSuccess(false);
+                response.setErrorMessage("Failed to reload plugin from: " + pluginPath);
+            }
+        } catch (Exception e) {
+            response.setSuccess(false);
+            response.setErrorMessage(e.getMessage());
+        }
+        
+        return response;
+    }
+    
+    public ReloadAllPluginsResponse handleReloadAllPlugins(ReloadAllPluginsRequest request) throws DBearException {
+        log.info("Reloading all plugins");
+        
+        ReloadAllPluginsResponse response = new ReloadAllPluginsResponse();
+        try {
+            PluginManagerFactory.reloadAllPlugins();
+            int count = PluginManagerFactory.getDatabasePlugins().size();
+            response.setSuccess(true);
+            response.setLoadedCount(count);
+        } catch (Exception e) {
+            response.setSuccess(false);
+            response.setLoadedCount(0);
+            response.setErrorMessage(e.getMessage());
+        }
         
         return response;
     }

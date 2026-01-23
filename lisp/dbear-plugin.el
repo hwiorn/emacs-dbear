@@ -235,6 +235,22 @@
    :error-callback (lambda (err)
                      (message "Failed to fetch plugins: %s" err))))
 
+(defun dbear-plugin--reload-after-change (plugin-path)
+  "Hot reload plugin from PLUGIN-PATH after install/update."
+  (when plugin-path
+    (dbear-core-reload-plugin
+     :plugin-path plugin-path
+     :callback (lambda (response)
+                 (when (equal (alist-get 'type response) "success")
+                   (let* ((data (alist-get 'data response))
+                          (success (alist-get 'success data))
+                          (loaded-id (alist-get 'plugin_id data)))
+                     (if success
+                         (message "Plugin %s hot-reloaded" (or loaded-id ""))
+                       (message "Hot reload failed: %s" (alist-get 'error_message data))))))
+     :error-callback (lambda (err)
+                       (message "Hot reload failed: %s" err)))))
+
 (defun dbear-plugin-install (plugin-id)
   "Install PLUGIN-ID."
   (interactive
@@ -248,10 +264,12 @@
    :callback (lambda (response)
                (if (equal (alist-get 'type response) "success")
                    (let* ((data (alist-get 'data response))
-                          (success (alist-get 'success data)))
+                          (success (alist-get 'success data))
+                          (installed-path (alist-get 'installed_path data)))
                      (if success
                          (progn
                            (message "Plugin %s installed successfully" plugin-id)
+                           (dbear-plugin--reload-after-change installed-path)
                            (dbear-plugin-refresh))
                        (message "Failed to install %s: %s" plugin-id
                                 (alist-get 'error_message data))))
@@ -277,6 +295,8 @@
                        (if success
                            (progn
                              (message "Plugin %s uninstalled (backup created)" plugin-id)
+                             (dbear-core-reload-all-plugins
+                              :callback (lambda (_) (message "Plugins reloaded")))
                              (dbear-plugin-refresh))
                          (message "Failed to uninstall %s: %s" plugin-id
                                   (alist-get 'error_message data))))
@@ -298,11 +318,13 @@
      :callback (lambda (response)
                  (if (equal (alist-get 'type response) "success")
                      (let* ((data (alist-get 'data response))
-                            (success (alist-get 'success data)))
+                            (success (alist-get 'success data))
+                            (installed-path (alist-get 'installed_path data)))
                        (if success
                            (progn
                              (message "Plugin %s reinstalled to version %s"
                                       plugin-id (alist-get 'version data))
+                             (dbear-plugin--reload-after-change installed-path)
                              (dbear-plugin-refresh))
                          (message "Failed to reinstall %s: %s" plugin-id
                                   (alist-get 'error_message data))))
@@ -331,18 +353,20 @@
                                                            (alist-get 'current_version u)
                                                            (alist-get 'new_version u)))
                                                  updates ", ")))
-                         (message "Updating plugins...")
-                         (dbear-core-update-all-plugins
-                          :callback (lambda (resp)
-                                      (if (equal (alist-get 'type resp) "success")
-                                          (let* ((d (alist-get 'data resp))
-                                                 (success (alist-get 'success_count d))
-                                                 (failure (alist-get 'failure_count d)))
-                                            (message "Updated %d plugin(s), %d failed" success failure)
-                                            (dbear-plugin-refresh))
-                                        (message "Update failed")))
-                          :error-callback (lambda (err)
-                                            (message "Update failed: %s" err))))))
+                          (message "Updating plugins...")
+                          (dbear-core-update-all-plugins
+                           :callback (lambda (resp)
+                                       (if (equal (alist-get 'type resp) "success")
+                                           (let* ((d (alist-get 'data resp))
+                                                  (success (alist-get 'success_count d))
+                                                  (failure (alist-get 'failure_count d)))
+                                             (message "Updated %d plugin(s), %d failed" success failure)
+                                             (dbear-core-reload-all-plugins
+                                              :callback (lambda (_) (message "Plugins reloaded")))
+                                             (dbear-plugin-refresh))
+                                         (message "Update failed")))
+                           :error-callback (lambda (err)
+                                             (message "Update failed: %s" err))))))
                  (message "Failed to check for updates")))
    :error-callback (lambda (err)
                      (message "Failed to check for updates: %s" err))))
@@ -366,6 +390,8 @@
                            (progn
                              (message "Plugin %s rolled back to version %s"
                                       plugin-id (alist-get 'restored_version data))
+                             (dbear-core-reload-all-plugins
+                              :callback (lambda (_) (message "Plugins reloaded")))
                              (dbear-plugin-refresh))
                          (message "Failed to rollback %s: %s" plugin-id
                                   (alist-get 'error_message data))))

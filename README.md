@@ -163,6 +163,30 @@ Supported:
 - Multi-hop SSH (bastion chains)
 - SOCKS4/SOCKS5/HTTP proxies
 
+## Plugin Manager
+
+DBear includes a plugin manager for installing database drivers from GitHub Releases:
+
+```
+M-x dbear-plugin-manager
+```
+
+| Keybinding | Action |
+|------------|--------|
+| `i` | Install plugin |
+| `d` | Uninstall plugin (creates backup) |
+| `r` | Reinstall plugin |
+| `U` | Update all plugins |
+| `R` | Rollback to previous version |
+| `b` | List available backups |
+| `g` | Refresh plugin list |
+| `?` | Show help menu |
+
+Features:
+- **Hot Reload**: Plugins load immediately without restarting the Java bridge
+- **Automatic Backups**: Uninstall/update operations create backups for rollback
+- **Version Management**: Track installed vs. available versions, update notifications
+
 ## Project Structure
 
 ```

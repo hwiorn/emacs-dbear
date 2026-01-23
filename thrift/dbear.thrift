@@ -376,6 +376,27 @@ struct ListPluginBackupsResponse {
     1: required list<PluginBackupInfo> backups
 }
 
+// Reload plugin (hot reload after install/update)
+struct ReloadPluginRequest {
+    1: required string pluginPath
+}
+
+struct ReloadPluginResponse {
+    1: required bool success,
+    2: optional string pluginId,
+    3: optional string errorMessage
+}
+
+// Reload all plugins
+struct ReloadAllPluginsRequest {
+}
+
+struct ReloadAllPluginsResponse {
+    1: required bool success,
+    2: required i32 loadedCount,
+    3: optional string errorMessage
+}
+
 // ============================================================================
 // Bridge Status
 // ============================================================================
@@ -1107,7 +1128,11 @@ service DatabaseService {
     ReinstallPluginResponse reinstallPlugin(1: ReinstallPluginRequest request) throws (1: DBearException error),
     UpdateAllPluginsResponse updateAllPlugins(1: UpdateAllPluginsRequest request) throws (1: DBearException error),
     RollbackPluginResponse rollbackPlugin(1: RollbackPluginRequest request) throws (1: DBearException error),
-    ListPluginBackupsResponse listPluginBackups(1: ListPluginBackupsRequest request) throws (1: DBearException error)
+    ListPluginBackupsResponse listPluginBackups(1: ListPluginBackupsRequest request) throws (1: DBearException error),
+    
+    // Plugin hot reload
+    ReloadPluginResponse reloadPlugin(1: ReloadPluginRequest request) throws (1: DBearException error),
+    ReloadAllPluginsResponse reloadAllPlugins(1: ReloadAllPluginsRequest request) throws (1: DBearException error)
 }
 
 // ============================================================================

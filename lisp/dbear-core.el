@@ -837,6 +837,21 @@ VERSION if specified downloads that specific version, otherwise latest."
    :callback callback
    :error-callback error-callback))
 
+(cl-defun dbear-core-reload-plugin (&key plugin-path callback error-callback)
+  "Hot reload a plugin from PLUGIN-PATH without restarting Java bridge."
+  (dbear-core-request
+   "reload_plugin"
+   `((plugin_path . ,plugin-path))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-reload-all-plugins (&key callback error-callback)
+  "Reload all plugins without restarting Java bridge."
+  (dbear-core-request
+   "reload_all_plugins" nil
+   :callback callback
+   :error-callback error-callback))
+
 ;;; Bridge Management
 
 (cl-defun dbear-core-restart-bridge (&key callback error-callback)
