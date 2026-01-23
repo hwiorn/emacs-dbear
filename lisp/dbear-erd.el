@@ -395,9 +395,9 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
          (box-width (+ 2 (max 28 (max name-width max-attr-width))))  ; +2 for borders
          ;; Height: top + name + separator + attrs + bottom
          (box-height (+ 4 (length attrs)))
-         ;; Convert pixel position to character position
-         (cx (/ (dbear-erd-node-x node) dbear-erd--ascii-scale-x))
-         (cy (/ (dbear-erd-node-y node) dbear-erd--ascii-scale-y)))
+         ;; Convert pixel position to character position (ensure integers)
+         (cx (truncate (dbear-erd-node-x node) dbear-erd--ascii-scale-x))
+         (cy (truncate (dbear-erd-node-y node) dbear-erd--ascii-scale-y)))
     ;; Store bounds
     (puthash name (list cx cy box-width box-height) dbear-erd--ascii-node-char-bounds)))
 
@@ -520,10 +520,10 @@ EDGE-INDEX is used to offset the routing path to avoid overlaps."
           (dbear-erd--ascii-draw-v-line grid start-y end-y start-x v-char is-selected)
           (push (cons start-x start-y) edge-points)
           (push (cons start-x end-y) edge-points))
-         ;; L-shaped or Z-shaped path - draw with corners
-         (t
-          ;; Use edge index to offset mid-x to avoid overlapping paths
-          (let ((mid-x (+ (/ (+ start-x end-x) 2) (mod idx 3))))
+          ;; L-shaped or Z-shaped path - draw with corners
+          (t
+           ;; Use edge index to offset mid-x to avoid overlapping paths
+           (let ((mid-x (+ (truncate (+ start-x end-x) 2) (mod idx 3))))
             ;; Horizontal from source to mid (not including corner)
             (dbear-erd--ascii-draw-h-line grid start-x (1- mid-x) start-y h-char is-selected)
             ;; First corner: turning from horizontal to vertical
@@ -633,10 +633,10 @@ EDGE-IDX is used to offset connection points to avoid overlaps.
 Returns (start-x start-y end-x end-y)."
   (let* ((idx (or edge-idx 0))
          (y-offset (- (mod idx 5) 2))  ; -2, -1, 0, 1, 2
-         (s-cx (+ sx (/ sw 2)))  ; source center x
-         (s-cy (+ sy (/ sh 2)))  ; source center y
-         (t-cx (+ tx (/ tw 2)))  ; target center x
-         (t-cy (+ ty (/ th 2))) ; target center y
+         (s-cx (+ sx (truncate sw 2)))  ; source center x
+         (s-cy (+ sy (truncate sh 2)))  ; source center y
+         (t-cx (+ tx (truncate tw 2)))  ; target center x
+         (t-cy (+ ty (truncate th 2))) ; target center y
          start-x start-y end-x end-y)
     (cond
      ;; Target is to the right
@@ -803,22 +803,27 @@ Keeps header stable to prevent screen jumping."
 
 (defun dbear-erd--on-window-resize (frame)
   "Handle window resize for FRAME."
-  (dolist (window (window-list frame))
-    (when (and (buffer-live-p (window-buffer window))
-               (with-current-buffer (window-buffer window)
-                 (eq major-mode 'dbear-erd-mode)))
-      (let* ((new-size (cons (window-body-width window t)
-                             (window-body-height window t))))
-        (with-current-buffer (window-buffer window)
-          (unless (equal new-size dbear-erd--window-size)
-            (setq dbear-erd--window-size new-size)
-            ;; Debounce: only re-render after resize settles
-            (run-with-idle-timer 0.2 nil
-                                 (lambda (buf)
-                                   (when (buffer-live-p buf)
-                                     (with-current-buffer buf
-                                       (dbear-erd--render))))
-                                 (current-buffer))))))))
+  (when (frame-live-p frame)
+    (dolist (window (window-list frame))
+      (when (and (window-live-p window)
+                 (buffer-live-p (window-buffer window))
+                 (eq (window-frame window) frame)  ; Ensure window is on this frame
+                 (with-current-buffer (window-buffer window)
+                   (eq major-mode 'dbear-erd-mode)))
+        (condition-case nil
+            (let* ((new-size (cons (window-body-width window t)
+                                   (window-body-height window t))))
+              (with-current-buffer (window-buffer window)
+                (unless (equal new-size dbear-erd--window-size)
+                  (setq dbear-erd--window-size new-size)
+                  ;; Debounce: only re-render after resize settles
+                  (run-with-idle-timer 0.2 nil
+                                       (lambda (buf)
+                                         (when (buffer-live-p buf)
+                                           (with-current-buffer buf
+                                             (dbear-erd--render))))
+                                       (current-buffer)))))
+          (error nil))))))
 
 ;;; Zoom Commands
 
