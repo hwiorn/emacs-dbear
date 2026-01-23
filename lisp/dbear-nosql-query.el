@@ -1,0 +1,367 @@
+;;; dbear-nosql-query.el --- DBear NoSQL Query Editor -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2024 DBear Team
+
+;; Author: DBear Team
+;; Keywords: database, nosql, mongodb, redis
+
+;;; Commentary:
+;;
+;; This file implements the NoSQL query editor for DBear.
+;; Supports different query languages:
+;; - MongoDB: JSON-based queries
+;; - Redis: Command-based queries
+;; - Cypher: Graph queries for Neo4j
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'json)
+(require 'js)
+(require 'dbear-core)
+(require 'dbear-nosql)
+
+;;; Customization
+
+(defgroup dbear-nosql-query nil
+  "DBear NoSQL query editor settings."
+  :group 'dbear
+  :prefix "dbear-nosql-query-")
+
+(defcustom dbear-nosql-query-history-size 100
+  "Maximum number of queries to keep in history."
+  :type 'integer
+  :group 'dbear-nosql-query)
+
+;;; Buffer-local Variables
+
+(defvar-local dbear-nosql-query--connection-id nil
+  "The NoSQL connection ID for this query buffer.")
+
+(defvar-local dbear-nosql-query--category nil
+  "The NoSQL category for this query buffer.")
+
+(defvar-local dbear-nosql-query--database nil
+  "The current database for document queries.")
+
+(defvar-local dbear-nosql-query--collection nil
+  "The current collection for document queries.")
+
+(defvar dbear-nosql-query--history nil
+  "Query history.")
+
+;;; Mode Definition
+
+(defvar dbear-nosql-query-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c C-c") #'dbear-nosql-query-execute)
+    (define-key map (kbd "C-c C-e") #'dbear-nosql-query-execute-region)
+    (define-key map (kbd "C-c C-d") #'dbear-nosql-query-set-database)
+    (define-key map (kbd "C-c C-l") #'dbear-nosql-query-set-collection)
+    (define-key map (kbd "C-c C-f") #'dbear-nosql-query-format)
+    (define-key map (kbd "M-p") #'dbear-nosql-query-history-prev)
+    (define-key map (kbd "M-n") #'dbear-nosql-query-history-next)
+    (define-key map (kbd "C-c C-q") #'dbear-nosql-query-quit)
+    map)
+  "Keymap for DBear NoSQL query mode.")
+
+(define-derived-mode dbear-nosql-query-mode js-mode "DBear-NoSQL-Query"
+  "Major mode for editing NoSQL queries.
+
+For MongoDB, write JSON queries:
+  {\"name\": \"John\", \"age\": {\"$gt\": 21}}
+
+For Redis, write commands:
+  GET user:1
+  SET user:2 '{\"name\": \"Jane\"}'
+  KEYS user:*
+
+\\{dbear-nosql-query-mode-map}"
+  :group 'dbear-nosql-query
+  (setq-local comment-start "// ")
+  (setq-local comment-end ""))
+
+;;; Buffer Management
+
+(defun dbear-nosql-query--buffer-name (conn-id)
+  "Generate query buffer name for CONN-ID."
+  (format "*DBear NoSQL Query: %s*" conn-id))
+
+;;;###autoload
+(defun dbear-nosql-query-open (connection-id category &optional database collection)
+  "Open a NoSQL query editor for CONNECTION-ID.
+CATEGORY is the NoSQL category (DOCUMENT, KEY_VALUE, etc.).
+Optional DATABASE and COLLECTION for document stores."
+  (let* ((buf-name (dbear-nosql-query--buffer-name connection-id))
+         (buf (get-buffer-create buf-name)))
+    (with-current-buffer buf
+      (dbear-nosql-query-mode)
+      (setq dbear-nosql-query--connection-id connection-id)
+      (setq dbear-nosql-query--category category)
+      (setq dbear-nosql-query--database database)
+      (setq dbear-nosql-query--collection collection)
+      (dbear-nosql-query--insert-template))
+    (switch-to-buffer buf)))
+
+(defun dbear-nosql-query--insert-template ()
+  "Insert a query template based on the database category."
+  (erase-buffer)
+  (pcase dbear-nosql-query--category
+    ("DOCUMENT"
+     (insert "// MongoDB Query\n")
+     (insert "// Database: " (or dbear-nosql-query--database "(not set)") "\n")
+     (insert "// Collection: " (or dbear-nosql-query--collection "(not set)") "\n")
+     (insert "// Use C-c C-d to set database, C-c C-l to set collection\n")
+     (insert "// Press C-c C-c to execute\n\n")
+     (insert "// Find query (filter):\n")
+     (insert "{\n  \n}\n"))
+    ("KEY_VALUE"
+     (insert "// Redis Commands\n")
+     (insert "// Press C-c C-c to execute\n\n")
+     (insert "// Examples:\n")
+     (insert "// GET key\n")
+     (insert "// SET key value\n")
+     (insert "// KEYS pattern\n")
+     (insert "// DEL key1 key2\n\n"))
+    ("GRAPH"
+     (insert "// Cypher Query (Neo4j)\n")
+     (insert "// Press C-c C-c to execute\n\n")
+     (insert "// Example:\n")
+     (insert "// MATCH (n:Person) RETURN n LIMIT 10\n\n"))
+    (_
+     (insert "// NoSQL Query\n")
+     (insert "// Press C-c C-c to execute\n\n"))))
+
+;;; Query Execution
+
+(defun dbear-nosql-query-execute ()
+  "Execute the query in the buffer."
+  (interactive)
+  (let ((query (dbear-nosql-query--get-query)))
+    (when query
+      (dbear-nosql-query--add-to-history query)
+      (pcase dbear-nosql-query--category
+        ("DOCUMENT" (dbear-nosql-query--execute-document-query query))
+        ("KEY_VALUE" (dbear-nosql-query--execute-kv-command query))
+        ("GRAPH" (dbear-nosql-query--execute-graph-query query))
+        (_ (message "Query execution not supported for this category"))))))
+
+(defun dbear-nosql-query-execute-region (start end)
+  "Execute the query in region from START to END."
+  (interactive "r")
+  (let ((query (buffer-substring-no-properties start end)))
+    (when (and query (not (string-empty-p (string-trim query))))
+      (dbear-nosql-query--add-to-history query)
+      (pcase dbear-nosql-query--category
+        ("DOCUMENT" (dbear-nosql-query--execute-document-query query))
+        ("KEY_VALUE" (dbear-nosql-query--execute-kv-command query))
+        (_ (message "Query execution not supported"))))))
+
+(defun dbear-nosql-query--get-query ()
+  "Get the query from the buffer, excluding comments."
+  (let ((content (buffer-substring-no-properties (point-min) (point-max))))
+    (with-temp-buffer
+      (insert content)
+      (goto-char (point-min))
+      (while (re-search-forward "^//.*$" nil t)
+        (replace-match ""))
+      (string-trim (buffer-string)))))
+
+(defun dbear-nosql-query--execute-document-query (query)
+  "Execute document QUERY (MongoDB-style)."
+  (unless dbear-nosql-query--database
+    (call-interactively #'dbear-nosql-query-set-database))
+  (unless dbear-nosql-query--collection
+    (call-interactively #'dbear-nosql-query-set-collection))
+  (when (and dbear-nosql-query--database dbear-nosql-query--collection)
+    (message "Executing query...")
+    (dbear-nosql-find
+     dbear-nosql-query--connection-id
+     dbear-nosql-query--database
+     dbear-nosql-query--collection
+     query nil 0 100
+     (lambda (docs total has-more)
+       (dbear-nosql-result-show docs total has-more
+                                dbear-nosql-query--connection-id
+                                dbear-nosql-query--database
+                                dbear-nosql-query--collection)))))
+
+(defun dbear-nosql-query--execute-kv-command (command)
+  "Execute Redis-style COMMAND."
+  (let* ((parts (split-string (string-trim command)))
+         (cmd (upcase (car parts)))
+         (args (cdr parts)))
+    (pcase cmd
+      ("GET"
+       (dbear-nosql-kv-get
+        dbear-nosql-query--connection-id
+        (car args)
+        (lambda (value)
+          (dbear-nosql-result-show-value (car args) value))))
+      ("SET"
+       (dbear-nosql-kv-set
+        dbear-nosql-query--connection-id
+        (car args)
+        (string-join (cdr args) " ")
+        nil
+        (lambda () (message "OK"))))
+      ("DEL"
+       (dbear-nosql-kv-delete
+        dbear-nosql-query--connection-id
+        args
+        (lambda (count) (message "Deleted %d key(s)" count))))
+      ("KEYS"
+       (dbear-nosql-kv-scan
+        dbear-nosql-query--connection-id
+        (or (car args) "*")
+        100 "0"
+        (lambda (keys _cursor _has-more)
+          (dbear-nosql-result-show-keys keys))))
+      ("TTL"
+       (dbear-nosql-kv-ttl
+        dbear-nosql-query--connection-id
+        (car args)
+        (lambda (ttl)
+          (message "TTL: %s" (cond ((= ttl -2) "Key does not exist")
+                                   ((= ttl -1) "No expiration")
+                                   (t (format "%d seconds" ttl)))))))
+      ("EXPIRE"
+       (dbear-nosql-kv-expire
+        dbear-nosql-query--connection-id
+        (car args)
+        (string-to-number (cadr args))
+        (lambda (success)
+          (message (if success "OK" "Key not found")))))
+      ("TYPE"
+       (dbear-nosql-kv-type
+        dbear-nosql-query--connection-id
+        (car args)
+        (lambda (type) (message "Type: %s" type))))
+      (_
+       (message "Unknown command: %s" cmd)))))
+
+(defun dbear-nosql-query--execute-graph-query (query)
+  "Execute Cypher QUERY."
+  (message "Graph query execution not yet implemented"))
+
+;;; Database/Collection Selection
+
+(defun dbear-nosql-query-set-database (database)
+  "Set the DATABASE for document queries."
+  (interactive
+   (list (completing-read "Database: "
+                          (dbear-nosql-query--get-databases)
+                          nil nil dbear-nosql-query--database)))
+  (setq dbear-nosql-query--database database)
+  (message "Database set to: %s" database))
+
+(defun dbear-nosql-query-set-collection (collection)
+  "Set the COLLECTION for document queries."
+  (interactive
+   (list (completing-read "Collection: "
+                          (dbear-nosql-query--get-collections)
+                          nil nil dbear-nosql-query--collection)))
+  (setq dbear-nosql-query--collection collection)
+  (message "Collection set to: %s" collection))
+
+(defun dbear-nosql-query--get-databases ()
+  "Get list of databases synchronously."
+  (let ((result nil)
+        (done nil))
+    (dbear-nosql-list-databases
+     dbear-nosql-query--connection-id
+     (lambda (dbs)
+       (setq result dbs)
+       (setq done t)))
+    (while (not done)
+      (sleep-for 0.1))
+    result))
+
+(defun dbear-nosql-query--get-collections ()
+  "Get list of collections synchronously."
+  (when dbear-nosql-query--database
+    (let ((result nil)
+          (done nil))
+      (dbear-nosql-list-collections
+       dbear-nosql-query--connection-id
+       dbear-nosql-query--database
+       (lambda (colls)
+         (setq result (mapcar #'dbear-nosql-collection-name colls))
+         (setq done t)))
+      (while (not done)
+        (sleep-for 0.1))
+      result)))
+
+;;; Query Formatting
+
+(defun dbear-nosql-query-format ()
+  "Format the JSON query in the buffer."
+  (interactive)
+  (when (eq dbear-nosql-query--category "DOCUMENT")
+    (let ((query (dbear-nosql-query--get-query)))
+      (when (and query (not (string-empty-p query)))
+        (condition-case err
+            (let ((formatted (with-temp-buffer
+                               (insert query)
+                               (json-pretty-print-buffer)
+                               (buffer-string))))
+              (save-excursion
+                (goto-char (point-min))
+                (when (re-search-forward "^{" nil t)
+                  (let ((start (match-beginning 0)))
+                    (goto-char (point-max))
+                    (when (re-search-backward "^}" nil t)
+                      (let ((end (1+ (point))))
+                        (delete-region start end)
+                        (goto-char start)
+                        (insert formatted)))))))
+          (error (message "Failed to format: %s" (error-message-string err))))))))
+
+;;; Query History
+
+(defun dbear-nosql-query--add-to-history (query)
+  "Add QUERY to history."
+  (push query dbear-nosql-query--history)
+  (when (> (length dbear-nosql-query--history) dbear-nosql-query-history-size)
+    (setq dbear-nosql-query--history
+          (cl-subseq dbear-nosql-query--history 0 dbear-nosql-query-history-size))))
+
+(defvar-local dbear-nosql-query--history-index -1
+  "Current position in query history.")
+
+(defun dbear-nosql-query-history-prev ()
+  "Insert previous query from history."
+  (interactive)
+  (when dbear-nosql-query--history
+    (setq dbear-nosql-query--history-index
+          (min (1+ dbear-nosql-query--history-index)
+               (1- (length dbear-nosql-query--history))))
+    (dbear-nosql-query--insert-from-history)))
+
+(defun dbear-nosql-query-history-next ()
+  "Insert next query from history."
+  (interactive)
+  (when (> dbear-nosql-query--history-index 0)
+    (cl-decf dbear-nosql-query--history-index)
+    (dbear-nosql-query--insert-from-history)))
+
+(defun dbear-nosql-query--insert-from-history ()
+  "Insert query from history at current index."
+  (when (and (>= dbear-nosql-query--history-index 0)
+             (< dbear-nosql-query--history-index (length dbear-nosql-query--history)))
+    (let ((query (nth dbear-nosql-query--history-index dbear-nosql-query--history)))
+      (erase-buffer)
+      (dbear-nosql-query--insert-template)
+      (goto-char (point-max))
+      (insert "\n" query))))
+
+;;; Quit
+
+(defun dbear-nosql-query-quit ()
+  "Quit the query editor."
+  (interactive)
+  (kill-buffer))
+
+(provide 'dbear-nosql-query)
+
+;;; dbear-nosql-query.el ends here

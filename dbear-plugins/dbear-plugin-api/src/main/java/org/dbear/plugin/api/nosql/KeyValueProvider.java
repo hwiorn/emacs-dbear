@@ -1,0 +1,74 @@
+package org.dbear.plugin.api.nosql;
+
+import org.dbear.plugin.api.nosql.model.*;
+
+import java.util.List;
+import java.util.Map;
+
+public interface KeyValueProvider extends NoSqlDriverProvider {
+    
+    @Override
+    default NoSqlCategory getCategory() {
+        return NoSqlCategory.KEY_VALUE;
+    }
+    
+    String get(NoSqlConnection conn, String key) throws NoSqlException;
+    
+    void set(NoSqlConnection conn, String key, String value) throws NoSqlException;
+    
+    void set(NoSqlConnection conn, String key, String value, long ttlSeconds) throws NoSqlException;
+    
+    boolean delete(NoSqlConnection conn, String key) throws NoSqlException;
+    
+    long delete(NoSqlConnection conn, List<String> keys) throws NoSqlException;
+    
+    boolean exists(NoSqlConnection conn, String key) throws NoSqlException;
+    
+    ScanResult scan(NoSqlConnection conn, String cursor, String pattern, int count) throws NoSqlException;
+    
+    long ttl(NoSqlConnection conn, String key) throws NoSqlException;
+    
+    boolean expire(NoSqlConnection conn, String key, long seconds) throws NoSqlException;
+    
+    String type(NoSqlConnection conn, String key) throws NoSqlException;
+    
+    default Map<String, String> mget(NoSqlConnection conn, List<String> keys) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "MGET not supported by this driver");
+    }
+    
+    default void mset(NoSqlConnection conn, Map<String, String> keyValues) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "MSET not supported by this driver");
+    }
+    
+    default Map<String, String> hgetall(NoSqlConnection conn, String key) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "Hash operations not supported by this driver");
+    }
+    
+    default void hset(NoSqlConnection conn, String key, String field, String value) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "Hash operations not supported by this driver");
+    }
+    
+    default List<String> lrange(NoSqlConnection conn, String key, long start, long stop) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "List operations not supported by this driver");
+    }
+    
+    default long lpush(NoSqlConnection conn, String key, String... values) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "List operations not supported by this driver");
+    }
+    
+    default List<String> smembers(NoSqlConnection conn, String key) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "Set operations not supported by this driver");
+    }
+    
+    default long sadd(NoSqlConnection conn, String key, String... members) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "Set operations not supported by this driver");
+    }
+    
+    default List<KeyValue> zrange(NoSqlConnection conn, String key, long start, long stop, boolean withScores) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "Sorted set operations not supported by this driver");
+    }
+    
+    default long zadd(NoSqlConnection conn, String key, double score, String member) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "Sorted set operations not supported by this driver");
+    }
+}

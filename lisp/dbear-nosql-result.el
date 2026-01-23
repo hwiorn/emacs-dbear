@@ -1,0 +1,378 @@
+;;; dbear-nosql-result.el --- DBear NoSQL Result Viewer -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2024 DBear Team
+
+;; Author: DBear Team
+;; Keywords: database, nosql, mongodb, redis
+
+;;; Commentary:
+;;
+;; This file implements the NoSQL result viewer for DBear.
+;; Displays query results in a formatted, navigable buffer.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'json)
+(require 'vtable)
+(require 'dbear-core)
+(require 'dbear-nosql)
+
+;;; Customization
+
+(defgroup dbear-nosql-result nil
+  "DBear NoSQL result viewer settings."
+  :group 'dbear
+  :prefix "dbear-nosql-result-")
+
+(defcustom dbear-nosql-result-json-indent 2
+  "Number of spaces for JSON indentation."
+  :type 'integer
+  :group 'dbear-nosql-result)
+
+(defcustom dbear-nosql-result-max-string-length 500
+  "Maximum string length to display before truncation."
+  :type 'integer
+  :group 'dbear-nosql-result)
+
+;;; Faces
+
+(defface dbear-nosql-result-key-face
+  '((t :inherit font-lock-keyword-face))
+  "Face for JSON keys."
+  :group 'dbear-nosql-result)
+
+(defface dbear-nosql-result-string-face
+  '((t :inherit font-lock-string-face))
+  "Face for JSON strings."
+  :group 'dbear-nosql-result)
+
+(defface dbear-nosql-result-number-face
+  '((t :inherit font-lock-constant-face))
+  "Face for JSON numbers."
+  :group 'dbear-nosql-result)
+
+(defface dbear-nosql-result-boolean-face
+  '((t :inherit font-lock-builtin-face))
+  "Face for JSON booleans."
+  :group 'dbear-nosql-result)
+
+(defface dbear-nosql-result-null-face
+  '((t :inherit font-lock-comment-face))
+  "Face for JSON null."
+  :group 'dbear-nosql-result)
+
+;;; Buffer-local Variables
+
+(defvar-local dbear-nosql-result--documents nil
+  "List of documents in the result.")
+
+(defvar-local dbear-nosql-result--total-count 0
+  "Total count of matching documents.")
+
+(defvar-local dbear-nosql-result--has-more nil
+  "Whether there are more documents to load.")
+
+(defvar-local dbear-nosql-result--connection-id nil
+  "Connection ID for loading more results.")
+
+(defvar-local dbear-nosql-result--database nil
+  "Database name for loading more results.")
+
+(defvar-local dbear-nosql-result--collection nil
+  "Collection name for loading more results.")
+
+(defvar-local dbear-nosql-result--current-index 0
+  "Index of currently displayed document.")
+
+;;; Mode Definition
+
+(defvar dbear-nosql-result-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map "n" #'dbear-nosql-result-next)
+    (define-key map "p" #'dbear-nosql-result-prev)
+    (define-key map "j" #'dbear-nosql-result-next)
+    (define-key map "k" #'dbear-nosql-result-prev)
+    (define-key map "g" #'dbear-nosql-result-first)
+    (define-key map "G" #'dbear-nosql-result-last)
+    (define-key map (kbd "RET") #'dbear-nosql-result-expand-at-point)
+    (define-key map "c" #'dbear-nosql-result-copy)
+    (define-key map "C" #'dbear-nosql-result-copy-all)
+    (define-key map "e" #'dbear-nosql-result-export-json)
+    (define-key map "L" #'dbear-nosql-result-load-more)
+    (define-key map "t" #'dbear-nosql-result-toggle-view)
+    (define-key map "q" #'dbear-nosql-result-quit)
+    map)
+  "Keymap for DBear NoSQL result mode.")
+
+(define-derived-mode dbear-nosql-result-mode special-mode "DBear-NoSQL-Result"
+  "Major mode for viewing NoSQL query results.
+
+\\{dbear-nosql-result-mode-map}"
+  :group 'dbear-nosql-result
+  (setq-local truncate-lines t)
+  (setq-local buffer-read-only t))
+
+;;; Result Display
+
+;;;###autoload
+(defun dbear-nosql-result-show (documents total-count has-more
+                                          &optional conn-id database collection)
+  "Show DOCUMENTS in a result buffer.
+TOTAL-COUNT is the total number of matching documents.
+HAS-MORE indicates if more documents are available.
+CONN-ID, DATABASE, and COLLECTION are for loading more."
+  (let* ((buf-name "*DBear NoSQL Results*")
+         (buf (get-buffer-create buf-name)))
+    (with-current-buffer buf
+      (dbear-nosql-result-mode)
+      (setq dbear-nosql-result--documents documents)
+      (setq dbear-nosql-result--total-count total-count)
+      (setq dbear-nosql-result--has-more has-more)
+      (setq dbear-nosql-result--connection-id conn-id)
+      (setq dbear-nosql-result--database database)
+      (setq dbear-nosql-result--collection collection)
+      (setq dbear-nosql-result--current-index 0)
+      (dbear-nosql-result--render))
+    (switch-to-buffer-other-window buf)))
+
+;;;###autoload
+(defun dbear-nosql-result-show-value (key value)
+  "Show a single KEY-VALUE pair in a result buffer."
+  (let* ((buf-name "*DBear NoSQL Value*")
+         (buf (get-buffer-create buf-name)))
+    (with-current-buffer buf
+      (dbear-nosql-result-mode)
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (propertize "Key: " 'face 'bold))
+        (insert key)
+        (insert "\n\n")
+        (insert (propertize "Value:\n" 'face 'bold))
+        (if value
+            (dbear-nosql-result--insert-formatted-value value)
+          (insert (propertize "(nil)" 'face 'dbear-nosql-result-null-face)))
+        (goto-char (point-min))))
+    (switch-to-buffer-other-window buf)))
+
+;;;###autoload
+(defun dbear-nosql-result-show-keys (keys)
+  "Show a list of KEYS in a result buffer."
+  (let* ((buf-name "*DBear NoSQL Keys*")
+         (buf (get-buffer-create buf-name)))
+    (with-current-buffer buf
+      (dbear-nosql-result-mode)
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (propertize (format "Keys (%d)\n\n" (length keys)) 'face 'bold))
+        (dolist (key keys)
+          (insert "  " key "\n"))
+        (goto-char (point-min))))
+    (switch-to-buffer-other-window buf)))
+
+(defun dbear-nosql-result--render ()
+  "Render the result buffer."
+  (let ((inhibit-read-only t))
+    (erase-buffer)
+    (dbear-nosql-result--insert-header)
+    (if (null dbear-nosql-result--documents)
+        (insert "\nNo documents found.\n")
+      (dbear-nosql-result--insert-document
+       (nth dbear-nosql-result--current-index dbear-nosql-result--documents)))
+    (goto-char (point-min))))
+
+(defun dbear-nosql-result--insert-header ()
+  "Insert the result header."
+  (insert (propertize "NoSQL Query Results\n" 'face 'bold))
+  (insert (format "Showing %d of %d documents"
+                  (length dbear-nosql-result--documents)
+                  dbear-nosql-result--total-count))
+  (when dbear-nosql-result--has-more
+    (insert " (more available, press L to load)"))
+  (insert "\n")
+  (when dbear-nosql-result--documents
+    (insert (format "Document %d of %d\n"
+                    (1+ dbear-nosql-result--current-index)
+                    (length dbear-nosql-result--documents))))
+  (insert (make-string 60 ?─))
+  (insert "\n\n"))
+
+(defun dbear-nosql-result--insert-document (doc)
+  "Insert formatted DOC."
+  (let* ((id (dbear-nosql-document-id doc))
+         (json-str (dbear-nosql-document-json doc)))
+    (when (and id (not (string-empty-p id)))
+      (insert (propertize "_id: " 'face 'dbear-nosql-result-key-face))
+      (insert id)
+      (insert "\n\n"))
+    (dbear-nosql-result--insert-formatted-json json-str)))
+
+(defun dbear-nosql-result--insert-formatted-value (value)
+  "Insert formatted VALUE, detecting if it's JSON."
+  (condition-case nil
+      (let ((parsed (json-read-from-string value)))
+        (dbear-nosql-result--insert-json-value parsed 0))
+    (error
+     (insert value))))
+
+(defun dbear-nosql-result--insert-formatted-json (json-str)
+  "Insert formatted JSON-STR with syntax highlighting."
+  (condition-case err
+      (let ((parsed (json-read-from-string json-str)))
+        (dbear-nosql-result--insert-json-value parsed 0))
+    (error
+     (insert json-str))))
+
+(defun dbear-nosql-result--insert-json-value (value indent)
+  "Insert JSON VALUE with INDENT level."
+  (let ((indent-str (make-string (* indent dbear-nosql-result-json-indent) ?\s)))
+    (cond
+     ((null value)
+      (insert (propertize "null" 'face 'dbear-nosql-result-null-face)))
+     ((eq value t)
+      (insert (propertize "true" 'face 'dbear-nosql-result-boolean-face)))
+     ((eq value :false)
+      (insert (propertize "false" 'face 'dbear-nosql-result-boolean-face)))
+     ((numberp value)
+      (insert (propertize (number-to-string value) 'face 'dbear-nosql-result-number-face)))
+     ((stringp value)
+      (let ((display-value (if (> (length value) dbear-nosql-result-max-string-length)
+                               (concat (substring value 0 dbear-nosql-result-max-string-length) "...")
+                             value)))
+        (insert (propertize (format "\"%s\"" display-value) 'face 'dbear-nosql-result-string-face))))
+     ((vectorp value)
+      (insert "[\n")
+      (let ((first t))
+        (cl-loop for item across value do
+                 (unless first (insert ",\n"))
+                 (setq first nil)
+                 (insert indent-str "  ")
+                 (dbear-nosql-result--insert-json-value item (1+ indent))))
+      (insert "\n" indent-str "]"))
+     ((listp value)
+      (insert "{\n")
+      (let ((first t))
+        (dolist (pair value)
+          (unless first (insert ",\n"))
+          (setq first nil)
+          (insert indent-str "  ")
+          (insert (propertize (format "\"%s\"" (car pair)) 'face 'dbear-nosql-result-key-face))
+          (insert ": ")
+          (dbear-nosql-result--insert-json-value (cdr pair) (1+ indent))))
+      (insert "\n" indent-str "}"))
+     (t
+      (insert (format "%S" value))))))
+
+;;; Navigation
+
+(defun dbear-nosql-result-next ()
+  "Show next document."
+  (interactive)
+  (when (< dbear-nosql-result--current-index
+           (1- (length dbear-nosql-result--documents)))
+    (cl-incf dbear-nosql-result--current-index)
+    (dbear-nosql-result--render)))
+
+(defun dbear-nosql-result-prev ()
+  "Show previous document."
+  (interactive)
+  (when (> dbear-nosql-result--current-index 0)
+    (cl-decf dbear-nosql-result--current-index)
+    (dbear-nosql-result--render)))
+
+(defun dbear-nosql-result-first ()
+  "Show first document."
+  (interactive)
+  (setq dbear-nosql-result--current-index 0)
+  (dbear-nosql-result--render))
+
+(defun dbear-nosql-result-last ()
+  "Show last document."
+  (interactive)
+  (setq dbear-nosql-result--current-index
+        (1- (length dbear-nosql-result--documents)))
+  (dbear-nosql-result--render))
+
+;;; Actions
+
+(defun dbear-nosql-result-expand-at-point ()
+  "Expand or collapse JSON at point."
+  (interactive)
+  (message "Expand/collapse not yet implemented"))
+
+(defun dbear-nosql-result-copy ()
+  "Copy current document to clipboard."
+  (interactive)
+  (when dbear-nosql-result--documents
+    (let* ((doc (nth dbear-nosql-result--current-index dbear-nosql-result--documents))
+           (json-str (dbear-nosql-document-json doc)))
+      (kill-new json-str)
+      (message "Document copied to clipboard"))))
+
+(defun dbear-nosql-result-copy-all ()
+  "Copy all documents to clipboard as JSON array."
+  (interactive)
+  (when dbear-nosql-result--documents
+    (let ((json-array (format "[%s]"
+                              (mapconcat #'dbear-nosql-document-json
+                                         dbear-nosql-result--documents
+                                         ","))))
+      (kill-new json-array)
+      (message "All documents copied to clipboard"))))
+
+(defun dbear-nosql-result-export-json (filename)
+  "Export results to FILENAME as JSON."
+  (interactive "FExport to file: ")
+  (when dbear-nosql-result--documents
+    (let ((json-array (format "[\n%s\n]"
+                              (mapconcat (lambda (doc)
+                                           (concat "  " (dbear-nosql-document-json doc)))
+                                         dbear-nosql-result--documents
+                                         ",\n"))))
+      (with-temp-file filename
+        (insert json-array))
+      (message "Exported %d documents to %s"
+               (length dbear-nosql-result--documents)
+               filename))))
+
+(defun dbear-nosql-result-load-more ()
+  "Load more documents."
+  (interactive)
+  (if (not dbear-nosql-result--has-more)
+      (message "No more documents to load")
+    (when (and dbear-nosql-result--connection-id
+               dbear-nosql-result--database
+               dbear-nosql-result--collection)
+      (let ((skip (length dbear-nosql-result--documents)))
+        (dbear-nosql-find
+         dbear-nosql-result--connection-id
+         dbear-nosql-result--database
+         dbear-nosql-result--collection
+         "{}" nil skip 100
+         (lambda (docs total has-more)
+           (setq dbear-nosql-result--documents
+                 (append dbear-nosql-result--documents docs))
+           (setq dbear-nosql-result--total-count total)
+           (setq dbear-nosql-result--has-more has-more)
+           (dbear-nosql-result--render)
+           (message "Loaded %d more documents" (length docs))))))))
+
+(defvar-local dbear-nosql-result--view-mode 'single
+  "Current view mode: single or table.")
+
+(defun dbear-nosql-result-toggle-view ()
+  "Toggle between single document and table view."
+  (interactive)
+  (setq dbear-nosql-result--view-mode
+        (if (eq dbear-nosql-result--view-mode 'single) 'table 'single))
+  (dbear-nosql-result--render)
+  (message "View mode: %s" dbear-nosql-result--view-mode))
+
+(defun dbear-nosql-result-quit ()
+  "Quit the result viewer."
+  (interactive)
+  (quit-window t))
+
+(provide 'dbear-nosql-result)
+
+;;; dbear-nosql-result.el ends here

@@ -1,0 +1,187 @@
+package org.dbear.ignite;
+
+import org.apache.ignite.Ignite;
+import org.apache.ignite.IgniteCache;
+import org.apache.ignite.Ignition;
+import org.apache.ignite.configuration.IgniteConfiguration;
+import org.dbear.plugin.api.MavenArtifact;
+import org.dbear.plugin.api.nosql.*;
+import org.pf4j.Extension;
+
+import javax.cache.expiry.CreatedExpiryPolicy;
+import javax.cache.expiry.Duration;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
+
+@Extension
+public class IgniteProvider implements KeyValueProvider {
+    @Override public String getDriverId() { return "ignite"; }
+    @Override public String getDriverName() { return "Apache Ignite"; }
+    @Override public NoSqlCategory getCategory() { return NoSqlCategory.KEY_VALUE; }
+    @Override public int getDefaultPort() { return 10800; }
+    @Override public String getUrlTemplate() { return "ignite://{host}:{port}"; }
+    
+    @Override
+    public List<MavenArtifact> getMavenArtifacts() {
+        return List.of(new MavenArtifact("org.apache.ignite", "ignite-core", "2.16.0"));
+    }
+    
+    @Override
+    public NoSqlConnection connect(String url, String user, String password, Map<String, String> properties) throws NoSqlException {
+        try {
+            IgniteConfiguration cfg = new IgniteConfiguration();
+            cfg.setIgniteInstanceName("dbear-" + UUID.randomUUID().toString().substring(0, 8));
+            cfg.setClientMode(false);
+            cfg.setPeerClassLoadingEnabled(true);
+            
+            Ignite ignite = Ignition.start(cfg);
+            return new IgniteConnection(UUID.randomUUID().toString(), getDriverId(), ignite);
+        } catch (Exception e) {
+            throw new NoSqlException("CONNECTION_FAILED", "Failed to start Ignite: " + e.getMessage());
+        }
+    }
+    
+    private IgniteCache<String, String> getCache(NoSqlConnection conn, String cacheName) {
+        String name = cacheName != null ? cacheName : "default";
+        return ((IgniteConnection) conn).getIgnite().getOrCreateCache(name);
+    }
+    
+    @Override public String get(NoSqlConnection c, String k) throws NoSqlException {
+        try { return getCache(c, "default").get(k); }
+        catch (Exception e) { throw new NoSqlException("GET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public void set(NoSqlConnection c, String k, String v) throws NoSqlException {
+        try { getCache(c, "default").put(k, v); }
+        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public void set(NoSqlConnection c, String k, String v, long ttl) throws NoSqlException {
+        try {
+            IgniteCache<String, String> cache = getCache(c, "default")
+                .withExpiryPolicy(new CreatedExpiryPolicy(new Duration(TimeUnit.SECONDS, ttl)));
+            cache.put(k, v);
+        } catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public boolean delete(NoSqlConnection c, String k) throws NoSqlException {
+        try { return getCache(c, "default").remove(k); }
+        catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
+    }
+    
+    @Override public long delete(NoSqlConnection c, List<String> keys) throws NoSqlException {
+        try {
+            IgniteCache<String, String> cache = getCache(c, "default");
+            cache.removeAll(new HashSet<>(keys));
+            return keys.size();
+        } catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
+    }
+    
+    @Override public boolean exists(NoSqlConnection c, String k) throws NoSqlException {
+        try { return getCache(c, "default").containsKey(k); }
+        catch (Exception e) { throw new NoSqlException("EXISTS_FAILED", e.getMessage()); }
+    }
+    
+    @Override
+    public org.dbear.plugin.api.nosql.model.ScanResult scan(NoSqlConnection c, String cursor, String pattern, int count) throws NoSqlException {
+        try {
+            IgniteCache<String, String> cache = getCache(c, "default");
+            List<String> keys = StreamSupport.stream(cache.spliterator(), false)
+                .map(e -> e.getKey())
+                .filter(k -> pattern == null || pattern.isEmpty() || k.matches(pattern.replace("*", ".*")))
+                .limit(count)
+                .collect(Collectors.toList());
+            return org.dbear.plugin.api.nosql.model.ScanResult.of(keys, "0", false);
+        } catch (Exception e) { throw new NoSqlException("SCAN_FAILED", e.getMessage()); }
+    }
+    
+    @Override public long ttl(NoSqlConnection c, String k) throws NoSqlException { return -1; }
+    
+    @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {
+        try {
+            IgniteCache<String, String> cache = getCache(c, "default");
+            String v = cache.get(k);
+            if (v != null) {
+                cache.withExpiryPolicy(new CreatedExpiryPolicy(new Duration(TimeUnit.SECONDS, s))).put(k, v);
+                return true;
+            }
+            return false;
+        } catch (Exception e) { throw new NoSqlException("EXPIRE_FAILED", e.getMessage()); }
+    }
+    
+    @Override public String type(NoSqlConnection c, String k) throws NoSqlException {
+        try { return getCache(c, "default").containsKey(k) ? "string" : "none"; }
+        catch (Exception e) { throw new NoSqlException("TYPE_FAILED", e.getMessage()); }
+    }
+    
+    @Override public Map<String, String> mget(NoSqlConnection c, List<String> keys) throws NoSqlException {
+        try { return getCache(c, "default").getAll(new HashSet<>(keys)); }
+        catch (Exception e) { throw new NoSqlException("MGET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public void mset(NoSqlConnection c, Map<String, String> kv) throws NoSqlException {
+        try { getCache(c, "default").putAll(kv); }
+        catch (Exception e) { throw new NoSqlException("MSET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public Map<String, String> hgetall(NoSqlConnection c, String k) throws NoSqlException {
+        try {
+            IgniteCache<String, String> cache = ((IgniteConnection) c).getIgnite().getOrCreateCache(k);
+            Map<String, String> result = new HashMap<>();
+            cache.forEach(e -> result.put(e.getKey(), e.getValue()));
+            return result;
+        } catch (Exception e) { throw new NoSqlException("HGETALL_FAILED", e.getMessage()); }
+    }
+    
+    @Override public void hset(NoSqlConnection c, String k, String f, String v) throws NoSqlException {
+        try {
+            IgniteCache<String, String> cache = ((IgniteConnection) c).getIgnite().getOrCreateCache(k);
+            cache.put(f, v);
+        } catch (Exception e) { throw new NoSqlException("HSET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public List<String> lrange(NoSqlConnection c, String k, long start, long stop) throws NoSqlException {
+        try {
+            IgniteCache<Long, String> cache = ((IgniteConnection) c).getIgnite().getOrCreateCache(k + "_list");
+            List<String> result = new ArrayList<>();
+            for (long i = start; i <= stop; i++) {
+                String v = cache.get(i);
+                if (v != null) result.add(v);
+            }
+            return result;
+        } catch (Exception e) { throw new NoSqlException("LRANGE_FAILED", e.getMessage()); }
+    }
+    
+    @Override public long lpush(NoSqlConnection c, String k, String... values) throws NoSqlException {
+        try {
+            IgniteCache<Long, String> cache = ((IgniteConnection) c).getIgnite().getOrCreateCache(k + "_list");
+            long size = StreamSupport.stream(cache.spliterator(), false).count();
+            for (int i = values.length - 1; i >= 0; i--) {
+                cache.put(size++, values[i]);
+            }
+            return size;
+        } catch (Exception e) { throw new NoSqlException("LPUSH_FAILED", e.getMessage()); }
+    }
+    
+    @Override public List<String> smembers(NoSqlConnection c, String k) throws NoSqlException {
+        try {
+            IgniteCache<String, Boolean> cache = ((IgniteConnection) c).getIgnite().getOrCreateCache(k + "_set");
+            return StreamSupport.stream(cache.spliterator(), false)
+                .map(e -> e.getKey())
+                .collect(Collectors.toList());
+        } catch (Exception e) { throw new NoSqlException("SMEMBERS_FAILED", e.getMessage()); }
+    }
+    
+    @Override public long sadd(NoSqlConnection c, String k, String... members) throws NoSqlException {
+        try {
+            IgniteCache<String, Boolean> cache = ((IgniteConnection) c).getIgnite().getOrCreateCache(k + "_set");
+            long added = 0;
+            for (String m : members) {
+                if (!cache.containsKey(m)) { cache.put(m, true); added++; }
+            }
+            return added;
+        } catch (Exception e) { throw new NoSqlException("SADD_FAILED", e.getMessage()); }
+    }
+}

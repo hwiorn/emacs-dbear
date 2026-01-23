@@ -1,0 +1,289 @@
+package org.dbear.milvus;
+
+import io.milvus.v2.client.ConnectConfig;
+import io.milvus.v2.client.MilvusClientV2;
+import io.milvus.v2.common.DataType;
+import io.milvus.v2.common.IndexParam;
+import io.milvus.v2.service.collection.request.*;
+import io.milvus.v2.service.collection.response.*;
+import io.milvus.v2.service.index.request.CreateIndexReq;
+import io.milvus.v2.service.index.request.DropIndexReq;
+import io.milvus.v2.service.vector.request.*;
+import io.milvus.v2.service.vector.request.data.FloatVec;
+import io.milvus.v2.service.vector.response.*;
+import org.dbear.plugin.api.MavenArtifact;
+import org.dbear.plugin.api.nosql.*;
+import org.dbear.plugin.api.nosql.model.*;
+import org.pf4j.Extension;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Extension
+public class MilvusProvider implements VectorProvider {
+    @Override public String getDriverId() { return "milvus"; }
+    @Override public String getDriverName() { return "Milvus"; }
+    @Override public int getDefaultPort() { return 19530; }
+    @Override public String getUrlTemplate() { return "milvus://{host}:{port}"; }
+    
+    @Override
+    public List<MavenArtifact> getMavenArtifacts() {
+        return List.of(new MavenArtifact("io.milvus", "milvus-sdk-java", "2.4.8"));
+    }
+    
+    @Override
+    public NoSqlConnection connect(String url, String user, String password, Map<String, String> properties) throws NoSqlException {
+        try {
+            String uri = url.replace("milvus://", "http://");
+            ConnectConfig.ConnectConfigBuilder builder = ConnectConfig.builder().uri(uri);
+            if (user != null && password != null) {
+                builder.token(user + ":" + password);
+            }
+            MilvusClientV2 client = new MilvusClientV2(builder.build());
+            return new MilvusConnection(UUID.randomUUID().toString(), getDriverId(), client);
+        } catch (Exception e) {
+            throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to Milvus: " + e.getMessage());
+        }
+    }
+    
+    private MilvusClientV2 getClient(NoSqlConnection conn) {
+        return ((MilvusConnection) conn).getClient();
+    }
+    
+    @Override
+    public List<VectorCollectionInfo> listCollections(NoSqlConnection conn) throws NoSqlException {
+        try {
+            ListCollectionsResp resp = getClient(conn).listCollections();
+            return resp.getCollectionNames().stream()
+                .map(name -> {
+                    try {
+                        return getCollectionInfo(conn, name);
+                    } catch (Exception e) {
+                        return VectorCollectionInfo.of(name, 0, "unknown");
+                    }
+                })
+                .collect(Collectors.toList());
+        } catch (Exception e) {
+            throw new NoSqlException("LIST_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void createCollection(NoSqlConnection conn, String name, int dimension, MetricType metricType) throws NoSqlException {
+        try {
+            CreateCollectionReq.CollectionSchema schema = CreateCollectionReq.CollectionSchema.builder()
+                .build();
+            schema.addField(AddFieldReq.builder()
+                .fieldName("id")
+                .dataType(DataType.VarChar)
+                .maxLength(256)
+                .isPrimaryKey(true)
+                .build());
+            schema.addField(AddFieldReq.builder()
+                .fieldName("vector")
+                .dataType(DataType.FloatVector)
+                .dimension(dimension)
+                .build());
+            
+            IndexParam indexParam = IndexParam.builder()
+                .fieldName("vector")
+                .indexType(IndexParam.IndexType.AUTOINDEX)
+                .metricType(toMilvusMetricType(metricType))
+                .build();
+            
+            CreateCollectionReq req = CreateCollectionReq.builder()
+                .collectionName(name)
+                .collectionSchema(schema)
+                .indexParams(List.of(indexParam))
+                .build();
+            
+            getClient(conn).createCollection(req);
+        } catch (Exception e) {
+            throw new NoSqlException("CREATE_FAILED", e.getMessage());
+        }
+    }
+    
+    private IndexParam.MetricType toMilvusMetricType(MetricType type) {
+        return switch (type) {
+            case L2 -> IndexParam.MetricType.L2;
+            case COSINE -> IndexParam.MetricType.COSINE;
+            case INNER_PRODUCT -> IndexParam.MetricType.IP;
+            default -> IndexParam.MetricType.L2;
+        };
+    }
+    
+    @Override
+    public void dropCollection(NoSqlConnection conn, String name) throws NoSqlException {
+        try {
+            getClient(conn).dropCollection(DropCollectionReq.builder().collectionName(name).build());
+        } catch (Exception e) {
+            throw new NoSqlException("DROP_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public VectorCollectionInfo getCollectionInfo(NoSqlConnection conn, String name) throws NoSqlException {
+        try {
+            DescribeCollectionResp resp = getClient(conn).describeCollection(
+                DescribeCollectionReq.builder().collectionName(name).build());
+            
+            int dimension = 0;
+            for (var field : resp.getCollectionSchema().getFieldSchemaList()) {
+                if (field.getDataType() == DataType.FloatVector) {
+                    dimension = field.getDimension();
+                    break;
+                }
+            }
+            
+            return VectorCollectionInfo.of(name, dimension, "L2", -1, "AUTOINDEX");
+        } catch (Exception e) {
+            throw new NoSqlException("DESCRIBE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void insert(NoSqlConnection conn, String collection, String id, float[] vector, Map<String, Object> metadata) throws NoSqlException {
+        insertBatch(conn, collection, List.of(id), List.of(vector), metadata != null ? List.of(metadata) : null);
+    }
+    
+    @Override
+    public void insertBatch(NoSqlConnection conn, String collection, List<String> ids, List<float[]> vectors, List<Map<String, Object>> metadata) throws NoSqlException {
+        try {
+            List<com.google.gson.JsonObject> data = new ArrayList<>();
+            for (int i = 0; i < ids.size(); i++) {
+                com.google.gson.JsonObject row = new com.google.gson.JsonObject();
+                row.addProperty("id", ids.get(i));
+                com.google.gson.JsonArray vecArray = new com.google.gson.JsonArray();
+                for (float v : vectors.get(i)) vecArray.add(v);
+                row.add("vector", vecArray);
+                data.add(row);
+            }
+            
+            getClient(conn).insert(InsertReq.builder()
+                .collectionName(collection)
+                .data(data)
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("INSERT_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void upsert(NoSqlConnection conn, String collection, String id, float[] vector, Map<String, Object> metadata) throws NoSqlException {
+        try {
+            com.google.gson.JsonObject row = new com.google.gson.JsonObject();
+            row.addProperty("id", id);
+            com.google.gson.JsonArray vecArray = new com.google.gson.JsonArray();
+            for (float v : vector) vecArray.add(v);
+            row.add("vector", vecArray);
+            
+            getClient(conn).upsert(UpsertReq.builder()
+                .collectionName(collection)
+                .data(List.of(row))
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("UPSERT_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public VectorSearchResult search(NoSqlConnection conn, String collection, float[] queryVector, int topK) throws NoSqlException {
+        return search(conn, collection, queryVector, topK, null);
+    }
+    
+    @Override
+    public VectorSearchResult search(NoSqlConnection conn, String collection, float[] queryVector, int topK, String filterJson) throws NoSqlException {
+        try {
+            List<Float> vecList = new ArrayList<>();
+            for (float v : queryVector) vecList.add(v);
+            
+            FloatVec floatVec = new FloatVec(vecList);
+            
+            SearchReq.SearchReqBuilder builder = SearchReq.builder()
+                .collectionName(collection)
+                .data(List.of(floatVec))
+                .annsField("vector")
+                .topK(topK)
+                .outputFields(List.of("id"));
+            
+            if (filterJson != null && !filterJson.isEmpty()) {
+                builder.filter(filterJson);
+            }
+            
+            SearchResp resp = getClient(conn).search(builder.build());
+            
+            List<VectorSearchResult.VectorMatch> matches = new ArrayList<>();
+            for (List<SearchResp.SearchResult> results : resp.getSearchResults()) {
+                for (SearchResp.SearchResult result : results) {
+                    matches.add(VectorSearchResult.VectorMatch.of(
+                        result.getId().toString(),
+                        result.getScore(),
+                        Map.of()
+                    ));
+                }
+            }
+            
+            return VectorSearchResult.of(matches);
+        } catch (Exception e) {
+            throw new NoSqlException("SEARCH_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void delete(NoSqlConnection conn, String collection, String id) throws NoSqlException {
+        delete(conn, collection, List.of(id));
+    }
+    
+    @Override
+    public void delete(NoSqlConnection conn, String collection, List<String> ids) throws NoSqlException {
+        try {
+            List<Object> idObjects = new ArrayList<>(ids);
+            getClient(conn).delete(DeleteReq.builder()
+                .collectionName(collection)
+                .ids(idObjects)
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("DELETE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void createIndex(NoSqlConnection conn, String collection, IndexType indexType, Map<String, Object> params) throws NoSqlException {
+        try {
+            IndexParam.IndexType milvusType = switch (indexType) {
+                case FLAT -> IndexParam.IndexType.FLAT;
+                case IVF_FLAT -> IndexParam.IndexType.IVF_FLAT;
+                case IVF_SQ8 -> IndexParam.IndexType.IVF_SQ8;
+                case IVF_PQ -> IndexParam.IndexType.IVF_PQ;
+                case HNSW -> IndexParam.IndexType.HNSW;
+                case DISKANN -> IndexParam.IndexType.DISKANN;
+                default -> IndexParam.IndexType.AUTOINDEX;
+            };
+            
+            IndexParam indexParam = IndexParam.builder()
+                .fieldName("vector")
+                .indexType(milvusType)
+                .metricType(IndexParam.MetricType.L2)
+                .build();
+            
+            getClient(conn).createIndex(CreateIndexReq.builder()
+                .collectionName(collection)
+                .indexParams(List.of(indexParam))
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("CREATE_INDEX_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void dropIndex(NoSqlConnection conn, String collection) throws NoSqlException {
+        try {
+            getClient(conn).dropIndex(DropIndexReq.builder()
+                .collectionName(collection)
+                .fieldName("vector")
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("DROP_INDEX_FAILED", e.getMessage());
+        }
+    }
+}

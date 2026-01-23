@@ -1,0 +1,112 @@
+package org.dbear.dragonfly;
+
+import org.dbear.plugin.api.nosql.*;
+import org.pf4j.Extension;
+import redis.clients.jedis.*;
+import redis.clients.jedis.params.ScanParams;
+import redis.clients.jedis.resps.ScanResult;
+import java.net.URI;
+import java.util.*;
+
+@Extension
+public class DragonflyProvider extends RedisCompatibleProvider {
+    @Override public String getDriverId() { return "dragonfly"; }
+    @Override public String getDriverName() { return "DragonflyDB"; }
+    
+    @Override
+    public NoSqlConnection connect(String url, String user, String password, Map<String, String> properties) throws NoSqlException {
+        try {
+            URI uri = new URI(url.replace("dragonfly://", "redis://"));
+            JedisPoolConfig cfg = new JedisPoolConfig();
+            cfg.setMaxTotal(10); cfg.setMaxIdle(5); cfg.setMinIdle(1);
+            JedisPool pool = (password != null && !password.isEmpty()) 
+                ? new JedisPool(cfg, uri.getHost(), uri.getPort(), 2000, password)
+                : new JedisPool(cfg, uri.getHost(), uri.getPort(), 2000);
+            try (Jedis j = pool.getResource()) { j.ping(); }
+            return new DragonflyConnection(UUID.randomUUID().toString(), getDriverId(), pool);
+        } catch (Exception e) { throw new NoSqlException("CONNECTION_FAILED", e.getMessage()); }
+    }
+    
+    @Override public String get(NoSqlConnection c, String k) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.get(k); }
+        catch (Exception e) { throw new NoSqlException("GET_FAILED", e.getMessage()); }
+    }
+    @Override public void set(NoSqlConnection c, String k, String v) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { j.set(k, v); }
+        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+    }
+    @Override public void set(NoSqlConnection c, String k, String v, long ttl) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { j.setex(k, ttl, v); }
+        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+    }
+    @Override public boolean delete(NoSqlConnection c, String k) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.del(k) > 0; }
+        catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
+    }
+    @Override public long delete(NoSqlConnection c, List<String> keys) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.del(keys.toArray(new String[0])); }
+        catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
+    }
+    @Override public boolean exists(NoSqlConnection c, String k) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.exists(k); }
+        catch (Exception e) { throw new NoSqlException("EXISTS_FAILED", e.getMessage()); }
+    }
+    @Override public org.dbear.plugin.api.nosql.model.ScanResult scan(NoSqlConnection c, String cursor, String pattern, int count) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) {
+            ScanParams p = new ScanParams(); if (pattern != null) p.match(pattern); p.count(count);
+            ScanResult<String> r = j.scan(cursor, p);
+            return org.dbear.plugin.api.nosql.model.ScanResult.of(r.getResult(), r.getCursor(), !"0".equals(r.getCursor()));
+        } catch (Exception e) { throw new NoSqlException("SCAN_FAILED", e.getMessage()); }
+    }
+    @Override public long ttl(NoSqlConnection c, String k) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.ttl(k); }
+        catch (Exception e) { throw new NoSqlException("TTL_FAILED", e.getMessage()); }
+    }
+    @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.expire(k, s) == 1; }
+        catch (Exception e) { throw new NoSqlException("EXPIRE_FAILED", e.getMessage()); }
+    }
+    @Override public String type(NoSqlConnection c, String k) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.type(k); }
+        catch (Exception e) { throw new NoSqlException("TYPE_FAILED", e.getMessage()); }
+    }
+    @Override public Map<String, String> mget(NoSqlConnection c, List<String> keys) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) {
+            List<String> vals = j.mget(keys.toArray(new String[0]));
+            Map<String, String> r = new HashMap<>();
+            for (int i = 0; i < keys.size(); i++) if (vals.get(i) != null) r.put(keys.get(i), vals.get(i));
+            return r;
+        } catch (Exception e) { throw new NoSqlException("MGET_FAILED", e.getMessage()); }
+    }
+    @Override public void mset(NoSqlConnection c, Map<String, String> kv) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) {
+            String[] arr = new String[kv.size() * 2]; int i = 0;
+            for (var e : kv.entrySet()) { arr[i++] = e.getKey(); arr[i++] = e.getValue(); }
+            j.mset(arr);
+        } catch (Exception e) { throw new NoSqlException("MSET_FAILED", e.getMessage()); }
+    }
+    @Override public Map<String, String> hgetall(NoSqlConnection c, String k) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.hgetAll(k); }
+        catch (Exception e) { throw new NoSqlException("HGETALL_FAILED", e.getMessage()); }
+    }
+    @Override public void hset(NoSqlConnection c, String k, String f, String v) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { j.hset(k, f, v); }
+        catch (Exception e) { throw new NoSqlException("HSET_FAILED", e.getMessage()); }
+    }
+    @Override public List<String> lrange(NoSqlConnection c, String k, long start, long stop) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.lrange(k, start, stop); }
+        catch (Exception e) { throw new NoSqlException("LRANGE_FAILED", e.getMessage()); }
+    }
+    @Override public long lpush(NoSqlConnection c, String k, String... v) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.lpush(k, v); }
+        catch (Exception e) { throw new NoSqlException("LPUSH_FAILED", e.getMessage()); }
+    }
+    @Override public List<String> smembers(NoSqlConnection c, String k) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return new ArrayList<>(j.smembers(k)); }
+        catch (Exception e) { throw new NoSqlException("SMEMBERS_FAILED", e.getMessage()); }
+    }
+    @Override public long sadd(NoSqlConnection c, String k, String... m) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.sadd(k, m); }
+        catch (Exception e) { throw new NoSqlException("SADD_FAILED", e.getMessage()); }
+    }
+}

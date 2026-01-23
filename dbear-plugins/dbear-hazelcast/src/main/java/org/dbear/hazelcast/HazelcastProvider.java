@@ -1,0 +1,186 @@
+package org.dbear.hazelcast;
+
+import com.hazelcast.config.Config;
+import com.hazelcast.core.Hazelcast;
+import com.hazelcast.core.HazelcastInstance;
+import com.hazelcast.map.IMap;
+import org.dbear.plugin.api.MavenArtifact;
+import org.dbear.plugin.api.nosql.*;
+import org.pf4j.Extension;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Extension
+public class HazelcastProvider implements KeyValueProvider {
+    @Override public String getDriverId() { return "hazelcast"; }
+    @Override public String getDriverName() { return "Hazelcast"; }
+    @Override public NoSqlCategory getCategory() { return NoSqlCategory.KEY_VALUE; }
+    @Override public int getDefaultPort() { return 5701; }
+    @Override public String getUrlTemplate() { return "hazelcast://{host}:{port}"; }
+    
+    @Override
+    public List<MavenArtifact> getMavenArtifacts() {
+        return List.of(new MavenArtifact("com.hazelcast", "hazelcast", "5.5.0"));
+    }
+    
+    @Override
+    public NoSqlConnection connect(String url, String user, String password, Map<String, String> properties) throws NoSqlException {
+        try {
+            Config config = new Config();
+            config.setClusterName("dbear-" + UUID.randomUUID().toString().substring(0, 8));
+            config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);
+            
+            if (url != null && !url.contains("embedded")) {
+                String host = url.replace("hazelcast://", "").split(":")[0];
+                int port = 5701;
+                if (url.contains(":")) {
+                    try { port = Integer.parseInt(url.split(":")[2]); } catch (Exception ignored) {}
+                }
+                config.getNetworkConfig().getJoin().getTcpIpConfig()
+                    .setEnabled(true)
+                    .addMember(host + ":" + port);
+            }
+            
+            HazelcastInstance instance = Hazelcast.newHazelcastInstance(config);
+            return new HazelcastConnection(UUID.randomUUID().toString(), getDriverId(), instance);
+        } catch (Exception e) {
+            throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to Hazelcast: " + e.getMessage());
+        }
+    }
+    
+    private IMap<String, String> getMap(NoSqlConnection conn, String mapName) {
+        String name = mapName != null ? mapName : "default";
+        return ((HazelcastConnection) conn).getInstance().getMap(name);
+    }
+    
+    @Override public String get(NoSqlConnection c, String k) throws NoSqlException {
+        try { return getMap(c, "default").get(k); }
+        catch (Exception e) { throw new NoSqlException("GET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public void set(NoSqlConnection c, String k, String v) throws NoSqlException {
+        try { getMap(c, "default").put(k, v); }
+        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public void set(NoSqlConnection c, String k, String v, long ttl) throws NoSqlException {
+        try { getMap(c, "default").put(k, v, ttl, java.util.concurrent.TimeUnit.SECONDS); }
+        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public boolean delete(NoSqlConnection c, String k) throws NoSqlException {
+        try { return getMap(c, "default").remove(k) != null; }
+        catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
+    }
+    
+    @Override public long delete(NoSqlConnection c, List<String> keys) throws NoSqlException {
+        try {
+            IMap<String, String> map = getMap(c, "default");
+            long count = 0;
+            for (String k : keys) if (map.remove(k) != null) count++;
+            return count;
+        } catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
+    }
+    
+    @Override public boolean exists(NoSqlConnection c, String k) throws NoSqlException {
+        try { return getMap(c, "default").containsKey(k); }
+        catch (Exception e) { throw new NoSqlException("EXISTS_FAILED", e.getMessage()); }
+    }
+    
+    @Override
+    public org.dbear.plugin.api.nosql.model.ScanResult scan(NoSqlConnection c, String cursor, String pattern, int count) throws NoSqlException {
+        try {
+            IMap<String, String> map = getMap(c, "default");
+            Set<String> allKeys = map.keySet();
+            List<String> filtered = allKeys.stream()
+                .filter(k -> pattern == null || pattern.isEmpty() || k.matches(pattern.replace("*", ".*")))
+                .limit(count)
+                .collect(Collectors.toList());
+            return org.dbear.plugin.api.nosql.model.ScanResult.of(filtered, "0", false);
+        } catch (Exception e) { throw new NoSqlException("SCAN_FAILED", e.getMessage()); }
+    }
+    
+    @Override public long ttl(NoSqlConnection c, String k) throws NoSqlException {
+        return -1;
+    }
+    
+    @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {
+        try {
+            IMap<String, String> map = getMap(c, "default");
+            String v = map.get(k);
+            if (v != null) { map.put(k, v, s, java.util.concurrent.TimeUnit.SECONDS); return true; }
+            return false;
+        } catch (Exception e) { throw new NoSqlException("EXPIRE_FAILED", e.getMessage()); }
+    }
+    
+    @Override public String type(NoSqlConnection c, String k) throws NoSqlException {
+        try { return getMap(c, "default").containsKey(k) ? "string" : "none"; }
+        catch (Exception e) { throw new NoSqlException("TYPE_FAILED", e.getMessage()); }
+    }
+    
+    @Override public Map<String, String> mget(NoSqlConnection c, List<String> keys) throws NoSqlException {
+        try {
+            IMap<String, String> map = getMap(c, "default");
+            Map<String, String> result = new HashMap<>();
+            for (String k : keys) {
+                String v = map.get(k);
+                if (v != null) result.put(k, v);
+            }
+            return result;
+        } catch (Exception e) { throw new NoSqlException("MGET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public void mset(NoSqlConnection c, Map<String, String> kv) throws NoSqlException {
+        try { getMap(c, "default").putAll(kv); }
+        catch (Exception e) { throw new NoSqlException("MSET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public Map<String, String> hgetall(NoSqlConnection c, String k) throws NoSqlException {
+        try {
+            IMap<String, String> map = ((HazelcastConnection) c).getInstance().getMap(k);
+            return new HashMap<>(map);
+        } catch (Exception e) { throw new NoSqlException("HGETALL_FAILED", e.getMessage()); }
+    }
+    
+    @Override public void hset(NoSqlConnection c, String k, String f, String v) throws NoSqlException {
+        try {
+            IMap<String, String> map = ((HazelcastConnection) c).getInstance().getMap(k);
+            map.put(f, v);
+        } catch (Exception e) { throw new NoSqlException("HSET_FAILED", e.getMessage()); }
+    }
+    
+    @Override public List<String> lrange(NoSqlConnection c, String k, long start, long stop) throws NoSqlException {
+        try {
+            com.hazelcast.collection.IList<String> list = ((HazelcastConnection) c).getInstance().getList(k);
+            int size = list.size();
+            int s = (int) Math.max(0, start);
+            int e = (int) Math.min(size, stop + 1);
+            return new ArrayList<>(list.subList(s, e));
+        } catch (Exception e) { throw new NoSqlException("LRANGE_FAILED", e.getMessage()); }
+    }
+    
+    @Override public long lpush(NoSqlConnection c, String k, String... values) throws NoSqlException {
+        try {
+            com.hazelcast.collection.IList<String> list = ((HazelcastConnection) c).getInstance().getList(k);
+            for (int i = values.length - 1; i >= 0; i--) list.add(0, values[i]);
+            return list.size();
+        } catch (Exception e) { throw new NoSqlException("LPUSH_FAILED", e.getMessage()); }
+    }
+    
+    @Override public List<String> smembers(NoSqlConnection c, String k) throws NoSqlException {
+        try {
+            com.hazelcast.collection.ISet<String> set = ((HazelcastConnection) c).getInstance().getSet(k);
+            return new ArrayList<>(set);
+        } catch (Exception e) { throw new NoSqlException("SMEMBERS_FAILED", e.getMessage()); }
+    }
+    
+    @Override public long sadd(NoSqlConnection c, String k, String... members) throws NoSqlException {
+        try {
+            com.hazelcast.collection.ISet<String> set = ((HazelcastConnection) c).getInstance().getSet(k);
+            long added = 0;
+            for (String m : members) if (set.add(m)) added++;
+            return added;
+        } catch (Exception e) { throw new NoSqlException("SADD_FAILED", e.getMessage()); }
+    }
+}

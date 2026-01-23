@@ -411,17 +411,187 @@ impl DiagnosticsProvider {
     }
 
     fn parse_error_location(error_msg: &str, text: &str) -> (u32, u32, String) {
+        let friendly_message = Self::make_friendly_error_message(error_msg, text);
+
         if let Some(pos) = Self::extract_position_from_error(error_msg) {
-            return pos;
+            return (pos.0, pos.1, friendly_message);
         }
 
         if let Some(token) = Self::extract_token_from_error(error_msg) {
             if let Some((line, col)) = Self::find_token_position(text, &token) {
-                return (line, col, error_msg.to_string());
+                return (line, col, friendly_message);
             }
         }
 
-        (0, 0, error_msg.to_string())
+        (0, 0, friendly_message)
+    }
+
+    fn make_friendly_error_message(error_msg: &str, text: &str) -> String {
+        let error_lower = error_msg.to_lowercase();
+        let text_upper = text.to_uppercase();
+
+        if error_lower.contains("expected") && error_lower.contains("found") {
+            if let Some(friendly) = Self::detect_dialect_specific_syntax(&text_upper, error_msg) {
+                return friendly;
+            }
+        }
+
+        if error_lower.contains("connect by") || text_upper.contains("CONNECT BY") {
+            return format!(
+                "Oracle hierarchical query syntax (CONNECT BY) is not supported by the SQL parser. \
+                 The query may still execute correctly on Oracle databases. Original error: {}",
+                error_msg
+            );
+        }
+
+        if error_lower.contains("start with") && text_upper.contains("START WITH") {
+            return format!(
+                "Oracle hierarchical query syntax (START WITH) is not supported by the SQL parser. \
+                 The query may still execute correctly on Oracle databases. Original error: {}",
+                error_msg
+            );
+        }
+
+        if text_upper.contains("FETCH FIRST") && error_lower.contains("fetch") {
+            return format!(
+                "FETCH FIRST clause may not be fully supported for this dialect. \
+                 Try using LIMIT instead, or the query may still work on the target database. Original error: {}",
+                error_msg
+            );
+        }
+
+        if text_upper.contains("WITH UR")
+            || text_upper.contains("WITH RR")
+            || text_upper.contains("WITH CS")
+        {
+            return format!(
+                "DB2 isolation level clause (WITH UR/RR/CS/RS) is not supported by the SQL parser. \
+                 The query may still execute correctly on DB2 databases. Original error: {}",
+                error_msg
+            );
+        }
+
+        if text_upper.contains("FOR UPDATE OF") {
+            return format!(
+                "FOR UPDATE OF clause may not be fully supported. \
+                 The query may still execute correctly on the target database. Original error: {}",
+                error_msg
+            );
+        }
+
+        if text_upper.contains("PIVOT") || text_upper.contains("UNPIVOT") {
+            return format!(
+                "PIVOT/UNPIVOT syntax is database-specific and may not be fully supported by the parser. \
+                 The query may still execute correctly on Oracle/SQL Server. Original error: {}",
+                error_msg
+            );
+        }
+
+        if text_upper.contains("MODEL") && text_upper.contains("DIMENSION BY") {
+            return format!(
+                "Oracle MODEL clause is not supported by the SQL parser. \
+                 The query may still execute correctly on Oracle databases. Original error: {}",
+                error_msg
+            );
+        }
+
+        if text_upper.contains("MATCH_RECOGNIZE") {
+            return format!(
+                "MATCH_RECOGNIZE pattern matching is not supported by the SQL parser. \
+                 The query may still execute correctly on Oracle/Snowflake. Original error: {}",
+                error_msg
+            );
+        }
+
+        if text_upper.contains("XMLTABLE") || text_upper.contains("XMLQUERY") {
+            return format!(
+                "XML functions (XMLTABLE, XMLQUERY) may not be fully supported by the parser. \
+                 The query may still execute correctly on the target database. Original error: {}",
+                error_msg
+            );
+        }
+
+        if text_upper.contains("JSON_TABLE") {
+            return format!(
+                "JSON_TABLE function may not be fully supported by the parser. \
+                 The query may still execute correctly on the target database. Original error: {}",
+                error_msg
+            );
+        }
+
+        if error_lower.contains("expected") {
+            if let Some(expected) = Self::extract_expected_from_error(error_msg) {
+                return format!(
+                    "Syntax error: expected {}. Check for missing keywords, parentheses, or commas.",
+                    expected
+                );
+            }
+        }
+
+        error_msg.to_string()
+    }
+
+    fn detect_dialect_specific_syntax(text_upper: &str, error_msg: &str) -> Option<String> {
+        let oracle_keywords = [
+            ("ROWNUM", "Oracle ROWNUM pseudo-column"),
+            ("ROWID", "Oracle ROWID pseudo-column"),
+            ("SYSDATE", "Oracle SYSDATE function"),
+            ("SYSTIMESTAMP", "Oracle SYSTIMESTAMP function"),
+            ("NVL2", "Oracle NVL2 function"),
+            ("DECODE", "Oracle DECODE function"),
+            ("LISTAGG", "Oracle LISTAGG function"),
+        ];
+
+        for (keyword, desc) in oracle_keywords {
+            if text_upper.contains(keyword)
+                && error_msg.to_lowercase().contains(&keyword.to_lowercase())
+            {
+                return Some(format!(
+                    "{} may not be recognized by the SQL parser but will work on Oracle databases. Original error: {}",
+                    desc, error_msg
+                ));
+            }
+        }
+
+        let db2_keywords = [
+            ("CURRENT DATE", "DB2 special register CURRENT DATE"),
+            ("CURRENT TIME", "DB2 special register CURRENT TIME"),
+            (
+                "CURRENT TIMESTAMP",
+                "DB2 special register CURRENT TIMESTAMP",
+            ),
+            ("CURRENT USER", "DB2 special register CURRENT USER"),
+        ];
+
+        for (keyword, desc) in db2_keywords {
+            if text_upper.contains(keyword) {
+                return Some(format!(
+                    "{} may not be recognized by the SQL parser but will work on DB2 databases. Original error: {}",
+                    desc, error_msg
+                ));
+            }
+        }
+
+        None
+    }
+
+    fn extract_expected_from_error(error_msg: &str) -> Option<String> {
+        let patterns = [
+            r"[Ee]xpected\s+(.+?),\s+found",
+            r"[Ee]xpected\s+(.+?)$",
+            r"[Ee]xpected\s+one\s+of\s+(.+?),\s+found",
+        ];
+
+        for pattern in patterns {
+            if let Ok(re) = regex_lite::Regex::new(pattern) {
+                if let Some(caps) = re.captures(error_msg) {
+                    if let Some(expected) = caps.get(1) {
+                        return Some(expected.as_str().to_string());
+                    }
+                }
+            }
+        }
+        None
     }
 
     fn extract_position_from_error(error_msg: &str) -> Option<(u32, u32, String)> {
@@ -658,5 +828,119 @@ mod tests {
             Some(&schema),
         );
         assert_eq!(diagnostics.len(), 1);
+    }
+
+    #[test]
+    fn test_friendly_error_oracle_connect_by() {
+        let sql = "SELECT * FROM employees CONNECT BY PRIOR employee_id = manager_id";
+        let diagnostics = DiagnosticsProvider::analyze(sql, DialectType::Generic);
+        assert!(
+            !diagnostics.is_empty(),
+            "Expected parse error for CONNECT BY syntax"
+        );
+        let msg = &diagnostics[0].message;
+        assert!(
+            msg.contains("CONNECT BY") || msg.contains("hierarchical"),
+            "Error message should mention CONNECT BY or hierarchical. Got: {}",
+            msg
+        );
+        assert!(
+            msg.contains("Oracle"),
+            "Error message should mention Oracle. Got: {}",
+            msg
+        );
+    }
+
+    #[test]
+    fn test_friendly_error_db2_with_ur() {
+        let sql = "SELECT * FROM users WITH UR";
+        let diagnostics = DiagnosticsProvider::analyze(sql, DialectType::Generic);
+        assert!(
+            !diagnostics.is_empty(),
+            "Expected parse error for WITH UR syntax"
+        );
+        let msg = &diagnostics[0].message;
+        assert!(
+            msg.contains("DB2") || msg.contains("isolation"),
+            "Error message should mention DB2 or isolation. Got: {}",
+            msg
+        );
+    }
+
+    #[test]
+    fn test_friendly_error_pivot() {
+        let sql = "SELECT * FROM sales PIVOT (SUM(amount) FOR quarter IN ('Q1', 'Q2'))";
+        let diagnostics = DiagnosticsProvider::analyze(sql, DialectType::Generic);
+        if !diagnostics.is_empty() {
+            let msg = &diagnostics[0].message;
+            assert!(
+                msg.contains("PIVOT") || msg.contains("database-specific"),
+                "Error message should mention PIVOT. Got: {}",
+                msg
+            );
+        }
+    }
+
+    #[test]
+    fn test_friendly_error_json_table() {
+        let sql = "SELECT * FROM JSON_TABLE('{\"a\":1}', '$' COLUMNS(a INT PATH '$.a'))";
+        let diagnostics = DiagnosticsProvider::analyze(sql, DialectType::Generic);
+        if !diagnostics.is_empty() {
+            let msg = &diagnostics[0].message;
+            assert!(
+                msg.contains("JSON_TABLE"),
+                "Error message should mention JSON_TABLE. Got: {}",
+                msg
+            );
+        }
+    }
+
+    #[test]
+    fn test_friendly_error_xmltable() {
+        let sql = "SELECT * FROM XMLTABLE('/root' PASSING xml_col COLUMNS id INT PATH '@id')";
+        let diagnostics = DiagnosticsProvider::analyze(sql, DialectType::Generic);
+        if !diagnostics.is_empty() {
+            let msg = &diagnostics[0].message;
+            assert!(
+                msg.contains("XML") || msg.contains("XMLTABLE"),
+                "Error message should mention XML. Got: {}",
+                msg
+            );
+        }
+    }
+
+    #[test]
+    fn test_friendly_error_for_update_of() {
+        let sql = "SELECT * FROM users FOR UPDATE OF name";
+        let diagnostics = DiagnosticsProvider::analyze(sql, DialectType::Generic);
+        if !diagnostics.is_empty() {
+            let msg = &diagnostics[0].message;
+            assert!(
+                msg.contains("FOR UPDATE"),
+                "Error message should mention FOR UPDATE. Got: {}",
+                msg
+            );
+        }
+    }
+
+    #[test]
+    fn test_extract_expected_from_error() {
+        let expected = DiagnosticsProvider::extract_expected_from_error(
+            "Expected SELECT, INSERT, or UPDATE, found DELETE",
+        );
+        assert!(expected.is_some());
+        assert!(expected.unwrap().contains("SELECT"));
+    }
+
+    #[test]
+    fn test_make_friendly_error_message_preserves_original() {
+        let original = "sql parser error: Expected end of statement, found: CONNECT";
+        let sql = "SELECT * FROM t CONNECT BY x = y";
+        let friendly = DiagnosticsProvider::make_friendly_error_message(original, sql);
+        assert!(
+            friendly.contains("Original error:"),
+            "Friendly message should include original error. Got: {}",
+            friendly
+        );
     }
 }

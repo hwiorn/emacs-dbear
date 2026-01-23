@@ -1,0 +1,465 @@
+;;; dbear-nosql.el --- DBear NoSQL Database Support -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2024 DBear Team
+
+;; Author: DBear Team
+;; Keywords: database, nosql, mongodb, redis
+
+;;; Commentary:
+;;
+;; This file implements NoSQL database support for DBear.
+;; Supported database types:
+;; - Document stores (MongoDB, Firestore, CouchDB)
+;; - Key-value stores (Redis, Valkey, KeyDB)
+;; - Graph databases (Neo4j, TinkerPop)
+;; - Vector databases (Milvus, Pinecone, Qdrant)
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'eieio)
+(require 'json)
+(require 'dbear-core)
+(require 'dbear-faces)
+
+;;; Customization
+
+(defgroup dbear-nosql nil
+  "DBear NoSQL database settings."
+  :group 'dbear
+  :prefix "dbear-nosql-")
+
+(defcustom dbear-nosql-default-limit 100
+  "Default limit for document queries."
+  :type 'integer
+  :group 'dbear-nosql)
+
+(defcustom dbear-nosql-json-pretty-print t
+  "Whether to pretty-print JSON documents."
+  :type 'boolean
+  :group 'dbear-nosql)
+
+;;; NoSQL Categories
+
+(defconst dbear-nosql-categories
+  '((document . "Document Store")
+    (key-value . "Key-Value Store")
+    (wide-column . "Wide-Column Store")
+    (graph . "Graph Database")
+    (vector . "Vector Database")
+    (time-series . "Time-Series Database")
+    (search . "Search Engine"))
+  "NoSQL database categories.")
+
+;;; Data Structures
+
+(cl-defstruct (dbear-nosql-driver
+               (:constructor dbear-nosql-driver-create))
+  "NoSQL driver information."
+  id name category available default-port url-template)
+
+(cl-defstruct (dbear-nosql-connection
+               (:constructor dbear-nosql-connection-create))
+  "NoSQL connection information."
+  id driver category host port state connected-at)
+
+(cl-defstruct (dbear-nosql-collection
+               (:constructor dbear-nosql-collection-create))
+  "Collection/bucket information."
+  name type document-count size-bytes)
+
+(cl-defstruct (dbear-nosql-document
+               (:constructor dbear-nosql-document-create))
+  "Document with ID and JSON content."
+  id json)
+
+;;; Connection Management
+
+(defvar dbear-nosql--connections (make-hash-table :test 'equal)
+  "Hash table of active NoSQL connections.")
+
+(defun dbear-nosql-list-drivers (&optional callback)
+  "List available NoSQL drivers.
+If CALLBACK is provided, call it with the list of drivers."
+  (dbear-core-request
+   "nosql_list_drivers"
+   nil
+   (lambda (response)
+     (let ((drivers (mapcar #'dbear-nosql--parse-driver response)))
+       (if callback
+           (funcall callback drivers)
+         drivers)))))
+
+(defun dbear-nosql--parse-driver (data)
+  "Parse driver DATA into a `dbear-nosql-driver' struct."
+  (dbear-nosql-driver-create
+   :id (alist-get 'id data)
+   :name (alist-get 'name data)
+   :category (alist-get 'category data)
+   :available (alist-get 'available data)
+   :default-port (alist-get 'defaultPort data)
+   :url-template (alist-get 'urlTemplate data)))
+
+(defun dbear-nosql-connect (driver url &optional user password properties callback)
+  "Connect to a NoSQL database.
+DRIVER is the driver ID (e.g., \"mongodb\", \"redis\").
+URL is the connection URL.
+USER and PASSWORD are optional credentials.
+PROPERTIES is an alist of additional connection properties.
+CALLBACK is called with the connection info on success."
+  (let ((connection-id (format "nosql-%s" (md5 (format "%s%s%s" driver url (current-time))))))
+    (dbear-core-request
+     "nosql_connect"
+     `((connectionId . ,connection-id)
+       (driver . ,driver)
+       (url . ,url)
+       (user . ,(or user ""))
+       (password . ,(or password ""))
+       (properties . ,(or properties '())))
+     (lambda (response)
+       (let ((conn (dbear-nosql--parse-connection response)))
+         (puthash connection-id conn dbear-nosql--connections)
+         (message "Connected to %s" (dbear-nosql-connection-driver conn))
+         (when callback
+           (funcall callback conn)))))))
+
+(defun dbear-nosql--parse-connection (data)
+  "Parse connection DATA into a `dbear-nosql-connection' struct."
+  (dbear-nosql-connection-create
+   :id (alist-get 'connectionId data)
+   :driver (alist-get 'driver data)
+   :category (alist-get 'category data)
+   :host (alist-get 'host data)
+   :port (alist-get 'port data)
+   :state (alist-get 'state data)
+   :connected-at (alist-get 'connectedAt data)))
+
+(defun dbear-nosql-disconnect (connection-id &optional callback)
+  "Disconnect from a NoSQL database.
+CONNECTION-ID is the connection identifier.
+CALLBACK is called on success."
+  (dbear-core-request
+   "nosql_disconnect"
+   `((connectionId . ,connection-id))
+   (lambda (_response)
+     (remhash connection-id dbear-nosql--connections)
+     (message "Disconnected from NoSQL database")
+     (when callback
+       (funcall callback)))))
+
+(defun dbear-nosql-ping (connection-id &optional callback)
+  "Ping a NoSQL connection to check if it's alive.
+CONNECTION-ID is the connection identifier.
+CALLBACK is called with t on success, nil on failure."
+  (dbear-core-request
+   "nosql_ping"
+   `((connectionId . ,connection-id))
+   (lambda (_response)
+     (when callback
+       (funcall callback t)))
+   (lambda (_error)
+     (when callback
+       (funcall callback nil)))))
+
+;;; Document Store Operations
+
+(defun dbear-nosql-list-databases (connection-id &optional callback)
+  "List databases in a document store.
+CONNECTION-ID is the connection identifier.
+CALLBACK is called with the list of database names."
+  (dbear-core-request
+   "nosql_list_databases"
+   `((connectionId . ,connection-id))
+   (lambda (response)
+     (when callback
+       (funcall callback response)))))
+
+(defun dbear-nosql-list-collections (connection-id database &optional callback)
+  "List collections in a database.
+CONNECTION-ID is the connection identifier.
+DATABASE is the database name.
+CALLBACK is called with the list of collections."
+  (dbear-core-request
+   "nosql_list_collections"
+   `((connectionId . ,connection-id)
+     (database . ,database))
+   (lambda (response)
+     (let ((collections (mapcar #'dbear-nosql--parse-collection response)))
+       (when callback
+         (funcall callback collections))))))
+
+(defun dbear-nosql--parse-collection (data)
+  "Parse collection DATA into a `dbear-nosql-collection' struct."
+  (dbear-nosql-collection-create
+   :name (alist-get 'name data)
+   :type (alist-get 'type data)
+   :document-count (alist-get 'documentCount data)
+   :size-bytes (alist-get 'sizeBytes data)))
+
+(defun dbear-nosql-find (connection-id database collection
+                                       &optional filter projection skip limit callback)
+  "Find documents in a collection.
+CONNECTION-ID is the connection identifier.
+DATABASE is the database name.
+COLLECTION is the collection name.
+FILTER is a JSON string for filtering documents.
+PROJECTION is a JSON string for field projection.
+SKIP is the number of documents to skip.
+LIMIT is the maximum number of documents to return.
+CALLBACK is called with the result."
+  (dbear-core-request
+   "nosql_document_find"
+   `((connectionId . ,connection-id)
+     (database . ,database)
+     (collection . ,collection)
+     (filter . ,(or filter "{}"))
+     (projection . ,projection)
+     (skip . ,(or skip 0))
+     (limit . ,(or limit dbear-nosql-default-limit)))
+   (lambda (response)
+     (let ((documents (mapcar #'dbear-nosql--parse-document
+                              (alist-get 'documents response)))
+           (total-count (alist-get 'totalCount response))
+           (has-more (alist-get 'hasMore response)))
+       (when callback
+         (funcall callback documents total-count has-more))))))
+
+(defun dbear-nosql--parse-document (data)
+  "Parse document DATA into a `dbear-nosql-document' struct."
+  (dbear-nosql-document-create
+   :id (alist-get 'id data)
+   :json (alist-get 'json data)))
+
+(defun dbear-nosql-insert (connection-id database collection documents &optional callback)
+  "Insert documents into a collection.
+CONNECTION-ID is the connection identifier.
+DATABASE is the database name.
+COLLECTION is the collection name.
+DOCUMENTS is a list of JSON strings.
+CALLBACK is called with the insert result."
+  (dbear-core-request
+   "nosql_document_insert"
+   `((connectionId . ,connection-id)
+     (database . ,database)
+     (collection . ,collection)
+     (documents . ,(if (listp documents) documents (list documents))))
+   (lambda (response)
+     (let ((inserted-count (alist-get 'insertedCount response))
+           (inserted-ids (alist-get 'insertedIds response)))
+       (message "Inserted %d document(s)" inserted-count)
+       (when callback
+         (funcall callback inserted-count inserted-ids))))))
+
+(defun dbear-nosql-update (connection-id database collection filter update
+                                         &optional multi callback)
+  "Update documents in a collection.
+CONNECTION-ID is the connection identifier.
+DATABASE is the database name.
+COLLECTION is the collection name.
+FILTER is a JSON string for matching documents.
+UPDATE is a JSON string with update operations.
+MULTI if non-nil, update all matching documents.
+CALLBACK is called with the update result."
+  (dbear-core-request
+   "nosql_document_update"
+   `((connectionId . ,connection-id)
+     (database . ,database)
+     (collection . ,collection)
+     (filter . ,filter)
+     (update . ,update)
+     (multi . ,(if multi t :false)))
+   (lambda (response)
+     (let ((matched-count (alist-get 'matchedCount response))
+           (modified-count (alist-get 'modifiedCount response)))
+       (message "Updated %d of %d document(s)" modified-count matched-count)
+       (when callback
+         (funcall callback matched-count modified-count))))))
+
+(defun dbear-nosql-delete (connection-id database collection filter
+                                         &optional multi callback)
+  "Delete documents from a collection.
+CONNECTION-ID is the connection identifier.
+DATABASE is the database name.
+COLLECTION is the collection name.
+FILTER is a JSON string for matching documents.
+MULTI if non-nil, delete all matching documents.
+CALLBACK is called with the delete result."
+  (dbear-core-request
+   "nosql_document_delete"
+   `((connectionId . ,connection-id)
+     (database . ,database)
+     (collection . ,collection)
+     (filter . ,filter)
+     (multi . ,(if multi t :false)))
+   (lambda (response)
+     (let ((deleted-count (alist-get 'deletedCount response)))
+       (message "Deleted %d document(s)" deleted-count)
+       (when callback
+         (funcall callback deleted-count))))))
+
+;;; Key-Value Store Operations
+
+(defun dbear-nosql-kv-get (connection-id key &optional callback)
+  "Get a value from a key-value store.
+CONNECTION-ID is the connection identifier.
+KEY is the key to retrieve.
+CALLBACK is called with the value."
+  (dbear-core-request
+   "nosql_kv_get"
+   `((connectionId . ,connection-id)
+     (key . ,key))
+   (lambda (response)
+     (let ((value (alist-get 'value response)))
+       (when callback
+         (funcall callback value))))))
+
+(defun dbear-nosql-kv-set (connection-id key value &optional ttl callback)
+  "Set a value in a key-value store.
+CONNECTION-ID is the connection identifier.
+KEY is the key to set.
+VALUE is the value to store.
+TTL is optional time-to-live in seconds.
+CALLBACK is called on success."
+  (dbear-core-request
+   "nosql_kv_set"
+   `((connectionId . ,connection-id)
+     (key . ,key)
+     (value . ,value)
+     ,@(when ttl `((ttlSeconds . ,ttl))))
+   (lambda (_response)
+     (message "Set key: %s" key)
+     (when callback
+       (funcall callback)))))
+
+(defun dbear-nosql-kv-delete (connection-id keys &optional callback)
+  "Delete keys from a key-value store.
+CONNECTION-ID is the connection identifier.
+KEYS is a list of keys to delete.
+CALLBACK is called with the number of deleted keys."
+  (dbear-core-request
+   "nosql_kv_delete"
+   `((connectionId . ,connection-id)
+     (keys . ,(if (listp keys) keys (list keys))))
+   (lambda (response)
+     (let ((deleted-count response))
+       (message "Deleted %d key(s)" deleted-count)
+       (when callback
+         (funcall callback deleted-count))))))
+
+(defun dbear-nosql-kv-scan (connection-id pattern &optional count cursor callback)
+  "Scan keys in a key-value store.
+CONNECTION-ID is the connection identifier.
+PATTERN is the key pattern to match (e.g., \"user:*\").
+COUNT is the approximate number of keys to return per scan.
+CURSOR is the cursor for pagination (default \"0\").
+CALLBACK is called with keys, next cursor, and has-more flag."
+  (dbear-core-request
+   "nosql_kv_scan"
+   `((connectionId . ,connection-id)
+     (pattern . ,pattern)
+     (count . ,(or count 100))
+     (cursor . ,(or cursor "0")))
+   (lambda (response)
+     (let ((keys (alist-get 'keys response))
+           (next-cursor (alist-get 'cursor response))
+           (has-more (alist-get 'hasMore response)))
+       (when callback
+         (funcall callback keys next-cursor has-more))))))
+
+(defun dbear-nosql-kv-ttl (connection-id key &optional callback)
+  "Get the TTL of a key.
+CONNECTION-ID is the connection identifier.
+KEY is the key to check.
+CALLBACK is called with the TTL in seconds (-1 if no TTL, -2 if key doesn't exist)."
+  (dbear-core-request
+   "nosql_kv_ttl"
+   `((connectionId . ,connection-id)
+     (key . ,key))
+   (lambda (response)
+     (when callback
+       (funcall callback response)))))
+
+(defun dbear-nosql-kv-expire (connection-id key seconds &optional callback)
+  "Set expiration on a key.
+CONNECTION-ID is the connection identifier.
+KEY is the key to expire.
+SECONDS is the TTL in seconds.
+CALLBACK is called with t on success."
+  (dbear-core-request
+   "nosql_kv_expire"
+   `((connectionId . ,connection-id)
+     (key . ,key)
+     (seconds . ,seconds))
+   (lambda (response)
+     (when callback
+       (funcall callback response)))))
+
+(defun dbear-nosql-kv-type (connection-id key &optional callback)
+  "Get the type of a key.
+CONNECTION-ID is the connection identifier.
+KEY is the key to check.
+CALLBACK is called with the type string."
+  (dbear-core-request
+   "nosql_kv_type"
+   `((connectionId . ,connection-id)
+     (key . ,key))
+   (lambda (response)
+     (when callback
+       (funcall callback response)))))
+
+;;; UI Helpers
+
+(defun dbear-nosql-format-json (json-string)
+  "Format JSON-STRING for display."
+  (if dbear-nosql-json-pretty-print
+      (with-temp-buffer
+        (insert json-string)
+        (json-pretty-print-buffer)
+        (buffer-string))
+    json-string))
+
+(defun dbear-nosql-format-size (bytes)
+  "Format BYTES as human-readable size."
+  (cond
+   ((< bytes 1024) (format "%d B" bytes))
+   ((< bytes (* 1024 1024)) (format "%.1f KB" (/ bytes 1024.0)))
+   ((< bytes (* 1024 1024 1024)) (format "%.1f MB" (/ bytes (* 1024.0 1024))))
+   (t (format "%.1f GB" (/ bytes (* 1024.0 1024 1024))))))
+
+;;; Interactive Commands
+
+;;;###autoload
+(defun dbear-nosql-connect-mongodb (host port &optional database user password)
+  "Connect to MongoDB at HOST:PORT.
+Optional DATABASE, USER, and PASSWORD for authentication."
+  (interactive
+   (list (read-string "Host: " "localhost")
+         (read-number "Port: " 27017)
+         (read-string "Database (optional): " nil)
+         (read-string "User (optional): " nil)
+         (read-passwd "Password (optional): " nil)))
+  (let ((url (if database
+                 (format "mongodb://%s:%d/%s" host port database)
+               (format "mongodb://%s:%d" host port))))
+    (dbear-nosql-connect "mongodb" url user password nil
+                         (lambda (conn)
+                           (message "Connected to MongoDB: %s"
+                                    (dbear-nosql-connection-id conn))))))
+
+;;;###autoload
+(defun dbear-nosql-connect-redis (host port &optional password)
+  "Connect to Redis at HOST:PORT.
+Optional PASSWORD for authentication."
+  (interactive
+   (list (read-string "Host: " "localhost")
+         (read-number "Port: " 6379)
+         (read-passwd "Password (optional): " nil)))
+  (let ((url (format "redis://%s:%d" host port)))
+    (dbear-nosql-connect "redis" url nil password nil
+                         (lambda (conn)
+                           (message "Connected to Redis: %s"
+                                    (dbear-nosql-connection-id conn))))))
+
+(provide 'dbear-nosql)
+
+;;; dbear-nosql.el ends here

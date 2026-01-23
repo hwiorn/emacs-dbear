@@ -56,6 +56,23 @@
         <module>dbear-plugin-tidb</module>
         <module>dbear-plugin-vertica</module>
         <module>dbear-plugin-wmi</module>
+        <!-- NoSQL Plugins -->
+        <module>dbear-mongodb</module>
+        <module>dbear-redis</module>
+        <module>dbear-neo4j</module>
+        <module>dbear-valkey</module>
+        <module>dbear-cassandra</module>
+        <!-- Redis-Compatible Plugins -->
+        <module>dbear-keydb</module>
+        <module>dbear-dragonfly</module>
+        <module>dbear-garnet</module>
+        <module>dbear-kvrocks</module>
+        <!-- Embedded Key-Value Plugins -->
+        <module>dbear-hazelcast</module>
+        <module>dbear-ignite</module>
+        <!-- Vector Database Plugins -->
+        <module>dbear-milvus</module>
+        <module>dbear-qdrant</module>
     </modules>
 
     <properties>

@@ -5,6 +5,8 @@ import org.dbear.ipc.ThriftUnixSocketHandler;
 import org.dbear.driver.DriverRegistry;
 import org.dbear.handler.ConnectionRegistry;
 import org.dbear.handler.ThriftRequestHandler;
+import org.dbear.nosql.NoSqlProviderRegistry;
+import org.dbear.nosql.NoSqlRequestHandler;
 import org.dbear.plugin.PluginManagerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,13 +47,16 @@ public class Main {
 
         ConnectionRegistry connectionRegistry = new ConnectionRegistry(driverRegistry);
         ThriftRequestHandler thriftRequestHandler = new ThriftRequestHandler(connectionRegistry);
+        
+        NoSqlProviderRegistry noSqlRegistry = new NoSqlProviderRegistry();
+        NoSqlRequestHandler noSqlHandler = new NoSqlRequestHandler(noSqlRegistry);
 
         ThriftUnixSocketHandler socketHandler = null;
         Thread socketThread = null;
         
         if (socketPath != null) {
             log.info("Starting Thrift Unix socket handler on: {}", socketPath);
-            socketHandler = new ThriftUnixSocketHandler(Paths.get(socketPath), thriftRequestHandler);
+            socketHandler = new ThriftUnixSocketHandler(Paths.get(socketPath), thriftRequestHandler, noSqlHandler);
             
             final ThriftUnixSocketHandler handler = socketHandler;
             socketThread = new Thread(() -> {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="cassandra" version="0.1.0">
+    <name>Cassandra</name>
+    <description>Apache Cassandra wide-column database plugin</description>
+
+    <drivers>
+        <driver id="cassandra"
+                name="Cassandra"
+                category="wide-column"
+                url-template="cassandra://{host}:{port}/{keyspace}"
+                default-port="9042"
+                description="Apache Cassandra wide-column database driver">
+            <maven group="org.apache.cassandra" artifact="java-driver-core" version="4.18.1"/>
+            <maven group="org.apache.cassandra" artifact="java-driver-query-builder" version="4.18.1"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

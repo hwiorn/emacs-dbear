@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="milvus" version="0.1.0">
+    <name>Milvus</name>
+    <description>Milvus vector database plugin</description>
+
+    <drivers>
+        <driver id="milvus"
+                name="Milvus"
+                category="vector"
+                url-template="milvus://{host}:{port}"
+                default-port="19530"
+                description="Milvus vector database driver">
+            <maven group="io.milvus" artifact="milvus-sdk-java" version="2.4.8"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

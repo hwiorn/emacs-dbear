@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="neo4j" version="0.1.0">
+    <name>Neo4j</name>
+    <description>Neo4j graph database plugin</description>
+
+    <drivers>
+        <driver id="neo4j"
+                name="Neo4j"
+                category="graph"
+                url-template="neo4j://{host}:{port}"
+                default-port="7687"
+                description="Neo4j graph database driver">
+            <maven group="org.neo4j.driver" artifact="neo4j-java-driver" version="5.27.0"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

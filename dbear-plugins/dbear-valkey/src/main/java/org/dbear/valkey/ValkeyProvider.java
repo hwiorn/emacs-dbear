@@ -1,0 +1,265 @@
+package org.dbear.valkey;
+
+import io.valkey.Jedis;
+import io.valkey.JedisPool;
+import io.valkey.JedisPoolConfig;
+import io.valkey.params.ScanParams;
+import io.valkey.resps.ScanResult;
+import org.dbear.plugin.api.MavenArtifact;
+import org.dbear.plugin.api.nosql.*;
+import org.pf4j.Extension;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.net.URI;
+import java.util.*;
+
+@Extension
+public class ValkeyProvider implements KeyValueProvider {
+    private static final Logger log = LoggerFactory.getLogger(ValkeyProvider.class);
+    
+    @Override
+    public String getDriverId() {
+        return "valkey";
+    }
+    
+    @Override
+    public String getDriverName() {
+        return "Valkey";
+    }
+    
+    @Override
+    public List<MavenArtifact> getMavenArtifacts() {
+        return List.of(
+            new MavenArtifact("io.valkey", "valkey-java", "5.3.0")
+        );
+    }
+    
+    @Override
+    public int getDefaultPort() {
+        return 6379;
+    }
+    
+    @Override
+    public String getUrlTemplate() {
+        return "valkey://{host}:{port}";
+    }
+    
+    @Override
+    public NoSqlConnection connect(String url, String user, String password, Map<String, String> properties) 
+            throws NoSqlException {
+        try {
+            URI uri = new URI(url.replace("valkey://", "redis://"));
+            JedisPoolConfig poolConfig = new JedisPoolConfig();
+            poolConfig.setMaxTotal(10);
+            poolConfig.setMaxIdle(5);
+            poolConfig.setMinIdle(1);
+            
+            JedisPool pool;
+            if (password != null && !password.isEmpty()) {
+                pool = new JedisPool(poolConfig, uri.getHost(), uri.getPort(), 2000, password);
+            } else {
+                pool = new JedisPool(poolConfig, uri.getHost(), uri.getPort(), 2000);
+            }
+            
+            try (Jedis jedis = pool.getResource()) {
+                jedis.ping();
+            }
+            
+            String connectionId = UUID.randomUUID().toString();
+            return new ValkeyConnection(connectionId, getDriverId(), pool);
+            
+        } catch (Exception e) {
+            throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to Valkey: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public String get(NoSqlConnection conn, String key) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return jedis.get(key);
+        } catch (Exception e) {
+            throw new NoSqlException("GET_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void set(NoSqlConnection conn, String key, String value) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            jedis.set(key, value);
+        } catch (Exception e) {
+            throw new NoSqlException("SET_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void set(NoSqlConnection conn, String key, String value, long ttlSeconds) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            jedis.setex(key, ttlSeconds, value);
+        } catch (Exception e) {
+            throw new NoSqlException("SET_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public boolean delete(NoSqlConnection conn, String key) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return jedis.del(key) > 0;
+        } catch (Exception e) {
+            throw new NoSqlException("DELETE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public long delete(NoSqlConnection conn, List<String> keys) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return jedis.del(keys.toArray(new String[0]));
+        } catch (Exception e) {
+            throw new NoSqlException("DELETE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public boolean exists(NoSqlConnection conn, String key) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return jedis.exists(key);
+        } catch (Exception e) {
+            throw new NoSqlException("EXISTS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.plugin.api.nosql.model.ScanResult scan(NoSqlConnection conn, String cursor, 
+                                                             String pattern, int count) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            ScanParams params = new ScanParams();
+            if (pattern != null && !pattern.isEmpty()) {
+                params.match(pattern);
+            }
+            params.count(count);
+            
+            ScanResult<String> result = jedis.scan(cursor, params);
+            
+            return org.dbear.plugin.api.nosql.model.ScanResult.of(
+                result.getResult(),
+                result.getCursor(),
+                !"0".equals(result.getCursor())
+            );
+            
+        } catch (Exception e) {
+            throw new NoSqlException("SCAN_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public long ttl(NoSqlConnection conn, String key) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return jedis.ttl(key);
+        } catch (Exception e) {
+            throw new NoSqlException("TTL_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public boolean expire(NoSqlConnection conn, String key, long seconds) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return jedis.expire(key, seconds) == 1;
+        } catch (Exception e) {
+            throw new NoSqlException("EXPIRE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public String type(NoSqlConnection conn, String key) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return jedis.type(key);
+        } catch (Exception e) {
+            throw new NoSqlException("TYPE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public Map<String, String> mget(NoSqlConnection conn, List<String> keys) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            List<String> values = jedis.mget(keys.toArray(new String[0]));
+            Map<String, String> result = new HashMap<>();
+            for (int i = 0; i < keys.size(); i++) {
+                if (values.get(i) != null) {
+                    result.put(keys.get(i), values.get(i));
+                }
+            }
+            return result;
+        } catch (Exception e) {
+            throw new NoSqlException("MGET_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void mset(NoSqlConnection conn, Map<String, String> keyValues) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            String[] keysAndValues = new String[keyValues.size() * 2];
+            int i = 0;
+            for (Map.Entry<String, String> entry : keyValues.entrySet()) {
+                keysAndValues[i++] = entry.getKey();
+                keysAndValues[i++] = entry.getValue();
+            }
+            jedis.mset(keysAndValues);
+        } catch (Exception e) {
+            throw new NoSqlException("MSET_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public Map<String, String> hgetall(NoSqlConnection conn, String key) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return jedis.hgetAll(key);
+        } catch (Exception e) {
+            throw new NoSqlException("HGETALL_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void hset(NoSqlConnection conn, String key, String field, String value) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            jedis.hset(key, field, value);
+        } catch (Exception e) {
+            throw new NoSqlException("HSET_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<String> lrange(NoSqlConnection conn, String key, long start, long stop) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return jedis.lrange(key, start, stop);
+        } catch (Exception e) {
+            throw new NoSqlException("LRANGE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public long lpush(NoSqlConnection conn, String key, String... values) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return jedis.lpush(key, values);
+        } catch (Exception e) {
+            throw new NoSqlException("LPUSH_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<String> smembers(NoSqlConnection conn, String key) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return new ArrayList<>(jedis.smembers(key));
+        } catch (Exception e) {
+            throw new NoSqlException("SMEMBERS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public long sadd(NoSqlConnection conn, String key, String... members) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            return jedis.sadd(key, members);
+        } catch (Exception e) {
+            throw new NoSqlException("SADD_FAILED", e.getMessage());
+        }
+    }
+}

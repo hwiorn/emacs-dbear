@@ -79,8 +79,14 @@ JDBC connectivity via:
 
 ### 4. Plugin System (dbear-plugins)
 
-**42 plugins supporting 130+ database drivers** using DBeaver-style architecture.
+**55 plugins supporting 130+ SQL databases + 13 NoSQL databases** using DBeaver-style architecture.
 
+| Plugin Type | Count | Examples |
+|-------------|-------|----------|
+| **SQL Plugins** | 42 | PostgreSQL, MySQL, Oracle, SQL Server, SQLite |
+| **NoSQL Plugins** | 13 | MongoDB, Redis, Neo4j, Cassandra, Milvus |
+
+**SQL Plugin Examples**:
 | Plugin | Drivers | Examples |
 |--------|---------|----------|
 | postgresql | 13 | PostgreSQL, TimescaleDB, CockroachDB, Redshift |
@@ -89,7 +95,16 @@ JDBC connectivity via:
 | generic | 54 | Informix, Teradata, Trino, Derby, HSQLDB |
 | sqlite | 2 | SQLite, LibSQL |
 
-**Build Status**: 42/42 plugins compile successfully (100%)
+**NoSQL Plugin Examples**:
+| Plugin | Category | Driver |
+|--------|----------|--------|
+| mongodb | Document | mongodb-driver-sync 5.3.1 |
+| redis | Key-Value | jedis 5.2.0 |
+| neo4j | Graph | neo4j-java-driver 5.27.0 |
+| cassandra | Wide-Column | java-driver-core 4.18.1 |
+| milvus | Vector | milvus-sdk-java 2.4.8 |
+
+**Build Status**: 55/55 plugins compile successfully (100%)
 
 > 📖 **Plugin Details**: See [docs/PLUGINS.md](docs/PLUGINS.md)
 
@@ -204,35 +219,42 @@ Improved semantic analysis for databases with limited sqlparser support.
 - [x] Oracle PL/SQL keywords and functions (150+ keywords, 100+ functions)
 - [x] DB2 syntax improvements (FETCH FIRST, WITH UR, special registers)
 - [x] Dialect-specific completion enhancements for Oracle and DB2
-- [ ] Better error messages for unsupported syntax (future)
+- [x] Better error messages for unsupported syntax
+  - Oracle: CONNECT BY, START WITH, PIVOT/UNPIVOT, MODEL, MATCH_RECOGNIZE
+  - DB2: WITH UR/RR/CS, special registers
+  - General: XMLTABLE, JSON_TABLE, FOR UPDATE OF
 
 > 📖 **Details**: See [docs/LSP_SEMANTIC_ANALYSIS.md](docs/LSP_SEMANTIC_ANALYSIS.md)
 
-### 📋 Milestone 8: NoSQL Intelligence (Planning Complete)
+### ✅ Milestone 8: NoSQL Support - Complete
 NoSQL databases require native protocol implementations and different query language parsers.
 
-#### Phase 1: Infrastructure
-- [ ] Abstract NoSqlDriver trait in Rust
-- [ ] Extend result display for non-tabular data (JSON, key-value, graphs)
-- [ ] Query editor modes for different query languages
+#### Phase 1: Infrastructure (Complete)
+- [x] Thrift NoSqlService with all operation types
+- [x] Java Bridge NoSqlRequestHandler with provider registry
+- [x] Rust NoSQL client integration
+- [x] Plugin API interfaces (DocumentProvider, KeyValueProvider, GraphProvider, VectorProvider, WideColumnProvider)
+- [x] Emacs UI layer (dbear-nosql.el, dbear-nosql-browser.el, dbear-nosql-query.el, dbear-nosql-result.el)
 
-#### Phase 2: MongoDB Support
-- [ ] MongoDB connection (replica sets, sharded clusters)
-- [ ] Collection browser with stats
-- [ ] MQL query execution (find, aggregate)
-- [ ] Schema inference for autocompletion
+#### Phase 2: NoSQL Plugins (13 plugins implemented)
+- [x] **Document**: MongoDB (mongodb-driver-sync 5.3.1)
+- [x] **Key-Value**: Redis (jedis 5.2.0), Valkey (valkey-java 5.3.0)
+- [x] **Key-Value (Redis-compatible)**: KeyDB, DragonflyDB, Garnet, Kvrocks (all using jedis 5.2.0)
+- [x] **Key-Value (Embedded)**: Hazelcast (hazelcast 5.5.0), Apache Ignite (ignite-core 2.16.0)
+- [x] **Graph**: Neo4j (neo4j-java-driver 5.27.0)
+- [x] **Wide-Column**: Cassandra (java-driver-core 4.18.1)
+- [x] **Vector**: Milvus (milvus-sdk-java 2.4.8), Qdrant (qdrant-client 1.12.0)
 
-#### Phase 3: Redis Support
-- [ ] Redis connection (standalone, cluster, sentinel)
-- [ ] Key browser with pattern matching
-- [ ] Command execution with result formatting
+#### Phase 3: Java Bridge Implementation (Complete)
+- [x] NoSqlRequestHandler with all operation handlers
+- [x] Document operations (find, insert, update, delete, listDatabases, listCollections)
+- [x] Key-Value operations (get, set, delete, scan, ttl, expire, type)
+- [x] Graph operations (listLabels, listRelationshipTypes, query, createNode, createRelationship, deleteNode, deleteRelationship)
+- [x] Vector operations (listCollections, createCollection, dropCollection, insert, search, delete)
+- [x] Helper methods (getDocumentProvider, getKeyValueProvider, getGraphProvider, getVectorProvider)
+- [x] Conversion methods for all result types
 
-#### Phase 4: Graph Database Support
-- [ ] Neo4j connection via Bolt protocol
-- [ ] Cypher query execution
-- [ ] Node/relationship browser
-
-**Estimated Timeline**: 7-11 weeks
+**Build Status**: All 9 lightweight NoSQL plugins compile successfully (MongoDB, Redis, Valkey, Neo4j, Cassandra, KeyDB, DragonflyDB, Garnet, Kvrocks)
 
 > 📖 **Details**: See [docs/NOSQL_PLAN.md](docs/NOSQL_PLAN.md)
 

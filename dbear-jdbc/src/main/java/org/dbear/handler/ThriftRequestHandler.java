@@ -5,6 +5,7 @@ import org.dbear.connection.ConnectionContext;
 import org.dbear.connection.ConnectionContext.ConnectionInfo;
 import org.dbear.driver.DriverDescriptor;
 import org.dbear.driver.MavenDownloader;
+import org.dbear.driver.ParallelMavenDownloader;
 import org.dbear.ipc.ThriftTransport;
 import org.dbear.thrift.*;
 import org.slf4j.Logger;
@@ -14,15 +15,29 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 public class ThriftRequestHandler {
     private static final Logger log = LoggerFactory.getLogger(ThriftRequestHandler.class);
 
     private final ConnectionRegistry connectionRegistry;
+    private final ParallelMavenDownloader parallelDownloader;
+    private final Map<String, Consumer<DownloadProgress>> progressCallbacks = new ConcurrentHashMap<>();
 
     public ThriftRequestHandler(ConnectionRegistry connectionRegistry) {
         this.connectionRegistry = connectionRegistry;
+        Path downloadDir = Paths.get(System.getProperty("user.home"), ".dbear", "drivers");
+        this.parallelDownloader = new ParallelMavenDownloader(downloadDir);
+    }
+    
+    public void setProgressCallback(String downloadId, Consumer<DownloadProgress> callback) {
+        if (callback != null) {
+            progressCallbacks.put(downloadId, callback);
+        } else {
+            progressCallbacks.remove(downloadId);
+        }
     }
 
     public org.dbear.thrift.ConnectionInfo handleConnect(ConnectRequest request) throws SQLException, DBearException {
@@ -746,5 +761,51 @@ public class ThriftRequestHandler {
             }
         }
         return url;
+    }
+    
+    public DownloadDependenciesResponse handleStartDownload(DownloadDependenciesRequest request) throws DBearException {
+        String driverId = request.getDriverId();
+        String downloadId = request.getDownloadId();
+        int maxConcurrent = request.isSetMaxConcurrent() ? request.getMaxConcurrent() : 4;
+        
+        DriverDescriptor driver = connectionRegistry.driverRegistry().get(driverId);
+        if (driver == null) {
+            throw createException("UNKNOWN_DRIVER", "Unknown driver: " + driverId, null);
+        }
+        
+        List<String> artifacts = driver.mavenArtifacts();
+        if (artifacts == null || artifacts.isEmpty()) {
+            throw createException("NO_ARTIFACTS", "No Maven artifacts defined for driver: " + driverId, null);
+        }
+        
+        Consumer<DownloadProgress> callback = progressCallbacks.get(downloadId);
+        
+        parallelDownloader.downloadAll(downloadId, artifacts, maxConcurrent, progress -> {
+            if (callback != null) {
+                callback.accept(progress);
+            }
+            if (progress.isIsComplete()) {
+                progressCallbacks.remove(downloadId);
+            }
+        });
+        
+        DownloadDependenciesResponse response = new DownloadDependenciesResponse();
+        response.setDownloadId(downloadId);
+        response.setStarted(true);
+        response.setArtifacts(artifacts);
+        return response;
+    }
+    
+    public DownloadProgress handleGetDownloadProgress(String downloadId) throws DBearException {
+        DownloadProgress progress = parallelDownloader.getProgress(downloadId);
+        if (progress == null) {
+            throw createException("DOWNLOAD_NOT_FOUND", "Download not found: " + downloadId, null);
+        }
+        return progress;
+    }
+    
+    public void handleCancelDownload(String downloadId) {
+        parallelDownloader.cancel(downloadId);
+        progressCallbacks.remove(downloadId);
     }
 }

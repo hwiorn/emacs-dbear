@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="redis" version="0.1.0">
+    <name>Redis</name>
+    <description>Redis key-value database plugin</description>
+
+    <drivers>
+        <driver id="redis"
+                name="Redis"
+                category="key-value"
+                url-template="redis://{host}:{port}"
+                default-port="6379"
+                description="Redis key-value database driver">
+            <maven group="redis.clients" artifact="jedis" version="5.2.0"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

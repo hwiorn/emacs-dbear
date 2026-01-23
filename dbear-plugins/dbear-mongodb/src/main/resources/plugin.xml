@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="mongodb" version="0.1.0">
+    <name>MongoDB</name>
+    <description>MongoDB document database plugin</description>
+
+    <drivers>
+        <driver id="mongodb"
+                name="MongoDB"
+                category="document"
+                url-template="mongodb://{host}:{port}/{database}"
+                default-port="27017"
+                default-database="test"
+                description="MongoDB document database driver">
+            <maven group="org.mongodb" artifact="mongodb-driver-sync" version="5.3.1"/>
+            <maven group="org.mongodb" artifact="bson" version="5.3.1"/>
+            <maven group="org.mongodb" artifact="mongodb-driver-core" version="5.3.1"/>
+        </driver>
+    </drivers>
+</dbear-plugin>
