@@ -2,6 +2,8 @@ package org.dbear.handler;
 
 import org.dbear.connection.ConnectionContext;
 import org.dbear.connection.ConnectionContext.ConnectionInfo;
+import org.dbear.connection.PoolConfig;
+import org.dbear.connection.PooledConnectionContext;
 import org.dbear.driver.DriverDescriptor;
 import org.dbear.driver.DriverRegistry;
 import org.dbear.ssh.NetworkPath;
@@ -26,6 +28,7 @@ public class ConnectionRegistry {
     private final SshTunnelManager sshTunnelManager;
     private final NetworkPathManager networkPathManager;
     private final Map<String, ConnectionContext> connections = new ConcurrentHashMap<>();
+    private final Map<String, PooledConnectionContext> pooledConnections = new ConcurrentHashMap<>();
     
     public ConnectionRegistry(DriverRegistry driverRegistry) {
         this.driverRegistry = driverRegistry;
@@ -132,19 +135,37 @@ public class ConnectionRegistry {
             throw new SQLException("Failed to load driver: " + driverId, e);
         }
 
-        Connection conn;
-        try {
-            conn = DriverManager.getConnection(effectiveUrl, props);
-        } catch (SQLException e) {
-            sshTunnelManager.closeTunnel(id);
-            throw e;
-        }
-
-        ConnectionContext ctx = new ConnectionContext(id, conn, descriptor, effectiveHost, effectivePort, database, user);
-        ctx.markIdle();
-        connections.put(id, ctx);
+        PoolConfig poolConfig = PoolConfig.fromProperties(properties);
         
-        log.info("Connected: {} -> {} (driver: {})", id, effectiveUrl, driverId);
+        if (poolConfig != null) {
+            try {
+                PooledConnectionContext pooledCtx = PooledConnectionContext.create(
+                    id, effectiveUrl, user, password, descriptor,
+                    effectiveHost, effectivePort, database, poolConfig
+                );
+                pooledCtx.markIdle();
+                pooledConnections.put(id, pooledCtx);
+                log.info("Connected (pooled): {} -> {} (driver: {}, pool: {}-{})",
+                    id, effectiveUrl, driverId, poolConfig.minimumIdle(), poolConfig.maximumPoolSize());
+            } catch (Exception e) {
+                sshTunnelManager.closeTunnel(id);
+                networkPathManager.closeTunnel(id);
+                throw new SQLException("Failed to create connection pool: " + e.getMessage(), e);
+            }
+        } else {
+            Connection conn;
+            try {
+                conn = DriverManager.getConnection(effectiveUrl, props);
+            } catch (SQLException e) {
+                sshTunnelManager.closeTunnel(id);
+                throw e;
+            }
+
+            ConnectionContext ctx = new ConnectionContext(id, conn, descriptor, effectiveHost, effectivePort, database, user);
+            ctx.markIdle();
+            connections.put(id, ctx);
+            log.info("Connected: {} -> {} (driver: {})", id, effectiveUrl, driverId);
+        }
     }
     
     public void disconnect(String connectionId) throws SQLException {
@@ -153,15 +174,32 @@ public class ConnectionRegistry {
             ctx.close();
             log.info("Disconnected: {}", connectionId);
         }
+        PooledConnectionContext pooledCtx = pooledConnections.remove(connectionId);
+        if (pooledCtx != null) {
+            pooledCtx.close();
+            log.info("Disconnected (pooled): {}", connectionId);
+        }
         networkPathManager.closeTunnel(connectionId);
         sshTunnelManager.closeTunnel(connectionId);
+    }
+    
+    public boolean isPooled(String connectionId) {
+        return pooledConnections.containsKey(connectionId);
     }
     
     public ConnectionContext getContext(String connectionId) {
         return connections.get(connectionId);
     }
     
-    public Connection getConnection(String connectionId) {
+    public PooledConnectionContext getPooledContext(String connectionId) {
+        return pooledConnections.get(connectionId);
+    }
+    
+    public Connection getConnection(String connectionId) throws SQLException {
+        PooledConnectionContext pooledCtx = pooledConnections.get(connectionId);
+        if (pooledCtx != null) {
+            return pooledCtx.getConnection();
+        }
         ConnectionContext ctx = connections.get(connectionId);
         return ctx != null ? ctx.connection() : null;
     }
@@ -183,8 +221,24 @@ public class ConnectionRegistry {
         return result;
     }
     
+    public List<PooledConnectionContext.PooledConnectionInfo> listPooledConnections() {
+        List<PooledConnectionContext.PooledConnectionInfo> result = new ArrayList<>();
+        for (PooledConnectionContext ctx : pooledConnections.values()) {
+            try {
+                result.add(ctx.toInfo());
+            } catch (SQLException e) {
+                log.warn("Failed to get info for pooled connection: {}", ctx.id(), e);
+            }
+        }
+        return result;
+    }
+    
     public int connectionCount() {
-        return connections.size();
+        return connections.size() + pooledConnections.size();
+    }
+    
+    public int pooledConnectionCount() {
+        return pooledConnections.size();
     }
     
     public void closeAll() {
@@ -196,6 +250,14 @@ public class ConnectionRegistry {
             }
         }
         connections.clear();
+        for (PooledConnectionContext ctx : pooledConnections.values()) {
+            try {
+                ctx.close();
+            } catch (Exception e) {
+                log.error("Error closing pooled connection: {}", ctx.id(), e);
+            }
+        }
+        pooledConnections.clear();
         networkPathManager.closeAll();
         sshTunnelManager.closeAll();
         log.info("All connections closed");

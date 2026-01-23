@@ -53,7 +53,30 @@ struct ConnectionInfo {
     12: required bool autoCommit,
     13: required string transactionIsolation,
     14: required i32 activeStatements,
-    15: required bool hasResultSet
+    15: required bool hasResultSet,
+    16: optional bool pooled,
+    17: optional PoolConfig poolConfig,
+    18: optional PoolStats poolStats
+}
+
+struct PoolConfig {
+    1: required i32 minimumIdle,
+    2: required i32 maximumPoolSize,
+    3: required i64 connectionTimeoutMs,
+    4: required i64 idleTimeoutMs,
+    5: required i64 maxLifetimeMs,
+    6: optional i64 keepaliveTimeMs,
+    7: optional i64 validationTimeoutMs,
+    8: optional i64 leakDetectionThresholdMs,
+    9: required bool autoCommit,
+    10: optional string connectionTestQuery
+}
+
+struct PoolStats {
+    1: required i32 totalConnections,
+    2: required i32 activeConnections,
+    3: required i32 idleConnections,
+    4: required i32 threadsAwaitingConnection
 }
 
 struct ConnectRequest {

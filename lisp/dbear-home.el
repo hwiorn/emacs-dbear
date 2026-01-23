@@ -80,6 +80,18 @@ If nil, uses the default logo in the assets directory."
     "|___/|___/\\___\\__,_|_|    ")
   "Small ASCII art logo for DBear.")
 
+(defconst dbear-home--logo-colors
+  '("#FF6B6B" "#FF8E53" "#FFC93C" "#6BCB77" "#4D96FF" "#9B59B6")
+  "Gradient colors for the ASCII logo (red -> orange -> yellow -> green -> blue -> purple).")
+
+(defconst dbear-home--logo-colors-dark
+  '("#E74C3C" "#E67E22" "#F1C40F" "#2ECC71" "#3498DB" "#9B59B6")
+  "Gradient colors for dark theme.")
+
+(defconst dbear-home--logo-colors-light
+  '("#C0392B" "#D35400" "#D4AC0D" "#27AE60" "#2980B9" "#8E44AD")
+  "Gradient colors for light theme.")
+
 ;;; Section Classes
 
 (defclass dbear-home-connections-section (magit-section)
@@ -169,14 +181,29 @@ If nil, uses the default logo in the assets directory."
 ;;; Logo Display
 
 (defun dbear-home--get-logo-path ()
-  "Get the path to the logo image."
+  "Get the path to the logo image.
+Tries PNG first, then WebP."
   (or dbear-home-logo-path
-      (let ((default-path (expand-file-name "assets/logo.webp"
-                                            (file-name-directory
-                                             (or load-file-name buffer-file-name
-                                                 (locate-library "dbear-home"))))))
-        (when (file-exists-p default-path)
-          default-path))))
+      (let* ((base-dir (file-name-directory
+                        (or load-file-name buffer-file-name
+                            (locate-library "dbear-home"))))
+             (png-path (expand-file-name "assets/logo.png" base-dir))
+             (webp-path (expand-file-name "assets/logo.webp" base-dir)))
+        (cond
+         ((and (file-exists-p png-path) (image-type-available-p 'png)) png-path)
+         ((and (file-exists-p webp-path) (image-type-available-p 'webp)) webp-path)
+         (t nil)))))
+
+(defun dbear-home--get-logo-type (path)
+  "Get the image type for logo PATH."
+  (cond
+   ((string-suffix-p ".png" path t) 'png)
+   ((string-suffix-p ".webp" path t) 'webp)
+   ((string-suffix-p ".jpg" path t) 'jpeg)
+   ((string-suffix-p ".jpeg" path t) 'jpeg)
+   ((string-suffix-p ".gif" path t) 'gif)
+   ((string-suffix-p ".svg" path t) 'svg)
+   (t nil)))
 
 (defun dbear-home--insert-logo ()
   "Insert the DBear logo."
@@ -184,21 +211,21 @@ If nil, uses the default logo in the assets directory."
     (let ((logo-path (dbear-home--get-logo-path)))
       (if (and (display-graphic-p)
                logo-path
-               (file-exists-p logo-path)
-               (image-type-available-p 'webp))
-          ;; GUI: Show image logo
-          (let* ((img (create-image logo-path 'webp nil :scale 0.3 :ascent 'center))
-                 (width (car (image-size img t)))
-                 (window-width (window-body-width nil t))
-                 (padding (max 0 (/ (- window-width width) 2))))
-            (insert (propertize " " 'display `(space :width (,padding))))
-            (insert-image img)
-            (insert "\n\n"))
-        ;; Terminal: Show ASCII logo
-        (dbear-home--insert-ascii-logo)))))
+               (file-exists-p logo-path))
+          (let ((img-type (dbear-home--get-logo-type logo-path)))
+            (if (and img-type (image-type-available-p img-type))
+                (let* ((img (create-image logo-path img-type nil :scale 0.3 :ascent 'center))
+                       (width (car (image-size img t)))
+                       (window-width (window-body-width nil t))
+                       (padding (max 0 (/ (- window-width width) 2))))
+                  (insert (propertize " " 'display `(space :width (,padding))))
+                  (insert-image img)
+                  (insert "\n\n"))
+              (dbear-home--insert-ascii-logo-colored)))
+        (dbear-home--insert-ascii-logo-colored)))))
 
 (defun dbear-home--insert-ascii-logo ()
-  "Insert the ASCII art logo centered."
+  "Insert the ASCII art logo centered (no colors)."
   (let* ((logo (if (< (window-body-width) 50)
                    dbear-home--ascii-logo-small
                  dbear-home--ascii-logo))
@@ -209,6 +236,50 @@ If nil, uses the default logo in the assets directory."
       (insert (make-string padding ?\s))
       (insert (propertize line 'face 'dbear-title))
       (insert "\n"))
+    (insert "\n")))
+
+(defun dbear-home--get-gradient-colors ()
+  "Get gradient colors based on current theme."
+  (if (eq (frame-parameter nil 'background-mode) 'dark)
+      dbear-home--logo-colors-dark
+    dbear-home--logo-colors-light))
+
+(defun dbear-home--colorize-char (char color)
+  "Colorize CHAR with COLOR."
+  (if (and color (not (eq char ?\s)))
+      (propertize (char-to-string char) 'face `(:foreground ,color :weight bold))
+    (char-to-string char)))
+
+(defun dbear-home--colorize-line (line line-idx total-lines)
+  "Colorize LINE based on LINE-IDX out of TOTAL-LINES."
+  (let* ((colors (dbear-home--get-gradient-colors))
+         (num-colors (length colors))
+         (color-idx (min (floor (* (/ (float line-idx) total-lines) num-colors))
+                         (1- num-colors)))
+         (color (nth color-idx colors))
+         (result ""))
+    (dotimes (i (length line))
+      (let ((char (aref line i)))
+        (setq result (concat result (dbear-home--colorize-char char color)))))
+    result))
+
+(defun dbear-home--insert-ascii-logo-colored ()
+  "Insert the ASCII art logo with gradient colors."
+  (let* ((logo (if (< (window-body-width) 50)
+                   dbear-home--ascii-logo-small
+                 dbear-home--ascii-logo))
+         (total-lines (length logo))
+         (max-width (apply #'max (mapcar #'length logo)))
+         (window-width (window-body-width))
+         (padding (max 0 (/ (- window-width max-width) 2)))
+         (line-idx 0))
+    (dolist (line logo)
+      (insert (make-string padding ?\s))
+      (if (< line-idx (- total-lines 1))
+          (insert (dbear-home--colorize-line line line-idx (- total-lines 1)))
+        (insert (propertize line 'face 'dbear-subheader)))
+      (insert "\n")
+      (setq line-idx (1+ line-idx)))
     (insert "\n")))
 
 ;;; Header Display

@@ -34,6 +34,10 @@
   "List of network hops for connection path.
 Each element is an alist with keys: type, host, port, user, password, auth-type, private-key-path, passphrase.")
 
+(defvar dbear-connect--pool-params nil
+  "Current connection pool parameters.
+Keys: enabled, min-idle, max-size, connection-timeout, idle-timeout, max-lifetime, keepalive-time.")
+
 (defconst dbear-connect--hop-types
   '(("ssh" . "SSH")
     ("socks4" . "SOCKS4 Proxy")
@@ -787,6 +791,135 @@ Proxy can be used for:
   (setq dbear-connect--network-hops nil)
   (message "Network path cleared"))
 
+;;; Connection Pool Configuration
+
+(defun dbear-connect--pool-status ()
+  "Return pool status string for display."
+  (if (and dbear-connect--pool-params
+           (alist-get 'enabled dbear-connect--pool-params))
+      (format "Pool: %d-%d"
+              (or (alist-get 'min-idle dbear-connect--pool-params) 1)
+              (or (alist-get 'max-size dbear-connect--pool-params) 10))
+    "Pool: disabled"))
+
+(transient-define-suffix dbear-connect--pool-suffix ()
+  "Configure connection pool."
+  :description #'dbear-connect--pool-status
+  :transient nil
+  (interactive)
+  (dbear-connect-pool))
+
+(defclass dbear-connect--pool-option (transient-option)
+  ((always-read :initform t)))
+
+(cl-defmethod transient-init-value ((obj dbear-connect--pool-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--pool-\\|=$" "" arg))))
+    (oset obj value (alist-get key dbear-connect--pool-params))))
+
+(cl-defmethod transient-infix-read ((obj dbear-connect--pool-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--pool-\\|=$" "" arg)))
+         (prompt (format "Pool %s: " (capitalize (symbol-name key))))
+         (default (alist-get key dbear-connect--pool-params)))
+    (pcase key
+      ((or 'min-idle 'max-size)
+       (read-number prompt (or default (if (eq key 'min-idle) 1 10))))
+      ((or 'connection-timeout 'idle-timeout 'max-lifetime 'keepalive-time)
+       (read-number prompt (or default
+                               (pcase key
+                                 ('connection-timeout 30000)
+                                 ('idle-timeout 600000)
+                                 ('max-lifetime 1800000)
+                                 ('keepalive-time 0)))))
+      (_ (read-string prompt (when default (format "%s" default)))))))
+
+(cl-defmethod transient-infix-set ((obj dbear-connect--pool-option) value)
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--pool-\\|=$" "" arg))))
+    (setf (alist-get key dbear-connect--pool-params) value)
+    (oset obj value value)))
+
+(cl-defmethod transient-format-value ((obj dbear-connect--pool-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--pool-\\|=$" "" arg)))
+         (value (oref obj value)))
+    (if value
+        (propertize (format "%s" value) 'face 'transient-value)
+      (propertize "default" 'face 'transient-inactive-value))))
+
+(transient-define-prefix dbear-connect-pool ()
+  "Connection pool configuration."
+  :value (lambda ()
+           (unless dbear-connect--pool-params
+             (setq dbear-connect--pool-params
+                   '((enabled . nil)
+                     (min-idle . 1)
+                     (max-size . 10)
+                     (connection-timeout . 30000)
+                     (idle-timeout . 600000)
+                     (max-lifetime . 1800000)
+                     (keepalive-time . 0))))
+           dbear-connect--pool-params)
+  ["Pool Settings"
+   ("e" "Enable Pool" "--pool-enabled"
+    :class transient-switch
+    :init-value (lambda (obj)
+                  (oset obj value (alist-get 'enabled dbear-connect--pool-params)))
+    :set-value (lambda (_obj value)
+                 (setf (alist-get 'enabled dbear-connect--pool-params) value)))]
+  ["Pool Size"
+   :if (lambda () (alist-get 'enabled dbear-connect--pool-params))
+   ("m" "Min Idle" "--pool-min-idle=" :class dbear-connect--pool-option)
+   ("M" "Max Size" "--pool-max-size=" :class dbear-connect--pool-option)]
+  ["Timeouts (ms)"
+   :if (lambda () (alist-get 'enabled dbear-connect--pool-params))
+   ("c" "Connection Timeout" "--pool-connection-timeout=" :class dbear-connect--pool-option)
+   ("i" "Idle Timeout" "--pool-idle-timeout=" :class dbear-connect--pool-option)
+   ("l" "Max Lifetime" "--pool-max-lifetime=" :class dbear-connect--pool-option)
+   ("k" "Keepalive Time" "--pool-keepalive-time=" :class dbear-connect--pool-option)]
+  ["Actions"
+   ("RET" "Apply" dbear-connect-pool--apply)
+   ("d" "Defaults" dbear-connect-pool--defaults)
+   ("q" "Back" transient-quit-one)])
+
+(transient-define-suffix dbear-connect-pool--apply ()
+  "Apply pool settings."
+  :transient nil
+  (interactive)
+  (message "Pool %s"
+           (if (alist-get 'enabled dbear-connect--pool-params)
+               (format "enabled: %d-%d connections"
+                       (or (alist-get 'min-idle dbear-connect--pool-params) 1)
+                       (or (alist-get 'max-size dbear-connect--pool-params) 10))
+             "disabled")))
+
+(transient-define-suffix dbear-connect-pool--defaults ()
+  "Reset pool settings to defaults."
+  :transient t
+  (interactive)
+  (setq dbear-connect--pool-params
+        '((enabled . t)
+          (min-idle . 1)
+          (max-size . 10)
+          (connection-timeout . 30000)
+          (idle-timeout . 600000)
+          (max-lifetime . 1800000)
+          (keepalive-time . 0)))
+  (message "Pool settings reset to defaults"))
+
+(defun dbear-connect--build-pool-properties ()
+  "Build pool properties map from current pool params."
+  (when (and dbear-connect--pool-params
+             (alist-get 'enabled dbear-connect--pool-params))
+    `(("pool.enabled" . "true")
+      ("pool.minIdle" . ,(number-to-string (or (alist-get 'min-idle dbear-connect--pool-params) 1)))
+      ("pool.maxSize" . ,(number-to-string (or (alist-get 'max-size dbear-connect--pool-params) 10)))
+      ("pool.connectionTimeout" . ,(number-to-string (or (alist-get 'connection-timeout dbear-connect--pool-params) 30000)))
+      ("pool.idleTimeout" . ,(number-to-string (or (alist-get 'idle-timeout dbear-connect--pool-params) 600000)))
+      ("pool.maxLifetime" . ,(number-to-string (or (alist-get 'max-lifetime dbear-connect--pool-params) 1800000)))
+      ("pool.keepaliveTime" . ,(number-to-string (or (alist-get 'keepalive-time dbear-connect--pool-params) 0))))))
+
 (defun dbear-connect--build-network-path ()
   "Build a dbear-network-path object from current hops."
   (when dbear-connect--network-hops
@@ -939,7 +1072,8 @@ Proxy can be used for:
    ("p" "Password" "--password=" :class dbear-connect--option)]
   ["Options"
    ("s" "Save password" "--save-password" :class transient-switch)
-   ("N" dbear-connect--network-path-suffix)]
+   ("N" dbear-connect--network-path-suffix)
+   ("L" dbear-connect--pool-suffix)]
   ["Actions"
    ("c" "Connect" dbear-connect--do-connect)
    ("t" "Test Connection" dbear-connect--test-connection)
@@ -969,7 +1103,8 @@ Proxy can be used for:
    ("p" "Password" "--password=" :class dbear-connect--option)]
   ["Options"
    ("s" "Save password" "--save-password" :class transient-switch)
-   ("N" dbear-connect--network-path-suffix)]
+   ("N" dbear-connect--network-path-suffix)
+   ("L" dbear-connect--pool-suffix)]
   ["Actions"
    ("c" "Connect" dbear-connect--do-connect)
    ("t" "Test Connection" dbear-connect--test-connection)
@@ -1005,7 +1140,8 @@ Proxy can be used for:
   ["Options"
    ("s" "Save password" "--save-password" :class transient-switch)
    ("N" dbear-connect--network-path-suffix)
-   ("S" dbear-connect--ssh-suffix)]
+   ("S" dbear-connect--ssh-suffix)
+   ("L" dbear-connect--pool-suffix)]
   ["Actions"
    ("c" "Connect" dbear-connect--do-connect)
    ("t" "Test Connection" dbear-connect--test-connection)
@@ -1096,14 +1232,16 @@ Proxy can be used for:
          (url (dbear-connect--build-jdbc-url driver host port database))
          (network-path (dbear-connect--build-network-path))
          (ssh-config (unless network-path (dbear-connect--build-ssh-config)))
+         (pool-props (dbear-connect--build-pool-properties))
          (display-name (if (and name (not (string-empty-p name)))
                            name
                          (or database conn-id))))
-    (message "Connecting to %s%s..."
+    (message "Connecting to %s%s%s..."
              display-name
              (cond (network-path (format " (via %d hops)" (length dbear-connect--network-hops)))
                    (ssh-config " (via SSH tunnel)")
-                   (t "")))
+                   (t ""))
+             (if pool-props " (pooled)" ""))
     (dbear-core-connect
      :id conn-id
      :driver driver
@@ -1115,6 +1253,7 @@ Proxy can be used for:
      :save-password save-password
      :network-path network-path
      :ssh-config ssh-config
+     :pool-properties pool-props
      :callback (lambda (response)
                  (let* ((data (alist-get 'data response))
                         (status (alist-get 'status data)))
@@ -1132,13 +1271,15 @@ Proxy can be used for:
                                 (url . ,url)
                                 (network-path . ,(and network-path t))
                                 (ssh-enabled . ,(and ssh-config t))
+                                (pooled . ,(and pool-props t))
                                 ,@data)
                               dbear-connect--active-connections)
-                     (message "Connected to %s%s"
+                     (message "Connected to %s%s%s"
                               display-name
                               (cond (network-path (format " (via %d hops)" (length dbear-connect--network-hops)))
                                     (ssh-config " (via SSH tunnel)")
-                                    (t "")))
+                                    (t ""))
+                              (if pool-props " (pooled)" ""))
                      (require 'dbear-browser)
                      (dbear-browser-open conn-id))
                     (t
