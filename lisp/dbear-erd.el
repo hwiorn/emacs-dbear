@@ -66,6 +66,11 @@
   :type 'number
   :group 'dbear-erd)
 
+(defcustom dbear-erd-prefer-ascii nil
+  "If non-nil, prefer ASCII rendering even when GUI is available."
+  :type 'boolean
+  :group 'dbear-erd)
+
 ;;; Buffer-local Variables
 
 (defvar-local dbear-erd--graph nil
@@ -110,11 +115,14 @@
 (defvar-local dbear-erd--cached-svg nil
   "Cached SVG for fast redraw during drag operations.")
 
-(defvar-local dbear-erd--header-height 0
-  "Height of the header text in pixels.")
+(defvar-local dbear-erd--render-offset-x 0
+  "X offset applied during rendering (for coordinate conversion).")
 
-(defvar-local dbear-erd--image-start-pos nil
-  "Buffer position where the SVG image starts.")
+(defvar-local dbear-erd--render-offset-y 0
+  "Y offset applied during rendering (for coordinate conversion).")
+
+(defvar-local dbear-erd--ascii-mode nil
+  "If non-nil, render in ASCII mode instead of SVG.")
 
 ;;; Mode Definition
 
@@ -153,6 +161,7 @@
     ;; Actions
     (define-key map (kbd "g") #'dbear-erd-refresh)
     (define-key map (kbd "R") #'dbear-erd-reset-layout)
+    (define-key map (kbd "a") #'dbear-erd-toggle-ascii)
     (define-key map (kbd "e") #'dbear-erd-export)
     (define-key map (kbd "t") #'dbear-erd-toggle-theme)
     (define-key map (kbd "M") #'dbear-erd-toggle-notation)
@@ -200,8 +209,13 @@
   (setq-local dbear-erd--pan-x 0)
   (setq-local dbear-erd--pan-y 0)
   (setq-local dbear-erd--selected-edge nil)
-  ;; Window resize handler
-  (add-hook 'window-size-change-functions #'dbear-erd--on-window-resize nil t))
+  ;; Use ASCII mode if GUI not available or user prefers it
+  (setq-local dbear-erd--ascii-mode
+              (or dbear-erd-prefer-ascii
+                  (not (display-graphic-p))))
+  ;; Window resize handler (only for GUI mode)
+  (unless dbear-erd--ascii-mode
+    (add-hook 'window-size-change-functions #'dbear-erd--on-window-resize nil t)))
 
 ;;; Core Functions
 
@@ -233,18 +247,17 @@ Otherwise, reuse existing graph layout (faster for selection changes)."
     ;; Insert header
     (dbear-erd--insert-header)
     
-    ;; Remember where image starts
-    (setq dbear-erd--image-start-pos (point))
-    
-    ;; Render and insert SVG
-    (dbear-erd--insert-svg)
+    ;; Render based on mode
+    (if dbear-erd--ascii-mode
+        (dbear-erd--insert-ascii)
+      (dbear-erd--insert-svg))
     
     (goto-char (point-min))))
 
 (defun dbear-erd--insert-header ()
   "Insert the ERD header with status info."
   (insert (propertize 
-           (format " ERD: %s%s  [Zoom: %.0f%%]  [%d entities, %d relations]\n"
+           (format " ERD: %s%s  [%s]  [%d entities, %d relations]\n"
                    (or dbear-erd--schema-name "Diagram")
                    (cond
                     (dbear-erd--selected-entity
@@ -254,16 +267,26 @@ Otherwise, reuse existing graph layout (faster for selection changes)."
                              (dbear-erd-node-name (dbear-erd-edge-source dbear-erd--selected-edge))
                              (dbear-erd-node-name (dbear-erd-edge-target dbear-erd--selected-edge))))
                     (t ""))
-                   (* dbear-erd--zoom 100)
+                   (if dbear-erd--ascii-mode "ASCII" (format "Zoom: %.0f%%" (* dbear-erd--zoom 100)))
                    (length (dbear-erd-graph-nodes dbear-erd--graph))
                    (length (dbear-erd-graph-edges dbear-erd--graph)))
            'face '(:weight bold :height 1.1)))
   (insert (propertize 
-           " [+/-] zoom  [hjkl/arrows] pan  [n/p] navigate  [R] reset layout  [?] help\n"
+           (if dbear-erd--ascii-mode
+               " [n/p] navigate  [a] GUI mode  [R] reset layout  [?] help\n"
+             " [+/-] zoom  [hjkl] pan  [n/p] navigate  [a] ASCII  [R] reset  [?] help\n")
            'face 'font-lock-comment-face)))
 
 (defun dbear-erd--insert-svg ()
   "Render and insert the SVG image, sized to fit window."
+  ;; Calculate render offset (same as in dbear-erd-render-graph)
+  (let* ((bounds (dbear-erd-layout-get-bounds dbear-erd--graph))
+         (offset-x (- dbear-erd-render-padding (plist-get bounds :x)))
+         (offset-y (- dbear-erd-render-padding (plist-get bounds :y))))
+    ;; Store offsets for coordinate conversion
+    (setq dbear-erd--render-offset-x offset-x
+          dbear-erd--render-offset-y offset-y))
+  ;; Render SVG
   (let* ((svg (dbear-erd-render-graph dbear-erd--graph
                                       :selected-entity dbear-erd--selected-entity
                                       :selected-edge dbear-erd--selected-edge))
@@ -293,6 +316,122 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
                                dbear-erd--pan-y
                                view-width
                                view-height))))
+
+;;; ASCII Rendering
+
+(defun dbear-erd--insert-ascii ()
+  "Render ERD as ASCII text."
+  (insert "\n")
+  ;; Render each entity as a box
+  (let ((nodes (dbear-erd-graph-nodes dbear-erd--graph))
+        (edges (dbear-erd-graph-edges dbear-erd--graph)))
+    ;; Render entities
+    (dolist (node nodes)
+      (dbear-erd--render-ascii-entity node)
+      (insert "\n"))
+    ;; Render relationships
+    (when edges
+      (insert (propertize "Relationships:\n" 'face 'bold))
+      (insert (make-string 60 ?-) "\n")
+      (dolist (edge edges)
+        (dbear-erd--render-ascii-edge edge))
+      (insert "\n"))))
+
+(defun dbear-erd--render-ascii-entity (node)
+  "Render NODE as ASCII box."
+  (let* ((name (dbear-erd-node-name node))
+         (data (dbear-erd-node-data node))
+         (attrs (plist-get data :attributes))
+         (is-selected (equal name dbear-erd--selected-entity))
+         (box-char (if is-selected ?# ?+))
+         (h-line (if is-selected ?= ?-))
+         (v-line (if is-selected ?# ?|))
+         ;; Calculate width
+         (name-width (length name))
+         (max-attr-width (apply #'max 0
+                                (mapcar (lambda (a)
+                                          (+ (length (plist-get a :name))
+                                             (length (or (plist-get a :dataType) ""))
+                                             5))
+                                        attrs)))
+         (box-width (max 40 (+ 4 (max name-width max-attr-width))))
+         (inner-width (- box-width 2)))
+    ;; Top border
+    (insert (propertize (concat (make-string 1 box-char)
+                                (make-string inner-width h-line)
+                                (make-string 1 box-char) "\n")
+                        'face (if is-selected 'highlight 'default)))
+    ;; Entity name (header)
+    (let ((padded-name (dbear-erd--ascii-center name inner-width)))
+      (insert (propertize (format "%c%s%c\n" v-line padded-name v-line)
+                          'face (list :weight 'bold 
+                                      :background (if is-selected "#4a90d9" nil)
+                                      :foreground (if is-selected "white" nil)))))
+    ;; Separator
+    (insert (propertize (concat (make-string 1 box-char)
+                                (make-string inner-width h-line)
+                                (make-string 1 box-char) "\n")
+                        'face (if is-selected 'highlight 'default)))
+    ;; Attributes
+    (dolist (attr attrs)
+      (let* ((attr-name (plist-get attr :name))
+             (attr-type (or (plist-get attr :dataType) ""))
+             (is-pk (plist-get attr :isPrimaryKey))
+             (is-fk (plist-get attr :isForeignKey))
+             (icon (cond (is-pk "PK")
+                         (is-fk "FK")
+                         (t "  ")))
+             (line (format " %s %s : %s" icon attr-name attr-type))
+             (padded (dbear-erd--ascii-pad-right line inner-width)))
+        (insert (propertize (format "%c" v-line)
+                            'face (if is-selected 'highlight 'default)))
+        (insert (propertize padded
+                            'face (cond (is-pk '(:foreground "gold"))
+                                        (is-fk '(:foreground "cyan"))
+                                        (t 'default))))
+        (insert (propertize (format "%c\n" v-line)
+                            'face (if is-selected 'highlight 'default)))))
+    ;; Bottom border
+    (insert (propertize (concat (make-string 1 box-char)
+                                (make-string inner-width h-line)
+                                (make-string 1 box-char) "\n")
+                        'face (if is-selected 'highlight 'default)))))
+
+(defun dbear-erd--render-ascii-edge (edge)
+  "Render EDGE as ASCII text line."
+  (let* ((source (dbear-erd-edge-source edge))
+         (target (dbear-erd-edge-target edge))
+         (label (dbear-erd-edge-label edge))
+         (data (dbear-erd-edge-data edge))
+         (cardinality (or (plist-get data :cardinality) "1:N"))
+         (is-selected (eq edge dbear-erd--selected-edge))
+         (source-name (dbear-erd-node-name source))
+         (target-name (dbear-erd-node-name target)))
+    (insert (propertize 
+             (format "  %s %s──(%s)──> %s"
+                     source-name
+                     (car (split-string cardinality ":"))
+                     (or label "FK")
+                     target-name)
+             'face (if is-selected 
+                       '(:foreground "orange" :weight bold)
+                     'default)))
+    (insert (propertize (format "  [%s]\n" cardinality)
+                        'face 'font-lock-comment-face))))
+
+(defun dbear-erd--ascii-center (str width)
+  "Center STR in WIDTH characters."
+  (let* ((len (length str))
+         (padding (max 0 (/ (- width len) 2)))
+         (right-pad (max 0 (- width len padding))))
+    (concat (make-string padding ?\s) str (make-string right-pad ?\s))))
+
+(defun dbear-erd--ascii-pad-right (str width)
+  "Pad STR to WIDTH characters on the right."
+  (let ((len (length str)))
+    (if (>= len width)
+        (substring str 0 width)
+      (concat str (make-string (- width len) ?\s)))))
 
 (defun dbear-erd--revert (_ignore-auto _noconfirm)
   "Revert buffer function for ERD mode."
@@ -640,7 +779,7 @@ Otherwise, show entity information."
 
 (defun dbear-erd--mouse-to-diagram-coords (event)
   "Convert mouse EVENT position to diagram coordinates.
-Returns (x . y) in diagram space, accounting for pan and zoom."
+Returns (x . y) in diagram space, accounting for pan, zoom, and render offset."
   (let* ((posn (event-start event))
          (pos (posn-object-x-y posn))  ; Position within the image
          (win-width (window-body-width nil t))
@@ -649,11 +788,15 @@ Returns (x . y) in diagram space, accounting for pan and zoom."
         ;; Click was on the image - convert to diagram coords
         (let* ((img-x (car pos))
                (img-y (cdr pos))
-               ;; Convert from image pixels to diagram coordinates
+               ;; Convert from image pixels to SVG viewBox coordinates
                (view-width (/ win-width dbear-erd--zoom))
                (view-height (/ win-height dbear-erd--zoom))
-               (diagram-x (+ dbear-erd--pan-x (* (/ (float img-x) win-width) view-width)))
-               (diagram-y (+ dbear-erd--pan-y (* (/ (float img-y) win-height) view-height))))
+               ;; SVG coordinate (in viewBox space)
+               (svg-x (+ dbear-erd--pan-x (* (/ (float img-x) win-width) view-width)))
+               (svg-y (+ dbear-erd--pan-y (* (/ (float img-y) win-height) view-height)))
+               ;; Convert to diagram coordinate by removing render offset
+               (diagram-x (- svg-x dbear-erd--render-offset-x))
+               (diagram-y (- svg-y dbear-erd--render-offset-y)))
           (cons diagram-x diagram-y))
       ;; Click was not on image
       nil)))
@@ -726,18 +869,32 @@ Returns (x . y) in diagram space, accounting for pan and zoom."
              return edge)))
 
 (defun dbear-erd--point-near-edge-p (x y edge)
-  "Check if point X, Y is near EDGE path."
-  (let ((points (dbear-erd-edge-points edge)))
-    (when (and points (>= (length points) 2))
-      ;; Check each segment of the edge
-      (cl-loop for i from 0 below (1- (length points))
-               for p1 = (nth i points)
-               for p2 = (nth (1+ i) points)
-               when (dbear-erd--point-near-segment-p x y
-                                                     (car p1) (cdr p1)
-                                                     (car p2) (cdr p2)
-                                                     dbear-erd-edge-click-tolerance)
-               return t))))
+  "Check if point X, Y is near EDGE path or its label."
+  (let ((points (dbear-erd-edge-points edge))
+        (label (dbear-erd-edge-label edge)))
+    (or
+     ;; Check if near the label (FK constraint name)
+     (when (and label (not (string-empty-p label)) points (>= (length points) 2))
+       (let* ((mid-idx (/ (length points) 2))
+              (mid-point (nth mid-idx points))
+              (label-x (car mid-point))
+              (label-y (- (cdr mid-point) 8))  ; Label is offset up by 8
+              (label-half-width 40)
+              (label-half-height 10))
+         (and (>= x (- label-x label-half-width))
+              (<= x (+ label-x label-half-width))
+              (>= y (- label-y label-half-height))
+              (<= y (+ label-y label-half-height)))))
+     ;; Check each segment of the edge path
+     (when (and points (>= (length points) 2))
+       (cl-loop for i from 0 below (1- (length points))
+                for p1 = (nth i points)
+                for p2 = (nth (1+ i) points)
+                when (dbear-erd--point-near-segment-p x y
+                                                      (car p1) (cdr p1)
+                                                      (car p2) (cdr p2)
+                                                      dbear-erd-edge-click-tolerance)
+                return t)))))
 
 (defun dbear-erd--point-near-segment-p (px py x1 y1 x2 y2 tolerance)
   "Check if point PX,PY is within TOLERANCE of line segment from X1,Y1 to X2,Y2."
@@ -929,6 +1086,15 @@ This recalculates all node positions from scratch."
   (dbear-erd--render t)
   (message "Layout reset"))
 
+(defun dbear-erd-toggle-ascii ()
+  "Toggle between ASCII and GUI (SVG) rendering mode."
+  (interactive)
+  (if (and (not dbear-erd--ascii-mode) (not (display-graphic-p)))
+      (message "GUI mode not available in terminal")
+    (setq dbear-erd--ascii-mode (not dbear-erd--ascii-mode))
+    (dbear-erd--render)
+    (message "Render mode: %s" (if dbear-erd--ascii-mode "ASCII" "GUI"))))
+
 (defun dbear-erd-toggle-theme ()
   "Toggle between light and dark theme."
   (interactive)
@@ -998,6 +1164,7 @@ This recalculates all node positions from scratch."
       (insert "ACTIONS:\n")
       (insert "  g       Refresh diagram (keep layout)\n")
       (insert "  R       Reset layout (recalculate positions)\n")
+      (insert "  a       Toggle ASCII/GUI mode\n")
       (insert "  e       Export diagram\n")
       (insert "  t       Toggle theme (light/dark)\n")
       (insert "  M       Toggle notation (IDEF1X/Crow's Foot)\n")
