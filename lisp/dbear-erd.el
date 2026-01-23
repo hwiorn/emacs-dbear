@@ -411,11 +411,28 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
               dbear-erd--ascii-grid-width grid-width
               dbear-erd--ascii-grid-height grid-height)
         ;; Draw edges first (so nodes draw over them)
-        ;; Pass edge index for unique routing
-        (let ((edge-index 0))
+        ;; Draw non-highlighted edges first, then highlighted edges on top
+        (let ((edge-index 0)
+              (highlighted-edges nil)
+              (normal-edges nil))
+          ;; Separate edges into highlighted and normal
           (dolist (edge edges)
-            (dbear-erd--ascii-draw-edge-v2 grid edge edge-index)
-            (cl-incf edge-index)))
+            (let* ((source-name (dbear-erd-node-name (dbear-erd-edge-source edge)))
+                   (target-name (dbear-erd-node-name (dbear-erd-edge-target edge)))
+                   (is-highlighted (or (eq edge dbear-erd--selected-edge)
+                                       (and dbear-erd--selected-entity
+                                            (or (equal source-name dbear-erd--selected-entity)
+                                                (equal target-name dbear-erd--selected-entity))))))
+              (if is-highlighted
+                  (push (cons edge edge-index) highlighted-edges)
+                (push (cons edge edge-index) normal-edges)))
+            (cl-incf edge-index))
+          ;; Draw normal edges first
+          (dolist (edge-pair (nreverse normal-edges))
+            (dbear-erd--ascii-draw-edge-v2 grid (car edge-pair) (cdr edge-pair)))
+          ;; Draw highlighted edges last (on top)
+          (dolist (edge-pair (nreverse highlighted-edges))
+            (dbear-erd--ascii-draw-edge-v2 grid (car edge-pair) (cdr edge-pair))))
         ;; Draw nodes (will overwrite edge lines inside boxes)
         (dolist (node nodes)
           (dbear-erd--ascii-draw-node-v2 grid node))
@@ -690,39 +707,45 @@ Only draws if the position is within grid bounds and doesn't overwrite nodes."
 
 (defun dbear-erd--ascii-merge-corner (existing new is-selected)
   "Merge EXISTING char with NEW corner char.
-When IS-SELECTED is non-nil, use bold box-drawing characters."
-  (let ((cross (if is-selected ?╋ ?┼))
-        ;; Convert corner to bold version if selected
-        (new-char (if is-selected
-                      (pcase new
-                        (?┐ ?┓) (?┘ ?┛) (?┌ ?┏) (?└ ?┗)
-                        (_ new))
-                    new)))
-    (cond
-     ((or (null existing) (= existing ?\s)) new-char)
-     ((= existing new-char) existing)
-     ;; Already a cross - keep it (upgrade to bold if selected)
-     ((memq existing '(?┼ ?╋)) (if is-selected ?╋ existing))
-     ;; T-junction + anything = cross
-     ((memq existing '(?├ ?┤ ?┬ ?┴ ?┣ ?┫ ?┳ ?┻)) cross)
-     ;; Two different corners meeting - create cross
-     ((and (memq existing '(?┐ ?┘ ?┌ ?└ ?┓ ?┛ ?┏ ?┗)) 
-           (memq new '(?┐ ?┘ ?┌ ?└)))
-      cross)
-     ;; Corner + vertical line
-     ((and (memq existing '(?│ ?┃)) (memq new '(?┐ ?┘))) (if is-selected ?┫ ?┤))
-     ((and (memq existing '(?│ ?┃)) (memq new '(?┌ ?└))) (if is-selected ?┣ ?├))
-     ((and (memq new '(?│ ?┃)) (memq existing '(?┐ ?┘ ?┓ ?┛))) (if is-selected ?┫ ?┤))
-     ((and (memq new '(?│ ?┃)) (memq existing '(?┌ ?└ ?┏ ?┗))) (if is-selected ?┣ ?├))
-     ;; Corner + horizontal line
-     ((and (memq existing '(?─ ?━)) (memq new '(?┌ ?┐))) (if is-selected ?┳ ?┬))
-     ((and (memq existing '(?─ ?━)) (memq new '(?└ ?┘))) (if is-selected ?┻ ?┴))
-     ((and (memq new '(?─ ?━)) (memq existing '(?┌ ?┐ ?┏ ?┓))) (if is-selected ?┳ ?┬))
-     ((and (memq new '(?─ ?━)) (memq existing '(?└ ?┘ ?┗ ?┛))) (if is-selected ?┻ ?┴))
-     ;; Lines crossing
-     ((and (memq existing '(?─ ?━)) (memq new '(?│ ?┃))) cross)
-     ((and (memq existing '(?│ ?┃)) (memq new '(?─ ?━))) cross)
-     (t new-char))))
+When IS-SELECTED is non-nil, use bold box-drawing characters.
+Bold characters are never overwritten by non-bold characters."
+  (let* ((bold-chars '(?━ ?┃ ?┏ ?┓ ?┗ ?┛ ?┣ ?┫ ?┳ ?┻ ?╋))
+         (existing-is-bold (memq existing bold-chars))
+         (cross (if (or is-selected existing-is-bold) ?╋ ?┼))
+         ;; Convert corner to bold version if selected
+         (new-char (if is-selected
+                       (pcase new
+                         (?┐ ?┓) (?┘ ?┛) (?┌ ?┏) (?└ ?┗)
+                         (_ new))
+                     new)))
+    ;; If existing is bold and new is not selected, keep existing bold
+    (if (and existing-is-bold (not is-selected))
+        existing
+      (cond
+       ((or (null existing) (= existing ?\s)) new-char)
+       ((= existing new-char) existing)
+       ;; Already a cross - keep it (upgrade to bold if selected)
+       ((memq existing '(?┼ ?╋)) (if (or is-selected existing-is-bold) ?╋ existing))
+       ;; T-junction + anything = cross
+       ((memq existing '(?├ ?┤ ?┬ ?┴ ?┣ ?┫ ?┳ ?┻)) cross)
+       ;; Two different corners meeting - create cross
+       ((and (memq existing '(?┐ ?┘ ?┌ ?└ ?┓ ?┛ ?┏ ?┗)) 
+             (memq new '(?┐ ?┘ ?┌ ?└)))
+        cross)
+       ;; Corner + vertical line
+       ((and (memq existing '(?│ ?┃)) (memq new '(?┐ ?┘))) (if is-selected ?┫ ?┤))
+       ((and (memq existing '(?│ ?┃)) (memq new '(?┌ ?└))) (if is-selected ?┣ ?├))
+       ((and (memq new '(?│ ?┃)) (memq existing '(?┐ ?┘ ?┓ ?┛))) (if is-selected ?┫ ?┤))
+       ((and (memq new '(?│ ?┃)) (memq existing '(?┌ ?└ ?┏ ?┗))) (if is-selected ?┣ ?├))
+       ;; Corner + horizontal line
+       ((and (memq existing '(?─ ?━)) (memq new '(?┌ ?┐))) (if is-selected ?┳ ?┬))
+       ((and (memq existing '(?─ ?━)) (memq new '(?└ ?┘))) (if is-selected ?┻ ?┴))
+       ((and (memq new '(?─ ?━)) (memq existing '(?┌ ?┐ ?┏ ?┓))) (if is-selected ?┳ ?┬))
+       ((and (memq new '(?─ ?━)) (memq existing '(?└ ?┘ ?┗ ?┛))) (if is-selected ?┻ ?┴))
+       ;; Lines crossing
+       ((and (memq existing '(?─ ?━)) (memq new '(?│ ?┃))) cross)
+       ((and (memq existing '(?│ ?┃)) (memq new '(?─ ?━))) cross)
+       (t new-char)))))
 
 (defun dbear-erd--ascii-corner-char (prev-x prev-y next-x next-y is-selected)
   "Return corner character for turn at current position.
@@ -838,26 +861,32 @@ Returns (start-x start-y end-x end-y)."
                 (dbear-erd--ascii-merge-line-char current char 'vertical is-selected))))))
 
 (defun dbear-erd--ascii-merge-line-char (existing new direction is-selected)
-  "Merge EXISTING char with NEW line char."
-  (let ((cross (if is-selected ?╋ ?┼)))
-    (cond
-     ((or (null existing) (= existing ?\s)) new)
-     ((= existing new) existing)
-     ;; Crossing lines - horizontal meets vertical
-     ((and (eq direction 'horizontal) (memq existing '(?│ ?┃))) cross)
-     ((and (eq direction 'vertical) (memq existing '(?─ ?━))) cross)
-     ;; Corner meets line - create T-junction or cross
-     ((and (eq direction 'horizontal) (memq existing '(?┐ ?┘))) (if is-selected ?┤ ?┤))
-     ((and (eq direction 'horizontal) (memq existing '(?┌ ?└))) (if is-selected ?├ ?├))
-     ((and (eq direction 'vertical) (memq existing '(?┌ ?┐))) (if is-selected ?┬ ?┬))
-     ((and (eq direction 'vertical) (memq existing '(?└ ?┘))) (if is-selected ?┴ ?┴))
-     ;; T-junction meets line - create cross
-     ((memq existing '(?├ ?┤ ?┬ ?┴)) cross)
-     ;; Already a cross - keep it
-     ((memq existing '(?┼ ?╋)) existing)
-     ;; Box border chars - keep them
-     ((memq existing '(?╔ ?╗ ?╚ ?╝ ?╠ ?╣ ?╦ ?╩)) existing)
-     (t new))))
+  "Merge EXISTING char with NEW line char.
+Bold characters are never overwritten by non-bold characters."
+  (let* ((bold-chars '(?━ ?┃ ?┏ ?┓ ?┗ ?┛ ?┣ ?┫ ?┳ ?┻ ?╋))
+         (existing-is-bold (memq existing bold-chars))
+         (cross (if (or is-selected existing-is-bold) ?╋ ?┼)))
+    ;; If existing is bold and new is not selected, keep existing
+    (if (and existing-is-bold (not is-selected))
+        existing
+      (cond
+       ((or (null existing) (= existing ?\s)) new)
+       ((= existing new) existing)
+       ;; Crossing lines - horizontal meets vertical
+       ((and (eq direction 'horizontal) (memq existing '(?│ ?┃))) cross)
+       ((and (eq direction 'vertical) (memq existing '(?─ ?━))) cross)
+       ;; Corner meets line - create T-junction or cross
+       ((and (eq direction 'horizontal) (memq existing '(?┐ ?┘ ?┓ ?┛))) (if is-selected ?┫ ?┤))
+       ((and (eq direction 'horizontal) (memq existing '(?┌ ?└ ?┏ ?┗))) (if is-selected ?┣ ?├))
+       ((and (eq direction 'vertical) (memq existing '(?┌ ?┐ ?┏ ?┓))) (if is-selected ?┳ ?┬))
+       ((and (eq direction 'vertical) (memq existing '(?└ ?┘ ?┗ ?┛))) (if is-selected ?┻ ?┴))
+       ;; T-junction meets line - create cross
+       ((memq existing '(?├ ?┤ ?┬ ?┴ ?┣ ?┫ ?┳ ?┻)) cross)
+       ;; Already a cross - keep it
+       ((memq existing '(?┼ ?╋)) (if (or is-selected existing-is-bold) ?╋ existing))
+       ;; Box border chars - keep them
+       ((memq existing '(?╔ ?╗ ?╚ ?╝ ?╠ ?╣ ?╦ ?╩)) existing)
+       (t new)))))
 
 
 
