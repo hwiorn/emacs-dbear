@@ -531,7 +531,11 @@ EDGE-INDEX is used to offset the routing path to avoid overlaps."
          (target-name (dbear-erd-node-name target))
          (source-bounds (gethash source-name dbear-erd--ascii-node-char-bounds))
          (target-bounds (gethash target-name dbear-erd--ascii-node-char-bounds))
-         (is-selected (eq edge dbear-erd--selected-edge))
+         ;; Highlight if edge is selected OR connected to selected entity
+         (is-selected (or (eq edge dbear-erd--selected-edge)
+                          (and dbear-erd--selected-entity
+                               (or (equal source-name dbear-erd--selected-entity)
+                                   (equal target-name dbear-erd--selected-entity)))))
          (idx (or edge-index 0))
          (is-self-ref (equal source-name target-name))
          ;; Get cardinality from edge data
