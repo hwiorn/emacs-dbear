@@ -381,14 +381,15 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
   (let* ((name (dbear-erd-node-name node))
          (data (dbear-erd-node-data node))
          (attrs (plist-get data :attributes))
-         ;; Calculate box width based on content
+         ;; Calculate box width based on content - include full data type
          (name-width (+ 4 (length name)))
          (max-attr-width (apply #'max 0
                                 (mapcar (lambda (a)
-                                          (+ 6 (length (plist-get a :name))
+                                          (+ 4  ; icon + spaces + colon
+                                             (length (plist-get a :name))
                                              (length (or (plist-get a :dataType) ""))))
                                         attrs)))
-         (box-width (max 30 (max name-width max-attr-width)))
+         (box-width (+ 2 (max 28 (max name-width max-attr-width))))  ; +2 for borders
          ;; Height: top + name + separator + attrs + bottom
          (box-height (+ 4 (length attrs)))
          ;; Convert pixel position to character position
@@ -452,7 +453,8 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
         (dbear-erd--ascii-set-char grid (+ cx 1 i) sep-y hz))
       (dbear-erd--ascii-set-char grid (+ cx box-width -1) sep-y sep-r))
     ;; Draw attributes
-    (let ((attr-y (+ cy 3)))
+    (let ((attr-y (+ cy 3))
+          (inner-width (- box-width 2)))
       (dolist (attr attrs)
         (when (< attr-y (+ cy box-height -1))
           (let* ((attr-name (plist-get attr :name))
@@ -460,13 +462,10 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
                  (is-pk (plist-get attr :isPrimaryKey))
                  (is-fk (plist-get attr :isForeignKey))
                  (icon (cond (is-pk "◆") (is-fk "◇") (t " ")))
-                 (line (format "%s%s:%s" icon attr-name
-                               (if (> (length attr-type) 12)
-                                   (substring attr-type 0 12)
-                                 attr-type)))
-                 (padded (dbear-erd--ascii-pad-right line (- box-width 2))))
+                 (line (format "%s%s:%s" icon attr-name attr-type))
+                 (padded (dbear-erd--ascii-pad-right line inner-width)))
             (dbear-erd--ascii-set-char grid cx attr-y vt)
-            (dotimes (i (min (- box-width 2) (length padded)))
+            (dotimes (i (min inner-width (length padded)))
               (dbear-erd--ascii-set-char grid (+ cx 1 i) attr-y (aref padded i)))
             (dbear-erd--ascii-set-char grid (+ cx box-width -1) attr-y vt)
             (cl-incf attr-y)))))
