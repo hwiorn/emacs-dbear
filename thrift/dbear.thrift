@@ -264,6 +264,42 @@ struct DownloadDependenciesResponse {
 }
 
 // ============================================================================
+// Plugin Download (from GitHub Releases)
+// ============================================================================
+
+struct PluginInfo {
+    1: required string pluginId,
+    2: required string name,
+    3: required string version,
+    4: required bool installed,
+    5: optional string description,
+    6: optional string downloadUrl,
+    7: optional i64 fileSize
+}
+
+struct ListPluginsRequest {
+    1: optional bool includeInstalled = true,
+    2: optional bool includeAvailable = true
+}
+
+struct DownloadPluginRequest {
+    1: required string pluginId,
+    2: optional string version
+}
+
+struct DownloadPluginResponse {
+    1: required string pluginId,
+    2: required string version,
+    3: required bool success,
+    4: optional string installedPath,
+    5: optional string errorMessage
+}
+
+struct ListPluginsResponse {
+    1: required list<PluginInfo> plugins
+}
+
+// ============================================================================
 // Bridge Status
 // ============================================================================
 
@@ -985,7 +1021,11 @@ service DatabaseService {
     // Dependency download (multi-threaded with progress)
     DownloadDependenciesResponse startDownload(1: DownloadDependenciesRequest request) throws (1: DBearException error),
     DownloadProgress getDownloadProgress(1: string downloadId) throws (1: DBearException error),
-    void cancelDownload(1: string downloadId) throws (1: DBearException error)
+    void cancelDownload(1: string downloadId) throws (1: DBearException error),
+    
+    // Plugin management (GitHub Releases)
+    list<PluginInfo> listPlugins(1: ListPluginsRequest request) throws (1: DBearException error),
+    DownloadPluginResponse downloadPlugin(1: DownloadPluginRequest request) throws (1: DBearException error)
 }
 
 // ============================================================================

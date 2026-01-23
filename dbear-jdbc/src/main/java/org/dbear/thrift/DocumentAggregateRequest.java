@@ -619,13 +619,13 @@ public class DocumentAggregateRequest implements org.apache.thrift.TBase<Documen
           case 4: // PIPELINE
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list246 = iprot.readListBegin();
-                struct.pipeline = new java.util.ArrayList<java.lang.String>(_list246.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem247;
-                for (int _i248 = 0; _i248 < _list246.size; ++_i248)
+                org.apache.thrift.protocol.TList _list254 = iprot.readListBegin();
+                struct.pipeline = new java.util.ArrayList<java.lang.String>(_list254.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem255;
+                for (int _i256 = 0; _i256 < _list254.size; ++_i256)
                 {
-                  _elem247 = iprot.readString();
-                  struct.pipeline.add(_elem247);
+                  _elem255 = iprot.readString();
+                  struct.pipeline.add(_elem255);
                 }
                 iprot.readListEnd();
               }
@@ -669,9 +669,9 @@ public class DocumentAggregateRequest implements org.apache.thrift.TBase<Documen
         oprot.writeFieldBegin(PIPELINE_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.pipeline.size()));
-          for (java.lang.String _iter249 : struct.pipeline)
+          for (java.lang.String _iter257 : struct.pipeline)
           {
-            oprot.writeString(_iter249);
+            oprot.writeString(_iter257);
           }
           oprot.writeListEnd();
         }
@@ -700,9 +700,9 @@ public class DocumentAggregateRequest implements org.apache.thrift.TBase<Documen
       oprot.writeString(struct.collection);
       {
         oprot.writeI32(struct.pipeline.size());
-        for (java.lang.String _iter250 : struct.pipeline)
+        for (java.lang.String _iter258 : struct.pipeline)
         {
-          oprot.writeString(_iter250);
+          oprot.writeString(_iter258);
         }
       }
     }
@@ -717,13 +717,13 @@ public class DocumentAggregateRequest implements org.apache.thrift.TBase<Documen
       struct.collection = iprot.readString();
       struct.setCollectionIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list251 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-        struct.pipeline = new java.util.ArrayList<java.lang.String>(_list251.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _elem252;
-        for (int _i253 = 0; _i253 < _list251.size; ++_i253)
+        org.apache.thrift.protocol.TList _list259 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+        struct.pipeline = new java.util.ArrayList<java.lang.String>(_list259.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _elem260;
+        for (int _i261 = 0; _i261 < _list259.size; ++_i261)
         {
-          _elem252 = iprot.readString();
-          struct.pipeline.add(_elem252);
+          _elem260 = iprot.readString();
+          struct.pipeline.add(_elem260);
         }
       }
       struct.setPipelineIsSet(true);

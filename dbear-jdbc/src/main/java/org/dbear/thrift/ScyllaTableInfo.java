@@ -871,14 +871,14 @@ public class ScyllaTableInfo implements org.apache.thrift.TBase<ScyllaTableInfo,
           case 3: // ATTRIBUTE_DEFINITIONS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list420 = iprot.readListBegin();
-                struct.attributeDefinitions = new java.util.ArrayList<ScyllaAttributeDefinition>(_list420.size);
-                @org.apache.thrift.annotation.Nullable ScyllaAttributeDefinition _elem421;
-                for (int _i422 = 0; _i422 < _list420.size; ++_i422)
+                org.apache.thrift.protocol.TList _list428 = iprot.readListBegin();
+                struct.attributeDefinitions = new java.util.ArrayList<ScyllaAttributeDefinition>(_list428.size);
+                @org.apache.thrift.annotation.Nullable ScyllaAttributeDefinition _elem429;
+                for (int _i430 = 0; _i430 < _list428.size; ++_i430)
                 {
-                  _elem421 = new ScyllaAttributeDefinition();
-                  _elem421.read(iprot);
-                  struct.attributeDefinitions.add(_elem421);
+                  _elem429 = new ScyllaAttributeDefinition();
+                  _elem429.read(iprot);
+                  struct.attributeDefinitions.add(_elem429);
                 }
                 iprot.readListEnd();
               }
@@ -890,14 +890,14 @@ public class ScyllaTableInfo implements org.apache.thrift.TBase<ScyllaTableInfo,
           case 4: // KEY_SCHEMA
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list423 = iprot.readListBegin();
-                struct.keySchema = new java.util.ArrayList<ScyllaKeySchemaElement>(_list423.size);
-                @org.apache.thrift.annotation.Nullable ScyllaKeySchemaElement _elem424;
-                for (int _i425 = 0; _i425 < _list423.size; ++_i425)
+                org.apache.thrift.protocol.TList _list431 = iprot.readListBegin();
+                struct.keySchema = new java.util.ArrayList<ScyllaKeySchemaElement>(_list431.size);
+                @org.apache.thrift.annotation.Nullable ScyllaKeySchemaElement _elem432;
+                for (int _i433 = 0; _i433 < _list431.size; ++_i433)
                 {
-                  _elem424 = new ScyllaKeySchemaElement();
-                  _elem424.read(iprot);
-                  struct.keySchema.add(_elem424);
+                  _elem432 = new ScyllaKeySchemaElement();
+                  _elem432.read(iprot);
+                  struct.keySchema.add(_elem432);
                 }
                 iprot.readListEnd();
               }
@@ -966,9 +966,9 @@ public class ScyllaTableInfo implements org.apache.thrift.TBase<ScyllaTableInfo,
         oprot.writeFieldBegin(ATTRIBUTE_DEFINITIONS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.attributeDefinitions.size()));
-          for (ScyllaAttributeDefinition _iter426 : struct.attributeDefinitions)
+          for (ScyllaAttributeDefinition _iter434 : struct.attributeDefinitions)
           {
-            _iter426.write(oprot);
+            _iter434.write(oprot);
           }
           oprot.writeListEnd();
         }
@@ -978,9 +978,9 @@ public class ScyllaTableInfo implements org.apache.thrift.TBase<ScyllaTableInfo,
         oprot.writeFieldBegin(KEY_SCHEMA_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.keySchema.size()));
-          for (ScyllaKeySchemaElement _iter427 : struct.keySchema)
+          for (ScyllaKeySchemaElement _iter435 : struct.keySchema)
           {
-            _iter427.write(oprot);
+            _iter435.write(oprot);
           }
           oprot.writeListEnd();
         }
@@ -1021,16 +1021,16 @@ public class ScyllaTableInfo implements org.apache.thrift.TBase<ScyllaTableInfo,
       oprot.writeString(struct.tableStatus);
       {
         oprot.writeI32(struct.attributeDefinitions.size());
-        for (ScyllaAttributeDefinition _iter428 : struct.attributeDefinitions)
+        for (ScyllaAttributeDefinition _iter436 : struct.attributeDefinitions)
         {
-          _iter428.write(oprot);
+          _iter436.write(oprot);
         }
       }
       {
         oprot.writeI32(struct.keySchema.size());
-        for (ScyllaKeySchemaElement _iter429 : struct.keySchema)
+        for (ScyllaKeySchemaElement _iter437 : struct.keySchema)
         {
-          _iter429.write(oprot);
+          _iter437.write(oprot);
         }
       }
       oprot.writeI64(struct.itemCount);
@@ -1053,26 +1053,26 @@ public class ScyllaTableInfo implements org.apache.thrift.TBase<ScyllaTableInfo,
       struct.tableStatus = iprot.readString();
       struct.setTableStatusIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list430 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-        struct.attributeDefinitions = new java.util.ArrayList<ScyllaAttributeDefinition>(_list430.size);
-        @org.apache.thrift.annotation.Nullable ScyllaAttributeDefinition _elem431;
-        for (int _i432 = 0; _i432 < _list430.size; ++_i432)
+        org.apache.thrift.protocol.TList _list438 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+        struct.attributeDefinitions = new java.util.ArrayList<ScyllaAttributeDefinition>(_list438.size);
+        @org.apache.thrift.annotation.Nullable ScyllaAttributeDefinition _elem439;
+        for (int _i440 = 0; _i440 < _list438.size; ++_i440)
         {
-          _elem431 = new ScyllaAttributeDefinition();
-          _elem431.read(iprot);
-          struct.attributeDefinitions.add(_elem431);
+          _elem439 = new ScyllaAttributeDefinition();
+          _elem439.read(iprot);
+          struct.attributeDefinitions.add(_elem439);
         }
       }
       struct.setAttributeDefinitionsIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list433 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-        struct.keySchema = new java.util.ArrayList<ScyllaKeySchemaElement>(_list433.size);
-        @org.apache.thrift.annotation.Nullable ScyllaKeySchemaElement _elem434;
-        for (int _i435 = 0; _i435 < _list433.size; ++_i435)
+        org.apache.thrift.protocol.TList _list441 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+        struct.keySchema = new java.util.ArrayList<ScyllaKeySchemaElement>(_list441.size);
+        @org.apache.thrift.annotation.Nullable ScyllaKeySchemaElement _elem442;
+        for (int _i443 = 0; _i443 < _list441.size; ++_i443)
         {
-          _elem434 = new ScyllaKeySchemaElement();
-          _elem434.read(iprot);
-          struct.keySchema.add(_elem434);
+          _elem442 = new ScyllaKeySchemaElement();
+          _elem442.read(iprot);
+          struct.keySchema.add(_elem442);
         }
       }
       struct.setKeySchemaIsSet(true);

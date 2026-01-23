@@ -26,6 +26,9 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
   private static final org.apache.thrift.protocol.TField TRANSACTION_ISOLATION_FIELD_DESC = new org.apache.thrift.protocol.TField("transactionIsolation", org.apache.thrift.protocol.TType.STRING, (short)13);
   private static final org.apache.thrift.protocol.TField ACTIVE_STATEMENTS_FIELD_DESC = new org.apache.thrift.protocol.TField("activeStatements", org.apache.thrift.protocol.TType.I32, (short)14);
   private static final org.apache.thrift.protocol.TField HAS_RESULT_SET_FIELD_DESC = new org.apache.thrift.protocol.TField("hasResultSet", org.apache.thrift.protocol.TType.BOOL, (short)15);
+  private static final org.apache.thrift.protocol.TField POOLED_FIELD_DESC = new org.apache.thrift.protocol.TField("pooled", org.apache.thrift.protocol.TType.BOOL, (short)16);
+  private static final org.apache.thrift.protocol.TField POOL_CONFIG_FIELD_DESC = new org.apache.thrift.protocol.TField("poolConfig", org.apache.thrift.protocol.TType.STRUCT, (short)17);
+  private static final org.apache.thrift.protocol.TField POOL_STATS_FIELD_DESC = new org.apache.thrift.protocol.TField("poolStats", org.apache.thrift.protocol.TType.STRUCT, (short)18);
 
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new ConnectionInfoStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new ConnectionInfoTupleSchemeFactory();
@@ -45,6 +48,9 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
   public @org.apache.thrift.annotation.Nullable java.lang.String transactionIsolation; // required
   public int activeStatements; // required
   public boolean hasResultSet; // required
+  public boolean pooled; // optional
+  public @org.apache.thrift.annotation.Nullable PoolConfig poolConfig; // optional
+  public @org.apache.thrift.annotation.Nullable PoolStats poolStats; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -62,7 +68,10 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
     AUTO_COMMIT((short)12, "autoCommit"),
     TRANSACTION_ISOLATION((short)13, "transactionIsolation"),
     ACTIVE_STATEMENTS((short)14, "activeStatements"),
-    HAS_RESULT_SET((short)15, "hasResultSet");
+    HAS_RESULT_SET((short)15, "hasResultSet"),
+    POOLED((short)16, "pooled"),
+    POOL_CONFIG((short)17, "poolConfig"),
+    POOL_STATS((short)18, "poolStats");
 
     private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
 
@@ -108,6 +117,12 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
           return ACTIVE_STATEMENTS;
         case 15: // HAS_RESULT_SET
           return HAS_RESULT_SET;
+        case 16: // POOLED
+          return POOLED;
+        case 17: // POOL_CONFIG
+          return POOL_CONFIG;
+        case 18: // POOL_STATS
+          return POOL_STATS;
         default:
           return null;
       }
@@ -157,8 +172,9 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
   private static final int __AUTOCOMMIT_ISSET_ID = 3;
   private static final int __ACTIVESTATEMENTS_ISSET_ID = 4;
   private static final int __HASRESULTSET_ISSET_ID = 5;
+  private static final int __POOLED_ISSET_ID = 6;
   private byte __isset_bitfield = 0;
-  private static final _Fields[] optionals = {_Fields.USER,_Fields.DATABASE_PRODUCT_NAME,_Fields.DATABASE_PRODUCT_VERSION};
+  private static final _Fields[] optionals = {_Fields.USER,_Fields.DATABASE_PRODUCT_NAME,_Fields.DATABASE_PRODUCT_VERSION,_Fields.POOLED,_Fields.POOL_CONFIG,_Fields.POOL_STATS};
   public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
   static {
     java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
@@ -192,6 +208,12 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
         new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.I32)));
     tmpMap.put(_Fields.HAS_RESULT_SET, new org.apache.thrift.meta_data.FieldMetaData("hasResultSet", org.apache.thrift.TFieldRequirementType.REQUIRED, 
         new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.BOOL)));
+    tmpMap.put(_Fields.POOLED, new org.apache.thrift.meta_data.FieldMetaData("pooled", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.BOOL)));
+    tmpMap.put(_Fields.POOL_CONFIG, new org.apache.thrift.meta_data.FieldMetaData("poolConfig", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, PoolConfig.class)));
+    tmpMap.put(_Fields.POOL_STATS, new org.apache.thrift.meta_data.FieldMetaData("poolStats", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, PoolStats.class)));
     metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
     org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(ConnectionInfo.class, metaDataMap);
   }
@@ -272,6 +294,13 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
     }
     this.activeStatements = other.activeStatements;
     this.hasResultSet = other.hasResultSet;
+    this.pooled = other.pooled;
+    if (other.isSetPoolConfig()) {
+      this.poolConfig = new PoolConfig(other.poolConfig);
+    }
+    if (other.isSetPoolStats()) {
+      this.poolStats = new PoolStats(other.poolStats);
+    }
   }
 
   @Override
@@ -302,6 +331,10 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
     this.activeStatements = 0;
     setHasResultSetIsSet(false);
     this.hasResultSet = false;
+    setPooledIsSet(false);
+    this.pooled = false;
+    this.poolConfig = null;
+    this.poolStats = null;
   }
 
   @org.apache.thrift.annotation.Nullable
@@ -667,6 +700,79 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
     __isset_bitfield = org.apache.thrift.EncodingUtils.setBit(__isset_bitfield, __HASRESULTSET_ISSET_ID, value);
   }
 
+  public boolean isPooled() {
+    return this.pooled;
+  }
+
+  public ConnectionInfo setPooled(boolean pooled) {
+    this.pooled = pooled;
+    setPooledIsSet(true);
+    return this;
+  }
+
+  public void unsetPooled() {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.clearBit(__isset_bitfield, __POOLED_ISSET_ID);
+  }
+
+  /** Returns true if field pooled is set (has been assigned a value) and false otherwise */
+  public boolean isSetPooled() {
+    return org.apache.thrift.EncodingUtils.testBit(__isset_bitfield, __POOLED_ISSET_ID);
+  }
+
+  public void setPooledIsSet(boolean value) {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.setBit(__isset_bitfield, __POOLED_ISSET_ID, value);
+  }
+
+  @org.apache.thrift.annotation.Nullable
+  public PoolConfig getPoolConfig() {
+    return this.poolConfig;
+  }
+
+  public ConnectionInfo setPoolConfig(@org.apache.thrift.annotation.Nullable PoolConfig poolConfig) {
+    this.poolConfig = poolConfig;
+    return this;
+  }
+
+  public void unsetPoolConfig() {
+    this.poolConfig = null;
+  }
+
+  /** Returns true if field poolConfig is set (has been assigned a value) and false otherwise */
+  public boolean isSetPoolConfig() {
+    return this.poolConfig != null;
+  }
+
+  public void setPoolConfigIsSet(boolean value) {
+    if (!value) {
+      this.poolConfig = null;
+    }
+  }
+
+  @org.apache.thrift.annotation.Nullable
+  public PoolStats getPoolStats() {
+    return this.poolStats;
+  }
+
+  public ConnectionInfo setPoolStats(@org.apache.thrift.annotation.Nullable PoolStats poolStats) {
+    this.poolStats = poolStats;
+    return this;
+  }
+
+  public void unsetPoolStats() {
+    this.poolStats = null;
+  }
+
+  /** Returns true if field poolStats is set (has been assigned a value) and false otherwise */
+  public boolean isSetPoolStats() {
+    return this.poolStats != null;
+  }
+
+  public void setPoolStatsIsSet(boolean value) {
+    if (!value) {
+      this.poolStats = null;
+    }
+  }
+
   @Override
   public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
     switch (field) {
@@ -790,6 +896,30 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
       }
       break;
 
+    case POOLED:
+      if (value == null) {
+        unsetPooled();
+      } else {
+        setPooled((java.lang.Boolean)value);
+      }
+      break;
+
+    case POOL_CONFIG:
+      if (value == null) {
+        unsetPoolConfig();
+      } else {
+        setPoolConfig((PoolConfig)value);
+      }
+      break;
+
+    case POOL_STATS:
+      if (value == null) {
+        unsetPoolStats();
+      } else {
+        setPoolStats((PoolStats)value);
+      }
+      break;
+
     }
   }
 
@@ -842,6 +972,15 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
     case HAS_RESULT_SET:
       return isHasResultSet();
 
+    case POOLED:
+      return isPooled();
+
+    case POOL_CONFIG:
+      return getPoolConfig();
+
+    case POOL_STATS:
+      return getPoolStats();
+
     }
     throw new java.lang.IllegalStateException();
   }
@@ -884,6 +1023,12 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
       return isSetActiveStatements();
     case HAS_RESULT_SET:
       return isSetHasResultSet();
+    case POOLED:
+      return isSetPooled();
+    case POOL_CONFIG:
+      return isSetPoolConfig();
+    case POOL_STATS:
+      return isSetPoolStats();
     }
     throw new java.lang.IllegalStateException();
   }
@@ -1036,6 +1181,33 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
         return false;
     }
 
+    boolean this_present_pooled = true && this.isSetPooled();
+    boolean that_present_pooled = true && that.isSetPooled();
+    if (this_present_pooled || that_present_pooled) {
+      if (!(this_present_pooled && that_present_pooled))
+        return false;
+      if (this.pooled != that.pooled)
+        return false;
+    }
+
+    boolean this_present_poolConfig = true && this.isSetPoolConfig();
+    boolean that_present_poolConfig = true && that.isSetPoolConfig();
+    if (this_present_poolConfig || that_present_poolConfig) {
+      if (!(this_present_poolConfig && that_present_poolConfig))
+        return false;
+      if (!this.poolConfig.equals(that.poolConfig))
+        return false;
+    }
+
+    boolean this_present_poolStats = true && this.isSetPoolStats();
+    boolean that_present_poolStats = true && that.isSetPoolStats();
+    if (this_present_poolStats || that_present_poolStats) {
+      if (!(this_present_poolStats && that_present_poolStats))
+        return false;
+      if (!this.poolStats.equals(that.poolStats))
+        return false;
+    }
+
     return true;
   }
 
@@ -1090,6 +1262,18 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
     hashCode = hashCode * 8191 + activeStatements;
 
     hashCode = hashCode * 8191 + ((hasResultSet) ? 131071 : 524287);
+
+    hashCode = hashCode * 8191 + ((isSetPooled()) ? 131071 : 524287);
+    if (isSetPooled())
+      hashCode = hashCode * 8191 + ((pooled) ? 131071 : 524287);
+
+    hashCode = hashCode * 8191 + ((isSetPoolConfig()) ? 131071 : 524287);
+    if (isSetPoolConfig())
+      hashCode = hashCode * 8191 + poolConfig.hashCode();
+
+    hashCode = hashCode * 8191 + ((isSetPoolStats()) ? 131071 : 524287);
+    if (isSetPoolStats())
+      hashCode = hashCode * 8191 + poolStats.hashCode();
 
     return hashCode;
   }
@@ -1252,6 +1436,36 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
         return lastComparison;
       }
     }
+    lastComparison = java.lang.Boolean.compare(isSetPooled(), other.isSetPooled());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetPooled()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.pooled, other.pooled);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
+    lastComparison = java.lang.Boolean.compare(isSetPoolConfig(), other.isSetPoolConfig());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetPoolConfig()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.poolConfig, other.poolConfig);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
+    lastComparison = java.lang.Boolean.compare(isSetPoolStats(), other.isSetPoolStats());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetPoolStats()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.poolStats, other.poolStats);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
     return 0;
   }
 
@@ -1377,6 +1591,32 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
     sb.append("hasResultSet:");
     sb.append(this.hasResultSet);
     first = false;
+    if (isSetPooled()) {
+      if (!first) sb.append(", ");
+      sb.append("pooled:");
+      sb.append(this.pooled);
+      first = false;
+    }
+    if (isSetPoolConfig()) {
+      if (!first) sb.append(", ");
+      sb.append("poolConfig:");
+      if (this.poolConfig == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.poolConfig);
+      }
+      first = false;
+    }
+    if (isSetPoolStats()) {
+      if (!first) sb.append(", ");
+      sb.append("poolStats:");
+      if (this.poolStats == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.poolStats);
+      }
+      first = false;
+    }
     sb.append(")");
     return sb.toString();
   }
@@ -1408,6 +1648,12 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
     // alas, we cannot check 'activeStatements' because it's a primitive and you chose the non-beans generator.
     // alas, we cannot check 'hasResultSet' because it's a primitive and you chose the non-beans generator.
     // check for sub-struct validity
+    if (poolConfig != null) {
+      poolConfig.validate();
+    }
+    if (poolStats != null) {
+      poolStats.validate();
+    }
   }
 
   private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
@@ -1568,6 +1814,32 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
               org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
             }
             break;
+          case 16: // POOLED
+            if (schemeField.type == org.apache.thrift.protocol.TType.BOOL) {
+              struct.pooled = iprot.readBool();
+              struct.setPooledIsSet(true);
+            } else { 
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            break;
+          case 17: // POOL_CONFIG
+            if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+              struct.poolConfig = new PoolConfig();
+              struct.poolConfig.read(iprot);
+              struct.setPoolConfigIsSet(true);
+            } else { 
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            break;
+          case 18: // POOL_STATS
+            if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+              struct.poolStats = new PoolStats();
+              struct.poolStats.read(iprot);
+              struct.setPoolStatsIsSet(true);
+            } else { 
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            break;
           default:
             org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
         }
@@ -1671,6 +1943,25 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
       oprot.writeFieldBegin(HAS_RESULT_SET_FIELD_DESC);
       oprot.writeBool(struct.hasResultSet);
       oprot.writeFieldEnd();
+      if (struct.isSetPooled()) {
+        oprot.writeFieldBegin(POOLED_FIELD_DESC);
+        oprot.writeBool(struct.pooled);
+        oprot.writeFieldEnd();
+      }
+      if (struct.poolConfig != null) {
+        if (struct.isSetPoolConfig()) {
+          oprot.writeFieldBegin(POOL_CONFIG_FIELD_DESC);
+          struct.poolConfig.write(oprot);
+          oprot.writeFieldEnd();
+        }
+      }
+      if (struct.poolStats != null) {
+        if (struct.isSetPoolStats()) {
+          oprot.writeFieldBegin(POOL_STATS_FIELD_DESC);
+          struct.poolStats.write(oprot);
+          oprot.writeFieldEnd();
+        }
+      }
       oprot.writeFieldStop();
       oprot.writeStructEnd();
     }
@@ -1711,7 +2002,16 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
       if (struct.isSetDatabaseProductVersion()) {
         optionals.set(2);
       }
-      oprot.writeBitSet(optionals, 3);
+      if (struct.isSetPooled()) {
+        optionals.set(3);
+      }
+      if (struct.isSetPoolConfig()) {
+        optionals.set(4);
+      }
+      if (struct.isSetPoolStats()) {
+        optionals.set(5);
+      }
+      oprot.writeBitSet(optionals, 6);
       if (struct.isSetUser()) {
         oprot.writeString(struct.user);
       }
@@ -1720,6 +2020,15 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
       }
       if (struct.isSetDatabaseProductVersion()) {
         oprot.writeString(struct.databaseProductVersion);
+      }
+      if (struct.isSetPooled()) {
+        oprot.writeBool(struct.pooled);
+      }
+      if (struct.isSetPoolConfig()) {
+        struct.poolConfig.write(oprot);
+      }
+      if (struct.isSetPoolStats()) {
+        struct.poolStats.write(oprot);
       }
     }
 
@@ -1750,7 +2059,7 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
       struct.setActiveStatementsIsSet(true);
       struct.hasResultSet = iprot.readBool();
       struct.setHasResultSetIsSet(true);
-      java.util.BitSet incoming = iprot.readBitSet(3);
+      java.util.BitSet incoming = iprot.readBitSet(6);
       if (incoming.get(0)) {
         struct.user = iprot.readString();
         struct.setUserIsSet(true);
@@ -1762,6 +2071,20 @@ public class ConnectionInfo implements org.apache.thrift.TBase<ConnectionInfo, C
       if (incoming.get(2)) {
         struct.databaseProductVersion = iprot.readString();
         struct.setDatabaseProductVersionIsSet(true);
+      }
+      if (incoming.get(3)) {
+        struct.pooled = iprot.readBool();
+        struct.setPooledIsSet(true);
+      }
+      if (incoming.get(4)) {
+        struct.poolConfig = new PoolConfig();
+        struct.poolConfig.read(iprot);
+        struct.setPoolConfigIsSet(true);
+      }
+      if (incoming.get(5)) {
+        struct.poolStats = new PoolStats();
+        struct.poolStats.read(iprot);
+        struct.setPoolStatsIsSet(true);
       }
     }
   }

@@ -861,14 +861,14 @@ public class BridgeStatus implements org.apache.thrift.TBase<BridgeStatus, Bridg
           case 4: // LOADED_DRIVERS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list82 = iprot.readListBegin();
-                struct.loadedDrivers = new java.util.ArrayList<DriverInfo>(_list82.size);
-                @org.apache.thrift.annotation.Nullable DriverInfo _elem83;
-                for (int _i84 = 0; _i84 < _list82.size; ++_i84)
+                org.apache.thrift.protocol.TList _list90 = iprot.readListBegin();
+                struct.loadedDrivers = new java.util.ArrayList<DriverInfo>(_list90.size);
+                @org.apache.thrift.annotation.Nullable DriverInfo _elem91;
+                for (int _i92 = 0; _i92 < _list90.size; ++_i92)
                 {
-                  _elem83 = new DriverInfo();
-                  _elem83.read(iprot);
-                  struct.loadedDrivers.add(_elem83);
+                  _elem91 = new DriverInfo();
+                  _elem91.read(iprot);
+                  struct.loadedDrivers.add(_elem91);
                 }
                 iprot.readListEnd();
               }
@@ -880,14 +880,14 @@ public class BridgeStatus implements org.apache.thrift.TBase<BridgeStatus, Bridg
           case 5: // ACTIVE_CONNECTIONS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list85 = iprot.readListBegin();
-                struct.activeConnections = new java.util.ArrayList<ConnectionSummary>(_list85.size);
-                @org.apache.thrift.annotation.Nullable ConnectionSummary _elem86;
-                for (int _i87 = 0; _i87 < _list85.size; ++_i87)
+                org.apache.thrift.protocol.TList _list93 = iprot.readListBegin();
+                struct.activeConnections = new java.util.ArrayList<ConnectionSummary>(_list93.size);
+                @org.apache.thrift.annotation.Nullable ConnectionSummary _elem94;
+                for (int _i95 = 0; _i95 < _list93.size; ++_i95)
                 {
-                  _elem86 = new ConnectionSummary();
-                  _elem86.read(iprot);
-                  struct.activeConnections.add(_elem86);
+                  _elem94 = new ConnectionSummary();
+                  _elem94.read(iprot);
+                  struct.activeConnections.add(_elem94);
                 }
                 iprot.readListEnd();
               }
@@ -953,9 +953,9 @@ public class BridgeStatus implements org.apache.thrift.TBase<BridgeStatus, Bridg
         oprot.writeFieldBegin(LOADED_DRIVERS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.loadedDrivers.size()));
-          for (DriverInfo _iter88 : struct.loadedDrivers)
+          for (DriverInfo _iter96 : struct.loadedDrivers)
           {
-            _iter88.write(oprot);
+            _iter96.write(oprot);
           }
           oprot.writeListEnd();
         }
@@ -965,9 +965,9 @@ public class BridgeStatus implements org.apache.thrift.TBase<BridgeStatus, Bridg
         oprot.writeFieldBegin(ACTIVE_CONNECTIONS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.activeConnections.size()));
-          for (ConnectionSummary _iter89 : struct.activeConnections)
+          for (ConnectionSummary _iter97 : struct.activeConnections)
           {
-            _iter89.write(oprot);
+            _iter97.write(oprot);
           }
           oprot.writeListEnd();
         }
@@ -1006,16 +1006,16 @@ public class BridgeStatus implements org.apache.thrift.TBase<BridgeStatus, Bridg
       oprot.writeI64(struct.memoryUsedBytes);
       {
         oprot.writeI32(struct.loadedDrivers.size());
-        for (DriverInfo _iter90 : struct.loadedDrivers)
+        for (DriverInfo _iter98 : struct.loadedDrivers)
         {
-          _iter90.write(oprot);
+          _iter98.write(oprot);
         }
       }
       {
         oprot.writeI32(struct.activeConnections.size());
-        for (ConnectionSummary _iter91 : struct.activeConnections)
+        for (ConnectionSummary _iter99 : struct.activeConnections)
         {
-          _iter91.write(oprot);
+          _iter99.write(oprot);
         }
       }
       oprot.writeBool(struct.socketListening);
@@ -1039,26 +1039,26 @@ public class BridgeStatus implements org.apache.thrift.TBase<BridgeStatus, Bridg
       struct.memoryUsedBytes = iprot.readI64();
       struct.setMemoryUsedBytesIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list92 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-        struct.loadedDrivers = new java.util.ArrayList<DriverInfo>(_list92.size);
-        @org.apache.thrift.annotation.Nullable DriverInfo _elem93;
-        for (int _i94 = 0; _i94 < _list92.size; ++_i94)
+        org.apache.thrift.protocol.TList _list100 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+        struct.loadedDrivers = new java.util.ArrayList<DriverInfo>(_list100.size);
+        @org.apache.thrift.annotation.Nullable DriverInfo _elem101;
+        for (int _i102 = 0; _i102 < _list100.size; ++_i102)
         {
-          _elem93 = new DriverInfo();
-          _elem93.read(iprot);
-          struct.loadedDrivers.add(_elem93);
+          _elem101 = new DriverInfo();
+          _elem101.read(iprot);
+          struct.loadedDrivers.add(_elem101);
         }
       }
       struct.setLoadedDriversIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list95 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-        struct.activeConnections = new java.util.ArrayList<ConnectionSummary>(_list95.size);
-        @org.apache.thrift.annotation.Nullable ConnectionSummary _elem96;
-        for (int _i97 = 0; _i97 < _list95.size; ++_i97)
+        org.apache.thrift.protocol.TList _list103 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+        struct.activeConnections = new java.util.ArrayList<ConnectionSummary>(_list103.size);
+        @org.apache.thrift.annotation.Nullable ConnectionSummary _elem104;
+        for (int _i105 = 0; _i105 < _list103.size; ++_i105)
         {
-          _elem96 = new ConnectionSummary();
-          _elem96.read(iprot);
-          struct.activeConnections.add(_elem96);
+          _elem104 = new ConnectionSummary();
+          _elem104.read(iprot);
+          struct.activeConnections.add(_elem104);
         }
       }
       struct.setActiveConnectionsIsSet(true);

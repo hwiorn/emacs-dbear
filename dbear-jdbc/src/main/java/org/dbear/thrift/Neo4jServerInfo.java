@@ -598,13 +598,13 @@ public class Neo4jServerInfo implements org.apache.thrift.TBase<Neo4jServerInfo,
           case 2: // VERSIONS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list364 = iprot.readListBegin();
-                struct.versions = new java.util.ArrayList<java.lang.String>(_list364.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem365;
-                for (int _i366 = 0; _i366 < _list364.size; ++_i366)
+                org.apache.thrift.protocol.TList _list372 = iprot.readListBegin();
+                struct.versions = new java.util.ArrayList<java.lang.String>(_list372.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem373;
+                for (int _i374 = 0; _i374 < _list372.size; ++_i374)
                 {
-                  _elem365 = iprot.readString();
-                  struct.versions.add(_elem365);
+                  _elem373 = iprot.readString();
+                  struct.versions.add(_elem373);
                 }
                 iprot.readListEnd();
               }
@@ -654,9 +654,9 @@ public class Neo4jServerInfo implements org.apache.thrift.TBase<Neo4jServerInfo,
         oprot.writeFieldBegin(VERSIONS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.versions.size()));
-          for (java.lang.String _iter367 : struct.versions)
+          for (java.lang.String _iter375 : struct.versions)
           {
-            oprot.writeString(_iter367);
+            oprot.writeString(_iter375);
           }
           oprot.writeListEnd();
         }
@@ -695,9 +695,9 @@ public class Neo4jServerInfo implements org.apache.thrift.TBase<Neo4jServerInfo,
       oprot.writeString(struct.name);
       {
         oprot.writeI32(struct.versions.size());
-        for (java.lang.String _iter368 : struct.versions)
+        for (java.lang.String _iter376 : struct.versions)
         {
-          oprot.writeString(_iter368);
+          oprot.writeString(_iter376);
         }
       }
       oprot.writeString(struct.edition);
@@ -717,13 +717,13 @@ public class Neo4jServerInfo implements org.apache.thrift.TBase<Neo4jServerInfo,
       struct.name = iprot.readString();
       struct.setNameIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list369 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-        struct.versions = new java.util.ArrayList<java.lang.String>(_list369.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _elem370;
-        for (int _i371 = 0; _i371 < _list369.size; ++_i371)
+        org.apache.thrift.protocol.TList _list377 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+        struct.versions = new java.util.ArrayList<java.lang.String>(_list377.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _elem378;
+        for (int _i379 = 0; _i379 < _list377.size; ++_i379)
         {
-          _elem370 = iprot.readString();
-          struct.versions.add(_elem370);
+          _elem378 = iprot.readString();
+          struct.versions.add(_elem378);
         }
       }
       struct.setVersionsIsSet(true);

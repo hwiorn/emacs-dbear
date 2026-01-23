@@ -430,13 +430,13 @@ public class KeyValueDeleteRequest implements org.apache.thrift.TBase<KeyValueDe
           case 2: // KEYS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list140 = iprot.readListBegin();
-                struct.keys = new java.util.ArrayList<java.lang.String>(_list140.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem141;
-                for (int _i142 = 0; _i142 < _list140.size; ++_i142)
+                org.apache.thrift.protocol.TList _list148 = iprot.readListBegin();
+                struct.keys = new java.util.ArrayList<java.lang.String>(_list148.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem149;
+                for (int _i150 = 0; _i150 < _list148.size; ++_i150)
                 {
-                  _elem141 = iprot.readString();
-                  struct.keys.add(_elem141);
+                  _elem149 = iprot.readString();
+                  struct.keys.add(_elem149);
                 }
                 iprot.readListEnd();
               }
@@ -470,9 +470,9 @@ public class KeyValueDeleteRequest implements org.apache.thrift.TBase<KeyValueDe
         oprot.writeFieldBegin(KEYS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.keys.size()));
-          for (java.lang.String _iter143 : struct.keys)
+          for (java.lang.String _iter151 : struct.keys)
           {
-            oprot.writeString(_iter143);
+            oprot.writeString(_iter151);
           }
           oprot.writeListEnd();
         }
@@ -499,9 +499,9 @@ public class KeyValueDeleteRequest implements org.apache.thrift.TBase<KeyValueDe
       oprot.writeString(struct.connectionId);
       {
         oprot.writeI32(struct.keys.size());
-        for (java.lang.String _iter144 : struct.keys)
+        for (java.lang.String _iter152 : struct.keys)
         {
-          oprot.writeString(_iter144);
+          oprot.writeString(_iter152);
         }
       }
     }
@@ -512,13 +512,13 @@ public class KeyValueDeleteRequest implements org.apache.thrift.TBase<KeyValueDe
       struct.connectionId = iprot.readString();
       struct.setConnectionIdIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list145 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-        struct.keys = new java.util.ArrayList<java.lang.String>(_list145.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _elem146;
-        for (int _i147 = 0; _i147 < _list145.size; ++_i147)
+        org.apache.thrift.protocol.TList _list153 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+        struct.keys = new java.util.ArrayList<java.lang.String>(_list153.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _elem154;
+        for (int _i155 = 0; _i155 < _list153.size; ++_i155)
         {
-          _elem146 = iprot.readString();
-          struct.keys.add(_elem146);
+          _elem154 = iprot.readString();
+          struct.keys.add(_elem154);
         }
       }
       struct.setKeysIsSet(true);

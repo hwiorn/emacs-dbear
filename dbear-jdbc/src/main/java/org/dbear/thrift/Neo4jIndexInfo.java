@@ -895,13 +895,13 @@ public class Neo4jIndexInfo implements org.apache.thrift.TBase<Neo4jIndexInfo, N
           case 5: // LABELS_OR_TYPES
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list332 = iprot.readListBegin();
-                struct.labelsOrTypes = new java.util.ArrayList<java.lang.String>(_list332.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem333;
-                for (int _i334 = 0; _i334 < _list332.size; ++_i334)
+                org.apache.thrift.protocol.TList _list340 = iprot.readListBegin();
+                struct.labelsOrTypes = new java.util.ArrayList<java.lang.String>(_list340.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem341;
+                for (int _i342 = 0; _i342 < _list340.size; ++_i342)
                 {
-                  _elem333 = iprot.readString();
-                  struct.labelsOrTypes.add(_elem333);
+                  _elem341 = iprot.readString();
+                  struct.labelsOrTypes.add(_elem341);
                 }
                 iprot.readListEnd();
               }
@@ -913,13 +913,13 @@ public class Neo4jIndexInfo implements org.apache.thrift.TBase<Neo4jIndexInfo, N
           case 6: // PROPERTIES
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list335 = iprot.readListBegin();
-                struct.properties = new java.util.ArrayList<java.lang.String>(_list335.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem336;
-                for (int _i337 = 0; _i337 < _list335.size; ++_i337)
+                org.apache.thrift.protocol.TList _list343 = iprot.readListBegin();
+                struct.properties = new java.util.ArrayList<java.lang.String>(_list343.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem344;
+                for (int _i345 = 0; _i345 < _list343.size; ++_i345)
                 {
-                  _elem336 = iprot.readString();
-                  struct.properties.add(_elem336);
+                  _elem344 = iprot.readString();
+                  struct.properties.add(_elem344);
                 }
                 iprot.readListEnd();
               }
@@ -976,9 +976,9 @@ public class Neo4jIndexInfo implements org.apache.thrift.TBase<Neo4jIndexInfo, N
         oprot.writeFieldBegin(LABELS_OR_TYPES_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.labelsOrTypes.size()));
-          for (java.lang.String _iter338 : struct.labelsOrTypes)
+          for (java.lang.String _iter346 : struct.labelsOrTypes)
           {
-            oprot.writeString(_iter338);
+            oprot.writeString(_iter346);
           }
           oprot.writeListEnd();
         }
@@ -988,9 +988,9 @@ public class Neo4jIndexInfo implements org.apache.thrift.TBase<Neo4jIndexInfo, N
         oprot.writeFieldBegin(PROPERTIES_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.properties.size()));
-          for (java.lang.String _iter339 : struct.properties)
+          for (java.lang.String _iter347 : struct.properties)
           {
-            oprot.writeString(_iter339);
+            oprot.writeString(_iter347);
           }
           oprot.writeListEnd();
         }
@@ -1027,16 +1027,16 @@ public class Neo4jIndexInfo implements org.apache.thrift.TBase<Neo4jIndexInfo, N
       oprot.writeString(struct.entityType);
       {
         oprot.writeI32(struct.labelsOrTypes.size());
-        for (java.lang.String _iter340 : struct.labelsOrTypes)
+        for (java.lang.String _iter348 : struct.labelsOrTypes)
         {
-          oprot.writeString(_iter340);
+          oprot.writeString(_iter348);
         }
       }
       {
         oprot.writeI32(struct.properties.size());
-        for (java.lang.String _iter341 : struct.properties)
+        for (java.lang.String _iter349 : struct.properties)
         {
-          oprot.writeString(_iter341);
+          oprot.writeString(_iter349);
         }
       }
       java.util.BitSet optionals = new java.util.BitSet();
@@ -1061,24 +1061,24 @@ public class Neo4jIndexInfo implements org.apache.thrift.TBase<Neo4jIndexInfo, N
       struct.entityType = iprot.readString();
       struct.setEntityTypeIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list342 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-        struct.labelsOrTypes = new java.util.ArrayList<java.lang.String>(_list342.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _elem343;
-        for (int _i344 = 0; _i344 < _list342.size; ++_i344)
+        org.apache.thrift.protocol.TList _list350 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+        struct.labelsOrTypes = new java.util.ArrayList<java.lang.String>(_list350.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _elem351;
+        for (int _i352 = 0; _i352 < _list350.size; ++_i352)
         {
-          _elem343 = iprot.readString();
-          struct.labelsOrTypes.add(_elem343);
+          _elem351 = iprot.readString();
+          struct.labelsOrTypes.add(_elem351);
         }
       }
       struct.setLabelsOrTypesIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list345 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-        struct.properties = new java.util.ArrayList<java.lang.String>(_list345.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _elem346;
-        for (int _i347 = 0; _i347 < _list345.size; ++_i347)
+        org.apache.thrift.protocol.TList _list353 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+        struct.properties = new java.util.ArrayList<java.lang.String>(_list353.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _elem354;
+        for (int _i355 = 0; _i355 < _list353.size; ++_i355)
         {
-          _elem346 = iprot.readString();
-          struct.properties.add(_elem346);
+          _elem354 = iprot.readString();
+          struct.properties.add(_elem354);
         }
       }
       struct.setPropertiesIsSet(true);

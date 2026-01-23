@@ -579,14 +579,14 @@ public class DocumentResult implements org.apache.thrift.TBase<DocumentResult, D
           case 1: // DOCUMENTS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list108 = iprot.readListBegin();
-                struct.documents = new java.util.ArrayList<Document>(_list108.size);
-                @org.apache.thrift.annotation.Nullable Document _elem109;
-                for (int _i110 = 0; _i110 < _list108.size; ++_i110)
+                org.apache.thrift.protocol.TList _list116 = iprot.readListBegin();
+                struct.documents = new java.util.ArrayList<Document>(_list116.size);
+                @org.apache.thrift.annotation.Nullable Document _elem117;
+                for (int _i118 = 0; _i118 < _list116.size; ++_i118)
                 {
-                  _elem109 = new Document();
-                  _elem109.read(iprot);
-                  struct.documents.add(_elem109);
+                  _elem117 = new Document();
+                  _elem117.read(iprot);
+                  struct.documents.add(_elem117);
                 }
                 iprot.readListEnd();
               }
@@ -645,9 +645,9 @@ public class DocumentResult implements org.apache.thrift.TBase<DocumentResult, D
         oprot.writeFieldBegin(DOCUMENTS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.documents.size()));
-          for (Document _iter111 : struct.documents)
+          for (Document _iter119 : struct.documents)
           {
-            _iter111.write(oprot);
+            _iter119.write(oprot);
           }
           oprot.writeListEnd();
         }
@@ -686,9 +686,9 @@ public class DocumentResult implements org.apache.thrift.TBase<DocumentResult, D
       org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
         oprot.writeI32(struct.documents.size());
-        for (Document _iter112 : struct.documents)
+        for (Document _iter120 : struct.documents)
         {
-          _iter112.write(oprot);
+          _iter120.write(oprot);
         }
       }
       oprot.writeI64(struct.totalCount);
@@ -707,14 +707,14 @@ public class DocumentResult implements org.apache.thrift.TBase<DocumentResult, D
     public void read(org.apache.thrift.protocol.TProtocol prot, DocumentResult struct) throws org.apache.thrift.TException {
       org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
-        org.apache.thrift.protocol.TList _list113 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-        struct.documents = new java.util.ArrayList<Document>(_list113.size);
-        @org.apache.thrift.annotation.Nullable Document _elem114;
-        for (int _i115 = 0; _i115 < _list113.size; ++_i115)
+        org.apache.thrift.protocol.TList _list121 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+        struct.documents = new java.util.ArrayList<Document>(_list121.size);
+        @org.apache.thrift.annotation.Nullable Document _elem122;
+        for (int _i123 = 0; _i123 < _list121.size; ++_i123)
         {
-          _elem114 = new Document();
-          _elem114.read(iprot);
-          struct.documents.add(_elem114);
+          _elem122 = new Document();
+          _elem122.read(iprot);
+          struct.documents.add(_elem122);
         }
       }
       struct.setDocumentsIsSet(true);

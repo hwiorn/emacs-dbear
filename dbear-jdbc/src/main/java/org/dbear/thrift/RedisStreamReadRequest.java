@@ -598,15 +598,15 @@ public class RedisStreamReadRequest implements org.apache.thrift.TBase<RedisStre
           case 4: // STREAMS
             if (schemeField.type == org.apache.thrift.protocol.TType.MAP) {
               {
-                org.apache.thrift.protocol.TMap _map288 = iprot.readMapBegin();
-                struct.streams = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map288.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _key289;
-                @org.apache.thrift.annotation.Nullable java.lang.String _val290;
-                for (int _i291 = 0; _i291 < _map288.size; ++_i291)
+                org.apache.thrift.protocol.TMap _map296 = iprot.readMapBegin();
+                struct.streams = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map296.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _key297;
+                @org.apache.thrift.annotation.Nullable java.lang.String _val298;
+                for (int _i299 = 0; _i299 < _map296.size; ++_i299)
                 {
-                  _key289 = iprot.readString();
-                  _val290 = iprot.readString();
-                  struct.streams.put(_key289, _val290);
+                  _key297 = iprot.readString();
+                  _val298 = iprot.readString();
+                  struct.streams.put(_key297, _val298);
                 }
                 iprot.readMapEnd();
               }
@@ -652,10 +652,10 @@ public class RedisStreamReadRequest implements org.apache.thrift.TBase<RedisStre
         oprot.writeFieldBegin(STREAMS_FIELD_DESC);
         {
           oprot.writeMapBegin(new org.apache.thrift.protocol.TMap(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING, struct.streams.size()));
-          for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter292 : struct.streams.entrySet())
+          for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter300 : struct.streams.entrySet())
           {
-            oprot.writeString(_iter292.getKey());
-            oprot.writeString(_iter292.getValue());
+            oprot.writeString(_iter300.getKey());
+            oprot.writeString(_iter300.getValue());
           }
           oprot.writeMapEnd();
         }
@@ -684,10 +684,10 @@ public class RedisStreamReadRequest implements org.apache.thrift.TBase<RedisStre
       oprot.writeI64(struct.blockMs);
       {
         oprot.writeI32(struct.streams.size());
-        for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter293 : struct.streams.entrySet())
+        for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter301 : struct.streams.entrySet())
         {
-          oprot.writeString(_iter293.getKey());
-          oprot.writeString(_iter293.getValue());
+          oprot.writeString(_iter301.getKey());
+          oprot.writeString(_iter301.getValue());
         }
       }
     }
@@ -702,15 +702,15 @@ public class RedisStreamReadRequest implements org.apache.thrift.TBase<RedisStre
       struct.blockMs = iprot.readI64();
       struct.setBlockMsIsSet(true);
       {
-        org.apache.thrift.protocol.TMap _map294 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
-        struct.streams = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map294.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _key295;
-        @org.apache.thrift.annotation.Nullable java.lang.String _val296;
-        for (int _i297 = 0; _i297 < _map294.size; ++_i297)
+        org.apache.thrift.protocol.TMap _map302 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
+        struct.streams = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map302.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _key303;
+        @org.apache.thrift.annotation.Nullable java.lang.String _val304;
+        for (int _i305 = 0; _i305 < _map302.size; ++_i305)
         {
-          _key295 = iprot.readString();
-          _val296 = iprot.readString();
-          struct.streams.put(_key295, _val296);
+          _key303 = iprot.readString();
+          _val304 = iprot.readString();
+          struct.streams.put(_key303, _val304);
         }
       }
       struct.setStreamsIsSet(true);

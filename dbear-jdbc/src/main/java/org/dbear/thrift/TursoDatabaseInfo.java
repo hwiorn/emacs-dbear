@@ -1190,13 +1190,13 @@ public class TursoDatabaseInfo implements org.apache.thrift.TBase<TursoDatabaseI
           case 6: // REGIONS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list404 = iprot.readListBegin();
-                struct.regions = new java.util.ArrayList<java.lang.String>(_list404.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem405;
-                for (int _i406 = 0; _i406 < _list404.size; ++_i406)
+                org.apache.thrift.protocol.TList _list412 = iprot.readListBegin();
+                struct.regions = new java.util.ArrayList<java.lang.String>(_list412.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem413;
+                for (int _i414 = 0; _i414 < _list412.size; ++_i414)
                 {
-                  _elem405 = iprot.readString();
-                  struct.regions.add(_elem405);
+                  _elem413 = iprot.readString();
+                  struct.regions.add(_elem413);
                 }
                 iprot.readListEnd();
               }
@@ -1295,9 +1295,9 @@ public class TursoDatabaseInfo implements org.apache.thrift.TBase<TursoDatabaseI
           oprot.writeFieldBegin(REGIONS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.regions.size()));
-            for (java.lang.String _iter407 : struct.regions)
+            for (java.lang.String _iter415 : struct.regions)
             {
-              oprot.writeString(_iter407);
+              oprot.writeString(_iter415);
             }
             oprot.writeListEnd();
           }
@@ -1389,9 +1389,9 @@ public class TursoDatabaseInfo implements org.apache.thrift.TBase<TursoDatabaseI
       if (struct.isSetRegions()) {
         {
           oprot.writeI32(struct.regions.size());
-          for (java.lang.String _iter408 : struct.regions)
+          for (java.lang.String _iter416 : struct.regions)
           {
-            oprot.writeString(_iter408);
+            oprot.writeString(_iter416);
           }
         }
       }
@@ -1432,13 +1432,13 @@ public class TursoDatabaseInfo implements org.apache.thrift.TBase<TursoDatabaseI
       }
       if (incoming.get(2)) {
         {
-          org.apache.thrift.protocol.TList _list409 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-          struct.regions = new java.util.ArrayList<java.lang.String>(_list409.size);
-          @org.apache.thrift.annotation.Nullable java.lang.String _elem410;
-          for (int _i411 = 0; _i411 < _list409.size; ++_i411)
+          org.apache.thrift.protocol.TList _list417 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+          struct.regions = new java.util.ArrayList<java.lang.String>(_list417.size);
+          @org.apache.thrift.annotation.Nullable java.lang.String _elem418;
+          for (int _i419 = 0; _i419 < _list417.size; ++_i419)
           {
-            _elem410 = iprot.readString();
-            struct.regions.add(_elem410);
+            _elem418 = iprot.readString();
+            struct.regions.add(_elem418);
           }
         }
         struct.setRegionsIsSet(true);

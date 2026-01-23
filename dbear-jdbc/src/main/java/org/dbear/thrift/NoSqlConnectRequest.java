@@ -1271,15 +1271,15 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
           case 6: // PROPERTIES
             if (schemeField.type == org.apache.thrift.protocol.TType.MAP) {
               {
-                org.apache.thrift.protocol.TMap _map98 = iprot.readMapBegin();
-                struct.properties = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map98.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _key99;
-                @org.apache.thrift.annotation.Nullable java.lang.String _val100;
-                for (int _i101 = 0; _i101 < _map98.size; ++_i101)
+                org.apache.thrift.protocol.TMap _map106 = iprot.readMapBegin();
+                struct.properties = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map106.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _key107;
+                @org.apache.thrift.annotation.Nullable java.lang.String _val108;
+                for (int _i109 = 0; _i109 < _map106.size; ++_i109)
                 {
-                  _key99 = iprot.readString();
-                  _val100 = iprot.readString();
-                  struct.properties.put(_key99, _val100);
+                  _key107 = iprot.readString();
+                  _val108 = iprot.readString();
+                  struct.properties.put(_key107, _val108);
                 }
                 iprot.readMapEnd();
               }
@@ -1385,10 +1385,10 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
         oprot.writeFieldBegin(PROPERTIES_FIELD_DESC);
         {
           oprot.writeMapBegin(new org.apache.thrift.protocol.TMap(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING, struct.properties.size()));
-          for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter102 : struct.properties.entrySet())
+          for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter110 : struct.properties.entrySet())
           {
-            oprot.writeString(_iter102.getKey());
-            oprot.writeString(_iter102.getValue());
+            oprot.writeString(_iter110.getKey());
+            oprot.writeString(_iter110.getValue());
           }
           oprot.writeMapEnd();
         }
@@ -1453,10 +1453,10 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
       oprot.writeString(struct.url);
       {
         oprot.writeI32(struct.properties.size());
-        for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter103 : struct.properties.entrySet())
+        for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter111 : struct.properties.entrySet())
         {
-          oprot.writeString(_iter103.getKey());
-          oprot.writeString(_iter103.getValue());
+          oprot.writeString(_iter111.getKey());
+          oprot.writeString(_iter111.getValue());
         }
       }
       java.util.BitSet optionals = new java.util.BitSet();
@@ -1521,15 +1521,15 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
       struct.url = iprot.readString();
       struct.setUrlIsSet(true);
       {
-        org.apache.thrift.protocol.TMap _map104 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
-        struct.properties = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map104.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _key105;
-        @org.apache.thrift.annotation.Nullable java.lang.String _val106;
-        for (int _i107 = 0; _i107 < _map104.size; ++_i107)
+        org.apache.thrift.protocol.TMap _map112 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
+        struct.properties = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map112.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _key113;
+        @org.apache.thrift.annotation.Nullable java.lang.String _val114;
+        for (int _i115 = 0; _i115 < _map112.size; ++_i115)
         {
-          _key105 = iprot.readString();
-          _val106 = iprot.readString();
-          struct.properties.put(_key105, _val106);
+          _key113 = iprot.readString();
+          _val114 = iprot.readString();
+          struct.properties.put(_key113, _val114);
         }
       }
       struct.setPropertiesIsSet(true);

@@ -773,13 +773,13 @@ public class MongoChangeStreamRequest implements org.apache.thrift.TBase<MongoCh
           case 4: // PIPELINE
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list254 = iprot.readListBegin();
-                struct.pipeline = new java.util.ArrayList<java.lang.String>(_list254.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem255;
-                for (int _i256 = 0; _i256 < _list254.size; ++_i256)
+                org.apache.thrift.protocol.TList _list262 = iprot.readListBegin();
+                struct.pipeline = new java.util.ArrayList<java.lang.String>(_list262.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem263;
+                for (int _i264 = 0; _i264 < _list262.size; ++_i264)
                 {
-                  _elem255 = iprot.readString();
-                  struct.pipeline.add(_elem255);
+                  _elem263 = iprot.readString();
+                  struct.pipeline.add(_elem263);
                 }
                 iprot.readListEnd();
               }
@@ -844,9 +844,9 @@ public class MongoChangeStreamRequest implements org.apache.thrift.TBase<MongoCh
           oprot.writeFieldBegin(PIPELINE_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.pipeline.size()));
-            for (java.lang.String _iter257 : struct.pipeline)
+            for (java.lang.String _iter265 : struct.pipeline)
             {
-              oprot.writeString(_iter257);
+              oprot.writeString(_iter265);
             }
             oprot.writeListEnd();
           }
@@ -910,9 +910,9 @@ public class MongoChangeStreamRequest implements org.apache.thrift.TBase<MongoCh
       if (struct.isSetPipeline()) {
         {
           oprot.writeI32(struct.pipeline.size());
-          for (java.lang.String _iter258 : struct.pipeline)
+          for (java.lang.String _iter266 : struct.pipeline)
           {
-            oprot.writeString(_iter258);
+            oprot.writeString(_iter266);
           }
         }
       }
@@ -940,13 +940,13 @@ public class MongoChangeStreamRequest implements org.apache.thrift.TBase<MongoCh
       }
       if (incoming.get(2)) {
         {
-          org.apache.thrift.protocol.TList _list259 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-          struct.pipeline = new java.util.ArrayList<java.lang.String>(_list259.size);
-          @org.apache.thrift.annotation.Nullable java.lang.String _elem260;
-          for (int _i261 = 0; _i261 < _list259.size; ++_i261)
+          org.apache.thrift.protocol.TList _list267 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+          struct.pipeline = new java.util.ArrayList<java.lang.String>(_list267.size);
+          @org.apache.thrift.annotation.Nullable java.lang.String _elem268;
+          for (int _i269 = 0; _i269 < _list267.size; ++_i269)
           {
-            _elem260 = iprot.readString();
-            struct.pipeline.add(_elem260);
+            _elem268 = iprot.readString();
+            struct.pipeline.add(_elem268);
           }
         }
         struct.setPipelineIsSet(true);

@@ -783,13 +783,13 @@ public class Neo4jQueryPlan implements org.apache.thrift.TBase<Neo4jQueryPlan, N
           case 3: // IDENTIFIERS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list372 = iprot.readListBegin();
-                struct.identifiers = new java.util.ArrayList<java.lang.String>(_list372.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem373;
-                for (int _i374 = 0; _i374 < _list372.size; ++_i374)
+                org.apache.thrift.protocol.TList _list380 = iprot.readListBegin();
+                struct.identifiers = new java.util.ArrayList<java.lang.String>(_list380.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem381;
+                for (int _i382 = 0; _i382 < _list380.size; ++_i382)
                 {
-                  _elem373 = iprot.readString();
-                  struct.identifiers.add(_elem373);
+                  _elem381 = iprot.readString();
+                  struct.identifiers.add(_elem381);
                 }
                 iprot.readListEnd();
               }
@@ -801,14 +801,14 @@ public class Neo4jQueryPlan implements org.apache.thrift.TBase<Neo4jQueryPlan, N
           case 4: // CHILDREN
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list375 = iprot.readListBegin();
-                struct.children = new java.util.ArrayList<Neo4jQueryPlan>(_list375.size);
-                @org.apache.thrift.annotation.Nullable Neo4jQueryPlan _elem376;
-                for (int _i377 = 0; _i377 < _list375.size; ++_i377)
+                org.apache.thrift.protocol.TList _list383 = iprot.readListBegin();
+                struct.children = new java.util.ArrayList<Neo4jQueryPlan>(_list383.size);
+                @org.apache.thrift.annotation.Nullable Neo4jQueryPlan _elem384;
+                for (int _i385 = 0; _i385 < _list383.size; ++_i385)
                 {
-                  _elem376 = new Neo4jQueryPlan();
-                  _elem376.read(iprot);
-                  struct.children.add(_elem376);
+                  _elem384 = new Neo4jQueryPlan();
+                  _elem384.read(iprot);
+                  struct.children.add(_elem384);
                 }
                 iprot.readListEnd();
               }
@@ -863,9 +863,9 @@ public class Neo4jQueryPlan implements org.apache.thrift.TBase<Neo4jQueryPlan, N
         oprot.writeFieldBegin(IDENTIFIERS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.identifiers.size()));
-          for (java.lang.String _iter378 : struct.identifiers)
+          for (java.lang.String _iter386 : struct.identifiers)
           {
-            oprot.writeString(_iter378);
+            oprot.writeString(_iter386);
           }
           oprot.writeListEnd();
         }
@@ -876,9 +876,9 @@ public class Neo4jQueryPlan implements org.apache.thrift.TBase<Neo4jQueryPlan, N
           oprot.writeFieldBegin(CHILDREN_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.children.size()));
-            for (Neo4jQueryPlan _iter379 : struct.children)
+            for (Neo4jQueryPlan _iter387 : struct.children)
             {
-              _iter379.write(oprot);
+              _iter387.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -917,9 +917,9 @@ public class Neo4jQueryPlan implements org.apache.thrift.TBase<Neo4jQueryPlan, N
       oprot.writeString(struct.arguments);
       {
         oprot.writeI32(struct.identifiers.size());
-        for (java.lang.String _iter380 : struct.identifiers)
+        for (java.lang.String _iter388 : struct.identifiers)
         {
-          oprot.writeString(_iter380);
+          oprot.writeString(_iter388);
         }
       }
       java.util.BitSet optionals = new java.util.BitSet();
@@ -936,9 +936,9 @@ public class Neo4jQueryPlan implements org.apache.thrift.TBase<Neo4jQueryPlan, N
       if (struct.isSetChildren()) {
         {
           oprot.writeI32(struct.children.size());
-          for (Neo4jQueryPlan _iter381 : struct.children)
+          for (Neo4jQueryPlan _iter389 : struct.children)
           {
-            _iter381.write(oprot);
+            _iter389.write(oprot);
           }
         }
       }
@@ -958,27 +958,27 @@ public class Neo4jQueryPlan implements org.apache.thrift.TBase<Neo4jQueryPlan, N
       struct.arguments = iprot.readString();
       struct.setArgumentsIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list382 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-        struct.identifiers = new java.util.ArrayList<java.lang.String>(_list382.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _elem383;
-        for (int _i384 = 0; _i384 < _list382.size; ++_i384)
+        org.apache.thrift.protocol.TList _list390 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+        struct.identifiers = new java.util.ArrayList<java.lang.String>(_list390.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _elem391;
+        for (int _i392 = 0; _i392 < _list390.size; ++_i392)
         {
-          _elem383 = iprot.readString();
-          struct.identifiers.add(_elem383);
+          _elem391 = iprot.readString();
+          struct.identifiers.add(_elem391);
         }
       }
       struct.setIdentifiersIsSet(true);
       java.util.BitSet incoming = iprot.readBitSet(3);
       if (incoming.get(0)) {
         {
-          org.apache.thrift.protocol.TList _list385 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-          struct.children = new java.util.ArrayList<Neo4jQueryPlan>(_list385.size);
-          @org.apache.thrift.annotation.Nullable Neo4jQueryPlan _elem386;
-          for (int _i387 = 0; _i387 < _list385.size; ++_i387)
+          org.apache.thrift.protocol.TList _list393 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+          struct.children = new java.util.ArrayList<Neo4jQueryPlan>(_list393.size);
+          @org.apache.thrift.annotation.Nullable Neo4jQueryPlan _elem394;
+          for (int _i395 = 0; _i395 < _list393.size; ++_i395)
           {
-            _elem386 = new Neo4jQueryPlan();
-            _elem386.read(iprot);
-            struct.children.add(_elem386);
+            _elem394 = new Neo4jQueryPlan();
+            _elem394.read(iprot);
+            struct.children.add(_elem394);
           }
         }
         struct.setChildrenIsSet(true);

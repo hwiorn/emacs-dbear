@@ -626,13 +626,13 @@ public class RedisEvalRequest implements org.apache.thrift.TBase<RedisEvalReques
           case 3: // KEYS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list308 = iprot.readListBegin();
-                struct.keys = new java.util.ArrayList<java.lang.String>(_list308.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem309;
-                for (int _i310 = 0; _i310 < _list308.size; ++_i310)
+                org.apache.thrift.protocol.TList _list316 = iprot.readListBegin();
+                struct.keys = new java.util.ArrayList<java.lang.String>(_list316.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem317;
+                for (int _i318 = 0; _i318 < _list316.size; ++_i318)
                 {
-                  _elem309 = iprot.readString();
-                  struct.keys.add(_elem309);
+                  _elem317 = iprot.readString();
+                  struct.keys.add(_elem317);
                 }
                 iprot.readListEnd();
               }
@@ -644,13 +644,13 @@ public class RedisEvalRequest implements org.apache.thrift.TBase<RedisEvalReques
           case 4: // ARGUMENTS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list311 = iprot.readListBegin();
-                struct.arguments = new java.util.ArrayList<java.lang.String>(_list311.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem312;
-                for (int _i313 = 0; _i313 < _list311.size; ++_i313)
+                org.apache.thrift.protocol.TList _list319 = iprot.readListBegin();
+                struct.arguments = new java.util.ArrayList<java.lang.String>(_list319.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem320;
+                for (int _i321 = 0; _i321 < _list319.size; ++_i321)
                 {
-                  _elem312 = iprot.readString();
-                  struct.arguments.add(_elem312);
+                  _elem320 = iprot.readString();
+                  struct.arguments.add(_elem320);
                 }
                 iprot.readListEnd();
               }
@@ -689,9 +689,9 @@ public class RedisEvalRequest implements org.apache.thrift.TBase<RedisEvalReques
         oprot.writeFieldBegin(KEYS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.keys.size()));
-          for (java.lang.String _iter314 : struct.keys)
+          for (java.lang.String _iter322 : struct.keys)
           {
-            oprot.writeString(_iter314);
+            oprot.writeString(_iter322);
           }
           oprot.writeListEnd();
         }
@@ -701,9 +701,9 @@ public class RedisEvalRequest implements org.apache.thrift.TBase<RedisEvalReques
         oprot.writeFieldBegin(ARGUMENTS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.arguments.size()));
-          for (java.lang.String _iter315 : struct.arguments)
+          for (java.lang.String _iter323 : struct.arguments)
           {
-            oprot.writeString(_iter315);
+            oprot.writeString(_iter323);
           }
           oprot.writeListEnd();
         }
@@ -731,16 +731,16 @@ public class RedisEvalRequest implements org.apache.thrift.TBase<RedisEvalReques
       oprot.writeString(struct.script);
       {
         oprot.writeI32(struct.keys.size());
-        for (java.lang.String _iter316 : struct.keys)
+        for (java.lang.String _iter324 : struct.keys)
         {
-          oprot.writeString(_iter316);
+          oprot.writeString(_iter324);
         }
       }
       {
         oprot.writeI32(struct.arguments.size());
-        for (java.lang.String _iter317 : struct.arguments)
+        for (java.lang.String _iter325 : struct.arguments)
         {
-          oprot.writeString(_iter317);
+          oprot.writeString(_iter325);
         }
       }
     }
@@ -753,24 +753,24 @@ public class RedisEvalRequest implements org.apache.thrift.TBase<RedisEvalReques
       struct.script = iprot.readString();
       struct.setScriptIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list318 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-        struct.keys = new java.util.ArrayList<java.lang.String>(_list318.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _elem319;
-        for (int _i320 = 0; _i320 < _list318.size; ++_i320)
+        org.apache.thrift.protocol.TList _list326 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+        struct.keys = new java.util.ArrayList<java.lang.String>(_list326.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _elem327;
+        for (int _i328 = 0; _i328 < _list326.size; ++_i328)
         {
-          _elem319 = iprot.readString();
-          struct.keys.add(_elem319);
+          _elem327 = iprot.readString();
+          struct.keys.add(_elem327);
         }
       }
       struct.setKeysIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list321 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-        struct.arguments = new java.util.ArrayList<java.lang.String>(_list321.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _elem322;
-        for (int _i323 = 0; _i323 < _list321.size; ++_i323)
+        org.apache.thrift.protocol.TList _list329 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+        struct.arguments = new java.util.ArrayList<java.lang.String>(_list329.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _elem330;
+        for (int _i331 = 0; _i331 < _list329.size; ++_i331)
         {
-          _elem322 = iprot.readString();
-          struct.arguments.add(_elem322);
+          _elem330 = iprot.readString();
+          struct.arguments.add(_elem330);
         }
       }
       struct.setArgumentsIsSet(true);

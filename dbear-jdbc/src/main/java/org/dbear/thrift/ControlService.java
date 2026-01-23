@@ -3284,14 +3284,14 @@ public class ControlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list436 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<DriverInfo>(_list436.size);
-                  @org.apache.thrift.annotation.Nullable DriverInfo _elem437;
-                  for (int _i438 = 0; _i438 < _list436.size; ++_i438)
+                  org.apache.thrift.protocol.TList _list444 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<DriverInfo>(_list444.size);
+                  @org.apache.thrift.annotation.Nullable DriverInfo _elem445;
+                  for (int _i446 = 0; _i446 < _list444.size; ++_i446)
                   {
-                    _elem437 = new DriverInfo();
-                    _elem437.read(iprot);
-                    struct.success.add(_elem437);
+                    _elem445 = new DriverInfo();
+                    _elem445.read(iprot);
+                    struct.success.add(_elem445);
                   }
                   iprot.readListEnd();
                 }
@@ -3320,9 +3320,9 @@ public class ControlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (DriverInfo _iter439 : struct.success)
+            for (DriverInfo _iter447 : struct.success)
             {
-              _iter439.write(oprot);
+              _iter447.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -3354,9 +3354,9 @@ public class ControlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (DriverInfo _iter440 : struct.success)
+            for (DriverInfo _iter448 : struct.success)
             {
-              _iter440.write(oprot);
+              _iter448.write(oprot);
             }
           }
         }
@@ -3368,14 +3368,14 @@ public class ControlService {
         java.util.BitSet incoming = iprot.readBitSet(1);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list441 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<DriverInfo>(_list441.size);
-            @org.apache.thrift.annotation.Nullable DriverInfo _elem442;
-            for (int _i443 = 0; _i443 < _list441.size; ++_i443)
+            org.apache.thrift.protocol.TList _list449 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<DriverInfo>(_list449.size);
+            @org.apache.thrift.annotation.Nullable DriverInfo _elem450;
+            for (int _i451 = 0; _i451 < _list449.size; ++_i451)
             {
-              _elem442 = new DriverInfo();
-              _elem442.read(iprot);
-              struct.success.add(_elem442);
+              _elem450 = new DriverInfo();
+              _elem450.read(iprot);
+              struct.success.add(_elem450);
             }
           }
           struct.setSuccessIsSet(true);

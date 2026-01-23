@@ -10,8 +10,9 @@ use super::socket::SocketClient;
 use super::thrift_transport::{deserialize_thrift, serialize_thrift_with_type};
 use crate::generated::{
     BridgeStatus, CancelQueryRequest, CheckDriverRequest, ConnectRequest, ConnectionInfo,
-    DBearError, DisconnectRequest, DownloadDriverRequest, DriverInfo, ExecuteQueryRequest,
-    FetchMoreRequest, FetchMoreResult, GetMetadataRequest, ListDriversRequest, QueryResult,
+    DBearError, DisconnectRequest, DownloadDriverRequest, DownloadPluginRequest,
+    DownloadPluginResponse, DriverInfo, ExecuteQueryRequest, FetchMoreRequest, FetchMoreResult,
+    GetMetadataRequest, ListDriversRequest, ListPluginsRequest, ListPluginsResponse, QueryResult,
 };
 
 pub struct ThriftBridgeManager {
@@ -245,6 +246,32 @@ impl ThriftBridgeManager {
         );
 
         let request_bytes = serialize_thrift_with_type(13, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn list_plugins(
+        &self,
+        include_installed: bool,
+        include_available: bool,
+    ) -> Result<ListPluginsResponse> {
+        self.ensure_started().await?;
+
+        let request = ListPluginsRequest::new(Some(include_installed), Some(include_available));
+        let request_bytes = serialize_thrift_with_type(14, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn download_plugin(
+        &self,
+        plugin_id: &str,
+        version: Option<&str>,
+    ) -> Result<DownloadPluginResponse> {
+        self.ensure_started().await?;
+
+        let request = DownloadPluginRequest::new(plugin_id.to_string(), version.map(|v| v.to_string()));
+        let request_bytes = serialize_thrift_with_type(15, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
         parse_response(&response_bytes)
     }

@@ -420,14 +420,14 @@ public class VectorSearchResult implements org.apache.thrift.TBase<VectorSearchR
           case 1: // MATCHES
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list180 = iprot.readListBegin();
-                struct.matches = new java.util.ArrayList<VectorMatch>(_list180.size);
-                @org.apache.thrift.annotation.Nullable VectorMatch _elem181;
-                for (int _i182 = 0; _i182 < _list180.size; ++_i182)
+                org.apache.thrift.protocol.TList _list188 = iprot.readListBegin();
+                struct.matches = new java.util.ArrayList<VectorMatch>(_list188.size);
+                @org.apache.thrift.annotation.Nullable VectorMatch _elem189;
+                for (int _i190 = 0; _i190 < _list188.size; ++_i190)
                 {
-                  _elem181 = new VectorMatch();
-                  _elem181.read(iprot);
-                  struct.matches.add(_elem181);
+                  _elem189 = new VectorMatch();
+                  _elem189.read(iprot);
+                  struct.matches.add(_elem189);
                 }
                 iprot.readListEnd();
               }
@@ -467,9 +467,9 @@ public class VectorSearchResult implements org.apache.thrift.TBase<VectorSearchR
         oprot.writeFieldBegin(MATCHES_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.matches.size()));
-          for (VectorMatch _iter183 : struct.matches)
+          for (VectorMatch _iter191 : struct.matches)
           {
-            _iter183.write(oprot);
+            _iter191.write(oprot);
           }
           oprot.writeListEnd();
         }
@@ -498,9 +498,9 @@ public class VectorSearchResult implements org.apache.thrift.TBase<VectorSearchR
       org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
         oprot.writeI32(struct.matches.size());
-        for (VectorMatch _iter184 : struct.matches)
+        for (VectorMatch _iter192 : struct.matches)
         {
-          _iter184.write(oprot);
+          _iter192.write(oprot);
         }
       }
       oprot.writeI64(struct.totalCount);
@@ -510,14 +510,14 @@ public class VectorSearchResult implements org.apache.thrift.TBase<VectorSearchR
     public void read(org.apache.thrift.protocol.TProtocol prot, VectorSearchResult struct) throws org.apache.thrift.TException {
       org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
-        org.apache.thrift.protocol.TList _list185 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-        struct.matches = new java.util.ArrayList<VectorMatch>(_list185.size);
-        @org.apache.thrift.annotation.Nullable VectorMatch _elem186;
-        for (int _i187 = 0; _i187 < _list185.size; ++_i187)
+        org.apache.thrift.protocol.TList _list193 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+        struct.matches = new java.util.ArrayList<VectorMatch>(_list193.size);
+        @org.apache.thrift.annotation.Nullable VectorMatch _elem194;
+        for (int _i195 = 0; _i195 < _list193.size; ++_i195)
         {
-          _elem186 = new VectorMatch();
-          _elem186.read(iprot);
-          struct.matches.add(_elem186);
+          _elem194 = new VectorMatch();
+          _elem194.read(iprot);
+          struct.matches.add(_elem194);
         }
       }
       struct.setMatchesIsSet(true);

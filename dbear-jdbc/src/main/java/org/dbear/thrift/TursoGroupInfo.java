@@ -776,13 +776,13 @@ public class TursoGroupInfo implements org.apache.thrift.TBase<TursoGroupInfo, T
           case 4: // LOCATIONS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list412 = iprot.readListBegin();
-                struct.locations = new java.util.ArrayList<java.lang.String>(_list412.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem413;
-                for (int _i414 = 0; _i414 < _list412.size; ++_i414)
+                org.apache.thrift.protocol.TList _list420 = iprot.readListBegin();
+                struct.locations = new java.util.ArrayList<java.lang.String>(_list420.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem421;
+                for (int _i422 = 0; _i422 < _list420.size; ++_i422)
                 {
-                  _elem413 = iprot.readString();
-                  struct.locations.add(_elem413);
+                  _elem421 = iprot.readString();
+                  struct.locations.add(_elem421);
                 }
                 iprot.readListEnd();
               }
@@ -843,9 +843,9 @@ public class TursoGroupInfo implements org.apache.thrift.TBase<TursoGroupInfo, T
           oprot.writeFieldBegin(LOCATIONS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.locations.size()));
-            for (java.lang.String _iter415 : struct.locations)
+            for (java.lang.String _iter423 : struct.locations)
             {
-              oprot.writeString(_iter415);
+              oprot.writeString(_iter423);
             }
             oprot.writeListEnd();
           }
@@ -899,9 +899,9 @@ public class TursoGroupInfo implements org.apache.thrift.TBase<TursoGroupInfo, T
       if (struct.isSetLocations()) {
         {
           oprot.writeI32(struct.locations.size());
-          for (java.lang.String _iter416 : struct.locations)
+          for (java.lang.String _iter424 : struct.locations)
           {
-            oprot.writeString(_iter416);
+            oprot.writeString(_iter424);
           }
         }
       }
@@ -925,13 +925,13 @@ public class TursoGroupInfo implements org.apache.thrift.TBase<TursoGroupInfo, T
       java.util.BitSet incoming = iprot.readBitSet(3);
       if (incoming.get(0)) {
         {
-          org.apache.thrift.protocol.TList _list417 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-          struct.locations = new java.util.ArrayList<java.lang.String>(_list417.size);
-          @org.apache.thrift.annotation.Nullable java.lang.String _elem418;
-          for (int _i419 = 0; _i419 < _list417.size; ++_i419)
+          org.apache.thrift.protocol.TList _list425 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+          struct.locations = new java.util.ArrayList<java.lang.String>(_list425.size);
+          @org.apache.thrift.annotation.Nullable java.lang.String _elem426;
+          for (int _i427 = 0; _i427 < _list425.size; ++_i427)
           {
-            _elem418 = iprot.readString();
-            struct.locations.add(_elem418);
+            _elem426 = iprot.readString();
+            struct.locations.add(_elem426);
           }
         }
         struct.setLocationsIsSet(true);

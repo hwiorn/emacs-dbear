@@ -496,14 +496,14 @@ public class MongoSchemaInfo implements org.apache.thrift.TBase<MongoSchemaInfo,
           case 1: // FIELDS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list396 = iprot.readListBegin();
-                struct.fields = new java.util.ArrayList<MongoFieldInfo>(_list396.size);
-                @org.apache.thrift.annotation.Nullable MongoFieldInfo _elem397;
-                for (int _i398 = 0; _i398 < _list396.size; ++_i398)
+                org.apache.thrift.protocol.TList _list404 = iprot.readListBegin();
+                struct.fields = new java.util.ArrayList<MongoFieldInfo>(_list404.size);
+                @org.apache.thrift.annotation.Nullable MongoFieldInfo _elem405;
+                for (int _i406 = 0; _i406 < _list404.size; ++_i406)
                 {
-                  _elem397 = new MongoFieldInfo();
-                  _elem397.read(iprot);
-                  struct.fields.add(_elem397);
+                  _elem405 = new MongoFieldInfo();
+                  _elem405.read(iprot);
+                  struct.fields.add(_elem405);
                 }
                 iprot.readListEnd();
               }
@@ -554,9 +554,9 @@ public class MongoSchemaInfo implements org.apache.thrift.TBase<MongoSchemaInfo,
         oprot.writeFieldBegin(FIELDS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.fields.size()));
-          for (MongoFieldInfo _iter399 : struct.fields)
+          for (MongoFieldInfo _iter407 : struct.fields)
           {
-            _iter399.write(oprot);
+            _iter407.write(oprot);
           }
           oprot.writeListEnd();
         }
@@ -588,9 +588,9 @@ public class MongoSchemaInfo implements org.apache.thrift.TBase<MongoSchemaInfo,
       org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
         oprot.writeI32(struct.fields.size());
-        for (MongoFieldInfo _iter400 : struct.fields)
+        for (MongoFieldInfo _iter408 : struct.fields)
         {
-          _iter400.write(oprot);
+          _iter408.write(oprot);
         }
       }
       oprot.writeI64(struct.documentCount);
@@ -601,14 +601,14 @@ public class MongoSchemaInfo implements org.apache.thrift.TBase<MongoSchemaInfo,
     public void read(org.apache.thrift.protocol.TProtocol prot, MongoSchemaInfo struct) throws org.apache.thrift.TException {
       org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
-        org.apache.thrift.protocol.TList _list401 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-        struct.fields = new java.util.ArrayList<MongoFieldInfo>(_list401.size);
-        @org.apache.thrift.annotation.Nullable MongoFieldInfo _elem402;
-        for (int _i403 = 0; _i403 < _list401.size; ++_i403)
+        org.apache.thrift.protocol.TList _list409 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+        struct.fields = new java.util.ArrayList<MongoFieldInfo>(_list409.size);
+        @org.apache.thrift.annotation.Nullable MongoFieldInfo _elem410;
+        for (int _i411 = 0; _i411 < _list409.size; ++_i411)
         {
-          _elem402 = new MongoFieldInfo();
-          _elem402.read(iprot);
-          struct.fields.add(_elem402);
+          _elem410 = new MongoFieldInfo();
+          _elem410.read(iprot);
+          struct.fields.add(_elem410);
         }
       }
       struct.setFieldsIsSet(true);

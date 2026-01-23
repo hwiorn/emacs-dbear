@@ -505,14 +505,14 @@ public class MongoChangeStreamResult implements org.apache.thrift.TBase<MongoCha
           case 1: // EVENTS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list262 = iprot.readListBegin();
-                struct.events = new java.util.ArrayList<MongoChangeEvent>(_list262.size);
-                @org.apache.thrift.annotation.Nullable MongoChangeEvent _elem263;
-                for (int _i264 = 0; _i264 < _list262.size; ++_i264)
+                org.apache.thrift.protocol.TList _list270 = iprot.readListBegin();
+                struct.events = new java.util.ArrayList<MongoChangeEvent>(_list270.size);
+                @org.apache.thrift.annotation.Nullable MongoChangeEvent _elem271;
+                for (int _i272 = 0; _i272 < _list270.size; ++_i272)
                 {
-                  _elem263 = new MongoChangeEvent();
-                  _elem263.read(iprot);
-                  struct.events.add(_elem263);
+                  _elem271 = new MongoChangeEvent();
+                  _elem271.read(iprot);
+                  struct.events.add(_elem271);
                 }
                 iprot.readListEnd();
               }
@@ -560,9 +560,9 @@ public class MongoChangeStreamResult implements org.apache.thrift.TBase<MongoCha
         oprot.writeFieldBegin(EVENTS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.events.size()));
-          for (MongoChangeEvent _iter265 : struct.events)
+          for (MongoChangeEvent _iter273 : struct.events)
           {
-            _iter265.write(oprot);
+            _iter273.write(oprot);
           }
           oprot.writeListEnd();
         }
@@ -596,9 +596,9 @@ public class MongoChangeStreamResult implements org.apache.thrift.TBase<MongoCha
       org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
         oprot.writeI32(struct.events.size());
-        for (MongoChangeEvent _iter266 : struct.events)
+        for (MongoChangeEvent _iter274 : struct.events)
         {
-          _iter266.write(oprot);
+          _iter274.write(oprot);
         }
       }
       oprot.writeString(struct.resumeToken);
@@ -609,14 +609,14 @@ public class MongoChangeStreamResult implements org.apache.thrift.TBase<MongoCha
     public void read(org.apache.thrift.protocol.TProtocol prot, MongoChangeStreamResult struct) throws org.apache.thrift.TException {
       org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
-        org.apache.thrift.protocol.TList _list267 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-        struct.events = new java.util.ArrayList<MongoChangeEvent>(_list267.size);
-        @org.apache.thrift.annotation.Nullable MongoChangeEvent _elem268;
-        for (int _i269 = 0; _i269 < _list267.size; ++_i269)
+        org.apache.thrift.protocol.TList _list275 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+        struct.events = new java.util.ArrayList<MongoChangeEvent>(_list275.size);
+        @org.apache.thrift.annotation.Nullable MongoChangeEvent _elem276;
+        for (int _i277 = 0; _i277 < _list275.size; ++_i277)
         {
-          _elem268 = new MongoChangeEvent();
-          _elem268.read(iprot);
-          struct.events.add(_elem268);
+          _elem276 = new MongoChangeEvent();
+          _elem276.read(iprot);
+          struct.events.add(_elem276);
         }
       }
       struct.setEventsIsSet(true);

@@ -686,13 +686,13 @@ public class VectorSearchRequest implements org.apache.thrift.TBase<VectorSearch
           case 3: // QUERY_VECTOR
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list220 = iprot.readListBegin();
-                struct.queryVector = new java.util.ArrayList<java.lang.Double>(_list220.size);
-                double _elem221;
-                for (int _i222 = 0; _i222 < _list220.size; ++_i222)
+                org.apache.thrift.protocol.TList _list228 = iprot.readListBegin();
+                struct.queryVector = new java.util.ArrayList<java.lang.Double>(_list228.size);
+                double _elem229;
+                for (int _i230 = 0; _i230 < _list228.size; ++_i230)
                 {
-                  _elem221 = iprot.readDouble();
-                  struct.queryVector.add(_elem221);
+                  _elem229 = iprot.readDouble();
+                  struct.queryVector.add(_elem229);
                 }
                 iprot.readListEnd();
               }
@@ -750,9 +750,9 @@ public class VectorSearchRequest implements org.apache.thrift.TBase<VectorSearch
         oprot.writeFieldBegin(QUERY_VECTOR_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.DOUBLE, struct.queryVector.size()));
-          for (double _iter223 : struct.queryVector)
+          for (double _iter231 : struct.queryVector)
           {
-            oprot.writeDouble(_iter223);
+            oprot.writeDouble(_iter231);
           }
           oprot.writeListEnd();
         }
@@ -790,9 +790,9 @@ public class VectorSearchRequest implements org.apache.thrift.TBase<VectorSearch
       oprot.writeString(struct.collection);
       {
         oprot.writeI32(struct.queryVector.size());
-        for (double _iter224 : struct.queryVector)
+        for (double _iter232 : struct.queryVector)
         {
-          oprot.writeDouble(_iter224);
+          oprot.writeDouble(_iter232);
         }
       }
       oprot.writeI32(struct.topK);
@@ -814,13 +814,13 @@ public class VectorSearchRequest implements org.apache.thrift.TBase<VectorSearch
       struct.collection = iprot.readString();
       struct.setCollectionIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list225 = iprot.readListBegin(org.apache.thrift.protocol.TType.DOUBLE);
-        struct.queryVector = new java.util.ArrayList<java.lang.Double>(_list225.size);
-        double _elem226;
-        for (int _i227 = 0; _i227 < _list225.size; ++_i227)
+        org.apache.thrift.protocol.TList _list233 = iprot.readListBegin(org.apache.thrift.protocol.TType.DOUBLE);
+        struct.queryVector = new java.util.ArrayList<java.lang.Double>(_list233.size);
+        double _elem234;
+        for (int _i235 = 0; _i235 < _list233.size; ++_i235)
         {
-          _elem226 = iprot.readDouble();
-          struct.queryVector.add(_elem226);
+          _elem234 = iprot.readDouble();
+          struct.queryVector.add(_elem234);
         }
       }
       struct.setQueryVectorIsSet(true);

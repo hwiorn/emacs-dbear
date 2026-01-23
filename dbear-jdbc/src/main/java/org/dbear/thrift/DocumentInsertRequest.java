@@ -619,13 +619,13 @@ public class DocumentInsertRequest implements org.apache.thrift.TBase<DocumentIn
           case 4: // DOCUMENTS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list124 = iprot.readListBegin();
-                struct.documents = new java.util.ArrayList<java.lang.String>(_list124.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem125;
-                for (int _i126 = 0; _i126 < _list124.size; ++_i126)
+                org.apache.thrift.protocol.TList _list132 = iprot.readListBegin();
+                struct.documents = new java.util.ArrayList<java.lang.String>(_list132.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem133;
+                for (int _i134 = 0; _i134 < _list132.size; ++_i134)
                 {
-                  _elem125 = iprot.readString();
-                  struct.documents.add(_elem125);
+                  _elem133 = iprot.readString();
+                  struct.documents.add(_elem133);
                 }
                 iprot.readListEnd();
               }
@@ -669,9 +669,9 @@ public class DocumentInsertRequest implements org.apache.thrift.TBase<DocumentIn
         oprot.writeFieldBegin(DOCUMENTS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.documents.size()));
-          for (java.lang.String _iter127 : struct.documents)
+          for (java.lang.String _iter135 : struct.documents)
           {
-            oprot.writeString(_iter127);
+            oprot.writeString(_iter135);
           }
           oprot.writeListEnd();
         }
@@ -700,9 +700,9 @@ public class DocumentInsertRequest implements org.apache.thrift.TBase<DocumentIn
       oprot.writeString(struct.collection);
       {
         oprot.writeI32(struct.documents.size());
-        for (java.lang.String _iter128 : struct.documents)
+        for (java.lang.String _iter136 : struct.documents)
         {
-          oprot.writeString(_iter128);
+          oprot.writeString(_iter136);
         }
       }
     }
@@ -717,13 +717,13 @@ public class DocumentInsertRequest implements org.apache.thrift.TBase<DocumentIn
       struct.collection = iprot.readString();
       struct.setCollectionIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list129 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-        struct.documents = new java.util.ArrayList<java.lang.String>(_list129.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _elem130;
-        for (int _i131 = 0; _i131 < _list129.size; ++_i131)
+        org.apache.thrift.protocol.TList _list137 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+        struct.documents = new java.util.ArrayList<java.lang.String>(_list137.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _elem138;
+        for (int _i139 = 0; _i139 < _list137.size; ++_i139)
         {
-          _elem130 = iprot.readString();
-          struct.documents.add(_elem130);
+          _elem138 = iprot.readString();
+          struct.documents.add(_elem138);
         }
       }
       struct.setDocumentsIsSet(true);

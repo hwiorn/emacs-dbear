@@ -496,13 +496,13 @@ public class Neo4jBatchResult implements org.apache.thrift.TBase<Neo4jBatchResul
           case 1: // RESULTS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list324 = iprot.readListBegin();
-                struct.results = new java.util.ArrayList<java.lang.String>(_list324.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem325;
-                for (int _i326 = 0; _i326 < _list324.size; ++_i326)
+                org.apache.thrift.protocol.TList _list332 = iprot.readListBegin();
+                struct.results = new java.util.ArrayList<java.lang.String>(_list332.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem333;
+                for (int _i334 = 0; _i334 < _list332.size; ++_i334)
                 {
-                  _elem325 = iprot.readString();
-                  struct.results.add(_elem325);
+                  _elem333 = iprot.readString();
+                  struct.results.add(_elem333);
                 }
                 iprot.readListEnd();
               }
@@ -553,9 +553,9 @@ public class Neo4jBatchResult implements org.apache.thrift.TBase<Neo4jBatchResul
         oprot.writeFieldBegin(RESULTS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.results.size()));
-          for (java.lang.String _iter327 : struct.results)
+          for (java.lang.String _iter335 : struct.results)
           {
-            oprot.writeString(_iter327);
+            oprot.writeString(_iter335);
           }
           oprot.writeListEnd();
         }
@@ -587,9 +587,9 @@ public class Neo4jBatchResult implements org.apache.thrift.TBase<Neo4jBatchResul
       org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
         oprot.writeI32(struct.results.size());
-        for (java.lang.String _iter328 : struct.results)
+        for (java.lang.String _iter336 : struct.results)
         {
-          oprot.writeString(_iter328);
+          oprot.writeString(_iter336);
         }
       }
       oprot.writeI32(struct.successCount);
@@ -600,13 +600,13 @@ public class Neo4jBatchResult implements org.apache.thrift.TBase<Neo4jBatchResul
     public void read(org.apache.thrift.protocol.TProtocol prot, Neo4jBatchResult struct) throws org.apache.thrift.TException {
       org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
-        org.apache.thrift.protocol.TList _list329 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-        struct.results = new java.util.ArrayList<java.lang.String>(_list329.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _elem330;
-        for (int _i331 = 0; _i331 < _list329.size; ++_i331)
+        org.apache.thrift.protocol.TList _list337 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+        struct.results = new java.util.ArrayList<java.lang.String>(_list337.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _elem338;
+        for (int _i339 = 0; _i339 < _list337.size; ++_i339)
         {
-          _elem330 = iprot.readString();
-          struct.results.add(_elem330);
+          _elem338 = iprot.readString();
+          struct.results.add(_elem338);
         }
       }
       struct.setResultsIsSet(true);

@@ -541,10 +541,13 @@ pub struct ConnectionInfo {
   pub transaction_isolation: String,
   pub active_statements: i32,
   pub has_result_set: bool,
+  pub pooled: Option<bool>,
+  pub pool_config: Option<Box<PoolConfig>>,
+  pub pool_stats: Option<Box<PoolStats>>,
 }
 
 impl ConnectionInfo {
-  pub fn new<F6, F10, F11>(connection_id: String, driver: String, database: String, host: String, port: i32, user: F6, state: String, connected_at: i64, last_used_at: i64, database_product_name: F10, database_product_version: F11, auto_commit: bool, transaction_isolation: String, active_statements: i32, has_result_set: bool) -> ConnectionInfo where F6: Into<Option<String>>, F10: Into<Option<String>>, F11: Into<Option<String>> {
+  pub fn new<F6, F10, F11, F16, F17, F18>(connection_id: String, driver: String, database: String, host: String, port: i32, user: F6, state: String, connected_at: i64, last_used_at: i64, database_product_name: F10, database_product_version: F11, auto_commit: bool, transaction_isolation: String, active_statements: i32, has_result_set: bool, pooled: F16, pool_config: F17, pool_stats: F18) -> ConnectionInfo where F6: Into<Option<String>>, F10: Into<Option<String>>, F11: Into<Option<String>>, F16: Into<Option<bool>>, F17: Into<Option<Box<PoolConfig>>>, F18: Into<Option<Box<PoolStats>>> {
     ConnectionInfo {
       connection_id,
       driver,
@@ -561,6 +564,9 @@ impl ConnectionInfo {
       transaction_isolation,
       active_statements,
       has_result_set,
+      pooled: pooled.into(),
+      pool_config: pool_config.into(),
+      pool_stats: pool_stats.into(),
     }
   }
 }
@@ -583,6 +589,9 @@ impl TSerializable for ConnectionInfo {
     let mut f_13: Option<String> = None;
     let mut f_14: Option<i32> = None;
     let mut f_15: Option<bool> = None;
+    let mut f_16: Option<bool> = None;
+    let mut f_17: Option<Box<PoolConfig>> = None;
+    let mut f_18: Option<Box<PoolStats>> = None;
     loop {
       let field_ident = i_prot.read_field_begin()?;
       if field_ident.field_type == TType::Stop {
@@ -650,6 +659,18 @@ impl TSerializable for ConnectionInfo {
           let val = i_prot.read_bool()?;
           f_15 = Some(val);
         },
+        16 => {
+          let val = i_prot.read_bool()?;
+          f_16 = Some(val);
+        },
+        17 => {
+          let val = Box::new(PoolConfig::read_from_in_protocol(i_prot)?);
+          f_17 = Some(val);
+        },
+        18 => {
+          let val = Box::new(PoolStats::read_from_in_protocol(i_prot)?);
+          f_18 = Some(val);
+        },
         _ => {
           i_prot.skip(field_ident.field_type)?;
         },
@@ -685,6 +706,9 @@ impl TSerializable for ConnectionInfo {
       transaction_isolation: f_13.expect("auto-generated code should have checked for presence of required fields"),
       active_statements: f_14.expect("auto-generated code should have checked for presence of required fields"),
       has_result_set: f_15.expect("auto-generated code should have checked for presence of required fields"),
+      pooled: f_16,
+      pool_config: f_17,
+      pool_stats: f_18,
     };
     Ok(ret)
   }
@@ -741,6 +765,281 @@ impl TSerializable for ConnectionInfo {
     o_prot.write_field_end()?;
     o_prot.write_field_begin(&TFieldIdentifier::new("hasResultSet", TType::Bool, 15))?;
     o_prot.write_bool(self.has_result_set)?;
+    o_prot.write_field_end()?;
+    if let Some(fld_var) = self.pooled {
+      o_prot.write_field_begin(&TFieldIdentifier::new("pooled", TType::Bool, 16))?;
+      o_prot.write_bool(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.pool_config {
+      o_prot.write_field_begin(&TFieldIdentifier::new("poolConfig", TType::Struct, 17))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.pool_stats {
+      o_prot.write_field_begin(&TFieldIdentifier::new("poolStats", TType::Struct, 18))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// PoolConfig
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct PoolConfig {
+  pub minimum_idle: i32,
+  pub maximum_pool_size: i32,
+  pub connection_timeout_ms: i64,
+  pub idle_timeout_ms: i64,
+  pub max_lifetime_ms: i64,
+  pub keepalive_time_ms: Option<i64>,
+  pub validation_timeout_ms: Option<i64>,
+  pub leak_detection_threshold_ms: Option<i64>,
+  pub auto_commit: bool,
+  pub connection_test_query: Option<String>,
+}
+
+impl PoolConfig {
+  pub fn new<F6, F7, F8, F10>(minimum_idle: i32, maximum_pool_size: i32, connection_timeout_ms: i64, idle_timeout_ms: i64, max_lifetime_ms: i64, keepalive_time_ms: F6, validation_timeout_ms: F7, leak_detection_threshold_ms: F8, auto_commit: bool, connection_test_query: F10) -> PoolConfig where F6: Into<Option<i64>>, F7: Into<Option<i64>>, F8: Into<Option<i64>>, F10: Into<Option<String>> {
+    PoolConfig {
+      minimum_idle,
+      maximum_pool_size,
+      connection_timeout_ms,
+      idle_timeout_ms,
+      max_lifetime_ms,
+      keepalive_time_ms: keepalive_time_ms.into(),
+      validation_timeout_ms: validation_timeout_ms.into(),
+      leak_detection_threshold_ms: leak_detection_threshold_ms.into(),
+      auto_commit,
+      connection_test_query: connection_test_query.into(),
+    }
+  }
+}
+
+impl TSerializable for PoolConfig {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<PoolConfig> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<i32> = None;
+    let mut f_2: Option<i32> = None;
+    let mut f_3: Option<i64> = None;
+    let mut f_4: Option<i64> = None;
+    let mut f_5: Option<i64> = None;
+    let mut f_6: Option<i64> = None;
+    let mut f_7: Option<i64> = None;
+    let mut f_8: Option<i64> = None;
+    let mut f_9: Option<bool> = None;
+    let mut f_10: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_i32()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_i32()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_i64()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_i64()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_i64()?;
+          f_5 = Some(val);
+        },
+        6 => {
+          let val = i_prot.read_i64()?;
+          f_6 = Some(val);
+        },
+        7 => {
+          let val = i_prot.read_i64()?;
+          f_7 = Some(val);
+        },
+        8 => {
+          let val = i_prot.read_i64()?;
+          f_8 = Some(val);
+        },
+        9 => {
+          let val = i_prot.read_bool()?;
+          f_9 = Some(val);
+        },
+        10 => {
+          let val = i_prot.read_string()?;
+          f_10 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("PoolConfig.minimum_idle", &f_1)?;
+    verify_required_field_exists("PoolConfig.maximum_pool_size", &f_2)?;
+    verify_required_field_exists("PoolConfig.connection_timeout_ms", &f_3)?;
+    verify_required_field_exists("PoolConfig.idle_timeout_ms", &f_4)?;
+    verify_required_field_exists("PoolConfig.max_lifetime_ms", &f_5)?;
+    verify_required_field_exists("PoolConfig.auto_commit", &f_9)?;
+    let ret = PoolConfig {
+      minimum_idle: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      maximum_pool_size: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      connection_timeout_ms: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      idle_timeout_ms: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      max_lifetime_ms: f_5.expect("auto-generated code should have checked for presence of required fields"),
+      keepalive_time_ms: f_6,
+      validation_timeout_ms: f_7,
+      leak_detection_threshold_ms: f_8,
+      auto_commit: f_9.expect("auto-generated code should have checked for presence of required fields"),
+      connection_test_query: f_10,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("PoolConfig");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("minimumIdle", TType::I32, 1))?;
+    o_prot.write_i32(self.minimum_idle)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("maximumPoolSize", TType::I32, 2))?;
+    o_prot.write_i32(self.maximum_pool_size)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionTimeoutMs", TType::I64, 3))?;
+    o_prot.write_i64(self.connection_timeout_ms)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("idleTimeoutMs", TType::I64, 4))?;
+    o_prot.write_i64(self.idle_timeout_ms)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("maxLifetimeMs", TType::I64, 5))?;
+    o_prot.write_i64(self.max_lifetime_ms)?;
+    o_prot.write_field_end()?;
+    if let Some(fld_var) = self.keepalive_time_ms {
+      o_prot.write_field_begin(&TFieldIdentifier::new("keepaliveTimeMs", TType::I64, 6))?;
+      o_prot.write_i64(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.validation_timeout_ms {
+      o_prot.write_field_begin(&TFieldIdentifier::new("validationTimeoutMs", TType::I64, 7))?;
+      o_prot.write_i64(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.leak_detection_threshold_ms {
+      o_prot.write_field_begin(&TFieldIdentifier::new("leakDetectionThresholdMs", TType::I64, 8))?;
+      o_prot.write_i64(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_begin(&TFieldIdentifier::new("autoCommit", TType::Bool, 9))?;
+    o_prot.write_bool(self.auto_commit)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.connection_test_query {
+      o_prot.write_field_begin(&TFieldIdentifier::new("connectionTestQuery", TType::String, 10))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// PoolStats
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct PoolStats {
+  pub total_connections: i32,
+  pub active_connections: i32,
+  pub idle_connections: i32,
+  pub threads_awaiting_connection: i32,
+}
+
+impl PoolStats {
+  pub fn new(total_connections: i32, active_connections: i32, idle_connections: i32, threads_awaiting_connection: i32) -> PoolStats {
+    PoolStats {
+      total_connections,
+      active_connections,
+      idle_connections,
+      threads_awaiting_connection,
+    }
+  }
+}
+
+impl TSerializable for PoolStats {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<PoolStats> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<i32> = None;
+    let mut f_2: Option<i32> = None;
+    let mut f_3: Option<i32> = None;
+    let mut f_4: Option<i32> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_i32()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_i32()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_i32()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_i32()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("PoolStats.total_connections", &f_1)?;
+    verify_required_field_exists("PoolStats.active_connections", &f_2)?;
+    verify_required_field_exists("PoolStats.idle_connections", &f_3)?;
+    verify_required_field_exists("PoolStats.threads_awaiting_connection", &f_4)?;
+    let ret = PoolStats {
+      total_connections: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      active_connections: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      idle_connections: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      threads_awaiting_connection: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("PoolStats");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("totalConnections", TType::I32, 1))?;
+    o_prot.write_i32(self.total_connections)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("activeConnections", TType::I32, 2))?;
+    o_prot.write_i32(self.active_connections)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("idleConnections", TType::I32, 3))?;
+    o_prot.write_i32(self.idle_connections)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("threadsAwaitingConnection", TType::I32, 4))?;
+    o_prot.write_i32(self.threads_awaiting_connection)?;
     o_prot.write_field_end()?;
     o_prot.write_field_stop()?;
     o_prot.write_struct_end()
@@ -2813,6 +3112,448 @@ impl TSerializable for DownloadDependenciesResponse {
 }
 
 //
+// PluginInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct PluginInfo {
+  pub plugin_id: String,
+  pub name: String,
+  pub version: String,
+  pub installed: bool,
+  pub description: Option<String>,
+  pub download_url: Option<String>,
+  pub file_size: Option<i64>,
+}
+
+impl PluginInfo {
+  pub fn new<F5, F6, F7>(plugin_id: String, name: String, version: String, installed: bool, description: F5, download_url: F6, file_size: F7) -> PluginInfo where F5: Into<Option<String>>, F6: Into<Option<String>>, F7: Into<Option<i64>> {
+    PluginInfo {
+      plugin_id,
+      name,
+      version,
+      installed,
+      description: description.into(),
+      download_url: download_url.into(),
+      file_size: file_size.into(),
+    }
+  }
+}
+
+impl TSerializable for PluginInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<PluginInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<bool> = None;
+    let mut f_5: Option<String> = None;
+    let mut f_6: Option<String> = None;
+    let mut f_7: Option<i64> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_bool()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        6 => {
+          let val = i_prot.read_string()?;
+          f_6 = Some(val);
+        },
+        7 => {
+          let val = i_prot.read_i64()?;
+          f_7 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("PluginInfo.plugin_id", &f_1)?;
+    verify_required_field_exists("PluginInfo.name", &f_2)?;
+    verify_required_field_exists("PluginInfo.version", &f_3)?;
+    verify_required_field_exists("PluginInfo.installed", &f_4)?;
+    let ret = PluginInfo {
+      plugin_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      version: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      installed: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      description: f_5,
+      download_url: f_6,
+      file_size: f_7,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("PluginInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("name", TType::String, 2))?;
+    o_prot.write_string(&self.name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("version", TType::String, 3))?;
+    o_prot.write_string(&self.version)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("installed", TType::Bool, 4))?;
+    o_prot.write_bool(self.installed)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.description {
+      o_prot.write_field_begin(&TFieldIdentifier::new("description", TType::String, 5))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.download_url {
+      o_prot.write_field_begin(&TFieldIdentifier::new("downloadUrl", TType::String, 6))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.file_size {
+      o_prot.write_field_begin(&TFieldIdentifier::new("fileSize", TType::I64, 7))?;
+      o_prot.write_i64(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ListPluginsRequest
+//
+
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ListPluginsRequest {
+  pub include_installed: Option<bool>,
+  pub include_available: Option<bool>,
+}
+
+impl ListPluginsRequest {
+  pub fn new<F1, F2>(include_installed: F1, include_available: F2) -> ListPluginsRequest where F1: Into<Option<bool>>, F2: Into<Option<bool>> {
+    ListPluginsRequest {
+      include_installed: include_installed.into(),
+      include_available: include_available.into(),
+    }
+  }
+}
+
+impl TSerializable for ListPluginsRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ListPluginsRequest> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<bool> = None;
+    let mut f_2: Option<bool> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_bool()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_bool()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = ListPluginsRequest {
+      include_installed: f_1,
+      include_available: f_2,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ListPluginsRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(fld_var) = self.include_installed {
+      o_prot.write_field_begin(&TFieldIdentifier::new("includeInstalled", TType::Bool, 1))?;
+      o_prot.write_bool(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.include_available {
+      o_prot.write_field_begin(&TFieldIdentifier::new("includeAvailable", TType::Bool, 2))?;
+      o_prot.write_bool(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DownloadPluginRequest
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DownloadPluginRequest {
+  pub plugin_id: String,
+  pub version: Option<String>,
+}
+
+impl DownloadPluginRequest {
+  pub fn new<F2>(plugin_id: String, version: F2) -> DownloadPluginRequest where F2: Into<Option<String>> {
+    DownloadPluginRequest {
+      plugin_id,
+      version: version.into(),
+    }
+  }
+}
+
+impl TSerializable for DownloadPluginRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DownloadPluginRequest> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DownloadPluginRequest.plugin_id", &f_1)?;
+    let ret = DownloadPluginRequest {
+      plugin_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      version: f_2,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DownloadPluginRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_id)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.version {
+      o_prot.write_field_begin(&TFieldIdentifier::new("version", TType::String, 2))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DownloadPluginResponse
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DownloadPluginResponse {
+  pub plugin_id: String,
+  pub version: String,
+  pub success: bool,
+  pub installed_path: Option<String>,
+  pub error_message: Option<String>,
+}
+
+impl DownloadPluginResponse {
+  pub fn new<F4, F5>(plugin_id: String, version: String, success: bool, installed_path: F4, error_message: F5) -> DownloadPluginResponse where F4: Into<Option<String>>, F5: Into<Option<String>> {
+    DownloadPluginResponse {
+      plugin_id,
+      version,
+      success,
+      installed_path: installed_path.into(),
+      error_message: error_message.into(),
+    }
+  }
+}
+
+impl TSerializable for DownloadPluginResponse {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DownloadPluginResponse> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<bool> = None;
+    let mut f_4: Option<String> = None;
+    let mut f_5: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_bool()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DownloadPluginResponse.plugin_id", &f_1)?;
+    verify_required_field_exists("DownloadPluginResponse.version", &f_2)?;
+    verify_required_field_exists("DownloadPluginResponse.success", &f_3)?;
+    let ret = DownloadPluginResponse {
+      plugin_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      version: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      success: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      installed_path: f_4,
+      error_message: f_5,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DownloadPluginResponse");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("version", TType::String, 2))?;
+    o_prot.write_string(&self.version)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("success", TType::Bool, 3))?;
+    o_prot.write_bool(self.success)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.installed_path {
+      o_prot.write_field_begin(&TFieldIdentifier::new("installedPath", TType::String, 4))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error_message {
+      o_prot.write_field_begin(&TFieldIdentifier::new("errorMessage", TType::String, 5))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ListPluginsResponse
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ListPluginsResponse {
+  pub plugins: Vec<PluginInfo>,
+}
+
+impl ListPluginsResponse {
+  pub fn new(plugins: Vec<PluginInfo>) -> ListPluginsResponse {
+    ListPluginsResponse {
+      plugins,
+    }
+  }
+}
+
+impl TSerializable for ListPluginsResponse {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ListPluginsResponse> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<Vec<PluginInfo>> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<PluginInfo> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_11 = PluginInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_11);
+          }
+          i_prot.read_list_end()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ListPluginsResponse.plugins", &f_1)?;
+    let ret = ListPluginsResponse {
+      plugins: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ListPluginsResponse");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("plugins", TType::List, 1))?;
+    o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, self.plugins.len() as i32))?;
+    for e in &self.plugins {
+      e.write_to_out_protocol(o_prot)?;
+    }
+    o_prot.write_list_end()?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
 // BridgeStatus
 //
 
@@ -2874,8 +3615,8 @@ impl TSerializable for BridgeStatus {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_11 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_11);
+            let list_elem_12 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_12);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -2884,8 +3625,8 @@ impl TSerializable for BridgeStatus {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<ConnectionSummary> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_12 = ConnectionSummary::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_12);
+            let list_elem_13 = ConnectionSummary::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_13);
           }
           i_prot.read_list_end()?;
           f_5 = Some(val);
@@ -3314,9 +4055,9 @@ impl TSerializable for NoSqlConnectRequest {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_13 = i_prot.read_string()?;
-            let map_val_14 = i_prot.read_string()?;
-            val.insert(map_key_13, map_val_14);
+            let map_key_14 = i_prot.read_string()?;
+            let map_val_15 = i_prot.read_string()?;
+            val.insert(map_key_14, map_val_15);
           }
           i_prot.read_map_end()?;
           f_6 = Some(val);
@@ -3686,8 +4427,8 @@ impl TSerializable for DocumentResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Document> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_15 = Document::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_15);
+            let list_elem_16 = Document::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_16);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -3879,8 +4620,8 @@ impl TSerializable for InsertResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_16 = i_prot.read_string()?;
-            val.push(list_elem_16);
+            let list_elem_17 = i_prot.read_string()?;
+            val.push(list_elem_17);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -4238,8 +4979,8 @@ impl TSerializable for DocumentInsertRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_17 = i_prot.read_string()?;
-            val.push(list_elem_17);
+            let list_elem_18 = i_prot.read_string()?;
+            val.push(list_elem_18);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -4637,8 +5378,8 @@ impl TSerializable for ScanResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_18 = i_prot.read_string()?;
-            val.push(list_elem_18);
+            let list_elem_19 = i_prot.read_string()?;
+            val.push(list_elem_19);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -4889,8 +5630,8 @@ impl TSerializable for KeyValueDeleteRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_19 = i_prot.read_string()?;
-            val.push(list_elem_19);
+            let list_elem_20 = i_prot.read_string()?;
+            val.push(list_elem_20);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -5063,8 +5804,8 @@ impl TSerializable for GraphNode {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_20 = i_prot.read_string()?;
-            val.push(list_elem_20);
+            let list_elem_21 = i_prot.read_string()?;
+            val.push(list_elem_21);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -5253,8 +5994,8 @@ impl TSerializable for GraphResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_21 = i_prot.read_string()?;
-            val.push(list_elem_21);
+            let list_elem_22 = i_prot.read_string()?;
+            val.push(list_elem_22);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -5263,8 +6004,8 @@ impl TSerializable for GraphResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_22 = i_prot.read_string()?;
-            val.push(list_elem_22);
+            let list_elem_23 = i_prot.read_string()?;
+            val.push(list_elem_23);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -5575,8 +6316,8 @@ impl TSerializable for VectorMatch {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<OrderedFloat<f64>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_23 = OrderedFloat::from(i_prot.read_double()?);
-            val.push(list_elem_23);
+            let list_elem_24 = OrderedFloat::from(i_prot.read_double()?);
+            val.push(list_elem_24);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -5664,8 +6405,8 @@ impl TSerializable for VectorSearchResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<VectorMatch> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_24 = VectorMatch::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_24);
+            let list_elem_25 = VectorMatch::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_25);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -5759,8 +6500,8 @@ impl TSerializable for VectorInsertRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_25 = i_prot.read_string()?;
-            val.push(list_elem_25);
+            let list_elem_26 = i_prot.read_string()?;
+            val.push(list_elem_26);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -5770,13 +6511,13 @@ impl TSerializable for VectorInsertRequest {
           let mut val: Vec<Vec<OrderedFloat<f64>>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
             let list_ident = i_prot.read_list_begin()?;
-            let mut list_elem_26: Vec<OrderedFloat<f64>> = Vec::with_capacity(list_ident.size as usize);
+            let mut list_elem_27: Vec<OrderedFloat<f64>> = Vec::with_capacity(list_ident.size as usize);
             for _ in 0..list_ident.size {
-              let list_elem_27 = OrderedFloat::from(i_prot.read_double()?);
-              list_elem_26.push(list_elem_27);
+              let list_elem_28 = OrderedFloat::from(i_prot.read_double()?);
+              list_elem_27.push(list_elem_28);
             }
             i_prot.read_list_end()?;
-            val.push(list_elem_26);
+            val.push(list_elem_27);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -5785,8 +6526,8 @@ impl TSerializable for VectorInsertRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_28 = i_prot.read_string()?;
-            val.push(list_elem_28);
+            let list_elem_29 = i_prot.read_string()?;
+            val.push(list_elem_29);
           }
           i_prot.read_list_end()?;
           f_5 = Some(val);
@@ -5903,8 +6644,8 @@ impl TSerializable for VectorSearchRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<OrderedFloat<f64>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_29 = OrderedFloat::from(i_prot.read_double()?);
-            val.push(list_elem_29);
+            let list_elem_30 = OrderedFloat::from(i_prot.read_double()?);
+            val.push(list_elem_30);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -6030,8 +6771,8 @@ impl TSerializable for VectorHybridSearchRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<OrderedFloat<f64>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_30 = OrderedFloat::from(i_prot.read_double()?);
-            val.push(list_elem_30);
+            let list_elem_31 = OrderedFloat::from(i_prot.read_double()?);
+            val.push(list_elem_31);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -6040,9 +6781,9 @@ impl TSerializable for VectorHybridSearchRequest {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<i32, OrderedFloat<f64>> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_31 = i_prot.read_i32()?;
-            let map_val_32 = OrderedFloat::from(i_prot.read_double()?);
-            val.insert(map_key_31, map_val_32);
+            let map_key_32 = i_prot.read_i32()?;
+            let map_val_33 = OrderedFloat::from(i_prot.read_double()?);
+            val.insert(map_key_32, map_val_33);
           }
           i_prot.read_map_end()?;
           f_4 = Some(val);
@@ -6198,8 +6939,8 @@ impl TSerializable for DocumentAggregateRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_33 = i_prot.read_string()?;
-            val.push(list_elem_33);
+            let list_elem_34 = i_prot.read_string()?;
+            val.push(list_elem_34);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -6306,8 +7047,8 @@ impl TSerializable for MongoChangeStreamRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_34 = i_prot.read_string()?;
-            val.push(list_elem_34);
+            let list_elem_35 = i_prot.read_string()?;
+            val.push(list_elem_35);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -6534,8 +7275,8 @@ impl TSerializable for MongoChangeStreamResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoChangeEvent> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_35 = MongoChangeEvent::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_35);
+            let list_elem_36 = MongoChangeEvent::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_36);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -7513,8 +8254,8 @@ impl TSerializable for MongoGeoWithinRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoGeoPoint> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_36 = MongoGeoPoint::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_36);
+            let list_elem_37 = MongoGeoPoint::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_37);
           }
           i_prot.read_list_end()?;
           f_5 = Some(val);
@@ -8125,9 +8866,9 @@ impl TSerializable for RedisStreamEntry {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_37 = i_prot.read_string()?;
-            let map_val_38 = i_prot.read_string()?;
-            val.insert(map_key_37, map_val_38);
+            let map_key_38 = i_prot.read_string()?;
+            let map_val_39 = i_prot.read_string()?;
+            val.insert(map_key_38, map_val_39);
           }
           i_prot.read_map_end()?;
           f_3 = Some(val);
@@ -8399,9 +9140,9 @@ impl TSerializable for RedisStreamReadRequest {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_39 = i_prot.read_string()?;
-            let map_val_40 = i_prot.read_string()?;
-            val.insert(map_key_39, map_val_40);
+            let map_key_40 = i_prot.read_string()?;
+            let map_val_41 = i_prot.read_string()?;
+            val.insert(map_key_40, map_val_41);
           }
           i_prot.read_map_end()?;
           f_4 = Some(val);
@@ -8517,9 +9258,9 @@ impl TSerializable for RedisStreamGroupReadRequest {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_41 = i_prot.read_string()?;
-            let map_val_42 = i_prot.read_string()?;
-            val.insert(map_key_41, map_val_42);
+            let map_key_42 = i_prot.read_string()?;
+            let map_val_43 = i_prot.read_string()?;
+            val.insert(map_key_42, map_val_43);
           }
           i_prot.read_map_end()?;
           f_6 = Some(val);
@@ -8627,8 +9368,8 @@ impl TSerializable for RedisEvalRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_43 = i_prot.read_string()?;
-            val.push(list_elem_43);
+            let list_elem_44 = i_prot.read_string()?;
+            val.push(list_elem_44);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -8637,8 +9378,8 @@ impl TSerializable for RedisEvalRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_44 = i_prot.read_string()?;
-            val.push(list_elem_44);
+            let list_elem_45 = i_prot.read_string()?;
+            val.push(list_elem_45);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -8925,8 +9666,8 @@ impl TSerializable for Neo4jBatchResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_45 = i_prot.read_string()?;
-            val.push(list_elem_45);
+            let list_elem_46 = i_prot.read_string()?;
+            val.push(list_elem_46);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -9043,8 +9784,8 @@ impl TSerializable for Neo4jIndexInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_46 = i_prot.read_string()?;
-            val.push(list_elem_46);
+            let list_elem_47 = i_prot.read_string()?;
+            val.push(list_elem_47);
           }
           i_prot.read_list_end()?;
           f_5 = Some(val);
@@ -9053,8 +9794,8 @@ impl TSerializable for Neo4jIndexInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_47 = i_prot.read_string()?;
-            val.push(list_elem_47);
+            let list_elem_48 = i_prot.read_string()?;
+            val.push(list_elem_48);
           }
           i_prot.read_list_end()?;
           f_6 = Some(val);
@@ -9182,8 +9923,8 @@ impl TSerializable for Neo4jConstraintInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_48 = i_prot.read_string()?;
-            val.push(list_elem_48);
+            let list_elem_49 = i_prot.read_string()?;
+            val.push(list_elem_49);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -9192,8 +9933,8 @@ impl TSerializable for Neo4jConstraintInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_49 = i_prot.read_string()?;
-            val.push(list_elem_49);
+            let list_elem_50 = i_prot.read_string()?;
+            val.push(list_elem_50);
           }
           i_prot.read_list_end()?;
           f_5 = Some(val);
@@ -9295,8 +10036,8 @@ impl TSerializable for Neo4jServerInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_50 = i_prot.read_string()?;
-            val.push(list_elem_50);
+            let list_elem_51 = i_prot.read_string()?;
+            val.push(list_elem_51);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -9408,8 +10149,8 @@ impl TSerializable for Neo4jQueryPlan {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_51 = i_prot.read_string()?;
-            val.push(list_elem_51);
+            let list_elem_52 = i_prot.read_string()?;
+            val.push(list_elem_52);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -9418,8 +10159,8 @@ impl TSerializable for Neo4jQueryPlan {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Box<Neo4jQueryPlan>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_52 = Box::new(Neo4jQueryPlan::read_from_in_protocol(i_prot)?);
-            val.push(list_elem_52);
+            let list_elem_53 = Box::new(Neo4jQueryPlan::read_from_in_protocol(i_prot)?);
+            val.push(list_elem_53);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -10055,8 +10796,8 @@ impl TSerializable for MongoFieldInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Box<MongoFieldInfo>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_53 = Box::new(MongoFieldInfo::read_from_in_protocol(i_prot)?);
-            val.push(list_elem_53);
+            let list_elem_54 = Box::new(MongoFieldInfo::read_from_in_protocol(i_prot)?);
+            val.push(list_elem_54);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -10143,8 +10884,8 @@ impl TSerializable for MongoSchemaInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoFieldInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_54 = MongoFieldInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_54);
+            let list_elem_55 = MongoFieldInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_55);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -10277,8 +11018,8 @@ impl TSerializable for TursoDatabaseInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_55 = i_prot.read_string()?;
-            val.push(list_elem_55);
+            let list_elem_56 = i_prot.read_string()?;
+            val.push(list_elem_56);
           }
           i_prot.read_list_end()?;
           f_6 = Some(val);
@@ -10448,8 +11189,8 @@ impl TSerializable for TursoGroupInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_56 = i_prot.read_string()?;
-            val.push(list_elem_56);
+            let list_elem_57 = i_prot.read_string()?;
+            val.push(list_elem_57);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -11044,8 +11785,8 @@ impl TSerializable for ScyllaTableInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Box<ScyllaAttributeDefinition>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_57 = Box::new(ScyllaAttributeDefinition::read_from_in_protocol(i_prot)?);
-            val.push(list_elem_57);
+            let list_elem_58 = Box::new(ScyllaAttributeDefinition::read_from_in_protocol(i_prot)?);
+            val.push(list_elem_58);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -11054,8 +11795,8 @@ impl TSerializable for ScyllaTableInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Box<ScyllaKeySchemaElement>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_58 = Box::new(ScyllaKeySchemaElement::read_from_in_protocol(i_prot)?);
-            val.push(list_elem_58);
+            let list_elem_59 = Box::new(ScyllaKeySchemaElement::read_from_in_protocol(i_prot)?);
+            val.push(list_elem_59);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -12311,8 +13052,8 @@ impl ControlServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_59 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_59);
+            let list_elem_60 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_60);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -12368,6 +13109,8 @@ pub trait TDatabaseServiceSyncClient {
   fn start_download(&mut self, request: DownloadDependenciesRequest) -> thrift::Result<DownloadDependenciesResponse>;
   fn get_download_progress(&mut self, download_id: String) -> thrift::Result<DownloadProgress>;
   fn cancel_download(&mut self, download_id: String) -> thrift::Result<()>;
+  fn list_plugins(&mut self, request: ListPluginsRequest) -> thrift::Result<Vec<PluginInfo>>;
+  fn download_plugin(&mut self, request: DownloadPluginRequest) -> thrift::Result<DownloadPluginResponse>;
 }
 
 pub trait TDatabaseServiceSyncClientMarker {}
@@ -12853,6 +13596,60 @@ impl <C: TThriftClient + TDatabaseServiceSyncClientMarker> TDatabaseServiceSyncC
       result.ok_or()
     }
   }
+  fn list_plugins(&mut self, request: ListPluginsRequest) -> thrift::Result<Vec<PluginInfo>> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("listPlugins", TMessageType::Call, self.sequence_number());
+        let call_args = DatabaseServiceListPluginsArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("listPlugins", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = DatabaseServiceListPluginsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn download_plugin(&mut self, request: DownloadPluginRequest) -> thrift::Result<DownloadPluginResponse> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("downloadPlugin", TMessageType::Call, self.sequence_number());
+        let call_args = DatabaseServiceDownloadPluginArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("downloadPlugin", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = DatabaseServiceDownloadPluginResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
 }
 
 //
@@ -12877,6 +13674,8 @@ pub trait DatabaseServiceSyncHandler {
   fn handle_start_download(&self, request: DownloadDependenciesRequest) -> thrift::Result<DownloadDependenciesResponse>;
   fn handle_get_download_progress(&self, download_id: String) -> thrift::Result<DownloadProgress>;
   fn handle_cancel_download(&self, download_id: String) -> thrift::Result<()>;
+  fn handle_list_plugins(&self, request: ListPluginsRequest) -> thrift::Result<Vec<PluginInfo>>;
+  fn handle_download_plugin(&self, request: DownloadPluginRequest) -> thrift::Result<DownloadPluginResponse>;
 }
 
 pub struct DatabaseServiceSyncProcessor<H: DatabaseServiceSyncHandler> {
@@ -12939,6 +13738,12 @@ impl <H: DatabaseServiceSyncHandler> DatabaseServiceSyncProcessor<H> {
   }
   fn process_cancel_download(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TDatabaseServiceProcessFunctions::process_cancel_download(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_list_plugins(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TDatabaseServiceProcessFunctions::process_list_plugins(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_download_plugin(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TDatabaseServiceProcessFunctions::process_download_plugin(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
 }
 
@@ -13965,6 +14770,126 @@ impl TDatabaseServiceProcessFunctions {
       },
     }
   }
+  pub fn process_list_plugins<H: DatabaseServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = DatabaseServiceListPluginsArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_list_plugins(args.request) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("listPlugins", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = DatabaseServiceListPluginsResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = DatabaseServiceListPluginsResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("listPlugins", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("listPlugins", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("listPlugins", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("listPlugins", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_download_plugin<H: DatabaseServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = DatabaseServiceDownloadPluginArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_download_plugin(args.request) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("downloadPlugin", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = DatabaseServiceDownloadPluginResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = DatabaseServiceDownloadPluginResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("downloadPlugin", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("downloadPlugin", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("downloadPlugin", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("downloadPlugin", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
 }
 
 impl <H: DatabaseServiceSyncHandler> TProcessor for DatabaseServiceSyncProcessor<H> {
@@ -14021,6 +14946,12 @@ impl <H: DatabaseServiceSyncHandler> TProcessor for DatabaseServiceSyncProcessor
       },
       "cancelDownload" => {
         self.process_cancel_download(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "listPlugins" => {
+        self.process_list_plugins(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "downloadPlugin" => {
+        self.process_download_plugin(message_ident.sequence_number, i_prot, o_prot)
       },
       method => {
         Err(
@@ -15630,8 +16561,8 @@ impl DatabaseServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_60 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_60);
+            let list_elem_61 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_61);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -16019,6 +16950,266 @@ impl DatabaseServiceCancelDownloadResult {
   fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     let struct_ident = TStructIdentifier::new("DatabaseServiceCancelDownloadResult");
     o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceListPluginsArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceListPluginsArgs {
+  request: ListPluginsRequest,
+}
+
+impl DatabaseServiceListPluginsArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceListPluginsArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<ListPluginsRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = ListPluginsRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DatabaseServiceListPluginsArgs.request", &f_1)?;
+    let ret = DatabaseServiceListPluginsArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("listPlugins_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceListPluginsResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceListPluginsResult {
+  result_value: Option<Vec<PluginInfo>>,
+  error: Option<DBearException>,
+}
+
+impl DatabaseServiceListPluginsResult {
+  fn ok_or(self) -> thrift::Result<Vec<PluginInfo>> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for DatabaseServiceListPlugins"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceListPluginsResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<Vec<PluginInfo>> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<PluginInfo> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_62 = PluginInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_62);
+          }
+          i_prot.read_list_end()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = DatabaseServiceListPluginsResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DatabaseServiceListPluginsResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::List, 0))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, fld_var.len() as i32))?;
+      for e in fld_var {
+        e.write_to_out_protocol(o_prot)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceDownloadPluginArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceDownloadPluginArgs {
+  request: DownloadPluginRequest,
+}
+
+impl DatabaseServiceDownloadPluginArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceDownloadPluginArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DownloadPluginRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DownloadPluginRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DatabaseServiceDownloadPluginArgs.request", &f_1)?;
+    let ret = DatabaseServiceDownloadPluginArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("downloadPlugin_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceDownloadPluginResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceDownloadPluginResult {
+  result_value: Option<DownloadPluginResponse>,
+  error: Option<DBearException>,
+}
+
+impl DatabaseServiceDownloadPluginResult {
+  fn ok_or(self) -> thrift::Result<DownloadPluginResponse> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for DatabaseServiceDownloadPlugin"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceDownloadPluginResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<DownloadPluginResponse> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = DownloadPluginResponse::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = DatabaseServiceDownloadPluginResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DatabaseServiceDownloadPluginResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
     if let Some(ref fld_var) = self.error {
       o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
       fld_var.write_to_out_protocol(o_prot)?;
@@ -34371,8 +35562,8 @@ impl NoSqlServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<NoSqlDriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_61 = NoSqlDriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_61);
+            let list_elem_63 = NoSqlDriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_63);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -35110,8 +36301,8 @@ impl NoSqlServiceListDatabasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_62 = i_prot.read_string()?;
-            val.push(list_elem_62);
+            let list_elem_64 = i_prot.read_string()?;
+            val.push(list_elem_64);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -35256,8 +36447,8 @@ impl NoSqlServiceListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<CollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_63 = CollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_63);
+            let list_elem_65 = CollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_65);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -36789,8 +37980,8 @@ impl NoSqlServiceGraphListLabelsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_64 = i_prot.read_string()?;
-            val.push(list_elem_64);
+            let list_elem_66 = i_prot.read_string()?;
+            val.push(list_elem_66);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -36924,8 +38115,8 @@ impl NoSqlServiceGraphListRelationshipTypesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_65 = i_prot.read_string()?;
-            val.push(list_elem_65);
+            let list_elem_67 = i_prot.read_string()?;
+            val.push(list_elem_67);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -37059,8 +38250,8 @@ impl NoSqlServiceGraphListPropertyKeysResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_66 = i_prot.read_string()?;
-            val.push(list_elem_66);
+            let list_elem_68 = i_prot.read_string()?;
+            val.push(list_elem_68);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -37261,8 +38452,8 @@ impl NoSqlServiceGraphCreateNodeArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_67 = i_prot.read_string()?;
-            val.push(list_elem_67);
+            let list_elem_69 = i_prot.read_string()?;
+            val.push(list_elem_69);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -38713,8 +39904,8 @@ impl NoSqlServiceVectorListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<VectorCollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_68 = VectorCollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_68);
+            let list_elem_70 = VectorCollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_70);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -39892,8 +41083,8 @@ impl NoSqlServiceVectorDeleteArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_69 = i_prot.read_string()?;
-            val.push(list_elem_69);
+            let list_elem_71 = i_prot.read_string()?;
+            val.push(list_elem_71);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -40582,8 +41773,8 @@ impl NoSqlServiceMongoGridFsListResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoGridFsFileInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_70 = MongoGridFsFileInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_70);
+            let list_elem_72 = MongoGridFsFileInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_72);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -41699,8 +42890,8 @@ impl NoSqlServiceMongoListIndexesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoIndexInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_71 = MongoIndexInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_71);
+            let list_elem_73 = MongoIndexInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_73);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -42839,9 +44030,9 @@ impl NoSqlServiceRedisXaddArgs {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_72 = i_prot.read_string()?;
-            let map_val_73 = i_prot.read_string()?;
-            val.insert(map_key_72, map_val_73);
+            let map_key_74 = i_prot.read_string()?;
+            let map_val_75 = i_prot.read_string()?;
+            val.insert(map_key_74, map_val_75);
           }
           i_prot.read_map_end()?;
           f_3 = Some(val);
@@ -43096,8 +44287,8 @@ impl NoSqlServiceRedisXrangeResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_74 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_74);
+            let list_elem_76 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_76);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -43231,8 +44422,8 @@ impl NoSqlServiceRedisXreadResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_75 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_75);
+            let list_elem_77 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_77);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -43514,8 +44705,8 @@ impl NoSqlServiceRedisXreadGroupResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_76 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_76);
+            let list_elem_78 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_78);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -43601,8 +44792,8 @@ impl NoSqlServiceRedisXackArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_77 = i_prot.read_string()?;
-            val.push(list_elem_77);
+            let list_elem_79 = i_prot.read_string()?;
+            val.push(list_elem_79);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -44162,8 +45353,8 @@ impl NoSqlServiceRedisEvalshaArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_78 = i_prot.read_string()?;
-            val.push(list_elem_78);
+            let list_elem_80 = i_prot.read_string()?;
+            val.push(list_elem_80);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -44172,8 +45363,8 @@ impl NoSqlServiceRedisEvalshaArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_79 = i_prot.read_string()?;
-            val.push(list_elem_79);
+            let list_elem_81 = i_prot.read_string()?;
+            val.push(list_elem_81);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -44425,8 +45616,8 @@ impl NoSqlServiceRedisZrangeWithScoresResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisScoredValue> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_80 = RedisScoredValue::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_80);
+            let list_elem_82 = RedisScoredValue::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_82);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -44615,8 +45806,8 @@ impl NoSqlServiceRedisZrangeByScoreResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisScoredValue> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_81 = RedisScoredValue::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_81);
+            let list_elem_83 = RedisScoredValue::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_83);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -44696,8 +45887,8 @@ impl NoSqlServiceRedisPfaddArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_82 = i_prot.read_string()?;
-            val.push(list_elem_82);
+            let list_elem_84 = i_prot.read_string()?;
+            val.push(list_elem_84);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -44847,8 +46038,8 @@ impl NoSqlServiceRedisPfcountArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_83 = i_prot.read_string()?;
-            val.push(list_elem_83);
+            let list_elem_85 = i_prot.read_string()?;
+            val.push(list_elem_85);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -45222,8 +46413,8 @@ impl NoSqlServiceRedisGeosearchResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisGeoResult> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_84 = RedisGeoResult::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_84);
+            let list_elem_86 = RedisGeoResult::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_86);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -46093,8 +47284,8 @@ impl NoSqlServiceNeo4jExecuteBatchArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jBatchQuery> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_85 = Neo4jBatchQuery::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_85);
+            let list_elem_87 = Neo4jBatchQuery::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_87);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -46299,8 +47490,8 @@ impl NoSqlServiceNeo4jListDatabasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_86 = i_prot.read_string()?;
-            val.push(list_elem_86);
+            let list_elem_88 = i_prot.read_string()?;
+            val.push(list_elem_88);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -46664,8 +47855,8 @@ impl NoSqlServiceNeo4jListIndexesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jIndexInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_87 = Neo4jIndexInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_87);
+            let list_elem_89 = Neo4jIndexInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_89);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -46753,8 +47944,8 @@ impl NoSqlServiceNeo4jCreateIndexArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_88 = i_prot.read_string()?;
-            val.push(list_elem_88);
+            let list_elem_90 = i_prot.read_string()?;
+            val.push(list_elem_90);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -47072,8 +48263,8 @@ impl NoSqlServiceNeo4jListConstraintsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jConstraintInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_89 = Neo4jConstraintInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_89);
+            let list_elem_91 = Neo4jConstraintInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_91);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -47161,8 +48352,8 @@ impl NoSqlServiceNeo4jCreateConstraintArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_90 = i_prot.read_string()?;
-            val.push(list_elem_90);
+            let list_elem_92 = i_prot.read_string()?;
+            val.push(list_elem_92);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -47910,8 +49101,8 @@ impl NoSqlServiceMilvusListPartitionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_91 = i_prot.read_string()?;
-            val.push(list_elem_91);
+            let list_elem_93 = i_prot.read_string()?;
+            val.push(list_elem_93);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -48243,8 +49434,8 @@ impl NoSqlServiceMilvusLoadPartitionsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_92 = i_prot.read_string()?;
-            val.push(list_elem_92);
+            let list_elem_94 = i_prot.read_string()?;
+            val.push(list_elem_94);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -48379,8 +49570,8 @@ impl NoSqlServiceMilvusReleasePartitionsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_93 = i_prot.read_string()?;
-            val.push(list_elem_93);
+            let list_elem_95 = i_prot.read_string()?;
+            val.push(list_elem_95);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -48875,8 +50066,8 @@ impl NoSqlServiceMilvusFlushArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_94 = i_prot.read_string()?;
-            val.push(list_elem_94);
+            let list_elem_96 = i_prot.read_string()?;
+            val.push(list_elem_96);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -49014,8 +50205,8 @@ impl NoSqlServiceMilvusQueryArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_95 = i_prot.read_string()?;
-            val.push(list_elem_95);
+            let list_elem_97 = i_prot.read_string()?;
+            val.push(list_elem_97);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -49187,8 +50378,8 @@ impl NoSqlServiceMilvusGetByIdsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_96 = i_prot.read_string()?;
-            val.push(list_elem_96);
+            let list_elem_98 = i_prot.read_string()?;
+            val.push(list_elem_98);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -49197,8 +50388,8 @@ impl NoSqlServiceMilvusGetByIdsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_97 = i_prot.read_string()?;
-            val.push(list_elem_97);
+            let list_elem_99 = i_prot.read_string()?;
+            val.push(list_elem_99);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -49700,8 +50891,8 @@ impl NoSqlServiceMilvusListAliasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_98 = i_prot.read_string()?;
-            val.push(list_elem_98);
+            let list_elem_100 = i_prot.read_string()?;
+            val.push(list_elem_100);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -50469,8 +51660,8 @@ impl NoSqlServiceQdrantRecommendArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_99 = i_prot.read_string()?;
-            val.push(list_elem_99);
+            let list_elem_101 = i_prot.read_string()?;
+            val.push(list_elem_101);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -50479,8 +51670,8 @@ impl NoSqlServiceQdrantRecommendArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_100 = i_prot.read_string()?;
-            val.push(list_elem_100);
+            let list_elem_102 = i_prot.read_string()?;
+            val.push(list_elem_102);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -50855,8 +52046,8 @@ impl NoSqlServiceQdrantListSnapshotsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<QdrantSnapshotInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_101 = QdrantSnapshotInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_101);
+            let list_elem_103 = QdrantSnapshotInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_103);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -51213,8 +52404,8 @@ impl NoSqlServiceQdrantGetPointsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_102 = i_prot.read_string()?;
-            val.push(list_elem_102);
+            let list_elem_104 = i_prot.read_string()?;
+            val.push(list_elem_104);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -51384,8 +52575,8 @@ impl NoSqlServiceCassandraExecuteBatchArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_103 = i_prot.read_string()?;
-            val.push(list_elem_103);
+            let list_elem_105 = i_prot.read_string()?;
+            val.push(list_elem_105);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -53094,8 +54285,8 @@ impl NoSqlServiceCassandraListNodesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<CassandraNodeInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_104 = CassandraNodeInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_104);
+            let list_elem_106 = CassandraNodeInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_106);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -53229,8 +54420,8 @@ impl NoSqlServiceTursoListDatabasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<TursoDatabaseInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_105 = TursoDatabaseInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_105);
+            let list_elem_107 = TursoDatabaseInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_107);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -53773,8 +54964,8 @@ impl NoSqlServiceTursoListGroupsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<TursoGroupInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_106 = TursoGroupInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_106);
+            let list_elem_108 = TursoGroupInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_108);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -53860,8 +55051,8 @@ impl NoSqlServiceTursoCreateGroupArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_107 = i_prot.read_string()?;
-            val.push(list_elem_107);
+            let list_elem_109 = i_prot.read_string()?;
+            val.push(list_elem_109);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -54191,8 +55382,8 @@ impl NoSqlServiceTursoListLocationsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<TursoLocationInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_108 = TursoLocationInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_108);
+            let list_elem_110 = TursoLocationInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_110);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -54337,8 +55528,8 @@ impl NoSqlServiceTursoListReplicasResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<TursoReplicaInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_109 = TursoReplicaInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_109);
+            let list_elem_111 = TursoReplicaInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_111);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -54903,8 +56094,8 @@ impl NoSqlServiceTursoListBranchesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<TursoBranchInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_110 = TursoBranchInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_110);
+            let list_elem_112 = TursoBranchInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_112);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -55698,8 +56889,8 @@ impl NoSqlServiceScyllaListTablesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_111 = i_prot.read_string()?;
-            val.push(list_elem_111);
+            let list_elem_113 = i_prot.read_string()?;
+            val.push(list_elem_113);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -55919,8 +57110,8 @@ impl NoSqlServiceScyllaCreateTableArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<ScyllaAttributeDefinition> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_112 = ScyllaAttributeDefinition::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_112);
+            let list_elem_114 = ScyllaAttributeDefinition::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_114);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -55929,8 +57120,8 @@ impl NoSqlServiceScyllaCreateTableArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<ScyllaKeySchemaElement> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_113 = ScyllaKeySchemaElement::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_113);
+            let list_elem_115 = ScyllaKeySchemaElement::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_115);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -57410,8 +58601,8 @@ impl NoSqlServiceDatastaxListNamespacesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_114 = i_prot.read_string()?;
-            val.push(list_elem_114);
+            let list_elem_116 = i_prot.read_string()?;
+            val.push(list_elem_116);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -57786,8 +58977,8 @@ impl NoSqlServiceDatastaxListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DataStaxCollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_115 = DataStaxCollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_115);
+            let list_elem_117 = DataStaxCollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_117);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);

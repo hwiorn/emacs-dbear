@@ -601,13 +601,13 @@ public class VectorMatch implements org.apache.thrift.TBase<VectorMatch, VectorM
           case 3: // VECTOR
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list172 = iprot.readListBegin();
-                struct.vector = new java.util.ArrayList<java.lang.Double>(_list172.size);
-                double _elem173;
-                for (int _i174 = 0; _i174 < _list172.size; ++_i174)
+                org.apache.thrift.protocol.TList _list180 = iprot.readListBegin();
+                struct.vector = new java.util.ArrayList<java.lang.Double>(_list180.size);
+                double _elem181;
+                for (int _i182 = 0; _i182 < _list180.size; ++_i182)
                 {
-                  _elem173 = iprot.readDouble();
-                  struct.vector.add(_elem173);
+                  _elem181 = iprot.readDouble();
+                  struct.vector.add(_elem181);
                 }
                 iprot.readListEnd();
               }
@@ -656,9 +656,9 @@ public class VectorMatch implements org.apache.thrift.TBase<VectorMatch, VectorM
           oprot.writeFieldBegin(VECTOR_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.DOUBLE, struct.vector.size()));
-            for (double _iter175 : struct.vector)
+            for (double _iter183 : struct.vector)
             {
-              oprot.writeDouble(_iter175);
+              oprot.writeDouble(_iter183);
             }
             oprot.writeListEnd();
           }
@@ -699,9 +699,9 @@ public class VectorMatch implements org.apache.thrift.TBase<VectorMatch, VectorM
       if (struct.isSetVector()) {
         {
           oprot.writeI32(struct.vector.size());
-          for (double _iter176 : struct.vector)
+          for (double _iter184 : struct.vector)
           {
-            oprot.writeDouble(_iter176);
+            oprot.writeDouble(_iter184);
           }
         }
       }
@@ -719,13 +719,13 @@ public class VectorMatch implements org.apache.thrift.TBase<VectorMatch, VectorM
       java.util.BitSet incoming = iprot.readBitSet(1);
       if (incoming.get(0)) {
         {
-          org.apache.thrift.protocol.TList _list177 = iprot.readListBegin(org.apache.thrift.protocol.TType.DOUBLE);
-          struct.vector = new java.util.ArrayList<java.lang.Double>(_list177.size);
-          double _elem178;
-          for (int _i179 = 0; _i179 < _list177.size; ++_i179)
+          org.apache.thrift.protocol.TList _list185 = iprot.readListBegin(org.apache.thrift.protocol.TType.DOUBLE);
+          struct.vector = new java.util.ArrayList<java.lang.Double>(_list185.size);
+          double _elem186;
+          for (int _i187 = 0; _i187 < _list185.size; ++_i187)
           {
-            _elem178 = iprot.readDouble();
-            struct.vector.add(_elem178);
+            _elem186 = iprot.readDouble();
+            struct.vector.add(_elem186);
           }
         }
         struct.setVectorIsSet(true);

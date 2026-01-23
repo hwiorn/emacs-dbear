@@ -712,14 +712,14 @@ public class MongoGeoWithinRequest implements org.apache.thrift.TBase<MongoGeoWi
           case 5: // POLYGON
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list270 = iprot.readListBegin();
-                struct.polygon = new java.util.ArrayList<MongoGeoPoint>(_list270.size);
-                @org.apache.thrift.annotation.Nullable MongoGeoPoint _elem271;
-                for (int _i272 = 0; _i272 < _list270.size; ++_i272)
+                org.apache.thrift.protocol.TList _list278 = iprot.readListBegin();
+                struct.polygon = new java.util.ArrayList<MongoGeoPoint>(_list278.size);
+                @org.apache.thrift.annotation.Nullable MongoGeoPoint _elem279;
+                for (int _i280 = 0; _i280 < _list278.size; ++_i280)
                 {
-                  _elem271 = new MongoGeoPoint();
-                  _elem271.read(iprot);
-                  struct.polygon.add(_elem271);
+                  _elem279 = new MongoGeoPoint();
+                  _elem279.read(iprot);
+                  struct.polygon.add(_elem279);
                 }
                 iprot.readListEnd();
               }
@@ -768,9 +768,9 @@ public class MongoGeoWithinRequest implements org.apache.thrift.TBase<MongoGeoWi
         oprot.writeFieldBegin(POLYGON_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.polygon.size()));
-          for (MongoGeoPoint _iter273 : struct.polygon)
+          for (MongoGeoPoint _iter281 : struct.polygon)
           {
-            _iter273.write(oprot);
+            _iter281.write(oprot);
           }
           oprot.writeListEnd();
         }
@@ -800,9 +800,9 @@ public class MongoGeoWithinRequest implements org.apache.thrift.TBase<MongoGeoWi
       oprot.writeString(struct.field);
       {
         oprot.writeI32(struct.polygon.size());
-        for (MongoGeoPoint _iter274 : struct.polygon)
+        for (MongoGeoPoint _iter282 : struct.polygon)
         {
-          _iter274.write(oprot);
+          _iter282.write(oprot);
         }
       }
     }
@@ -819,14 +819,14 @@ public class MongoGeoWithinRequest implements org.apache.thrift.TBase<MongoGeoWi
       struct.field = iprot.readString();
       struct.setFieldIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list275 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-        struct.polygon = new java.util.ArrayList<MongoGeoPoint>(_list275.size);
-        @org.apache.thrift.annotation.Nullable MongoGeoPoint _elem276;
-        for (int _i277 = 0; _i277 < _list275.size; ++_i277)
+        org.apache.thrift.protocol.TList _list283 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+        struct.polygon = new java.util.ArrayList<MongoGeoPoint>(_list283.size);
+        @org.apache.thrift.annotation.Nullable MongoGeoPoint _elem284;
+        for (int _i285 = 0; _i285 < _list283.size; ++_i285)
         {
-          _elem276 = new MongoGeoPoint();
-          _elem276.read(iprot);
-          struct.polygon.add(_elem276);
+          _elem284 = new MongoGeoPoint();
+          _elem284.read(iprot);
+          struct.polygon.add(_elem284);
         }
       }
       struct.setPolygonIsSet(true);

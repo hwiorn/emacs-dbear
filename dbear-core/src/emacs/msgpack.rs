@@ -103,6 +103,18 @@ pub enum Request {
     #[serde(rename = "download_driver")]
     DownloadDriver { driver_id: String },
 
+    // Plugin management
+    #[serde(rename = "list_plugins")]
+    ListPlugins {
+        include_installed: Option<bool>,
+        include_available: Option<bool>,
+    },
+    #[serde(rename = "download_plugin")]
+    DownloadPlugin {
+        plugin_id: String,
+        version: Option<String>,
+    },
+
     // System
     #[serde(rename = "ping")]
     Ping,
@@ -1091,6 +1103,95 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                             "available": info.available,
                             "default_port": info.default_port,
                             "url_template": info.url_template,
+                        }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "DOWNLOAD_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::ListPlugins {
+            include_installed,
+            include_available,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge
+                    .list_plugins(
+                        include_installed.unwrap_or(true),
+                        include_available.unwrap_or(true),
+                    )
+                    .await
+                {
+                    Ok(response) => {
+                        let plugins: Vec<serde_json::Value> = response
+                            .plugins
+                            .iter()
+                            .map(|p| {
+                                serde_json::json!({
+                                    "plugin_id": p.plugin_id,
+                                    "name": p.name,
+                                    "version": p.version,
+                                    "installed": p.installed,
+                                    "description": p.description,
+                                    "download_url": p.download_url,
+                                    "file_size": p.file_size,
+                                })
+                            })
+                            .collect();
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({ "plugins": plugins }),
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "PLUGIN_LIST_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::DownloadPlugin { plugin_id, version } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge
+                    .download_plugin(&plugin_id, version.as_deref())
+                    .await
+                {
+                    Ok(response) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({
+                            "plugin_id": response.plugin_id,
+                            "version": response.version,
+                            "success": response.success,
+                            "installed_path": response.installed_path,
+                            "error_message": response.error_message,
                         }),
                     },
                     Err(e) => Response::Error {

@@ -1016,13 +1016,13 @@ public class VectorHybridSearchRequest implements org.apache.thrift.TBase<Vector
           case 3: // DENSE_VECTOR
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list228 = iprot.readListBegin();
-                struct.denseVector = new java.util.ArrayList<java.lang.Double>(_list228.size);
-                double _elem229;
-                for (int _i230 = 0; _i230 < _list228.size; ++_i230)
+                org.apache.thrift.protocol.TList _list236 = iprot.readListBegin();
+                struct.denseVector = new java.util.ArrayList<java.lang.Double>(_list236.size);
+                double _elem237;
+                for (int _i238 = 0; _i238 < _list236.size; ++_i238)
                 {
-                  _elem229 = iprot.readDouble();
-                  struct.denseVector.add(_elem229);
+                  _elem237 = iprot.readDouble();
+                  struct.denseVector.add(_elem237);
                 }
                 iprot.readListEnd();
               }
@@ -1034,15 +1034,15 @@ public class VectorHybridSearchRequest implements org.apache.thrift.TBase<Vector
           case 4: // SPARSE_VECTOR
             if (schemeField.type == org.apache.thrift.protocol.TType.MAP) {
               {
-                org.apache.thrift.protocol.TMap _map231 = iprot.readMapBegin();
-                struct.sparseVector = new java.util.HashMap<java.lang.Integer,java.lang.Double>(2*_map231.size);
-                int _key232;
-                double _val233;
-                for (int _i234 = 0; _i234 < _map231.size; ++_i234)
+                org.apache.thrift.protocol.TMap _map239 = iprot.readMapBegin();
+                struct.sparseVector = new java.util.HashMap<java.lang.Integer,java.lang.Double>(2*_map239.size);
+                int _key240;
+                double _val241;
+                for (int _i242 = 0; _i242 < _map239.size; ++_i242)
                 {
-                  _key232 = iprot.readI32();
-                  _val233 = iprot.readDouble();
-                  struct.sparseVector.put(_key232, _val233);
+                  _key240 = iprot.readI32();
+                  _val241 = iprot.readDouble();
+                  struct.sparseVector.put(_key240, _val241);
                 }
                 iprot.readMapEnd();
               }
@@ -1124,9 +1124,9 @@ public class VectorHybridSearchRequest implements org.apache.thrift.TBase<Vector
         oprot.writeFieldBegin(DENSE_VECTOR_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.DOUBLE, struct.denseVector.size()));
-          for (double _iter235 : struct.denseVector)
+          for (double _iter243 : struct.denseVector)
           {
-            oprot.writeDouble(_iter235);
+            oprot.writeDouble(_iter243);
           }
           oprot.writeListEnd();
         }
@@ -1137,10 +1137,10 @@ public class VectorHybridSearchRequest implements org.apache.thrift.TBase<Vector
           oprot.writeFieldBegin(SPARSE_VECTOR_FIELD_DESC);
           {
             oprot.writeMapBegin(new org.apache.thrift.protocol.TMap(org.apache.thrift.protocol.TType.I32, org.apache.thrift.protocol.TType.DOUBLE, struct.sparseVector.size()));
-            for (java.util.Map.Entry<java.lang.Integer, java.lang.Double> _iter236 : struct.sparseVector.entrySet())
+            for (java.util.Map.Entry<java.lang.Integer, java.lang.Double> _iter244 : struct.sparseVector.entrySet())
             {
-              oprot.writeI32(_iter236.getKey());
-              oprot.writeDouble(_iter236.getValue());
+              oprot.writeI32(_iter244.getKey());
+              oprot.writeDouble(_iter244.getValue());
             }
             oprot.writeMapEnd();
           }
@@ -1196,9 +1196,9 @@ public class VectorHybridSearchRequest implements org.apache.thrift.TBase<Vector
       oprot.writeString(struct.collection);
       {
         oprot.writeI32(struct.denseVector.size());
-        for (double _iter237 : struct.denseVector)
+        for (double _iter245 : struct.denseVector)
         {
-          oprot.writeDouble(_iter237);
+          oprot.writeDouble(_iter245);
         }
       }
       oprot.writeI32(struct.topK);
@@ -1222,10 +1222,10 @@ public class VectorHybridSearchRequest implements org.apache.thrift.TBase<Vector
       if (struct.isSetSparseVector()) {
         {
           oprot.writeI32(struct.sparseVector.size());
-          for (java.util.Map.Entry<java.lang.Integer, java.lang.Double> _iter238 : struct.sparseVector.entrySet())
+          for (java.util.Map.Entry<java.lang.Integer, java.lang.Double> _iter246 : struct.sparseVector.entrySet())
           {
-            oprot.writeI32(_iter238.getKey());
-            oprot.writeDouble(_iter238.getValue());
+            oprot.writeI32(_iter246.getKey());
+            oprot.writeDouble(_iter246.getValue());
           }
         }
       }
@@ -1251,13 +1251,13 @@ public class VectorHybridSearchRequest implements org.apache.thrift.TBase<Vector
       struct.collection = iprot.readString();
       struct.setCollectionIsSet(true);
       {
-        org.apache.thrift.protocol.TList _list239 = iprot.readListBegin(org.apache.thrift.protocol.TType.DOUBLE);
-        struct.denseVector = new java.util.ArrayList<java.lang.Double>(_list239.size);
-        double _elem240;
-        for (int _i241 = 0; _i241 < _list239.size; ++_i241)
+        org.apache.thrift.protocol.TList _list247 = iprot.readListBegin(org.apache.thrift.protocol.TType.DOUBLE);
+        struct.denseVector = new java.util.ArrayList<java.lang.Double>(_list247.size);
+        double _elem248;
+        for (int _i249 = 0; _i249 < _list247.size; ++_i249)
         {
-          _elem240 = iprot.readDouble();
-          struct.denseVector.add(_elem240);
+          _elem248 = iprot.readDouble();
+          struct.denseVector.add(_elem248);
         }
       }
       struct.setDenseVectorIsSet(true);
@@ -1266,15 +1266,15 @@ public class VectorHybridSearchRequest implements org.apache.thrift.TBase<Vector
       java.util.BitSet incoming = iprot.readBitSet(5);
       if (incoming.get(0)) {
         {
-          org.apache.thrift.protocol.TMap _map242 = iprot.readMapBegin(org.apache.thrift.protocol.TType.I32, org.apache.thrift.protocol.TType.DOUBLE); 
-          struct.sparseVector = new java.util.HashMap<java.lang.Integer,java.lang.Double>(2*_map242.size);
-          int _key243;
-          double _val244;
-          for (int _i245 = 0; _i245 < _map242.size; ++_i245)
+          org.apache.thrift.protocol.TMap _map250 = iprot.readMapBegin(org.apache.thrift.protocol.TType.I32, org.apache.thrift.protocol.TType.DOUBLE); 
+          struct.sparseVector = new java.util.HashMap<java.lang.Integer,java.lang.Double>(2*_map250.size);
+          int _key251;
+          double _val252;
+          for (int _i253 = 0; _i253 < _map250.size; ++_i253)
           {
-            _key243 = iprot.readI32();
-            _val244 = iprot.readDouble();
-            struct.sparseVector.put(_key243, _val244);
+            _key251 = iprot.readI32();
+            _val252 = iprot.readDouble();
+            struct.sparseVector.put(_key251, _val252);
           }
         }
         struct.setSparseVectorIsSet(true);

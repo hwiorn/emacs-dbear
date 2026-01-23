@@ -7,6 +7,7 @@ import org.dbear.driver.DriverDescriptor;
 import org.dbear.driver.MavenDownloader;
 import org.dbear.driver.ParallelMavenDownloader;
 import org.dbear.ipc.ThriftTransport;
+import org.dbear.plugin.PluginDownloader;
 import org.dbear.thrift.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,12 +25,15 @@ public class ThriftRequestHandler {
 
     private final ConnectionRegistry connectionRegistry;
     private final ParallelMavenDownloader parallelDownloader;
+    private final PluginDownloader pluginDownloader;
     private final Map<String, Consumer<DownloadProgress>> progressCallbacks = new ConcurrentHashMap<>();
 
     public ThriftRequestHandler(ConnectionRegistry connectionRegistry) {
         this.connectionRegistry = connectionRegistry;
         Path downloadDir = Paths.get(System.getProperty("user.home"), ".dbear", "drivers");
+        Path pluginDir = Paths.get(System.getProperty("user.home"), ".dbear", "plugins");
         this.parallelDownloader = new ParallelMavenDownloader(downloadDir);
+        this.pluginDownloader = new PluginDownloader(pluginDir);
     }
     
     public void setProgressCallback(String downloadId, Consumer<DownloadProgress> callback) {
@@ -807,5 +811,48 @@ public class ThriftRequestHandler {
     public void handleCancelDownload(String downloadId) {
         parallelDownloader.cancel(downloadId);
         progressCallbacks.remove(downloadId);
+    }
+    
+    public List<PluginInfo> handleListPlugins(ListPluginsRequest request) throws DBearException {
+        try {
+            boolean includeInstalled = request.isSetIncludeInstalled() ? request.isIncludeInstalled() : true;
+            boolean includeAvailable = request.isSetIncludeAvailable() ? request.isIncludeAvailable() : true;
+            
+            List<PluginDownloader.PluginInfo> plugins = pluginDownloader.listPlugins(includeInstalled, includeAvailable);
+            
+            List<PluginInfo> result = new ArrayList<>();
+            for (PluginDownloader.PluginInfo p : plugins) {
+                PluginInfo info = new PluginInfo();
+                info.setPluginId(p.pluginId());
+                info.setName(p.name());
+                info.setVersion(p.version());
+                info.setInstalled(p.installed());
+                if (p.description() != null) info.setDescription(p.description());
+                if (p.downloadUrl() != null) info.setDownloadUrl(p.downloadUrl());
+                info.setFileSize(p.fileSize());
+                result.add(info);
+            }
+            return result;
+        } catch (Exception e) {
+            throw createException("PLUGIN_LIST_ERROR", "Failed to list plugins: " + e.getMessage(), null);
+        }
+    }
+    
+    public DownloadPluginResponse handleDownloadPlugin(DownloadPluginRequest request) throws DBearException {
+        String pluginId = request.getPluginId();
+        String version = request.isSetVersion() ? request.getVersion() : null;
+        
+        log.info("Downloading plugin: {} (version: {})", pluginId, version != null ? version : "latest");
+        
+        PluginDownloader.DownloadResult result = pluginDownloader.downloadPlugin(pluginId, version);
+        
+        DownloadPluginResponse response = new DownloadPluginResponse();
+        response.setPluginId(result.pluginId());
+        response.setVersion(result.version() != null ? result.version() : "");
+        response.setSuccess(result.success());
+        if (result.installedPath() != null) response.setInstalledPath(result.installedPath());
+        if (result.errorMessage() != null) response.setErrorMessage(result.errorMessage());
+        
+        return response;
     }
 }

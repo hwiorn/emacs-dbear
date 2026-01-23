@@ -739,6 +739,63 @@ PROPERTIES is an alist of additional connection properties."
    :callback callback
    :error-callback error-callback))
 
+;;; Plugin Management
+
+(cl-defun dbear-core-list-plugins (&key include-installed include-available callback error-callback)
+  "List available plugins from GitHub Releases.
+INCLUDE-INSTALLED if non-nil includes locally installed plugins.
+INCLUDE-AVAILABLE if non-nil includes plugins available for download."
+  (dbear-core-request
+   "list_plugins"
+   `((include_installed . ,(if include-installed t :false))
+     (include_available . ,(if include-available t :false)))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-download-plugin (plugin-id &key version callback error-callback)
+  "Download and install PLUGIN-ID from GitHub Releases.
+VERSION if specified downloads that specific version, otherwise latest."
+  (dbear-core-request
+   "download_plugin"
+   (delq nil `((plugin_id . ,plugin-id)
+               ,(when version `(version . ,version))))
+   :callback callback
+   :error-callback error-callback))
+
+(defun dbear-core-list-plugins-sync ()
+  "List plugins synchronously."
+  (interactive)
+  (let ((response (dbear-core-request "list_plugins"
+                                      '((include_installed . t)
+                                        (include_available . t))
+                                      :sync t)))
+    (if (equal (alist-get 'type response) "success")
+        (let* ((data (alist-get 'data response))
+               (plugins (alist-get 'plugins data)))
+          (message "Found %d plugins" (length plugins))
+          plugins)
+      (message "Failed to list plugins: %s" response)
+      nil)))
+
+(defun dbear-core-download-plugin-sync (plugin-id)
+  "Download PLUGIN-ID synchronously."
+  (interactive "sPlugin ID: ")
+  (message "Downloading plugin %s..." plugin-id)
+  (let ((response (dbear-core-request "download_plugin"
+                                      `((plugin_id . ,plugin-id))
+                                      :sync t)))
+    (if (equal (alist-get 'type response) "success")
+        (let* ((data (alist-get 'data response))
+               (success (alist-get 'success data))
+               (path (alist-get 'installed_path data))
+               (error-msg (alist-get 'error_message data)))
+          (if success
+              (message "Plugin %s downloaded to %s" plugin-id path)
+            (message "Failed to download plugin: %s" error-msg))
+          data)
+      (message "Failed to download plugin: %s" response)
+      nil)))
+
 ;;; Bridge Management
 
 (cl-defun dbear-core-restart-bridge (&key callback error-callback)

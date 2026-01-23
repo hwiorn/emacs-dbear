@@ -502,13 +502,13 @@ public class ScanResult implements org.apache.thrift.TBase<ScanResult, ScanResul
           case 1: // KEYS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list132 = iprot.readListBegin();
-                struct.keys = new java.util.ArrayList<java.lang.String>(_list132.size);
-                @org.apache.thrift.annotation.Nullable java.lang.String _elem133;
-                for (int _i134 = 0; _i134 < _list132.size; ++_i134)
+                org.apache.thrift.protocol.TList _list140 = iprot.readListBegin();
+                struct.keys = new java.util.ArrayList<java.lang.String>(_list140.size);
+                @org.apache.thrift.annotation.Nullable java.lang.String _elem141;
+                for (int _i142 = 0; _i142 < _list140.size; ++_i142)
                 {
-                  _elem133 = iprot.readString();
-                  struct.keys.add(_elem133);
+                  _elem141 = iprot.readString();
+                  struct.keys.add(_elem141);
                 }
                 iprot.readListEnd();
               }
@@ -556,9 +556,9 @@ public class ScanResult implements org.apache.thrift.TBase<ScanResult, ScanResul
         oprot.writeFieldBegin(KEYS_FIELD_DESC);
         {
           oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.keys.size()));
-          for (java.lang.String _iter135 : struct.keys)
+          for (java.lang.String _iter143 : struct.keys)
           {
-            oprot.writeString(_iter135);
+            oprot.writeString(_iter143);
           }
           oprot.writeListEnd();
         }
@@ -592,9 +592,9 @@ public class ScanResult implements org.apache.thrift.TBase<ScanResult, ScanResul
       org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
         oprot.writeI32(struct.keys.size());
-        for (java.lang.String _iter136 : struct.keys)
+        for (java.lang.String _iter144 : struct.keys)
         {
-          oprot.writeString(_iter136);
+          oprot.writeString(_iter144);
         }
       }
       oprot.writeString(struct.cursor);
@@ -605,13 +605,13 @@ public class ScanResult implements org.apache.thrift.TBase<ScanResult, ScanResul
     public void read(org.apache.thrift.protocol.TProtocol prot, ScanResult struct) throws org.apache.thrift.TException {
       org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
       {
-        org.apache.thrift.protocol.TList _list137 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-        struct.keys = new java.util.ArrayList<java.lang.String>(_list137.size);
-        @org.apache.thrift.annotation.Nullable java.lang.String _elem138;
-        for (int _i139 = 0; _i139 < _list137.size; ++_i139)
+        org.apache.thrift.protocol.TList _list145 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+        struct.keys = new java.util.ArrayList<java.lang.String>(_list145.size);
+        @org.apache.thrift.annotation.Nullable java.lang.String _elem146;
+        for (int _i147 = 0; _i147 < _list145.size; ++_i147)
         {
-          _elem138 = iprot.readString();
-          struct.keys.add(_elem138);
+          _elem146 = iprot.readString();
+          struct.keys.add(_elem146);
         }
       }
       struct.setKeysIsSet(true);

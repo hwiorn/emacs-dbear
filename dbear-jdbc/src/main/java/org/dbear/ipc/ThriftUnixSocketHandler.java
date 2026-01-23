@@ -133,6 +133,8 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 11 -> handleDownloadDriver(thriftBytes);
                 case 12 -> handleListDrivers(thriftBytes);
                 case 13 -> handleGetMetadata(thriftBytes);
+                case 14 -> handleListPlugins(thriftBytes);
+                case 15 -> handleDownloadPlugin(thriftBytes);
                 // NoSQL operations (100-199)
                 case 100 -> handleNoSqlConnect(thriftBytes);
                 case 101 -> handleNoSqlDisconnect(thriftBytes);
@@ -327,6 +329,34 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         } catch (Exception e) {
             log.error("GetMetadata error", e);
             return wrapError(ThriftTransport.serialize(ThriftTransport.createError("METADATA_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleListPlugins(byte[] requestBytes) throws TException {
+        ListPluginsRequest request = ThriftTransport.deserialize(requestBytes, ListPluginsRequest.class);
+        try {
+            List<PluginInfo> plugins = requestHandler.handleListPlugins(request);
+            ListPluginsResponse response = new ListPluginsResponse();
+            response.setPlugins(plugins);
+            return wrapSuccess(ThriftTransport.serialize(response));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("ListPlugins error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("PLUGIN_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleDownloadPlugin(byte[] requestBytes) throws TException {
+        DownloadPluginRequest request = ThriftTransport.deserialize(requestBytes, DownloadPluginRequest.class);
+        try {
+            DownloadPluginResponse response = requestHandler.handleDownloadPlugin(request);
+            return wrapSuccess(ThriftTransport.serialize(response));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("DownloadPlugin error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("DOWNLOAD_ERROR", e.getMessage(), null)));
         }
     }
 

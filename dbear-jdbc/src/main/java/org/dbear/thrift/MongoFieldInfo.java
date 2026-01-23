@@ -612,14 +612,14 @@ public class MongoFieldInfo implements org.apache.thrift.TBase<MongoFieldInfo, M
           case 4: // NESTED_FIELDS
             if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
               {
-                org.apache.thrift.protocol.TList _list388 = iprot.readListBegin();
-                struct.nestedFields = new java.util.ArrayList<MongoFieldInfo>(_list388.size);
-                @org.apache.thrift.annotation.Nullable MongoFieldInfo _elem389;
-                for (int _i390 = 0; _i390 < _list388.size; ++_i390)
+                org.apache.thrift.protocol.TList _list396 = iprot.readListBegin();
+                struct.nestedFields = new java.util.ArrayList<MongoFieldInfo>(_list396.size);
+                @org.apache.thrift.annotation.Nullable MongoFieldInfo _elem397;
+                for (int _i398 = 0; _i398 < _list396.size; ++_i398)
                 {
-                  _elem389 = new MongoFieldInfo();
-                  _elem389.read(iprot);
-                  struct.nestedFields.add(_elem389);
+                  _elem397 = new MongoFieldInfo();
+                  _elem397.read(iprot);
+                  struct.nestedFields.add(_elem397);
                 }
                 iprot.readListEnd();
               }
@@ -665,9 +665,9 @@ public class MongoFieldInfo implements org.apache.thrift.TBase<MongoFieldInfo, M
           oprot.writeFieldBegin(NESTED_FIELDS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.nestedFields.size()));
-            for (MongoFieldInfo _iter391 : struct.nestedFields)
+            for (MongoFieldInfo _iter399 : struct.nestedFields)
             {
-              _iter391.write(oprot);
+              _iter399.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -703,9 +703,9 @@ public class MongoFieldInfo implements org.apache.thrift.TBase<MongoFieldInfo, M
       if (struct.isSetNestedFields()) {
         {
           oprot.writeI32(struct.nestedFields.size());
-          for (MongoFieldInfo _iter392 : struct.nestedFields)
+          for (MongoFieldInfo _iter400 : struct.nestedFields)
           {
-            _iter392.write(oprot);
+            _iter400.write(oprot);
           }
         }
       }
@@ -723,14 +723,14 @@ public class MongoFieldInfo implements org.apache.thrift.TBase<MongoFieldInfo, M
       java.util.BitSet incoming = iprot.readBitSet(1);
       if (incoming.get(0)) {
         {
-          org.apache.thrift.protocol.TList _list393 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-          struct.nestedFields = new java.util.ArrayList<MongoFieldInfo>(_list393.size);
-          @org.apache.thrift.annotation.Nullable MongoFieldInfo _elem394;
-          for (int _i395 = 0; _i395 < _list393.size; ++_i395)
+          org.apache.thrift.protocol.TList _list401 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+          struct.nestedFields = new java.util.ArrayList<MongoFieldInfo>(_list401.size);
+          @org.apache.thrift.annotation.Nullable MongoFieldInfo _elem402;
+          for (int _i403 = 0; _i403 < _list401.size; ++_i403)
           {
-            _elem394 = new MongoFieldInfo();
-            _elem394.read(iprot);
-            struct.nestedFields.add(_elem394);
+            _elem402 = new MongoFieldInfo();
+            _elem402.read(iprot);
+            struct.nestedFields.add(_elem402);
           }
         }
         struct.setNestedFieldsIsSet(true);
