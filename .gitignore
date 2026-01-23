@@ -44,3 +44,8 @@ Thumbs.db
 *.so
 *.dylib
 *.dll
+
+# Local scripts
+scripts/manual-test-connection.sh
+scripts/test-connection-flow.el
+scripts/test-home-refresh.sh

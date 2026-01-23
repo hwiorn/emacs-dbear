@@ -24,7 +24,7 @@
 │           │                    │                                            │
 │           └────────────────────┴────────────────────────────────────────────┤
 │                                    │                                        │
-│                    msgpack (IPC) + Arrow Flight (data)                      │
+│                    Thrift (IPC) + Arrow Flight (data)                       │
 └────────────────────────────────────┼────────────────────────────────────────┘
                                      │
 ┌────────────────────────────────────┼────────────────────────────────────────┐
@@ -237,42 +237,19 @@ pub struct MavenArtifact {
 }
 ```
 
-### 3.2 Rust ↔ Java (msgpack over Unix socket)
+Emacs sends requests with a unique `request_id` over `stdin/stdout` using `msgpack`. Rust processes these requests concurrently in separate tasks and correlates asynchronous responses using the `request_id`, serializing them back to `stdout`. This allows Emacs to make multiple requests without blocking, and process responses out of order.
+
+### 3.2 Rust ↔ Java (Thrift over Unix socket)
+
+Rust communicates with the Java Bridge via Apache Thrift, using a dedicated Unix socket for each request to ensure isolation and enable concurrent processing. JDBC operations within the Java Bridge are synchronous, but Rust can initiate multiple concurrent requests to the Java Bridge, up to a configurable concurrency cap. This design allows for parallel execution of database operations while preventing the Java process from being overwhelmed.
 
 ```
-// Request: List drivers
-{
-  "id": 1,
-  "type": "list_drivers"
-}
-
-// Response
-{
-  "id": 1,
-  "type": "drivers_list",
-  "data": {
-    "drivers": [...]
-  }
-}
-
-// Request: Download driver
-{
-  "id": 2,
-  "type": "download_driver",
-  "data": {
-    "driver_id": "postgresql",
-    "artifacts": [...]
-  }
-}
-
-// Progress (streamed)
-{
-  "id": 2,
-  "type": "progress",
-  "data": {
-    "percent": 50,
-    "message": "Downloading postgresql-42.7.2.jar"
-  }
+// Example: Thrift service definition (IDL)
+service JavaBridgeService {
+    Response executeQuery(1: Request request)
+    Response fetchMore(1: Request request)
+    Response listDrivers(1: Request request)
+    // ... other operations
 }
 ```
 
