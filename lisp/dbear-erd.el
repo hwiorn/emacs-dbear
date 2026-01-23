@@ -107,8 +107,8 @@
 (defvar-local dbear-erd--window-size nil
   "Cached window size for resize detection.")
 
-;; Note: Drag state is now managed locally in dbear-erd-mouse-drag-start
-;; using track-mouse for real-time updates
+(defvar-local dbear-erd--cached-svg nil
+  "Cached SVG for fast redraw during drag operations.")
 
 ;;; Mode Definition
 
@@ -283,27 +283,23 @@ Otherwise, reuse existing graph layout (faster for selection changes)."
   (dbear-erd--render t))
 
 (defun dbear-erd--render-fast ()
-  "Fast render for drag operations - reuses existing graph layout."
+  "Fast render for drag operations - reuses existing graph layout.
+Optimized to minimize buffer updates and avoid flicker."
   (when dbear-erd--graph
-    (let ((inhibit-read-only t))
-      (erase-buffer)
-      ;; Render SVG with selection state (skip layout rebuild)
+    (let ((inhibit-read-only t)
+          (inhibit-redisplay t))  ; Prevent intermediate redraws
+      ;; Render SVG with current state
       (let* ((svg (dbear-erd-render-graph dbear-erd--graph
                                           :selected-entity dbear-erd--selected-entity
                                           :selected-edge dbear-erd--selected-edge)))
         ;; Apply zoom and pan transformations
         (dbear-erd--apply-transform svg)
-        ;; Insert minimal header during drag
-        (insert (propertize 
-                 (format " ERD: %s  [Zoom: %.0f%%]\n"
-                         (or dbear-erd--schema-name "Diagram")
-                         (* dbear-erd--zoom 100))
-                 'face '(:weight bold :height 1.1)))
-        (insert (propertize " [Dragging...]\n\n" 'face 'font-lock-comment-face))
-        ;; Insert SVG image
+        ;; Update buffer content
+        (erase-buffer)
+        ;; Insert SVG image directly (minimal header during drag)
         (let ((image (svg-image svg :scale dbear-erd--zoom)))
-          (insert-image image "[ERD Diagram]")))
-      (goto-char (point-min)))))
+          (insert-image image "[ERD Diagram]"))
+        (goto-char (point-min))))))
 
 (defun dbear-erd--on-window-resize (frame)
   "Handle window resize for FRAME."
@@ -729,8 +725,8 @@ Otherwise, show entity information."
              (dist (sqrt (+ (expt (- px proj-x) 2) (expt (- py proj-y) 2)))))
         (<= dist tolerance)))))
 
-(defcustom dbear-erd-drag-throttle-ms 30
-  "Minimum milliseconds between drag renders."
+(defcustom dbear-erd-drag-throttle-ms 16
+  "Minimum milliseconds between drag renders (~60fps)."
   :type 'number
   :group 'dbear-erd)
 
@@ -738,15 +734,17 @@ Otherwise, show entity information."
   "Start mouse drag for panning or node moving at EVENT.
 Uses `track-mouse' for real-time updates during drag."
   (interactive "e")
-  (let* ((start-pos (posn-x-y (event-start event)))
+  (let* ((start-posn (event-start event))
+         (start-pos (posn-x-y start-posn))
          (start-x (+ (car start-pos) dbear-erd--pan-x))
          (start-y (+ (cdr start-pos) dbear-erd--pan-y))
          (node (dbear-erd--node-at-position start-x start-y))
          (pan-start-x dbear-erd--pan-x)
          (pan-start-y dbear-erd--pan-y)
-         (node-offset-x (when node (- start-x (dbear-erd-node-x node))))
-         (node-offset-y (when node (- start-y (dbear-erd-node-y node))))
+         (node-start-x (when node (dbear-erd-node-x node)))
+         (node-start-y (when node (dbear-erd-node-y node)))
          (last-render-time 0)
+         (moved nil)
          (dragging t))
     ;; Select node if dragging one
     (when node
@@ -755,45 +753,45 @@ Uses `track-mouse' for real-time updates during drag."
     ;; Track mouse movement
     (track-mouse
       (while dragging
-        (let ((ev (read-event)))
+        (let ((ev (read-event nil nil 0.016)))  ; ~60fps polling
           (cond
+           ;; No event yet - continue
+           ((null ev) nil)
            ;; Mouse movement
            ((mouse-movement-p ev)
-            (let* ((current-pos (posn-x-y (event-start ev)))
-                   (now (float-time)))
-              ;; Throttle rendering
-              (when (> (- now last-render-time) (/ dbear-erd-drag-throttle-ms 1000.0))
-                (setq last-render-time now)
+            (let* ((current-posn (event-start ev))
+                   (current-pos (posn-x-y current-posn))
+                   (now (float-time))
+                   (dx (- (car current-pos) (car start-pos)))
+                   (dy (- (cdr current-pos) (cdr start-pos))))
+              ;; Only render if actually moved and throttle time passed
+              (when (and (or (/= dx 0) (/= dy 0))
+                         (> (- now last-render-time) (/ dbear-erd-drag-throttle-ms 1000.0)))
+                (setq last-render-time now
+                      moved t)
                 (if node
-                    ;; Moving a node
-                    (let* ((current-x (+ (car current-pos) dbear-erd--pan-x))
-                           (current-y (+ (cdr current-pos) dbear-erd--pan-y))
-                           (new-x (- current-x node-offset-x))
-                           (new-y (- current-y node-offset-y)))
-                      (setf (dbear-erd-node-x node) new-x)
-                      (setf (dbear-erd-node-y node) new-y)
+                    ;; Moving a node - update position relative to start
+                    (progn
+                      (setf (dbear-erd-node-x node) (+ node-start-x dx))
+                      (setf (dbear-erd-node-y node) (+ node-start-y dy))
                       (dbear-erd--recalculate-node-edges node)
                       (dbear-erd--render-fast))
-                  ;; Panning
-                  (let ((dx (- (car start-pos) (car current-pos)))
-                        (dy (- (cdr start-pos) (cdr current-pos))))
-                    (setq dbear-erd--pan-x (+ pan-start-x dx)
-                          dbear-erd--pan-y (+ pan-start-y dy))
-                    (dbear-erd--render-fast))))))
+                  ;; Panning - update pan relative to start
+                  (setq dbear-erd--pan-x (- pan-start-x dx)
+                        dbear-erd--pan-y (- pan-start-y dy))
+                  (dbear-erd--render-fast)))))
            ;; Mouse button release
-           ((or (eq (car-safe ev) 'mouse-1)
-                (memq (car-safe ev) '(drag-mouse-1 up-mouse-1)))
+           ((memq (car-safe ev) '(mouse-1 drag-mouse-1 up-mouse-1))
             (setq dragging nil))
-           ;; Other events - stop tracking
+           ;; Other events - stop tracking and replay
            ((not (mouse-event-p ev))
             (setq dragging nil)
-            (push ev unread-command-events))))))
-    ;; Final render
-    (when node
+            (when ev (push ev unread-command-events)))))))
+    ;; Final render with full header
+    (when moved
       (dbear-erd--render)
-      (message "Moved: %s" (dbear-erd-node-name node)))
-    (unless node
-      (dbear-erd--render))))
+      (when node
+        (message "Moved: %s" (dbear-erd-node-name node))))))
 
 (defun dbear-erd--node-at-position (x y)
   "Find node at position X, Y. Returns node struct or nil."
@@ -803,9 +801,12 @@ Uses `track-mouse' for real-time updates during drag."
              return node)))
 
 (defun dbear-erd--recalculate-node-edges (node)
-  "Recalculate edge paths for edges connected to NODE."
+  "Recalculate edge paths for all edges connected to NODE.
+This includes both incoming and outgoing edges."
+  ;; Incoming edges: other nodes → this node
   (dolist (edge (dbear-erd-node-incoming node))
     (dbear-erd-layout--route-edge edge))
+  ;; Outgoing edges: this node → other nodes  
   (dolist (edge (dbear-erd-node-outgoing node))
     (dbear-erd-layout--route-edge edge)))
 
