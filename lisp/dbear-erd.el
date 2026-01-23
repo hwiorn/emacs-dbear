@@ -320,10 +320,10 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
 ;;; ASCII Rendering - Grid-based with box-drawing characters
 
 ;; Scale factors: pixel coordinates -> character coordinates
-(defvar dbear-erd--ascii-scale-x 8
+(defvar dbear-erd--ascii-scale-x 6
   "Pixels per character horizontally.")
-(defvar dbear-erd--ascii-scale-y 4
-  "Pixels per character vertically (chars are ~2x tall as wide).")
+(defvar dbear-erd--ascii-scale-y 12
+  "Pixels per character vertically.")
 
 ;; Grid storage for coordinate-based interaction
 (defvar-local dbear-erd--ascii-grid nil
@@ -338,6 +338,8 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
   "List of (edge . ((x . y) ...)) for click detection.")
 (defvar-local dbear-erd--ascii-start-line 1
   "Line number where ASCII grid starts in buffer.")
+(defvar-local dbear-erd--ascii-node-char-bounds nil
+  "Hash table: node-name -> (cx cy cw ch) in character coordinates.")
 
 (defun dbear-erd--insert-ascii ()
   "Render ERD as ASCII art using grid-based layout."
@@ -345,85 +347,91 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
   (if (null dbear-erd--graph)
       (insert "No graph data available.\n")
     (let* ((nodes (dbear-erd-graph-nodes dbear-erd--graph))
-           (edges (dbear-erd-graph-edges dbear-erd--graph))
-           ;; Calculate grid dimensions from node positions
-           (bounds (dbear-erd--ascii-calculate-bounds nodes))
-           (min-x (nth 0 bounds))
-           (min-y (nth 1 bounds))
-           (max-x (nth 2 bounds))
-           (max-y (nth 3 bounds))
-           ;; Convert to character coordinates with padding
-           (grid-width (+ (/ (- max-x min-x) dbear-erd--ascii-scale-x) 20))
-           (grid-height (+ (/ (- max-y min-y) dbear-erd--ascii-scale-y) 10))
-           ;; Create grid
-           (grid (make-vector grid-height nil)))
-      ;; Initialize grid with spaces
-      (dotimes (y grid-height)
-        (aset grid y (make-vector grid-width ?\s)))
-      ;; Store grid info for interaction
-      (setq dbear-erd--ascii-grid grid
-            dbear-erd--ascii-grid-width grid-width
-            dbear-erd--ascii-grid-height grid-height
-            dbear-erd--ascii-node-regions nil
-            dbear-erd--ascii-edge-regions nil)
-      ;; Draw edges first (so nodes draw over them)
-      (dolist (edge edges)
-        (dbear-erd--ascii-draw-edge grid edge min-x min-y))
-      ;; Draw nodes
+           (edges (dbear-erd-graph-edges dbear-erd--graph)))
+      ;; Reset state
+      (setq dbear-erd--ascii-node-regions nil
+            dbear-erd--ascii-edge-regions nil
+            dbear-erd--ascii-node-char-bounds (make-hash-table :test 'equal))
+      ;; First pass: calculate character bounds for each node
       (dolist (node nodes)
-        (dbear-erd--ascii-draw-node grid node min-x min-y))
-      ;; Output grid to buffer
-      (dbear-erd--ascii-output-grid grid))))
+        (dbear-erd--ascii-calc-node-bounds node))
+      ;; Calculate grid dimensions from character bounds
+      (let* ((bounds (dbear-erd--ascii-calc-grid-bounds))
+             (grid-width (+ (nth 0 bounds) 5))
+             (grid-height (+ (nth 1 bounds) 3))
+             (grid (make-vector grid-height nil)))
+        ;; Initialize grid with spaces
+        (dotimes (y grid-height)
+          (aset grid y (make-vector grid-width ?\s)))
+        ;; Store grid info
+        (setq dbear-erd--ascii-grid grid
+              dbear-erd--ascii-grid-width grid-width
+              dbear-erd--ascii-grid-height grid-height)
+        ;; Draw edges first (so nodes draw over them)
+        (dolist (edge edges)
+          (dbear-erd--ascii-draw-edge-v2 grid edge))
+        ;; Draw nodes
+        (dolist (node nodes)
+          (dbear-erd--ascii-draw-node-v2 grid node))
+        ;; Output grid to buffer
+        (dbear-erd--ascii-output-grid grid)))))
 
-(defun dbear-erd--ascii-calculate-bounds (nodes)
-  "Calculate bounding box of all NODES. Returns (min-x min-y max-x max-y)."
-  (if (null nodes)
-      (list 0 0 100 100)
-    (let ((min-x most-positive-fixnum)
-          (min-y most-positive-fixnum)
-          (max-x most-negative-fixnum)
-          (max-y most-negative-fixnum))
-      (dolist (node nodes)
-        (let ((x (dbear-erd-node-x node))
-              (y (dbear-erd-node-y node))
-              (w (dbear-erd-node-width node))
-              (h (dbear-erd-node-height node)))
-          (setq min-x (min min-x x)
-                min-y (min min-y y)
-                max-x (max max-x (+ x w))
-                max-y (max max-y (+ y h)))))
-      (list (- min-x 20) (- min-y 20) (+ max-x 20) (+ max-y 20)))))
+(defun dbear-erd--ascii-calc-node-bounds (node)
+  "Calculate and store character bounds for NODE."
+  (let* ((name (dbear-erd-node-name node))
+         (data (dbear-erd-node-data node))
+         (attrs (plist-get data :attributes))
+         ;; Calculate box width based on content
+         (name-width (+ 4 (length name)))
+         (max-attr-width (apply #'max 0
+                                (mapcar (lambda (a)
+                                          (+ 6 (length (plist-get a :name))
+                                             (length (or (plist-get a :dataType) ""))))
+                                        attrs)))
+         (box-width (max 30 (max name-width max-attr-width)))
+         ;; Height: top + name + separator + attrs + bottom
+         (box-height (+ 4 (length attrs)))
+         ;; Convert pixel position to character position
+         (cx (/ (dbear-erd-node-x node) dbear-erd--ascii-scale-x))
+         (cy (/ (dbear-erd-node-y node) dbear-erd--ascii-scale-y)))
+    ;; Store bounds
+    (puthash name (list cx cy box-width box-height) dbear-erd--ascii-node-char-bounds)))
 
-(defun dbear-erd--ascii-draw-node (grid node offset-x offset-y)
-  "Draw NODE onto GRID, adjusting for OFFSET-X and OFFSET-Y."
+(defun dbear-erd--ascii-calc-grid-bounds ()
+  "Calculate required grid dimensions. Returns (width height)."
+  (let ((max-x 0) (max-y 0))
+    (maphash (lambda (_name bounds)
+               (let ((cx (nth 0 bounds))
+                     (cy (nth 1 bounds))
+                     (cw (nth 2 bounds))
+                     (ch (nth 3 bounds)))
+                 (setq max-x (max max-x (+ cx cw))
+                       max-y (max max-y (+ cy ch)))))
+             dbear-erd--ascii-node-char-bounds)
+    (list max-x max-y)))
+
+(defun dbear-erd--ascii-draw-node-v2 (grid node)
+  "Draw NODE onto GRID using pre-calculated character bounds."
   (let* ((name (dbear-erd-node-name node))
          (data (dbear-erd-node-data node))
          (attrs (plist-get data :attributes))
          (is-selected (equal name dbear-erd--selected-entity))
-         ;; Convert pixel coords to char coords
-         (px (dbear-erd-node-x node))
-         (py (dbear-erd-node-y node))
-         (pw (dbear-erd-node-width node))
-         (ph (dbear-erd-node-height node))
-         (cx (/ (- px offset-x) dbear-erd--ascii-scale-x))
-         (cy (/ (- py offset-y) dbear-erd--ascii-scale-y))
-         ;; Calculate box dimensions in chars
-         (box-width (max 24 (+ 4 (length name)
-                               (apply #'max 0
-                                      (mapcar (lambda (a)
-                                                (+ 6 (length (plist-get a :name))
-                                                   (length (or (plist-get a :dataType) ""))))
-                                              attrs)))))
-         (box-height (+ 3 (length attrs)))  ; header + separator + attrs
+         (bounds (gethash name dbear-erd--ascii-node-char-bounds))
+         (cx (nth 0 bounds))
+         (cy (nth 1 bounds))
+         (box-width (nth 2 bounds))
+         (box-height (nth 3 bounds))
          ;; Box drawing chars
          (tl (if is-selected ?╔ ?┌))
          (tr (if is-selected ?╗ ?┐))
          (bl (if is-selected ?╚ ?└))
          (br (if is-selected ?╝ ?┘))
          (hz (if is-selected ?═ ?─))
-         (vt (if is-selected ?║ ?│)))
+         (vt (if is-selected ?║ ?│))
+         (sep-l (if is-selected ?╠ ?├))
+         (sep-r (if is-selected ?╣ ?┤)))
     ;; Store region for click detection
-    (push (list name cx cy (+ cx box-width) (+ cy box-height))
+    (push (list name cx cy (+ cx box-width -1) (+ cy box-height -1))
           dbear-erd--ascii-node-regions)
     ;; Draw top border
     (dbear-erd--ascii-set-char grid cx cy tl)
@@ -439,28 +447,29 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
       (dbear-erd--ascii-set-char grid (+ cx box-width -1) name-y vt))
     ;; Draw separator
     (let ((sep-y (+ cy 2)))
-      (dbear-erd--ascii-set-char grid cx sep-y (if is-selected ?╠ ?├))
+      (dbear-erd--ascii-set-char grid cx sep-y sep-l)
       (dotimes (i (- box-width 2))
         (dbear-erd--ascii-set-char grid (+ cx 1 i) sep-y hz))
-      (dbear-erd--ascii-set-char grid (+ cx box-width -1) sep-y (if is-selected ?╣ ?┤)))
+      (dbear-erd--ascii-set-char grid (+ cx box-width -1) sep-y sep-r))
     ;; Draw attributes
     (let ((attr-y (+ cy 3)))
       (dolist (attr attrs)
-        (let* ((attr-name (plist-get attr :name))
-               (attr-type (or (plist-get attr :dataType) ""))
-               (is-pk (plist-get attr :isPrimaryKey))
-               (is-fk (plist-get attr :isForeignKey))
-               (icon (cond (is-pk "◆") (is-fk "◇") (t " ")))
-               (line (format "%s %s:%s" icon attr-name 
-                            (if (> (length attr-type) 10)
-                                (substring attr-type 0 10)
-                              attr-type)))
-               (padded (dbear-erd--ascii-pad-right line (- box-width 2))))
-          (dbear-erd--ascii-set-char grid cx attr-y vt)
-          (dotimes (i (min (- box-width 2) (length padded)))
-            (dbear-erd--ascii-set-char grid (+ cx 1 i) attr-y (aref padded i)))
-          (dbear-erd--ascii-set-char grid (+ cx box-width -1) attr-y vt)
-          (cl-incf attr-y))))
+        (when (< attr-y (+ cy box-height -1))
+          (let* ((attr-name (plist-get attr :name))
+                 (attr-type (or (plist-get attr :dataType) ""))
+                 (is-pk (plist-get attr :isPrimaryKey))
+                 (is-fk (plist-get attr :isForeignKey))
+                 (icon (cond (is-pk "◆") (is-fk "◇") (t " ")))
+                 (line (format "%s%s:%s" icon attr-name
+                               (if (> (length attr-type) 12)
+                                   (substring attr-type 0 12)
+                                 attr-type)))
+                 (padded (dbear-erd--ascii-pad-right line (- box-width 2))))
+            (dbear-erd--ascii-set-char grid cx attr-y vt)
+            (dotimes (i (min (- box-width 2) (length padded)))
+              (dbear-erd--ascii-set-char grid (+ cx 1 i) attr-y (aref padded i)))
+            (dbear-erd--ascii-set-char grid (+ cx box-width -1) attr-y vt)
+            (cl-incf attr-y)))))
     ;; Draw bottom border
     (let ((bot-y (+ cy box-height -1)))
       (dbear-erd--ascii-set-char grid cx bot-y bl)
@@ -468,93 +477,142 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
         (dbear-erd--ascii-set-char grid (+ cx 1 i) bot-y hz))
       (dbear-erd--ascii-set-char grid (+ cx box-width -1) bot-y br))))
 
-(defun dbear-erd--ascii-draw-edge (grid edge offset-x offset-y)
-  "Draw EDGE onto GRID using its calculated points."
-  (let* ((points (dbear-erd-edge-points edge))
-         (is-selected (eq edge dbear-erd--selected-edge))
-         (line-char (if is-selected ?━ ?─))
-         (vert-char (if is-selected ?┃ ?│))
-         (edge-points nil))
-    (when (and points (>= (length points) 2))
-      ;; Draw line segments between consecutive points
-      (let ((prev-point nil))
-        (dolist (point points)
-          (let* ((px (car point))
-                 (py (cdr point))
-                 (cx (/ (- px offset-x) dbear-erd--ascii-scale-x))
-                 (cy (/ (- py offset-y) dbear-erd--ascii-scale-y)))
-            (push (cons cx cy) edge-points)
-            (when prev-point
-              (let ((prev-cx (car prev-point))
-                    (prev-cy (cdr prev-point)))
-                (dbear-erd--ascii-draw-line grid prev-cx prev-cy cx cy 
-                                            line-char vert-char is-selected)))
-            (setq prev-point (cons cx cy)))))
-      ;; Draw arrow at end
-      (when (>= (length points) 2)
-        (let* ((last-point (car (last points)))
-               (prev-point (nth (- (length points) 2) points))
-               (lx (/ (- (car last-point) offset-x) dbear-erd--ascii-scale-x))
-               (ly (/ (- (cdr last-point) offset-y) dbear-erd--ascii-scale-y))
-               (px (/ (- (car prev-point) offset-x) dbear-erd--ascii-scale-x))
-               (py (/ (- (cdr prev-point) offset-y) dbear-erd--ascii-scale-y))
-               (arrow (cond ((> lx px) ?▶)
-                           ((< lx px) ?◀)
-                           ((> ly py) ?▼)
-                           ((< ly py) ?▲)
-                           (t ?►))))
-          (dbear-erd--ascii-set-char grid lx ly arrow)))
-      ;; Store edge points for click detection
-      (push (cons edge (nreverse edge-points)) dbear-erd--ascii-edge-regions))))
+(defun dbear-erd--ascii-draw-edge-v2 (grid edge)
+  "Draw EDGE onto GRID connecting source and target nodes."
+  (let* ((source (dbear-erd-edge-source edge))
+         (target (dbear-erd-edge-target edge))
+         (source-name (dbear-erd-node-name source))
+         (target-name (dbear-erd-node-name target))
+         (source-bounds (gethash source-name dbear-erd--ascii-node-char-bounds))
+         (target-bounds (gethash target-name dbear-erd--ascii-node-char-bounds))
+         (is-selected (eq edge dbear-erd--selected-edge)))
+    (when (and source-bounds target-bounds)
+      (let* ((sx (nth 0 source-bounds))
+             (sy (nth 1 source-bounds))
+             (sw (nth 2 source-bounds))
+             (sh (nth 3 source-bounds))
+             (tx (nth 0 target-bounds))
+             (ty (nth 1 target-bounds))
+             (tw (nth 2 target-bounds))
+             (th (nth 3 target-bounds))
+             ;; Calculate connection points
+             (conn (dbear-erd--ascii-calc-connection sx sy sw sh tx ty tw th))
+             (start-x (nth 0 conn))
+             (start-y (nth 1 conn))
+             (end-x (nth 2 conn))
+             (end-y (nth 3 conn))
+             (h-char (if is-selected ?━ ?─))
+             (v-char (if is-selected ?┃ ?│))
+             (edge-points nil))
+        ;; Draw orthogonal path
+        (cond
+         ;; Horizontal connection (same row roughly)
+         ((< (abs (- start-y end-y)) 2)
+          (dbear-erd--ascii-draw-h-line grid start-x end-x start-y h-char is-selected)
+          (push (cons start-x start-y) edge-points)
+          (push (cons end-x start-y) edge-points))
+         ;; Vertical connection (same column roughly)
+         ((< (abs (- start-x end-x)) 2)
+          (dbear-erd--ascii-draw-v-line grid start-y end-y start-x v-char is-selected)
+          (push (cons start-x start-y) edge-points)
+          (push (cons start-x end-y) edge-points))
+         ;; L-shaped or Z-shaped path
+         (t
+          (let ((mid-x (/ (+ start-x end-x) 2)))
+            ;; Horizontal from source
+            (dbear-erd--ascii-draw-h-line grid start-x mid-x start-y h-char is-selected)
+            ;; Vertical segment
+            (dbear-erd--ascii-draw-v-line grid start-y end-y mid-x v-char is-selected)
+            ;; Horizontal to target
+            (dbear-erd--ascii-draw-h-line grid mid-x end-x end-y h-char is-selected)
+            (push (cons start-x start-y) edge-points)
+            (push (cons mid-x start-y) edge-points)
+            (push (cons mid-x end-y) edge-points)
+            (push (cons end-x end-y) edge-points))))
+        ;; Draw arrow at end
+        (let ((arrow (cond ((> end-x start-x) ?▶)
+                          ((< end-x start-x) ?◀)
+                          ((> end-y start-y) ?▼)
+                          (t ?▲))))
+          (dbear-erd--ascii-set-char grid end-x end-y arrow))
+        ;; Store edge points for click detection
+        (push (cons edge (nreverse edge-points)) dbear-erd--ascii-edge-regions)))))
 
-(defun dbear-erd--ascii-draw-line (grid x1 y1 x2 y2 h-char v-char is-selected)
-  "Draw a line from (X1,Y1) to (X2,Y2) on GRID."
-  (cond
-   ;; Horizontal line
-   ((= y1 y2)
-    (let ((start-x (min x1 x2))
-          (end-x (max x1 x2)))
-      (cl-loop for x from start-x to end-x do
-               (let ((current (dbear-erd--ascii-get-char grid x y1)))
-                 (dbear-erd--ascii-set-char 
-                  grid x y1
-                  (dbear-erd--ascii-merge-char current h-char 'horizontal is-selected))))))
-   ;; Vertical line
-   ((= x1 x2)
-    (let ((start-y (min y1 y2))
-          (end-y (max y1 y2)))
-      (cl-loop for y from start-y to end-y do
-               (let ((current (dbear-erd--ascii-get-char grid x1 y)))
-                 (dbear-erd--ascii-set-char 
-                  grid x1 y
-                  (dbear-erd--ascii-merge-char current v-char 'vertical is-selected))))))
-   ;; Diagonal - use corner
-   (t
-    (dbear-erd--ascii-draw-line grid x1 y1 x2 y1 h-char v-char is-selected)
-    (dbear-erd--ascii-draw-line grid x2 y1 x2 y2 h-char v-char is-selected))))
-
-(defun dbear-erd--ascii-merge-char (existing new direction is-selected)
-  "Merge EXISTING char with NEW char for line crossing/joining."
-  (let ((cross (if is-selected ?╋ ?┼))
-        (h-char (if is-selected ?━ ?─))
-        (v-char (if is-selected ?┃ ?│)))
+(defun dbear-erd--ascii-calc-connection (sx sy sw sh tx ty tw th)
+  "Calculate connection points between source and target boxes.
+Returns (start-x start-y end-x end-y)."
+  (let* ((s-cx (+ sx (/ sw 2)))  ; source center x
+         (s-cy (+ sy (/ sh 2)))  ; source center y
+         (t-cx (+ tx (/ tw 2)))  ; target center x
+         (t-cy (+ ty (/ th 2))) ; target center y
+         start-x start-y end-x end-y)
     (cond
-     ;; Empty space - just use new char
+     ;; Target is to the right
+     ((> tx (+ sx sw))
+      (setq start-x (+ sx sw)
+            start-y s-cy
+            end-x (1- tx)
+            end-y t-cy))
+     ;; Target is to the left
+     ((< (+ tx tw) sx)
+      (setq start-x (1- sx)
+            start-y s-cy
+            end-x (+ tx tw)
+            end-y t-cy))
+     ;; Target is below
+     ((> ty (+ sy sh))
+      (setq start-x s-cx
+            start-y (+ sy sh)
+            end-x t-cx
+            end-y (1- ty)))
+     ;; Target is above
+     ((< (+ ty th) sy)
+      (setq start-x s-cx
+            start-y (1- sy)
+            end-x t-cx
+            end-y (+ ty th)))
+     ;; Overlapping - default to right side
+     (t
+      (setq start-x (+ sx sw)
+            start-y s-cy
+            end-x (1- tx)
+            end-y t-cy)))
+    (list start-x start-y end-x end-y)))
+
+(defun dbear-erd--ascii-draw-h-line (grid x1 x2 y char is-selected)
+  "Draw horizontal line from X1 to X2 at Y."
+  (let ((start (min x1 x2))
+        (end (max x1 x2)))
+    (cl-loop for x from start to end do
+             (let ((current (dbear-erd--ascii-get-char grid x y)))
+               (dbear-erd--ascii-set-char 
+                grid x y
+                (dbear-erd--ascii-merge-line-char current char 'horizontal is-selected))))))
+
+(defun dbear-erd--ascii-draw-v-line (grid y1 y2 x char is-selected)
+  "Draw vertical line from Y1 to Y2 at X."
+  (let ((start (min y1 y2))
+        (end (max y1 y2)))
+    (cl-loop for y from start to end do
+             (let ((current (dbear-erd--ascii-get-char grid x y)))
+               (dbear-erd--ascii-set-char 
+                grid x y
+                (dbear-erd--ascii-merge-line-char current char 'vertical is-selected))))))
+
+(defun dbear-erd--ascii-merge-line-char (existing new direction is-selected)
+  "Merge EXISTING char with NEW line char."
+  (let ((cross (if is-selected ?╋ ?┼)))
+    (cond
      ((or (null existing) (= existing ?\s)) new)
-     ;; Same char - keep it
      ((= existing new) existing)
      ;; Crossing lines
-     ((and (eq direction 'horizontal)
-           (memq existing '(?│ ?┃))) cross)
-     ((and (eq direction 'vertical)
-           (memq existing '(?─ ?━))) cross)
-     ;; Corner detection
-     ((and (memq existing '(?─ ?━)) (memq new '(?│ ?┃)))
-      (if is-selected ?╋ ?┼))
-     ((and (memq existing '(?│ ?┃)) (memq new '(?─ ?━)))
-      (if is-selected ?╋ ?┼))
-     ;; Default - use new
+     ((and (eq direction 'horizontal) (memq existing '(?│ ?┃))) cross)
+     ((and (eq direction 'vertical) (memq existing '(?─ ?━))) cross)
+     ;; Already a cross or box char - keep it
+     ((memq existing '(?┼ ?╋ ?┌ ?┐ ?└ ?┘ ?├ ?┤ ?┬ ?┴ ?╔ ?╗ ?╚ ?╝ ?╠ ?╣ ?╦ ?╩)) existing)
      (t new))))
+
+
 
 (defun dbear-erd--ascii-set-char (grid x y char)
   "Set character at (X, Y) in GRID to CHAR."
