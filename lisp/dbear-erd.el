@@ -107,14 +107,8 @@
 (defvar-local dbear-erd--window-size nil
   "Cached window size for resize detection.")
 
-(defvar-local dbear-erd--dragging-node nil
-  "Node being dragged, or nil if panning.")
-
-(defvar-local dbear-erd--drag-node-offset nil
-  "Offset from node origin to drag start point.")
-
-(defvar-local dbear-erd--last-drag-render nil
-  "Time of last drag render for throttling.")
+;; Note: Drag state is now managed locally in dbear-erd-mouse-drag-start
+;; using track-mouse for real-time updates
 
 ;;; Mode Definition
 
@@ -152,9 +146,10 @@
     
     ;; Actions
     (define-key map (kbd "g") #'dbear-erd-refresh)
+    (define-key map (kbd "R") #'dbear-erd-reset-layout)
     (define-key map (kbd "e") #'dbear-erd-export)
     (define-key map (kbd "t") #'dbear-erd-toggle-theme)
-    (define-key map (kbd "N") #'dbear-erd-toggle-notation)
+    (define-key map (kbd "M") #'dbear-erd-toggle-notation)
     (define-key map (kbd "s") #'dbear-erd-toggle-shadow)
     (define-key map (kbd "?") #'dbear-erd-help)
     (define-key map (kbd "q") #'quit-window)
@@ -217,14 +212,17 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
       (dbear-erd--render))
     (switch-to-buffer buf)))
 
-(defun dbear-erd--render ()
-  "Render the ERD diagram in current buffer."
+(defun dbear-erd--render (&optional rebuild-layout)
+  "Render the ERD diagram in current buffer.
+If REBUILD-LAYOUT is non-nil, rebuild graph and recalculate layout.
+Otherwise, reuse existing graph layout (faster for selection changes)."
   (let ((inhibit-read-only t))
     (erase-buffer)
-    ;; Build and layout graph
-    (setq dbear-erd--graph 
-          (dbear-erd-graph-build dbear-erd--entities dbear-erd--associations))
-    (dbear-erd-layout-graph dbear-erd--graph)
+    ;; Build and layout graph only if needed
+    (when (or rebuild-layout (null dbear-erd--graph))
+      (setq dbear-erd--graph 
+            (dbear-erd-graph-build dbear-erd--entities dbear-erd--associations))
+      (dbear-erd-layout-graph dbear-erd--graph))
     
     ;; Render SVG with selection state
     (let* ((svg (dbear-erd-render-graph dbear-erd--graph
@@ -241,15 +239,20 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
       (insert (propertize 
                (format " ERD: %s%s  [Zoom: %.0f%%]  [%d entities, %d relations]\n"
                        (or dbear-erd--schema-name "Diagram")
-                       (if dbear-erd--selected-entity
-                           (format " - Selected: %s" dbear-erd--selected-entity)
-                         "")
+                       (cond
+                        (dbear-erd--selected-entity
+                         (format " - Selected: %s" dbear-erd--selected-entity))
+                        (dbear-erd--selected-edge
+                         (format " - Relation: %s → %s"
+                                 (dbear-erd-node-name (dbear-erd-edge-source dbear-erd--selected-edge))
+                                 (dbear-erd-node-name (dbear-erd-edge-target dbear-erd--selected-edge))))
+                        (t ""))
                        (* dbear-erd--zoom 100)
                        (length (dbear-erd-graph-nodes dbear-erd--graph))
                        (length (dbear-erd-graph-edges dbear-erd--graph)))
                'face '(:weight bold :height 1.1)))
       (insert (propertize 
-               " [+/-] zoom  [hjkl/arrows] pan  [n/p] navigate  [?] help\n\n"
+               " [+/-] zoom  [hjkl/arrows] pan  [n/p] navigate  [R] reset layout  [?] help\n\n"
                'face 'font-lock-comment-face))
       
       ;; Insert SVG image
@@ -277,7 +280,7 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
 
 (defun dbear-erd--revert (_ignore-auto _noconfirm)
   "Revert buffer function for ERD mode."
-  (dbear-erd--render))
+  (dbear-erd--render t))
 
 (defun dbear-erd--render-fast ()
   "Fast render for drag operations - reuses existing graph layout."
@@ -726,32 +729,71 @@ Otherwise, show entity information."
              (dist (sqrt (+ (expt (- px proj-x) 2) (expt (- py proj-y) 2)))))
         (<= dist tolerance)))))
 
-(defcustom dbear-erd-drag-throttle-ms 50
+(defcustom dbear-erd-drag-throttle-ms 30
   "Minimum milliseconds between drag renders."
   :type 'number
   :group 'dbear-erd)
 
 (defun dbear-erd-mouse-drag-start (event)
-  "Start mouse drag for panning or node moving at EVENT."
+  "Start mouse drag for panning or node moving at EVENT.
+Uses `track-mouse' for real-time updates during drag."
   (interactive "e")
-  (let* ((pos (posn-x-y (event-start event)))
-         (x (+ (car pos) dbear-erd--pan-x))
-         (y (+ (cdr pos) dbear-erd--pan-y))
-         (node (dbear-erd--node-at-position x y)))
-    (setq dbear-erd--drag-start pos
-          dbear-erd--drag-pan-start (cons dbear-erd--pan-x dbear-erd--pan-y)
-          dbear-erd--last-drag-render nil)
-    (if node
-        ;; Dragging a node
-        (progn
-          (setq dbear-erd--dragging-node node
-                dbear-erd--drag-node-offset (cons (- x (dbear-erd-node-x node))
-                                                   (- y (dbear-erd-node-y node)))
-                dbear-erd--selected-entity (dbear-erd-node-name node)
-                dbear-erd--selected-edge nil))
-      ;; Panning
-      (setq dbear-erd--dragging-node nil
-            dbear-erd--drag-node-offset nil))))
+  (let* ((start-pos (posn-x-y (event-start event)))
+         (start-x (+ (car start-pos) dbear-erd--pan-x))
+         (start-y (+ (cdr start-pos) dbear-erd--pan-y))
+         (node (dbear-erd--node-at-position start-x start-y))
+         (pan-start-x dbear-erd--pan-x)
+         (pan-start-y dbear-erd--pan-y)
+         (node-offset-x (when node (- start-x (dbear-erd-node-x node))))
+         (node-offset-y (when node (- start-y (dbear-erd-node-y node))))
+         (last-render-time 0)
+         (dragging t))
+    ;; Select node if dragging one
+    (when node
+      (setq dbear-erd--selected-entity (dbear-erd-node-name node)
+            dbear-erd--selected-edge nil))
+    ;; Track mouse movement
+    (track-mouse
+      (while dragging
+        (let ((ev (read-event)))
+          (cond
+           ;; Mouse movement
+           ((mouse-movement-p ev)
+            (let* ((current-pos (posn-x-y (event-start ev)))
+                   (now (float-time)))
+              ;; Throttle rendering
+              (when (> (- now last-render-time) (/ dbear-erd-drag-throttle-ms 1000.0))
+                (setq last-render-time now)
+                (if node
+                    ;; Moving a node
+                    (let* ((current-x (+ (car current-pos) dbear-erd--pan-x))
+                           (current-y (+ (cdr current-pos) dbear-erd--pan-y))
+                           (new-x (- current-x node-offset-x))
+                           (new-y (- current-y node-offset-y)))
+                      (setf (dbear-erd-node-x node) new-x)
+                      (setf (dbear-erd-node-y node) new-y)
+                      (dbear-erd--recalculate-node-edges node)
+                      (dbear-erd--render-fast))
+                  ;; Panning
+                  (let ((dx (- (car start-pos) (car current-pos)))
+                        (dy (- (cdr start-pos) (cdr current-pos))))
+                    (setq dbear-erd--pan-x (+ pan-start-x dx)
+                          dbear-erd--pan-y (+ pan-start-y dy))
+                    (dbear-erd--render-fast))))))
+           ;; Mouse button release
+           ((or (eq (car-safe ev) 'mouse-1)
+                (memq (car-safe ev) '(drag-mouse-1 up-mouse-1)))
+            (setq dragging nil))
+           ;; Other events - stop tracking
+           ((not (mouse-event-p ev))
+            (setq dragging nil)
+            (push ev unread-command-events))))))
+    ;; Final render
+    (when node
+      (dbear-erd--render)
+      (message "Moved: %s" (dbear-erd-node-name node)))
+    (unless node
+      (dbear-erd--render))))
 
 (defun dbear-erd--node-at-position (x y)
   "Find node at position X, Y. Returns node struct or nil."
@@ -760,48 +802,6 @@ Otherwise, show entity information."
              when (dbear-erd--point-in-node-p x y node)
              return node)))
 
-(defun dbear-erd-mouse-drag (event)
-  "Handle mouse drag EVENT for panning or node moving."
-  (interactive "e")
-  (when dbear-erd--drag-start
-    (let* ((current (posn-x-y (event-end event)))
-           (now (float-time)))
-      ;; Throttle rendering
-      (when (or (null dbear-erd--last-drag-render)
-                (> (- now dbear-erd--last-drag-render) 
-                   (/ dbear-erd-drag-throttle-ms 1000.0)))
-        (setq dbear-erd--last-drag-render now)
-        (if dbear-erd--dragging-node
-            ;; Moving a node
-            (dbear-erd--drag-node-update current)
-          ;; Panning
-          (dbear-erd--drag-pan-update current))))))
-
-(defun dbear-erd--drag-pan-update (current)
-  "Update pan position during drag to CURRENT mouse position."
-  (when dbear-erd--drag-pan-start
-    (let ((dx (- (car dbear-erd--drag-start) (car current)))
-          (dy (- (cdr dbear-erd--drag-start) (cdr current))))
-      (setq dbear-erd--pan-x (+ (car dbear-erd--drag-pan-start) dx)
-            dbear-erd--pan-y (+ (cdr dbear-erd--drag-pan-start) dy))
-      ;; Real-time update during drag
-      (dbear-erd--render-fast))))
-
-(defun dbear-erd--drag-node-update (current)
-  "Update node position during drag to CURRENT mouse position."
-  (when (and dbear-erd--dragging-node dbear-erd--drag-node-offset)
-    (let* ((x (+ (car current) dbear-erd--pan-x))
-           (y (+ (cdr current) dbear-erd--pan-y))
-           (new-x (- x (car dbear-erd--drag-node-offset)))
-           (new-y (- y (cdr dbear-erd--drag-node-offset))))
-      ;; Update node position
-      (setf (dbear-erd-node-x dbear-erd--dragging-node) new-x)
-      (setf (dbear-erd-node-y dbear-erd--dragging-node) new-y)
-      ;; Recalculate edges connected to this node
-      (dbear-erd--recalculate-node-edges dbear-erd--dragging-node)
-      ;; Render with updated positions
-      (dbear-erd--render-fast))))
-
 (defun dbear-erd--recalculate-node-edges (node)
   "Recalculate edge paths for edges connected to NODE."
   (dolist (edge (dbear-erd-node-incoming node))
@@ -809,19 +809,17 @@ Otherwise, show entity information."
   (dolist (edge (dbear-erd-node-outgoing node))
     (dbear-erd-layout--route-edge edge)))
 
-(defun dbear-erd-mouse-drag-end (event)
-  "Handle mouse drag end EVENT."
+(defun dbear-erd-mouse-drag (event)
+  "Handle mouse drag EVENT - placeholder for compatibility."
   (interactive "e")
-  (when dbear-erd--dragging-node
-    ;; Final render with full quality
-    (dbear-erd--render)
-    (message "Moved: %s" (dbear-erd-node-name dbear-erd--dragging-node)))
-  ;; Clear drag state
-  (setq dbear-erd--dragging-node nil
-        dbear-erd--drag-node-offset nil
-        dbear-erd--drag-start nil
-        dbear-erd--drag-pan-start nil
-        dbear-erd--last-drag-render nil))
+  ;; Actual drag handling is done in dbear-erd-mouse-drag-start with track-mouse
+  nil)
+
+(defun dbear-erd-mouse-drag-end (event)
+  "Handle mouse drag end EVENT - placeholder for compatibility."
+  (interactive "e")
+  ;; Actual drag end handling is done in dbear-erd-mouse-drag-start
+  nil)
 
 (defun dbear-erd-context-menu (event)
   "Show context menu at EVENT position."
@@ -876,10 +874,18 @@ Otherwise, show entity information."
 ;;; Action Commands
 
 (defun dbear-erd-refresh ()
-  "Refresh the ERD diagram."
+  "Refresh the ERD diagram (keeps current layout)."
   (interactive)
   (dbear-erd--render)
   (message "ERD refreshed"))
+
+(defun dbear-erd-reset-layout ()
+  "Reset the ERD layout to automatic positions.
+This recalculates all node positions from scratch."
+  (interactive)
+  (setq dbear-erd--graph nil)  ; Force rebuild
+  (dbear-erd--render t)
+  (message "Layout reset"))
 
 (defun dbear-erd-toggle-theme ()
   "Toggle between light and dark theme."
@@ -948,17 +954,19 @@ Otherwise, show entity information."
       (insert "  RET     Open selected entity\n")
       (insert "  SPC     Show entity info\n\n")
       (insert "ACTIONS:\n")
-      (insert "  g       Refresh diagram\n")
+      (insert "  g       Refresh diagram (keep layout)\n")
+      (insert "  R       Reset layout (recalculate positions)\n")
       (insert "  e       Export diagram\n")
       (insert "  t       Toggle theme (light/dark)\n")
-      (insert "  N       Toggle notation (IDEF1X/Crow's Foot)\n")
+      (insert "  M       Toggle notation (IDEF1X/Crow's Foot)\n")
       (insert "  s       Toggle shadow effect\n")
       (insert "  ?       Show this help\n")
       (insert "  q       Quit\n\n")
       (insert "MOUSE:\n")
       (insert "  Click         Select entity or relationship\n")
       (insert "  Double-click  Open entity data\n")
-      (insert "  Drag          Pan diagram (real-time)\n")
+      (insert "  Drag entity   Move entity (edges follow)\n")
+      (insert "  Drag empty    Pan diagram\n")
       (insert "  Scroll        Pan up/down\n")
       (insert "  Shift+Scroll  Pan left/right\n")
       (insert "  Ctrl+Scroll   Zoom in/out\n")
