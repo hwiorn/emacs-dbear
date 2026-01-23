@@ -110,6 +110,12 @@
 (defvar-local dbear-erd--cached-svg nil
   "Cached SVG for fast redraw during drag operations.")
 
+(defvar-local dbear-erd--header-height 0
+  "Height of the header text in pixels.")
+
+(defvar-local dbear-erd--image-start-pos nil
+  "Buffer position where the SVG image starts.")
+
 ;;; Mode Definition
 
 (defvar dbear-erd-mode-map
@@ -224,59 +230,69 @@ Otherwise, reuse existing graph layout (faster for selection changes)."
             (dbear-erd-graph-build dbear-erd--entities dbear-erd--associations))
       (dbear-erd-layout-graph dbear-erd--graph))
     
-    ;; Render SVG with selection state
-    (let* ((svg (dbear-erd-render-graph dbear-erd--graph
-                                        :selected-entity dbear-erd--selected-entity
-                                        :selected-edge dbear-erd--selected-edge))
-           (bounds (dbear-erd-layout-get-bounds dbear-erd--graph))
-           (width (plist-get bounds :width))
-           (height (plist-get bounds :height)))
-      
-      ;; Apply zoom and pan transformations
-      (dbear-erd--apply-transform svg)
-      
-      ;; Insert header
-      (insert (propertize 
-               (format " ERD: %s%s  [Zoom: %.0f%%]  [%d entities, %d relations]\n"
-                       (or dbear-erd--schema-name "Diagram")
-                       (cond
-                        (dbear-erd--selected-entity
-                         (format " - Selected: %s" dbear-erd--selected-entity))
-                        (dbear-erd--selected-edge
-                         (format " - Relation: %s → %s"
-                                 (dbear-erd-node-name (dbear-erd-edge-source dbear-erd--selected-edge))
-                                 (dbear-erd-node-name (dbear-erd-edge-target dbear-erd--selected-edge))))
-                        (t ""))
-                       (* dbear-erd--zoom 100)
-                       (length (dbear-erd-graph-nodes dbear-erd--graph))
-                       (length (dbear-erd-graph-edges dbear-erd--graph)))
-               'face '(:weight bold :height 1.1)))
-      (insert (propertize 
-               " [+/-] zoom  [hjkl/arrows] pan  [n/p] navigate  [R] reset layout  [?] help\n\n"
-               'face 'font-lock-comment-face))
-      
-      ;; Insert SVG image
-      (let ((image (svg-image svg :scale dbear-erd--zoom)))
-        (insert-image image "[ERD Diagram]")
-        (put-text-property (1- (point)) (point) 'dbear-erd-image t)))
+    ;; Insert header
+    (dbear-erd--insert-header)
+    
+    ;; Remember where image starts
+    (setq dbear-erd--image-start-pos (point))
+    
+    ;; Render and insert SVG
+    (dbear-erd--insert-svg)
     
     (goto-char (point-min))))
 
-(defun dbear-erd--apply-transform (svg)
-  "Apply zoom and pan transformations to SVG."
-  ;; For now, we handle zoom via :scale in svg-image
-  ;; Pan is handled by adjusting viewBox
-  (let* ((width-attr (dom-attr svg 'width))
-         (height-attr (dom-attr svg 'height))
-         (width (if (stringp width-attr) (string-to-number width-attr) width-attr))
-         (height (if (stringp height-attr) (string-to-number height-attr) height-attr)))
-    ;; Set viewBox for panning
+(defun dbear-erd--insert-header ()
+  "Insert the ERD header with status info."
+  (insert (propertize 
+           (format " ERD: %s%s  [Zoom: %.0f%%]  [%d entities, %d relations]\n"
+                   (or dbear-erd--schema-name "Diagram")
+                   (cond
+                    (dbear-erd--selected-entity
+                     (format " - Selected: %s" dbear-erd--selected-entity))
+                    (dbear-erd--selected-edge
+                     (format " - Relation: %s → %s"
+                             (dbear-erd-node-name (dbear-erd-edge-source dbear-erd--selected-edge))
+                             (dbear-erd-node-name (dbear-erd-edge-target dbear-erd--selected-edge))))
+                    (t ""))
+                   (* dbear-erd--zoom 100)
+                   (length (dbear-erd-graph-nodes dbear-erd--graph))
+                   (length (dbear-erd-graph-edges dbear-erd--graph)))
+           'face '(:weight bold :height 1.1)))
+  (insert (propertize 
+           " [+/-] zoom  [hjkl/arrows] pan  [n/p] navigate  [R] reset layout  [?] help\n"
+           'face 'font-lock-comment-face)))
+
+(defun dbear-erd--insert-svg ()
+  "Render and insert the SVG image, sized to fit window."
+  (let* ((svg (dbear-erd-render-graph dbear-erd--graph
+                                      :selected-entity dbear-erd--selected-entity
+                                      :selected-edge dbear-erd--selected-edge))
+         ;; Get window dimensions
+         (win-width (window-body-width nil t))
+         (win-height (- (window-body-height nil t) 40)))  ; Reserve space for header
+    ;; Resize SVG to fit window
+    (dom-set-attribute svg 'width (number-to-string win-width))
+    (dom-set-attribute svg 'height (number-to-string win-height))
+    ;; Apply pan transformation via viewBox
+    (dbear-erd--apply-transform svg win-width win-height)
+    ;; Insert image
+    (let ((image (svg-image svg)))
+      (insert-image image "[ERD Diagram]")
+      (put-text-property (1- (point)) (point) 'dbear-erd-image t))))
+
+(defun dbear-erd--apply-transform (svg win-width win-height)
+  "Apply zoom and pan transformations to SVG.
+WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
+  ;; viewBox controls what portion of the diagram is visible
+  ;; Format: min-x min-y width height
+  (let ((view-width (round (/ win-width dbear-erd--zoom)))
+        (view-height (round (/ win-height dbear-erd--zoom))))
     (dom-set-attribute svg 'viewBox 
                        (format "%d %d %d %d"
                                dbear-erd--pan-x
                                dbear-erd--pan-y
-                               (round (/ width dbear-erd--zoom))
-                               (round (/ height dbear-erd--zoom))))))
+                               view-width
+                               view-height))))
 
 (defun dbear-erd--revert (_ignore-auto _noconfirm)
   "Revert buffer function for ERD mode."
@@ -284,22 +300,16 @@ Otherwise, reuse existing graph layout (faster for selection changes)."
 
 (defun dbear-erd--render-fast ()
   "Fast render for drag operations - reuses existing graph layout.
-Optimized to minimize buffer updates and avoid flicker."
+Keeps header stable to prevent screen jumping."
   (when dbear-erd--graph
     (let ((inhibit-read-only t)
-          (inhibit-redisplay t))  ; Prevent intermediate redraws
-      ;; Render SVG with current state
-      (let* ((svg (dbear-erd-render-graph dbear-erd--graph
-                                          :selected-entity dbear-erd--selected-entity
-                                          :selected-edge dbear-erd--selected-edge)))
-        ;; Apply zoom and pan transformations
-        (dbear-erd--apply-transform svg)
-        ;; Update buffer content
-        (erase-buffer)
-        ;; Insert SVG image directly (minimal header during drag)
-        (let ((image (svg-image svg :scale dbear-erd--zoom)))
-          (insert-image image "[ERD Diagram]"))
-        (goto-char (point-min))))))
+          (inhibit-redisplay t))
+      (erase-buffer)
+      ;; Keep header stable
+      (dbear-erd--insert-header)
+      ;; Render and insert SVG
+      (dbear-erd--insert-svg)
+      (goto-char (point-min)))))
 
 (defun dbear-erd--on-window-resize (frame)
   "Handle window resize for FRAME."
@@ -628,44 +638,64 @@ Otherwise, show entity information."
 
 ;;; Mouse Commands
 
+(defun dbear-erd--mouse-to-diagram-coords (event)
+  "Convert mouse EVENT position to diagram coordinates.
+Returns (x . y) in diagram space, accounting for pan and zoom."
+  (let* ((posn (event-start event))
+         (pos (posn-object-x-y posn))  ; Position within the image
+         (win-width (window-body-width nil t))
+         (win-height (- (window-body-height nil t) 40)))
+    (if pos
+        ;; Click was on the image - convert to diagram coords
+        (let* ((img-x (car pos))
+               (img-y (cdr pos))
+               ;; Convert from image pixels to diagram coordinates
+               (view-width (/ win-width dbear-erd--zoom))
+               (view-height (/ win-height dbear-erd--zoom))
+               (diagram-x (+ dbear-erd--pan-x (* (/ (float img-x) win-width) view-width)))
+               (diagram-y (+ dbear-erd--pan-y (* (/ (float img-y) win-height) view-height))))
+          (cons diagram-x diagram-y))
+      ;; Click was not on image
+      nil)))
+
 (defun dbear-erd-mouse-click (event)
   "Handle mouse click EVENT on ERD diagram."
   (interactive "e")
-  (let* ((pos (posn-x-y (event-start event)))
-         (x (+ (car pos) dbear-erd--pan-x))
-         (y (+ (cdr pos) dbear-erd--pan-y)))
-    ;; First try to find entity at click position
-    (if-let ((entity (dbear-erd--entity-at-position x y)))
-        (progn
-          (setq dbear-erd--selected-entity entity
-                dbear-erd--selected-edge nil)
-          (dbear-erd--render)
-          (message "Selected: %s" entity))
-      ;; If no entity, try to find edge at click position
-      (if-let ((edge (dbear-erd--edge-at-position x y)))
+  (when-let ((coords (dbear-erd--mouse-to-diagram-coords event)))
+    (let ((x (car coords))
+          (y (cdr coords)))
+      ;; First try to find entity at click position
+      (if-let ((entity (dbear-erd--entity-at-position x y)))
           (progn
-            (setq dbear-erd--selected-edge edge
-                  dbear-erd--selected-entity nil)
+            (setq dbear-erd--selected-entity entity
+                  dbear-erd--selected-edge nil)
             (dbear-erd--render)
-            (message "Relationship: %s → %s"
-                     (dbear-erd-node-name (dbear-erd-edge-source edge))
-                     (dbear-erd-node-name (dbear-erd-edge-target edge))))
-        ;; Click on empty space - clear selection
-        (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
-          (setq dbear-erd--selected-entity nil
-                dbear-erd--selected-edge nil)
-          (dbear-erd--render))))))
+            (message "Selected: %s" entity))
+        ;; If no entity, try to find edge at click position
+        (if-let ((edge (dbear-erd--edge-at-position x y)))
+            (progn
+              (setq dbear-erd--selected-edge edge
+                    dbear-erd--selected-entity nil)
+              (dbear-erd--render)
+              (message "Relationship: %s → %s"
+                       (dbear-erd-node-name (dbear-erd-edge-source edge))
+                       (dbear-erd-node-name (dbear-erd-edge-target edge))))
+          ;; Click on empty space - clear selection
+          (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
+            (setq dbear-erd--selected-entity nil
+                  dbear-erd--selected-edge nil)
+            (dbear-erd--render)))))))
 
 (defun dbear-erd-mouse-double-click (event)
   "Handle mouse double-click EVENT to open entity data."
   (interactive "e")
-  (let* ((pos (posn-x-y (event-start event)))
-         (x (+ (car pos) dbear-erd--pan-x))
-         (y (+ (cdr pos) dbear-erd--pan-y)))
-    ;; Find entity at click position and open it
-    (when-let ((entity (dbear-erd--entity-at-position x y)))
-      (setq dbear-erd--selected-entity entity)
-      (dbear-erd-open-entity entity))))
+  (when-let ((coords (dbear-erd--mouse-to-diagram-coords event)))
+    (let ((x (car coords))
+          (y (cdr coords)))
+      ;; Find entity at click position and open it
+      (when-let ((entity (dbear-erd--entity-at-position x y)))
+        (setq dbear-erd--selected-entity entity)
+        (dbear-erd-open-entity entity)))))
 
 (defun dbear-erd--entity-at-position (x y)
   "Find entity at position X, Y."
@@ -730,68 +760,79 @@ Otherwise, show entity information."
   :type 'number
   :group 'dbear-erd)
 
+(defun dbear-erd--pixel-to-diagram-delta (dx dy)
+  "Convert pixel delta DX, DY to diagram coordinate delta.
+Accounts for current zoom level."
+  (let* ((win-width (window-body-width nil t))
+         (win-height (- (window-body-height nil t) 40))
+         (view-width (/ win-width dbear-erd--zoom))
+         (view-height (/ win-height dbear-erd--zoom)))
+    (cons (* (/ (float dx) win-width) view-width)
+          (* (/ (float dy) win-height) view-height))))
+
 (defun dbear-erd-mouse-drag-start (event)
   "Start mouse drag for panning or node moving at EVENT.
 Uses `track-mouse' for real-time updates during drag."
   (interactive "e")
-  (let* ((start-posn (event-start event))
-         (start-pos (posn-x-y start-posn))
-         (start-x (+ (car start-pos) dbear-erd--pan-x))
-         (start-y (+ (cdr start-pos) dbear-erd--pan-y))
-         (node (dbear-erd--node-at-position start-x start-y))
-         (pan-start-x dbear-erd--pan-x)
-         (pan-start-y dbear-erd--pan-y)
-         (node-start-x (when node (dbear-erd-node-x node)))
-         (node-start-y (when node (dbear-erd-node-y node)))
-         (last-render-time 0)
-         (moved nil)
-         (dragging t))
-    ;; Select node if dragging one
-    (when node
-      (setq dbear-erd--selected-entity (dbear-erd-node-name node)
-            dbear-erd--selected-edge nil))
-    ;; Track mouse movement
-    (track-mouse
-      (while dragging
-        (let ((ev (read-event nil nil 0.016)))  ; ~60fps polling
-          (cond
-           ;; No event yet - continue
-           ((null ev) nil)
-           ;; Mouse movement
-           ((mouse-movement-p ev)
-            (let* ((current-posn (event-start ev))
-                   (current-pos (posn-x-y current-posn))
-                   (now (float-time))
-                   (dx (- (car current-pos) (car start-pos)))
-                   (dy (- (cdr current-pos) (cdr start-pos))))
-              ;; Only render if actually moved and throttle time passed
-              (when (and (or (/= dx 0) (/= dy 0))
-                         (> (- now last-render-time) (/ dbear-erd-drag-throttle-ms 1000.0)))
-                (setq last-render-time now
-                      moved t)
-                (if node
-                    ;; Moving a node - update position relative to start
-                    (progn
-                      (setf (dbear-erd-node-x node) (+ node-start-x dx))
-                      (setf (dbear-erd-node-y node) (+ node-start-y dy))
-                      (dbear-erd--recalculate-node-edges node)
-                      (dbear-erd--render-fast))
-                  ;; Panning - update pan relative to start
-                  (setq dbear-erd--pan-x (- pan-start-x dx)
-                        dbear-erd--pan-y (- pan-start-y dy))
-                  (dbear-erd--render-fast)))))
-           ;; Mouse button release
-           ((memq (car-safe ev) '(mouse-1 drag-mouse-1 up-mouse-1))
-            (setq dragging nil))
-           ;; Other events - stop tracking and replay
-           ((not (mouse-event-p ev))
-            (setq dragging nil)
-            (when ev (push ev unread-command-events)))))))
-    ;; Final render with full header
-    (when moved
-      (dbear-erd--render)
-      (when node
-        (message "Moved: %s" (dbear-erd-node-name node))))))
+  (let* ((start-coords (dbear-erd--mouse-to-diagram-coords event))
+         (start-img-pos (posn-object-x-y (event-start event))))
+    (when (and start-coords start-img-pos)
+      (let* ((start-x (car start-coords))
+             (start-y (cdr start-coords))
+             (node (dbear-erd--node-at-position start-x start-y))
+             (pan-start-x dbear-erd--pan-x)
+             (pan-start-y dbear-erd--pan-y)
+             (node-start-x (when node (dbear-erd-node-x node)))
+             (node-start-y (when node (dbear-erd-node-y node)))
+             (img-start-x (car start-img-pos))
+             (img-start-y (cdr start-img-pos))
+             (last-render-time 0)
+             (moved nil)
+             (dragging t))
+        ;; Select node if dragging one
+        (when node
+          (setq dbear-erd--selected-entity (dbear-erd-node-name node)
+                dbear-erd--selected-edge nil))
+        ;; Track mouse movement
+        (track-mouse
+          (while dragging
+            (let ((ev (read-event nil nil 0.016)))
+              (cond
+               ((null ev) nil)
+               ((mouse-movement-p ev)
+                (let* ((current-img-pos (posn-object-x-y (event-start ev)))
+                       (now (float-time)))
+                  (when current-img-pos
+                    (let* ((img-dx (- (car current-img-pos) img-start-x))
+                           (img-dy (- (cdr current-img-pos) img-start-y))
+                           (delta (dbear-erd--pixel-to-diagram-delta img-dx img-dy))
+                           (diagram-dx (car delta))
+                           (diagram-dy (cdr delta)))
+                      (when (and (or (/= img-dx 0) (/= img-dy 0))
+                                 (> (- now last-render-time) (/ dbear-erd-drag-throttle-ms 1000.0)))
+                        (setq last-render-time now
+                              moved t)
+                        (if node
+                            ;; Moving a node
+                            (progn
+                              (setf (dbear-erd-node-x node) (+ node-start-x diagram-dx))
+                              (setf (dbear-erd-node-y node) (+ node-start-y diagram-dy))
+                              (dbear-erd--recalculate-node-edges node)
+                              (dbear-erd--render-fast))
+                          ;; Panning
+                          (setq dbear-erd--pan-x (- pan-start-x diagram-dx)
+                                dbear-erd--pan-y (- pan-start-y diagram-dy))
+                          (dbear-erd--render-fast)))))))
+               ((memq (car-safe ev) '(mouse-1 drag-mouse-1 up-mouse-1))
+                (setq dragging nil))
+               ((not (mouse-event-p ev))
+                (setq dragging nil)
+                (when ev (push ev unread-command-events)))))))
+        ;; Final render
+        (when moved
+          (dbear-erd--render)
+          (when node
+            (message "Moved: %s" (dbear-erd-node-name node))))))))
 
 (defun dbear-erd--node-at-position (x y)
   "Find node at position X, Y. Returns node struct or nil."
@@ -825,9 +866,9 @@ This includes both incoming and outgoing edges."
 (defun dbear-erd-context-menu (event)
   "Show context menu at EVENT position."
   (interactive "e")
-  (let* ((pos (posn-x-y (event-start event)))
-         (x (+ (car pos) dbear-erd--pan-x))
-         (y (+ (cdr pos) dbear-erd--pan-y))
+  (let* ((coords (dbear-erd--mouse-to-diagram-coords event))
+         (x (if coords (car coords) 0))
+         (y (if coords (cdr coords) 0))
          (entity (dbear-erd--entity-at-position x y)))
     (if entity
         (progn
