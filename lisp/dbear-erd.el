@@ -533,7 +533,13 @@ EDGE-INDEX is used to offset the routing path to avoid overlaps."
          (target-bounds (gethash target-name dbear-erd--ascii-node-char-bounds))
          (is-selected (eq edge dbear-erd--selected-edge))
          (idx (or edge-index 0))
-         (is-self-ref (equal source-name target-name)))
+         (is-self-ref (equal source-name target-name))
+         ;; Get cardinality from edge data
+         (edge-data (dbear-erd-edge-data edge))
+         (cardinality (or (plist-get edge-data :cardinality) "1:N"))
+         (card-parts (split-string cardinality ":"))
+         (source-card (or (car card-parts) "1"))
+         (target-card (or (cadr card-parts) "N")))
     (when (and source-bounds target-bounds)
       (let* ((sx (nth 0 source-bounds))
              (sy (nth 1 source-bounds))
@@ -625,9 +631,56 @@ EDGE-INDEX is used to offset the routing path to avoid overlaps."
                            ((> end-x mid-x) ?▶)
                            ((< end-x mid-x) ?◀)
                            (t ?▶))))
-              (dbear-erd--ascii-set-char grid end-x end-y arrow))))
+              (dbear-erd--ascii-set-char grid end-x end-y arrow)
+              ;; Draw cardinality labels near source and target
+              (dbear-erd--ascii-draw-cardinality grid start-x start-y end-x end-y
+                                                  source-card target-card mid-x))))
         ;; Store edge points for click detection
         (push (cons edge (nreverse edge-points)) dbear-erd--ascii-edge-regions)))))
+
+(defun dbear-erd--ascii-draw-cardinality (grid start-x start-y end-x end-y source-card target-card mid-x)
+  "Draw cardinality labels on the edge.
+SOURCE-CARD is placed near (START-X, START-Y), TARGET-CARD near (END-X, END-Y).
+MID-X is the middle X coordinate for Z-shaped paths."
+  ;; Determine edge direction and place labels accordingly
+  (let ((is-horizontal (< (abs (- start-y end-y)) 2))
+        (is-vertical (< (abs (- start-x end-x)) 2)))
+    (cond
+     ;; Horizontal edge: labels above/below the line
+     (is-horizontal
+      (let ((label-y (1- start-y)))  ; Place above the line
+        ;; Source cardinality (near start)
+        (dbear-erd--ascii-draw-label grid (1+ start-x) label-y source-card)
+        ;; Target cardinality (near end)
+        (dbear-erd--ascii-draw-label grid (- end-x (length target-card) 1) label-y target-card)))
+     ;; Vertical edge: labels to the side
+     (is-vertical
+      (let ((label-x (1+ start-x)))  ; Place to the right
+        ;; Source cardinality (near start)
+        (dbear-erd--ascii-draw-label grid label-x (1+ start-y) source-card)
+        ;; Target cardinality (near end)
+        (dbear-erd--ascii-draw-label grid label-x (1- end-y) target-card)))
+     ;; Z-shaped path: source near first segment, target near last segment
+     (t
+      ;; Source cardinality: above/below the first horizontal segment
+      (let ((src-label-y (if (> end-y start-y) (1- start-y) (1+ start-y))))
+        (dbear-erd--ascii-draw-label grid (1+ start-x) src-label-y source-card))
+      ;; Target cardinality: above/below the last horizontal segment
+      (let ((tgt-label-y (if (> end-y start-y) (1+ end-y) (1- end-y))))
+        (dbear-erd--ascii-draw-label grid (- end-x (length target-card) 1) tgt-label-y target-card))))))
+
+(defun dbear-erd--ascii-draw-label (grid x y label)
+  "Draw LABEL string at position (X, Y) on GRID.
+Only draws if the position is within grid bounds and doesn't overwrite nodes."
+  (when (and (>= y 0) (< y (length grid))
+             (>= x 0))
+    (let ((grid-width (length (aref grid 0))))
+      (dotimes (i (length label))
+        (let ((cx (+ x i)))
+          (when (and (< cx grid-width)
+                     ;; Only draw on empty space
+                     (= (dbear-erd--ascii-get-char grid cx y) ?\s))
+            (dbear-erd--ascii-set-char grid cx y (aref label i))))))))
 
 (defun dbear-erd--ascii-merge-corner (existing new is-selected)
   "Merge EXISTING char with NEW corner char."
@@ -955,10 +1008,15 @@ IS-SELECTED indicates if this node is currently selected."
 
 (defun dbear-erd--render-fast ()
   "Fast render for drag operations - reuses existing graph layout.
-Keeps header stable to prevent screen jumping."
+Preserves scroll position to prevent screen jumping."
   (when dbear-erd--graph
     (let ((inhibit-read-only t)
-          (inhibit-redisplay t))
+          (inhibit-redisplay t)
+          ;; Save scroll position
+          (saved-window-start (window-start))
+          (saved-point (point))
+          (saved-col (current-column))
+          (saved-line (line-number-at-pos)))
       (erase-buffer)
       ;; Keep header stable
       (dbear-erd--insert-header)
@@ -966,7 +1024,12 @@ Keeps header stable to prevent screen jumping."
       (if dbear-erd--ascii-mode
           (dbear-erd--insert-ascii)
         (dbear-erd--insert-svg))
-      (goto-char (point-min)))))
+      ;; Restore scroll position
+      (goto-char (point-min))
+      (forward-line (1- saved-line))
+      (move-to-column saved-col)
+      (set-window-start (selected-window) 
+                        (min saved-window-start (point-max))))))
 
 (defun dbear-erd--on-window-state-change ()
   "Handle window state change for current buffer."
