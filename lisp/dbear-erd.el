@@ -516,15 +516,28 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
           (dbear-erd--ascii-draw-v-line grid start-y end-y start-x v-char is-selected)
           (push (cons start-x start-y) edge-points)
           (push (cons start-x end-y) edge-points))
-         ;; L-shaped or Z-shaped path
+         ;; L-shaped or Z-shaped path - draw with corners
          (t
           (let ((mid-x (/ (+ start-x end-x) 2)))
-            ;; Horizontal from source
-            (dbear-erd--ascii-draw-h-line grid start-x mid-x start-y h-char is-selected)
-            ;; Vertical segment
-            (dbear-erd--ascii-draw-v-line grid start-y end-y mid-x v-char is-selected)
-            ;; Horizontal to target
-            (dbear-erd--ascii-draw-h-line grid mid-x end-x end-y h-char is-selected)
+            ;; Horizontal from source to mid (not including corner)
+            (dbear-erd--ascii-draw-h-line grid start-x (1- mid-x) start-y h-char is-selected)
+            ;; First corner: turning from horizontal to vertical
+            (let* ((corner1 (if (> end-y start-y) ?┐ ?┘))
+                   (existing1 (dbear-erd--ascii-get-char grid mid-x start-y))
+                   (merged1 (dbear-erd--ascii-merge-corner existing1 corner1 is-selected)))
+              (dbear-erd--ascii-set-char grid mid-x start-y merged1))
+            ;; Vertical segment (excluding corners)
+            (let ((vert-start (if (< start-y end-y) (1+ start-y) (1- start-y)))
+                  (vert-end (if (< start-y end-y) (1- end-y) (1+ end-y))))
+              (when (< vert-start vert-end)
+                (dbear-erd--ascii-draw-v-line grid vert-start vert-end mid-x v-char is-selected)))
+            ;; Second corner: turning from vertical to horizontal
+            (let* ((corner2 (if (> end-y start-y) ?└ ?┌))
+                   (existing2 (dbear-erd--ascii-get-char grid mid-x end-y))
+                   (merged2 (dbear-erd--ascii-merge-corner existing2 corner2 is-selected)))
+              (dbear-erd--ascii-set-char grid mid-x end-y merged2))
+            ;; Horizontal from mid to target
+            (dbear-erd--ascii-draw-h-line grid (1+ mid-x) end-x end-y h-char is-selected)
             (push (cons start-x start-y) edge-points)
             (push (cons mid-x start-y) edge-points)
             (push (cons mid-x end-y) edge-points)
@@ -537,6 +550,77 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
           (dbear-erd--ascii-set-char grid end-x end-y arrow))
         ;; Store edge points for click detection
         (push (cons edge (nreverse edge-points)) dbear-erd--ascii-edge-regions)))))
+
+(defun dbear-erd--ascii-merge-corner (existing new is-selected)
+  "Merge EXISTING char with NEW corner char."
+  (let ((cross (if is-selected ?╋ ?┼)))
+    (cond
+     ((or (null existing) (= existing ?\s)) new)
+     ((= existing new) existing)
+     ;; Already a cross - keep it
+     ((memq existing '(?┼ ?╋)) existing)
+     ;; T-junction + anything = cross
+     ((memq existing '(?├ ?┤ ?┬ ?┴)) cross)
+     ;; Two different corners meeting - create cross
+     ((and (memq existing '(?┐ ?┘ ?┌ ?└)) (memq new '(?┐ ?┘ ?┌ ?└)))
+      cross)
+     ;; Corner + vertical line
+     ((and (memq existing '(?│ ?┃)) (memq new '(?┐ ?┘))) ?┤)
+     ((and (memq existing '(?│ ?┃)) (memq new '(?┌ ?└))) ?├)
+     ((and (memq new '(?│ ?┃)) (memq existing '(?┐ ?┘))) ?┤)
+     ((and (memq new '(?│ ?┃)) (memq existing '(?┌ ?└))) ?├)
+     ;; Corner + horizontal line
+     ((and (memq existing '(?─ ?━)) (memq new '(?┌ ?┐))) ?┬)
+     ((and (memq existing '(?─ ?━)) (memq new '(?└ ?┘))) ?┴)
+     ((and (memq new '(?─ ?━)) (memq existing '(?┌ ?┐))) ?┬)
+     ((and (memq new '(?─ ?━)) (memq existing '(?└ ?┘))) ?┴)
+     ;; Lines crossing
+     ((and (memq existing '(?─ ?━)) (memq new '(?│ ?┃))) cross)
+     ((and (memq existing '(?│ ?┃)) (memq new '(?─ ?━))) cross)
+     (t new))))
+
+(defun dbear-erd--ascii-corner-char (prev-x prev-y next-x next-y is-selected)
+  "Return corner character for turn at current position.
+PREV-X,PREV-Y is where we came from, NEXT-X,NEXT-Y is where we're going."
+  (let ((from-left (< prev-x next-x))   ; came from left side
+        (from-right (> prev-x next-x))  ; came from right side
+        (from-above (< prev-y next-y))  ; came from above
+        (from-below (> prev-y next-y))  ; came from below
+        (going-right (> next-x prev-x))
+        (going-down (> next-y prev-y)))
+    (cond
+     ;; Horizontal to vertical turns
+     ;; ─┐ : came from left, going down
+     ((and from-left going-down)
+      (if is-selected ?┓ ?┐))
+     ;; ─┘ : came from left, going up  
+     ((and from-left (not going-down))
+      (if is-selected ?┛ ?┘))
+     ;; ┌─ : came from right, going down
+     ((and from-right going-down)
+      (if is-selected ?┏ ?┌))
+     ;; └─ : came from right, going up
+     ((and from-right (not going-down))
+      (if is-selected ?┗ ?└))
+     ;; Vertical to horizontal turns
+     ;; │ going right at bottom: └
+     ;;   ─
+     ((and from-above going-right)
+      (if is-selected ?┗ ?└))
+     ;; │ going left at bottom: ┘
+     ;; ─
+     ((and from-above (not going-right))
+      (if is-selected ?┛ ?┘))
+     ;; ─ going right at top: ┌
+     ;; │
+     ((and from-below going-right)
+      (if is-selected ?┏ ?┌))
+     ;; ─ going left at top: ┐
+     ;; │
+     ((and from-below (not going-right))
+      (if is-selected ?┓ ?┐))
+     ;; Default
+     (t (if is-selected ?╋ ?┼)))))
 
 (defun dbear-erd--ascii-calc-connection (sx sy sw sh tx ty tw th)
   "Calculate connection points between source and target boxes.
@@ -605,11 +689,20 @@ Returns (start-x start-y end-x end-y)."
     (cond
      ((or (null existing) (= existing ?\s)) new)
      ((= existing new) existing)
-     ;; Crossing lines
+     ;; Crossing lines - horizontal meets vertical
      ((and (eq direction 'horizontal) (memq existing '(?│ ?┃))) cross)
      ((and (eq direction 'vertical) (memq existing '(?─ ?━))) cross)
-     ;; Already a cross or box char - keep it
-     ((memq existing '(?┼ ?╋ ?┌ ?┐ ?└ ?┘ ?├ ?┤ ?┬ ?┴ ?╔ ?╗ ?╚ ?╝ ?╠ ?╣ ?╦ ?╩)) existing)
+     ;; Corner meets line - create T-junction or cross
+     ((and (eq direction 'horizontal) (memq existing '(?┐ ?┘))) (if is-selected ?┤ ?┤))
+     ((and (eq direction 'horizontal) (memq existing '(?┌ ?└))) (if is-selected ?├ ?├))
+     ((and (eq direction 'vertical) (memq existing '(?┌ ?┐))) (if is-selected ?┬ ?┬))
+     ((and (eq direction 'vertical) (memq existing '(?└ ?┘))) (if is-selected ?┴ ?┴))
+     ;; T-junction meets line - create cross
+     ((memq existing '(?├ ?┤ ?┬ ?┴)) cross)
+     ;; Already a cross - keep it
+     ((memq existing '(?┼ ?╋)) existing)
+     ;; Box border chars - keep them
+     ((memq existing '(?╔ ?╗ ?╚ ?╝ ?╠ ?╣ ?╦ ?╩)) existing)
      (t new))))
 
 
@@ -1155,33 +1248,53 @@ Returns (x . y) in diagram space, accounting for pan, zoom, and render offset."
                     (when (and (<= (abs (- grid-x (car point))) 1)
                                (<= (abs (- grid-y (cdr point))) 1))
                       (setq found-edge edge)))))))
-          ;; Handle selection
+          ;; Handle selection - don't re-render, just update selection and show info
           (cond
            (found-node
-            (setq dbear-erd--selected-entity found-node
-                  dbear-erd--selected-edge nil)
-            (dbear-erd--render)
+            (unless (equal dbear-erd--selected-entity found-node)
+              (setq dbear-erd--selected-entity found-node
+                    dbear-erd--selected-edge nil))
             (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph found-node)))
               (dbear-erd--ascii-show-entity-info node)))
            (found-edge
-            (setq dbear-erd--selected-edge found-edge
-                  dbear-erd--selected-entity nil)
-            (dbear-erd--render)
+            (unless (eq dbear-erd--selected-edge found-edge)
+              (setq dbear-erd--selected-edge found-edge
+                    dbear-erd--selected-entity nil))
             (dbear-erd--ascii-show-edge-info found-edge))
            ;; Clear selection
            (t
             (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
               (setq dbear-erd--selected-entity nil
-                    dbear-erd--selected-edge nil)
-              (dbear-erd--render)))))))))
+                    dbear-erd--selected-edge nil)))))))))
 
 (defun dbear-erd-mouse-double-click (event)
   "Handle mouse double-click EVENT to open entity data."
   (interactive "e")
   (if dbear-erd--ascii-mode
-      ;; In ASCII mode, open selected entity
-      (when dbear-erd--selected-entity
-        (dbear-erd-open-entity dbear-erd--selected-entity))
+      ;; In ASCII mode, find entity at click position directly
+      (let* ((posn (event-start event))
+             (pos (posn-point posn)))
+        (when pos
+          (save-excursion
+            (goto-char pos)
+            (let* ((col (current-column))
+                   (line (line-number-at-pos))
+                   (grid-y (- line (or dbear-erd--ascii-start-line 1)))
+                   (grid-x col)
+                   (found-node nil))
+              ;; Find node at click position
+              (dolist (region dbear-erd--ascii-node-regions)
+                (let ((name (car region))
+                      (x1 (nth 1 region))
+                      (y1 (nth 2 region))
+                      (x2 (nth 3 region))
+                      (y2 (nth 4 region)))
+                  (when (and (>= grid-x x1) (<= grid-x x2)
+                             (>= grid-y y1) (<= grid-y y2))
+                    (setq found-node name))))
+              (when found-node
+                (setq dbear-erd--selected-entity found-node)
+                (dbear-erd-open-entity found-node))))))
     ;; GUI mode
     (when-let ((coords (dbear-erd--mouse-to-diagram-coords event)))
       (let ((x (car coords))
