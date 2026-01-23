@@ -377,6 +377,29 @@ Plugin management system for installing/updating database drivers from GitHub Re
 | `M-x dbear-plugin-uninstall` | Uninstall a plugin |
 | `M-x dbear-plugin-update-all` | Update all plugins |
 
+**Plugin Manager Enhancements** (v0.1.1):
+- Search functionality (`s` or `/` key)
+- Status filter (`f` key): all, installed, available, update, local
+- Local plugin discovery from `dbear-plugins/*/target/*.jar`
+- Local plugin install (`L` key) to copy JAR to `~/.dbear/plugins/`
+
+### ✅ Milestone 12: UI/UX Improvements - Complete
+Bug fixes and usability improvements for the connection workflow.
+
+- [x] Fixed msgpack alist encoding for nil values (test_connection error)
+- [x] Fixed `:pool-properties` keyword error in connection
+- [x] Home screen auto-refresh on core start/stop
+- [x] Home screen auto-refresh on connection add/remove
+- [x] Connection state change hooks (`dbear-connect--connection-added-hook`, `dbear-connect--connection-removed-hook`)
+- [x] Driver download prompt on `DRIVER_NOT_INSTALLED` error
+- [x] Use `~/.dbear/drivers/` as primary driver path (where downloaded drivers are stored)
+- [x] Fixed race condition between response processing and UI refresh (deferred hooks)
+
+**Driver Path Priority**:
+1. `$DBEAR_DRIVER_PATH` environment variable
+2. `~/.dbear/drivers/` (user downloaded drivers)
+3. `<project>/drivers/` (development fallback)
+
 ---
 
 ## Quick Start
