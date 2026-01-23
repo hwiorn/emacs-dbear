@@ -856,5 +856,46 @@
                 description="ODBC bridge driver">
         </driver>
 
+        <driver id="apache_pinot"
+                name="Apache Pinot"
+                class="org.apache.pinot.client.PinotDriver"
+                url-template="jdbc:pinot://{host}[:{port}]"
+                default-port="8099"
+                categories="sql,analytic,olap"
+                description="Apache Pinot - Real-time distributed OLAP datastore">
+            <maven group="org.apache.pinot" artifact="pinot-jdbc-client" version="1.0.0"/>
+            <parameters>
+                <parameter name="read-only-data" value="true"/>
+                <parameter name="read-only-meta-data" value="true"/>
+            </parameters>
+        </driver>
+
+        <driver id="couchbase"
+                name="Couchbase"
+                class="com.couchbase.client.jdbc.CouchbaseDriver"
+                url-template="jdbc:couchbase://{host}[:{port}]"
+                default-port="8093"
+                categories="sql,nosql"
+                description="Couchbase - Distributed NoSQL cloud database with N1QL query language">
+            <maven group="com.couchbase.client" artifact="couchbase-jdbc-driver" version="1.0.0"/>
+            <parameters>
+                <parameter name="supports-references" value="false"/>
+                <parameter name="supports-triggers" value="false"/>
+            </parameters>
+        </driver>
+
+        <driver id="influxdb"
+                name="InfluxDB"
+                class="org.apache.arrow.adbc.driver.flightsql.FlightSqlDriver"
+                url-template="jdbc:arrow-flight-sql://{host}[:{port}]"
+                default-port="8086"
+                categories="sql,timeseries"
+                description="InfluxDB - Time series database (v3 with Flight SQL)">
+            <maven group="org.apache.arrow" artifact="flight-sql-jdbc-driver" version="15.0.0"/>
+            <parameters>
+                <parameter name="read-only-data" value="true"/>
+            </parameters>
+        </driver>
+
     </drivers>
 </dbear-plugin>

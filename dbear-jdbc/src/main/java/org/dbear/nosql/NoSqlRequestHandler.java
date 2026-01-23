@@ -1658,6 +1658,55 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         }
     }
     
+    @Override
+    public org.dbear.thrift.MongoSchemaInfo mongoInferDetailedSchema(String connectionId, String database, 
+            String collection, int sampleSize) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Schema inference only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            var schemaInfo = mongoProvider.inferDetailedSchema(conn, database, collection, sampleSize);
+            
+            org.dbear.thrift.MongoSchemaInfo result = new org.dbear.thrift.MongoSchemaInfo();
+            result.setFields(convertFieldInfoList(schemaInfo.fields()));
+            result.setDocumentCount(schemaInfo.documentCount());
+            result.setSampleSize(schemaInfo.sampleSize());
+            
+            return result;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    private java.util.List<org.dbear.thrift.MongoFieldInfo> convertFieldInfoList(
+            java.util.List<org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider.MongoFieldInfo> fields) {
+        if (fields == null) return null;
+        
+        java.util.List<org.dbear.thrift.MongoFieldInfo> result = new java.util.ArrayList<>();
+        for (var field : fields) {
+            org.dbear.thrift.MongoFieldInfo thriftField = new org.dbear.thrift.MongoFieldInfo();
+            thriftField.setPath(field.path());
+            thriftField.setType(field.type());
+            thriftField.setFrequency(field.frequency());
+            if (field.nestedFields() != null) {
+                thriftField.setNestedFields(convertFieldInfoList(field.nestedFields()));
+            }
+            result.add(thriftField);
+        }
+        return result;
+    }
+    
     private DBearException createException(String code, String message) {
         DBearException ex = new DBearException();
         DBearError error = new DBearError();

@@ -10000,6 +10000,199 @@ impl TSerializable for CassandraTraceResult {
 }
 
 //
+// MongoFieldInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct MongoFieldInfo {
+  pub path: String,
+  pub type_: String,
+  pub frequency: OrderedFloat<f64>,
+  pub nested_fields: Option<Vec<Box<MongoFieldInfo>>>,
+}
+
+impl MongoFieldInfo {
+  pub fn new<F4>(path: String, type_: String, frequency: OrderedFloat<f64>, nested_fields: F4) -> MongoFieldInfo where F4: Into<Option<Vec<Box<MongoFieldInfo>>>> {
+    MongoFieldInfo {
+      path,
+      type_,
+      frequency,
+      nested_fields: nested_fields.into(),
+    }
+  }
+}
+
+impl TSerializable for MongoFieldInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<MongoFieldInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<OrderedFloat<f64>> = None;
+    let mut f_4: Option<Vec<Box<MongoFieldInfo>>> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = OrderedFloat::from(i_prot.read_double()?);
+          f_3 = Some(val);
+        },
+        4 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<Box<MongoFieldInfo>> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_53 = Box::new(MongoFieldInfo::read_from_in_protocol(i_prot)?);
+            val.push(list_elem_53);
+          }
+          i_prot.read_list_end()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("MongoFieldInfo.path", &f_1)?;
+    verify_required_field_exists("MongoFieldInfo.type_", &f_2)?;
+    verify_required_field_exists("MongoFieldInfo.frequency", &f_3)?;
+    let ret = MongoFieldInfo {
+      path: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      type_: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      frequency: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      nested_fields: f_4,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("MongoFieldInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("path", TType::String, 1))?;
+    o_prot.write_string(&self.path)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("type", TType::String, 2))?;
+    o_prot.write_string(&self.type_)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("frequency", TType::Double, 3))?;
+    o_prot.write_double(self.frequency.into())?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.nested_fields {
+      o_prot.write_field_begin(&TFieldIdentifier::new("nestedFields", TType::List, 4))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, fld_var.len() as i32))?;
+      for e in fld_var {
+        e.write_to_out_protocol(o_prot)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// MongoSchemaInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct MongoSchemaInfo {
+  pub fields: Vec<MongoFieldInfo>,
+  pub document_count: i64,
+  pub sample_size: i64,
+}
+
+impl MongoSchemaInfo {
+  pub fn new(fields: Vec<MongoFieldInfo>, document_count: i64, sample_size: i64) -> MongoSchemaInfo {
+    MongoSchemaInfo {
+      fields,
+      document_count,
+      sample_size,
+    }
+  }
+}
+
+impl TSerializable for MongoSchemaInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<MongoSchemaInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<Vec<MongoFieldInfo>> = None;
+    let mut f_2: Option<i64> = None;
+    let mut f_3: Option<i64> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<MongoFieldInfo> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_54 = MongoFieldInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_54);
+          }
+          i_prot.read_list_end()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_i64()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_i64()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("MongoSchemaInfo.fields", &f_1)?;
+    verify_required_field_exists("MongoSchemaInfo.document_count", &f_2)?;
+    verify_required_field_exists("MongoSchemaInfo.sample_size", &f_3)?;
+    let ret = MongoSchemaInfo {
+      fields: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      document_count: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      sample_size: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("MongoSchemaInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("fields", TType::List, 1))?;
+    o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, self.fields.len() as i32))?;
+    for e in &self.fields {
+      e.write_to_out_protocol(o_prot)?;
+    }
+    o_prot.write_list_end()?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("documentCount", TType::I64, 2))?;
+    o_prot.write_i64(self.document_count)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("sampleSize", TType::I64, 3))?;
+    o_prot.write_i64(self.sample_size)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
 // ControlService service client
 //
 
@@ -10702,8 +10895,8 @@ impl ControlServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_53 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_53);
+            let list_elem_55 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_55);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -14021,8 +14214,8 @@ impl DatabaseServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_54 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_54);
+            let list_elem_56 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_56);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -14492,6 +14685,7 @@ pub trait TNoSqlServiceSyncClient {
   fn mongo_drop_collection(&mut self, connection_id: String, database: String, collection: String) -> thrift::Result<()>;
   fn mongo_get_collection_stats(&mut self, connection_id: String, database: String, collection: String) -> thrift::Result<JsonString>;
   fn mongo_get_database_stats(&mut self, connection_id: String, database: String) -> thrift::Result<JsonString>;
+  fn mongo_infer_detailed_schema(&mut self, connection_id: String, database: String, collection: String, sample_size: i32) -> thrift::Result<MongoSchemaInfo>;
   fn redis_publish(&mut self, connection_id: String, channel: String, message: String) -> thrift::Result<i64>;
   fn redis_xadd(&mut self, connection_id: String, stream: String, fields: BTreeMap<String, String>) -> thrift::Result<String>;
   fn redis_xrange(&mut self, connection_id: String, stream: String, start: String, end: String, count: i32) -> thrift::Result<Vec<RedisStreamEntry>>;
@@ -16396,6 +16590,33 @@ impl <C: TThriftClient + TNoSqlServiceSyncClientMarker> TNoSqlServiceSyncClient 
       }
       verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
       let result = NoSqlServiceMongoGetDatabaseStatsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn mongo_infer_detailed_schema(&mut self, connection_id: String, database: String, collection: String, sample_size: i32) -> thrift::Result<MongoSchemaInfo> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("mongoInferDetailedSchema", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceMongoInferDetailedSchemaArgs { connection_id, database, collection, sample_size };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("mongoInferDetailedSchema", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceMongoInferDetailedSchemaResult::read_from_in_protocol(self.i_prot_mut())?;
       self.i_prot_mut().read_message_end()?;
       result.ok_or()
     }
@@ -18445,6 +18666,7 @@ pub trait NoSqlServiceSyncHandler {
   fn handle_mongo_drop_collection(&self, connection_id: String, database: String, collection: String) -> thrift::Result<()>;
   fn handle_mongo_get_collection_stats(&self, connection_id: String, database: String, collection: String) -> thrift::Result<JsonString>;
   fn handle_mongo_get_database_stats(&self, connection_id: String, database: String) -> thrift::Result<JsonString>;
+  fn handle_mongo_infer_detailed_schema(&self, connection_id: String, database: String, collection: String, sample_size: i32) -> thrift::Result<MongoSchemaInfo>;
   fn handle_redis_publish(&self, connection_id: String, channel: String, message: String) -> thrift::Result<i64>;
   fn handle_redis_xadd(&self, connection_id: String, stream: String, fields: BTreeMap<String, String>) -> thrift::Result<String>;
   fn handle_redis_xrange(&self, connection_id: String, stream: String, start: String, end: String, count: i32) -> thrift::Result<Vec<RedisStreamEntry>>;
@@ -18730,6 +18952,9 @@ impl <H: NoSqlServiceSyncHandler> NoSqlServiceSyncProcessor<H> {
   }
   fn process_mongo_get_database_stats(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_mongo_get_database_stats(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_mongo_infer_detailed_schema(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_mongo_infer_detailed_schema(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
   fn process_redis_publish(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_redis_publish(&self.handler, incoming_sequence_number, i_prot, o_prot)
@@ -22966,6 +23191,66 @@ impl TNoSqlServiceProcessFunctions {
               )
             };
             let message_ident = TMessageIdentifier::new("mongoGetDatabaseStats", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_mongo_infer_detailed_schema<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceMongoInferDetailedSchemaArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_mongo_infer_detailed_schema(args.connection_id, args.database, args.collection, args.sample_size) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("mongoInferDetailedSchema", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceMongoInferDetailedSchemaResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceMongoInferDetailedSchemaResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("mongoInferDetailedSchema", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("mongoInferDetailedSchema", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("mongoInferDetailedSchema", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("mongoInferDetailedSchema", TMessageType::Exception, incoming_sequence_number);
             o_prot.write_message_begin(&message_ident)?;
             thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
             o_prot.write_message_end()?;
@@ -27562,6 +27847,9 @@ impl <H: NoSqlServiceSyncHandler> TProcessor for NoSqlServiceSyncProcessor<H> {
       "mongoGetDatabaseStats" => {
         self.process_mongo_get_database_stats(message_ident.sequence_number, i_prot, o_prot)
       },
+      "mongoInferDetailedSchema" => {
+        self.process_mongo_infer_detailed_schema(message_ident.sequence_number, i_prot, o_prot)
+      },
       "redisPublish" => {
         self.process_redis_publish(message_ident.sequence_number, i_prot, o_prot)
       },
@@ -28202,8 +28490,8 @@ impl NoSqlServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<NoSqlDriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_55 = NoSqlDriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_55);
+            let list_elem_57 = NoSqlDriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_57);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -28941,8 +29229,8 @@ impl NoSqlServiceListDatabasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_56 = i_prot.read_string()?;
-            val.push(list_elem_56);
+            let list_elem_58 = i_prot.read_string()?;
+            val.push(list_elem_58);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -29087,8 +29375,8 @@ impl NoSqlServiceListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<CollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_57 = CollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_57);
+            let list_elem_59 = CollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_59);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -30620,8 +30908,8 @@ impl NoSqlServiceGraphListLabelsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_58 = i_prot.read_string()?;
-            val.push(list_elem_58);
+            let list_elem_60 = i_prot.read_string()?;
+            val.push(list_elem_60);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -30755,8 +31043,8 @@ impl NoSqlServiceGraphListRelationshipTypesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_59 = i_prot.read_string()?;
-            val.push(list_elem_59);
+            let list_elem_61 = i_prot.read_string()?;
+            val.push(list_elem_61);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -30890,8 +31178,8 @@ impl NoSqlServiceGraphListPropertyKeysResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_60 = i_prot.read_string()?;
-            val.push(list_elem_60);
+            let list_elem_62 = i_prot.read_string()?;
+            val.push(list_elem_62);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -31092,8 +31380,8 @@ impl NoSqlServiceGraphCreateNodeArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_61 = i_prot.read_string()?;
-            val.push(list_elem_61);
+            let list_elem_63 = i_prot.read_string()?;
+            val.push(list_elem_63);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -32544,8 +32832,8 @@ impl NoSqlServiceVectorListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<VectorCollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_62 = VectorCollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_62);
+            let list_elem_64 = VectorCollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_64);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -33723,8 +34011,8 @@ impl NoSqlServiceVectorDeleteArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_63 = i_prot.read_string()?;
-            val.push(list_elem_63);
+            let list_elem_65 = i_prot.read_string()?;
+            val.push(list_elem_65);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -34413,8 +34701,8 @@ impl NoSqlServiceMongoGridFsListResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoGridFsFileInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_64 = MongoGridFsFileInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_64);
+            let list_elem_66 = MongoGridFsFileInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_66);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -35530,8 +35818,8 @@ impl NoSqlServiceMongoListIndexesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoIndexInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_65 = MongoIndexInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_65);
+            let list_elem_67 = MongoIndexInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_67);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -36330,6 +36618,164 @@ impl NoSqlServiceMongoGetDatabaseStatsResult {
 }
 
 //
+// NoSqlServiceMongoInferDetailedSchemaArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceMongoInferDetailedSchemaArgs {
+  connection_id: String,
+  database: String,
+  collection: String,
+  sample_size: i32,
+}
+
+impl NoSqlServiceMongoInferDetailedSchemaArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceMongoInferDetailedSchemaArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<i32> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_i32()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceMongoInferDetailedSchemaArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceMongoInferDetailedSchemaArgs.database", &f_2)?;
+    verify_required_field_exists("NoSqlServiceMongoInferDetailedSchemaArgs.collection", &f_3)?;
+    verify_required_field_exists("NoSqlServiceMongoInferDetailedSchemaArgs.sample_size", &f_4)?;
+    let ret = NoSqlServiceMongoInferDetailedSchemaArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      sample_size: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("mongoInferDetailedSchema_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("sampleSize", TType::I32, 4))?;
+    o_prot.write_i32(self.sample_size)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceMongoInferDetailedSchemaResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceMongoInferDetailedSchemaResult {
+  result_value: Option<MongoSchemaInfo>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceMongoInferDetailedSchemaResult {
+  fn ok_or(self) -> thrift::Result<MongoSchemaInfo> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceMongoInferDetailedSchema"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceMongoInferDetailedSchemaResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<MongoSchemaInfo> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = MongoSchemaInfo::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceMongoInferDetailedSchemaResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceMongoInferDetailedSchemaResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
 // NoSqlServiceRedisPublishArgs
 //
 
@@ -36512,9 +36958,9 @@ impl NoSqlServiceRedisXaddArgs {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_66 = i_prot.read_string()?;
-            let map_val_67 = i_prot.read_string()?;
-            val.insert(map_key_66, map_val_67);
+            let map_key_68 = i_prot.read_string()?;
+            let map_val_69 = i_prot.read_string()?;
+            val.insert(map_key_68, map_val_69);
           }
           i_prot.read_map_end()?;
           f_3 = Some(val);
@@ -36769,8 +37215,8 @@ impl NoSqlServiceRedisXrangeResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_68 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_68);
+            let list_elem_70 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_70);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -36904,8 +37350,8 @@ impl NoSqlServiceRedisXreadResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_69 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_69);
+            let list_elem_71 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_71);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -37187,8 +37633,8 @@ impl NoSqlServiceRedisXreadGroupResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_70 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_70);
+            let list_elem_72 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_72);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -37274,8 +37720,8 @@ impl NoSqlServiceRedisXackArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_71 = i_prot.read_string()?;
-            val.push(list_elem_71);
+            let list_elem_73 = i_prot.read_string()?;
+            val.push(list_elem_73);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -37835,8 +38281,8 @@ impl NoSqlServiceRedisEvalshaArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_72 = i_prot.read_string()?;
-            val.push(list_elem_72);
+            let list_elem_74 = i_prot.read_string()?;
+            val.push(list_elem_74);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -37845,8 +38291,8 @@ impl NoSqlServiceRedisEvalshaArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_73 = i_prot.read_string()?;
-            val.push(list_elem_73);
+            let list_elem_75 = i_prot.read_string()?;
+            val.push(list_elem_75);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -38098,8 +38544,8 @@ impl NoSqlServiceRedisZrangeWithScoresResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisScoredValue> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_74 = RedisScoredValue::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_74);
+            let list_elem_76 = RedisScoredValue::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_76);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -38288,8 +38734,8 @@ impl NoSqlServiceRedisZrangeByScoreResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisScoredValue> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_75 = RedisScoredValue::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_75);
+            let list_elem_77 = RedisScoredValue::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_77);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -38369,8 +38815,8 @@ impl NoSqlServiceRedisPfaddArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_76 = i_prot.read_string()?;
-            val.push(list_elem_76);
+            let list_elem_78 = i_prot.read_string()?;
+            val.push(list_elem_78);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -38520,8 +38966,8 @@ impl NoSqlServiceRedisPfcountArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_77 = i_prot.read_string()?;
-            val.push(list_elem_77);
+            let list_elem_79 = i_prot.read_string()?;
+            val.push(list_elem_79);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -38895,8 +39341,8 @@ impl NoSqlServiceRedisGeosearchResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisGeoResult> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_78 = RedisGeoResult::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_78);
+            let list_elem_80 = RedisGeoResult::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_80);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -39766,8 +40212,8 @@ impl NoSqlServiceNeo4jExecuteBatchArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jBatchQuery> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_79 = Neo4jBatchQuery::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_79);
+            let list_elem_81 = Neo4jBatchQuery::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_81);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -39972,8 +40418,8 @@ impl NoSqlServiceNeo4jListDatabasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_80 = i_prot.read_string()?;
-            val.push(list_elem_80);
+            let list_elem_82 = i_prot.read_string()?;
+            val.push(list_elem_82);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -40337,8 +40783,8 @@ impl NoSqlServiceNeo4jListIndexesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jIndexInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_81 = Neo4jIndexInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_81);
+            let list_elem_83 = Neo4jIndexInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_83);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -40426,8 +40872,8 @@ impl NoSqlServiceNeo4jCreateIndexArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_82 = i_prot.read_string()?;
-            val.push(list_elem_82);
+            let list_elem_84 = i_prot.read_string()?;
+            val.push(list_elem_84);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -40745,8 +41191,8 @@ impl NoSqlServiceNeo4jListConstraintsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jConstraintInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_83 = Neo4jConstraintInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_83);
+            let list_elem_85 = Neo4jConstraintInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_85);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -40834,8 +41280,8 @@ impl NoSqlServiceNeo4jCreateConstraintArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_84 = i_prot.read_string()?;
-            val.push(list_elem_84);
+            let list_elem_86 = i_prot.read_string()?;
+            val.push(list_elem_86);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -41583,8 +42029,8 @@ impl NoSqlServiceMilvusListPartitionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_85 = i_prot.read_string()?;
-            val.push(list_elem_85);
+            let list_elem_87 = i_prot.read_string()?;
+            val.push(list_elem_87);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -41916,8 +42362,8 @@ impl NoSqlServiceMilvusLoadPartitionsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_86 = i_prot.read_string()?;
-            val.push(list_elem_86);
+            let list_elem_88 = i_prot.read_string()?;
+            val.push(list_elem_88);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -42052,8 +42498,8 @@ impl NoSqlServiceMilvusReleasePartitionsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_87 = i_prot.read_string()?;
-            val.push(list_elem_87);
+            let list_elem_89 = i_prot.read_string()?;
+            val.push(list_elem_89);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -42548,8 +42994,8 @@ impl NoSqlServiceMilvusFlushArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_88 = i_prot.read_string()?;
-            val.push(list_elem_88);
+            let list_elem_90 = i_prot.read_string()?;
+            val.push(list_elem_90);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -42687,8 +43133,8 @@ impl NoSqlServiceMilvusQueryArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_89 = i_prot.read_string()?;
-            val.push(list_elem_89);
+            let list_elem_91 = i_prot.read_string()?;
+            val.push(list_elem_91);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -42860,8 +43306,8 @@ impl NoSqlServiceMilvusGetByIdsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_90 = i_prot.read_string()?;
-            val.push(list_elem_90);
+            let list_elem_92 = i_prot.read_string()?;
+            val.push(list_elem_92);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -42870,8 +43316,8 @@ impl NoSqlServiceMilvusGetByIdsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_91 = i_prot.read_string()?;
-            val.push(list_elem_91);
+            let list_elem_93 = i_prot.read_string()?;
+            val.push(list_elem_93);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -43373,8 +43819,8 @@ impl NoSqlServiceMilvusListAliasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_92 = i_prot.read_string()?;
-            val.push(list_elem_92);
+            let list_elem_94 = i_prot.read_string()?;
+            val.push(list_elem_94);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -44142,8 +44588,8 @@ impl NoSqlServiceQdrantRecommendArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_93 = i_prot.read_string()?;
-            val.push(list_elem_93);
+            let list_elem_95 = i_prot.read_string()?;
+            val.push(list_elem_95);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -44152,8 +44598,8 @@ impl NoSqlServiceQdrantRecommendArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_94 = i_prot.read_string()?;
-            val.push(list_elem_94);
+            let list_elem_96 = i_prot.read_string()?;
+            val.push(list_elem_96);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -44528,8 +44974,8 @@ impl NoSqlServiceQdrantListSnapshotsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<QdrantSnapshotInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_95 = QdrantSnapshotInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_95);
+            let list_elem_97 = QdrantSnapshotInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_97);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -44886,8 +45332,8 @@ impl NoSqlServiceQdrantGetPointsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_96 = i_prot.read_string()?;
-            val.push(list_elem_96);
+            let list_elem_98 = i_prot.read_string()?;
+            val.push(list_elem_98);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -45057,8 +45503,8 @@ impl NoSqlServiceCassandraExecuteBatchArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_97 = i_prot.read_string()?;
-            val.push(list_elem_97);
+            let list_elem_99 = i_prot.read_string()?;
+            val.push(list_elem_99);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -46767,8 +47213,8 @@ impl NoSqlServiceCassandraListNodesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<CassandraNodeInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_98 = CassandraNodeInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_98);
+            let list_elem_100 = CassandraNodeInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_100);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);

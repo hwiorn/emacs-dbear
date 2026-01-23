@@ -146,6 +146,8 @@ public class NoSqlService {
 
     public java.lang.String mongoGetDatabaseStats(java.lang.String connectionId, java.lang.String database) throws DBearException, org.apache.thrift.TException;
 
+    public MongoSchemaInfo mongoInferDetailedSchema(java.lang.String connectionId, java.lang.String database, java.lang.String collection, int sampleSize) throws DBearException, org.apache.thrift.TException;
+
     public long redisPublish(java.lang.String connectionId, java.lang.String channel, java.lang.String message) throws DBearException, org.apache.thrift.TException;
 
     public java.lang.String redisXadd(java.lang.String connectionId, java.lang.String stream, java.util.Map<java.lang.String,java.lang.String> fields) throws DBearException, org.apache.thrift.TException;
@@ -429,6 +431,8 @@ public class NoSqlService {
     public void mongoGetCollectionStats(java.lang.String connectionId, java.lang.String database, java.lang.String collection, org.apache.thrift.async.AsyncMethodCallback<java.lang.String> resultHandler) throws org.apache.thrift.TException;
 
     public void mongoGetDatabaseStats(java.lang.String connectionId, java.lang.String database, org.apache.thrift.async.AsyncMethodCallback<java.lang.String> resultHandler) throws org.apache.thrift.TException;
+
+    public void mongoInferDetailedSchema(java.lang.String connectionId, java.lang.String database, java.lang.String collection, int sampleSize, org.apache.thrift.async.AsyncMethodCallback<MongoSchemaInfo> resultHandler) throws org.apache.thrift.TException;
 
     public void redisPublish(java.lang.String connectionId, java.lang.String channel, java.lang.String message, org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> resultHandler) throws org.apache.thrift.TException;
 
@@ -2389,6 +2393,36 @@ public class NoSqlService {
         throw result.error;
       }
       throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "mongoGetDatabaseStats failed: unknown result");
+    }
+
+    @Override
+    public MongoSchemaInfo mongoInferDetailedSchema(java.lang.String connectionId, java.lang.String database, java.lang.String collection, int sampleSize) throws DBearException, org.apache.thrift.TException
+    {
+      send_mongoInferDetailedSchema(connectionId, database, collection, sampleSize);
+      return recv_mongoInferDetailedSchema();
+    }
+
+    public void send_mongoInferDetailedSchema(java.lang.String connectionId, java.lang.String database, java.lang.String collection, int sampleSize) throws org.apache.thrift.TException
+    {
+      mongoInferDetailedSchema_args args = new mongoInferDetailedSchema_args();
+      args.setConnectionId(connectionId);
+      args.setDatabase(database);
+      args.setCollection(collection);
+      args.setSampleSize(sampleSize);
+      sendBase("mongoInferDetailedSchema", args);
+    }
+
+    public MongoSchemaInfo recv_mongoInferDetailedSchema() throws DBearException, org.apache.thrift.TException
+    {
+      mongoInferDetailedSchema_result result = new mongoInferDetailedSchema_result();
+      receiveBase(result, "mongoInferDetailedSchema");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      if (result.error != null) {
+        throw result.error;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "mongoInferDetailedSchema failed: unknown result");
     }
 
     @Override
@@ -6951,6 +6985,50 @@ public class NoSqlService {
     }
 
     @Override
+    public void mongoInferDetailedSchema(java.lang.String connectionId, java.lang.String database, java.lang.String collection, int sampleSize, org.apache.thrift.async.AsyncMethodCallback<MongoSchemaInfo> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      mongoInferDetailedSchema_call method_call = new mongoInferDetailedSchema_call(connectionId, database, collection, sampleSize, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class mongoInferDetailedSchema_call extends org.apache.thrift.async.TAsyncMethodCall<MongoSchemaInfo> {
+      private java.lang.String connectionId;
+      private java.lang.String database;
+      private java.lang.String collection;
+      private int sampleSize;
+      public mongoInferDetailedSchema_call(java.lang.String connectionId, java.lang.String database, java.lang.String collection, int sampleSize, org.apache.thrift.async.AsyncMethodCallback<MongoSchemaInfo> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.connectionId = connectionId;
+        this.database = database;
+        this.collection = collection;
+        this.sampleSize = sampleSize;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("mongoInferDetailedSchema", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        mongoInferDetailedSchema_args args = new mongoInferDetailedSchema_args();
+        args.setConnectionId(connectionId);
+        args.setDatabase(database);
+        args.setCollection(collection);
+        args.setSampleSize(sampleSize);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public MongoSchemaInfo getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_mongoInferDetailedSchema();
+      }
+    }
+
+    @Override
     public void redisPublish(java.lang.String connectionId, java.lang.String channel, java.lang.String message, org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> resultHandler) throws org.apache.thrift.TException {
       checkReady();
       redisPublish_call method_call = new redisPublish_call(connectionId, channel, message, resultHandler, this, ___protocolFactory, ___transport);
@@ -10029,6 +10107,7 @@ public class NoSqlService {
       processMap.put("mongoDropCollection", new mongoDropCollection());
       processMap.put("mongoGetCollectionStats", new mongoGetCollectionStats());
       processMap.put("mongoGetDatabaseStats", new mongoGetDatabaseStats());
+      processMap.put("mongoInferDetailedSchema", new mongoInferDetailedSchema());
       processMap.put("redisPublish", new redisPublish());
       processMap.put("redisXadd", new redisXadd());
       processMap.put("redisXrange", new redisXrange());
@@ -12582,6 +12661,43 @@ public class NoSqlService {
         mongoGetDatabaseStats_result result = getEmptyResultInstance();
         try {
           result.success = iface.mongoGetDatabaseStats(args.connectionId, args.database);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
+    public static class mongoInferDetailedSchema<I extends Iface> extends org.apache.thrift.ProcessFunction<I, mongoInferDetailedSchema_args, mongoInferDetailedSchema_result> {
+      public mongoInferDetailedSchema() {
+        super("mongoInferDetailedSchema");
+      }
+
+      @Override
+      public mongoInferDetailedSchema_args getEmptyArgsInstance() {
+        return new mongoInferDetailedSchema_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public mongoInferDetailedSchema_result getEmptyResultInstance() {
+        return new mongoInferDetailedSchema_result();
+      }
+
+      @Override
+      public mongoInferDetailedSchema_result getResult(I iface, mongoInferDetailedSchema_args args) throws org.apache.thrift.TException {
+        mongoInferDetailedSchema_result result = getEmptyResultInstance();
+        try {
+          result.success = iface.mongoInferDetailedSchema(args.connectionId, args.database, args.collection, args.sampleSize);
         } catch (DBearException error) {
           result.error = error;
         }
@@ -15383,6 +15499,7 @@ public class NoSqlService {
       processMap.put("mongoDropCollection", new mongoDropCollection());
       processMap.put("mongoGetCollectionStats", new mongoGetCollectionStats());
       processMap.put("mongoGetDatabaseStats", new mongoGetDatabaseStats());
+      processMap.put("mongoInferDetailedSchema", new mongoInferDetailedSchema());
       processMap.put("redisPublish", new redisPublish());
       processMap.put("redisXadd", new redisXadd());
       processMap.put("redisXrange", new redisXrange());
@@ -20532,6 +20649,82 @@ public class NoSqlService {
       @Override
       public void start(I iface, mongoGetDatabaseStats_args args, org.apache.thrift.async.AsyncMethodCallback<java.lang.String> resultHandler) throws org.apache.thrift.TException {
         iface.mongoGetDatabaseStats(args.connectionId, args.database,resultHandler);
+      }
+    }
+
+    public static class mongoInferDetailedSchema<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, mongoInferDetailedSchema_args, MongoSchemaInfo, mongoInferDetailedSchema_result> {
+      public mongoInferDetailedSchema() {
+        super("mongoInferDetailedSchema");
+      }
+
+      @Override
+      public mongoInferDetailedSchema_result getEmptyResultInstance() {
+        return new mongoInferDetailedSchema_result();
+      }
+
+      @Override
+      public mongoInferDetailedSchema_args getEmptyArgsInstance() {
+        return new mongoInferDetailedSchema_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<MongoSchemaInfo> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<MongoSchemaInfo>() { 
+          @Override
+          public void onComplete(MongoSchemaInfo o) {
+            mongoInferDetailedSchema_result result = new mongoInferDetailedSchema_result();
+            result.success = o;
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            mongoInferDetailedSchema_result result = new mongoInferDetailedSchema_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, mongoInferDetailedSchema_args args, org.apache.thrift.async.AsyncMethodCallback<MongoSchemaInfo> resultHandler) throws org.apache.thrift.TException {
+        iface.mongoInferDetailedSchema(args.connectionId, args.database, args.collection, args.sampleSize,resultHandler);
       }
     }
 
@@ -29148,14 +29341,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list404 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<NoSqlDriverInfo>(_list404.size);
-                  @org.apache.thrift.annotation.Nullable NoSqlDriverInfo _elem405;
-                  for (int _i406 = 0; _i406 < _list404.size; ++_i406)
+                  org.apache.thrift.protocol.TList _list420 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<NoSqlDriverInfo>(_list420.size);
+                  @org.apache.thrift.annotation.Nullable NoSqlDriverInfo _elem421;
+                  for (int _i422 = 0; _i422 < _list420.size; ++_i422)
                   {
-                    _elem405 = new NoSqlDriverInfo();
-                    _elem405.read(iprot);
-                    struct.success.add(_elem405);
+                    _elem421 = new NoSqlDriverInfo();
+                    _elem421.read(iprot);
+                    struct.success.add(_elem421);
                   }
                   iprot.readListEnd();
                 }
@@ -29193,9 +29386,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (NoSqlDriverInfo _iter407 : struct.success)
+            for (NoSqlDriverInfo _iter423 : struct.success)
             {
-              _iter407.write(oprot);
+              _iter423.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -29235,9 +29428,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (NoSqlDriverInfo _iter408 : struct.success)
+            for (NoSqlDriverInfo _iter424 : struct.success)
             {
-              _iter408.write(oprot);
+              _iter424.write(oprot);
             }
           }
         }
@@ -29252,14 +29445,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list409 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<NoSqlDriverInfo>(_list409.size);
-            @org.apache.thrift.annotation.Nullable NoSqlDriverInfo _elem410;
-            for (int _i411 = 0; _i411 < _list409.size; ++_i411)
+            org.apache.thrift.protocol.TList _list425 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<NoSqlDriverInfo>(_list425.size);
+            @org.apache.thrift.annotation.Nullable NoSqlDriverInfo _elem426;
+            for (int _i427 = 0; _i427 < _list425.size; ++_i427)
             {
-              _elem410 = new NoSqlDriverInfo();
-              _elem410.read(iprot);
-              struct.success.add(_elem410);
+              _elem426 = new NoSqlDriverInfo();
+              _elem426.read(iprot);
+              struct.success.add(_elem426);
             }
           }
           struct.setSuccessIsSet(true);
@@ -34314,13 +34507,13 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list412 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<java.lang.String>(_list412.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem413;
-                  for (int _i414 = 0; _i414 < _list412.size; ++_i414)
+                  org.apache.thrift.protocol.TList _list428 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<java.lang.String>(_list428.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem429;
+                  for (int _i430 = 0; _i430 < _list428.size; ++_i430)
                   {
-                    _elem413 = iprot.readString();
-                    struct.success.add(_elem413);
+                    _elem429 = iprot.readString();
+                    struct.success.add(_elem429);
                   }
                   iprot.readListEnd();
                 }
@@ -34358,9 +34551,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter415 : struct.success)
+            for (java.lang.String _iter431 : struct.success)
             {
-              oprot.writeString(_iter415);
+              oprot.writeString(_iter431);
             }
             oprot.writeListEnd();
           }
@@ -34400,9 +34593,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter416 : struct.success)
+            for (java.lang.String _iter432 : struct.success)
             {
-              oprot.writeString(_iter416);
+              oprot.writeString(_iter432);
             }
           }
         }
@@ -34417,13 +34610,13 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list417 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.success = new java.util.ArrayList<java.lang.String>(_list417.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem418;
-            for (int _i419 = 0; _i419 < _list417.size; ++_i419)
+            org.apache.thrift.protocol.TList _list433 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.success = new java.util.ArrayList<java.lang.String>(_list433.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem434;
+            for (int _i435 = 0; _i435 < _list433.size; ++_i435)
             {
-              _elem418 = iprot.readString();
-              struct.success.add(_elem418);
+              _elem434 = iprot.readString();
+              struct.success.add(_elem434);
             }
           }
           struct.setSuccessIsSet(true);
@@ -35336,14 +35529,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list420 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<CollectionInfo>(_list420.size);
-                  @org.apache.thrift.annotation.Nullable CollectionInfo _elem421;
-                  for (int _i422 = 0; _i422 < _list420.size; ++_i422)
+                  org.apache.thrift.protocol.TList _list436 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<CollectionInfo>(_list436.size);
+                  @org.apache.thrift.annotation.Nullable CollectionInfo _elem437;
+                  for (int _i438 = 0; _i438 < _list436.size; ++_i438)
                   {
-                    _elem421 = new CollectionInfo();
-                    _elem421.read(iprot);
-                    struct.success.add(_elem421);
+                    _elem437 = new CollectionInfo();
+                    _elem437.read(iprot);
+                    struct.success.add(_elem437);
                   }
                   iprot.readListEnd();
                 }
@@ -35381,9 +35574,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (CollectionInfo _iter423 : struct.success)
+            for (CollectionInfo _iter439 : struct.success)
             {
-              _iter423.write(oprot);
+              _iter439.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -35423,9 +35616,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (CollectionInfo _iter424 : struct.success)
+            for (CollectionInfo _iter440 : struct.success)
             {
-              _iter424.write(oprot);
+              _iter440.write(oprot);
             }
           }
         }
@@ -35440,14 +35633,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list425 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<CollectionInfo>(_list425.size);
-            @org.apache.thrift.annotation.Nullable CollectionInfo _elem426;
-            for (int _i427 = 0; _i427 < _list425.size; ++_i427)
+            org.apache.thrift.protocol.TList _list441 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<CollectionInfo>(_list441.size);
+            @org.apache.thrift.annotation.Nullable CollectionInfo _elem442;
+            for (int _i443 = 0; _i443 < _list441.size; ++_i443)
             {
-              _elem426 = new CollectionInfo();
-              _elem426.read(iprot);
-              struct.success.add(_elem426);
+              _elem442 = new CollectionInfo();
+              _elem442.read(iprot);
+              struct.success.add(_elem442);
             }
           }
           struct.setSuccessIsSet(true);
@@ -46127,13 +46320,13 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list428 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<java.lang.String>(_list428.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem429;
-                  for (int _i430 = 0; _i430 < _list428.size; ++_i430)
+                  org.apache.thrift.protocol.TList _list444 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<java.lang.String>(_list444.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem445;
+                  for (int _i446 = 0; _i446 < _list444.size; ++_i446)
                   {
-                    _elem429 = iprot.readString();
-                    struct.success.add(_elem429);
+                    _elem445 = iprot.readString();
+                    struct.success.add(_elem445);
                   }
                   iprot.readListEnd();
                 }
@@ -46171,9 +46364,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter431 : struct.success)
+            for (java.lang.String _iter447 : struct.success)
             {
-              oprot.writeString(_iter431);
+              oprot.writeString(_iter447);
             }
             oprot.writeListEnd();
           }
@@ -46213,9 +46406,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter432 : struct.success)
+            for (java.lang.String _iter448 : struct.success)
             {
-              oprot.writeString(_iter432);
+              oprot.writeString(_iter448);
             }
           }
         }
@@ -46230,13 +46423,13 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list433 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.success = new java.util.ArrayList<java.lang.String>(_list433.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem434;
-            for (int _i435 = 0; _i435 < _list433.size; ++_i435)
+            org.apache.thrift.protocol.TList _list449 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.success = new java.util.ArrayList<java.lang.String>(_list449.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem450;
+            for (int _i451 = 0; _i451 < _list449.size; ++_i451)
             {
-              _elem434 = iprot.readString();
-              struct.success.add(_elem434);
+              _elem450 = iprot.readString();
+              struct.success.add(_elem450);
             }
           }
           struct.setSuccessIsSet(true);
@@ -47041,13 +47234,13 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list436 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<java.lang.String>(_list436.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem437;
-                  for (int _i438 = 0; _i438 < _list436.size; ++_i438)
+                  org.apache.thrift.protocol.TList _list452 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<java.lang.String>(_list452.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem453;
+                  for (int _i454 = 0; _i454 < _list452.size; ++_i454)
                   {
-                    _elem437 = iprot.readString();
-                    struct.success.add(_elem437);
+                    _elem453 = iprot.readString();
+                    struct.success.add(_elem453);
                   }
                   iprot.readListEnd();
                 }
@@ -47085,9 +47278,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter439 : struct.success)
+            for (java.lang.String _iter455 : struct.success)
             {
-              oprot.writeString(_iter439);
+              oprot.writeString(_iter455);
             }
             oprot.writeListEnd();
           }
@@ -47127,9 +47320,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter440 : struct.success)
+            for (java.lang.String _iter456 : struct.success)
             {
-              oprot.writeString(_iter440);
+              oprot.writeString(_iter456);
             }
           }
         }
@@ -47144,13 +47337,13 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list441 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.success = new java.util.ArrayList<java.lang.String>(_list441.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem442;
-            for (int _i443 = 0; _i443 < _list441.size; ++_i443)
+            org.apache.thrift.protocol.TList _list457 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.success = new java.util.ArrayList<java.lang.String>(_list457.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem458;
+            for (int _i459 = 0; _i459 < _list457.size; ++_i459)
             {
-              _elem442 = iprot.readString();
-              struct.success.add(_elem442);
+              _elem458 = iprot.readString();
+              struct.success.add(_elem458);
             }
           }
           struct.setSuccessIsSet(true);
@@ -47955,13 +48148,13 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list444 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<java.lang.String>(_list444.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem445;
-                  for (int _i446 = 0; _i446 < _list444.size; ++_i446)
+                  org.apache.thrift.protocol.TList _list460 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<java.lang.String>(_list460.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem461;
+                  for (int _i462 = 0; _i462 < _list460.size; ++_i462)
                   {
-                    _elem445 = iprot.readString();
-                    struct.success.add(_elem445);
+                    _elem461 = iprot.readString();
+                    struct.success.add(_elem461);
                   }
                   iprot.readListEnd();
                 }
@@ -47999,9 +48192,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter447 : struct.success)
+            for (java.lang.String _iter463 : struct.success)
             {
-              oprot.writeString(_iter447);
+              oprot.writeString(_iter463);
             }
             oprot.writeListEnd();
           }
@@ -48041,9 +48234,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter448 : struct.success)
+            for (java.lang.String _iter464 : struct.success)
             {
-              oprot.writeString(_iter448);
+              oprot.writeString(_iter464);
             }
           }
         }
@@ -48058,13 +48251,13 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list449 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.success = new java.util.ArrayList<java.lang.String>(_list449.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem450;
-            for (int _i451 = 0; _i451 < _list449.size; ++_i451)
+            org.apache.thrift.protocol.TList _list465 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.success = new java.util.ArrayList<java.lang.String>(_list465.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem466;
+            for (int _i467 = 0; _i467 < _list465.size; ++_i467)
             {
-              _elem450 = iprot.readString();
-              struct.success.add(_elem450);
+              _elem466 = iprot.readString();
+              struct.success.add(_elem466);
             }
           }
           struct.setSuccessIsSet(true);
@@ -49455,13 +49648,13 @@ public class NoSqlService {
             case 2: // LABELS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list452 = iprot.readListBegin();
-                  struct.labels = new java.util.ArrayList<java.lang.String>(_list452.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem453;
-                  for (int _i454 = 0; _i454 < _list452.size; ++_i454)
+                  org.apache.thrift.protocol.TList _list468 = iprot.readListBegin();
+                  struct.labels = new java.util.ArrayList<java.lang.String>(_list468.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem469;
+                  for (int _i470 = 0; _i470 < _list468.size; ++_i470)
                   {
-                    _elem453 = iprot.readString();
-                    struct.labels.add(_elem453);
+                    _elem469 = iprot.readString();
+                    struct.labels.add(_elem469);
                   }
                   iprot.readListEnd();
                 }
@@ -49503,9 +49696,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(LABELS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.labels.size()));
-            for (java.lang.String _iter455 : struct.labels)
+            for (java.lang.String _iter471 : struct.labels)
             {
-              oprot.writeString(_iter455);
+              oprot.writeString(_iter471);
             }
             oprot.writeListEnd();
           }
@@ -49551,9 +49744,9 @@ public class NoSqlService {
         if (struct.isSetLabels()) {
           {
             oprot.writeI32(struct.labels.size());
-            for (java.lang.String _iter456 : struct.labels)
+            for (java.lang.String _iter472 : struct.labels)
             {
-              oprot.writeString(_iter456);
+              oprot.writeString(_iter472);
             }
           }
         }
@@ -49572,13 +49765,13 @@ public class NoSqlService {
         }
         if (incoming.get(1)) {
           {
-            org.apache.thrift.protocol.TList _list457 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.labels = new java.util.ArrayList<java.lang.String>(_list457.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem458;
-            for (int _i459 = 0; _i459 < _list457.size; ++_i459)
+            org.apache.thrift.protocol.TList _list473 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.labels = new java.util.ArrayList<java.lang.String>(_list473.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem474;
+            for (int _i475 = 0; _i475 < _list473.size; ++_i475)
             {
-              _elem458 = iprot.readString();
-              struct.labels.add(_elem458);
+              _elem474 = iprot.readString();
+              struct.labels.add(_elem474);
             }
           }
           struct.setLabelsIsSet(true);
@@ -59930,14 +60123,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list460 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<VectorCollectionInfo>(_list460.size);
-                  @org.apache.thrift.annotation.Nullable VectorCollectionInfo _elem461;
-                  for (int _i462 = 0; _i462 < _list460.size; ++_i462)
+                  org.apache.thrift.protocol.TList _list476 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<VectorCollectionInfo>(_list476.size);
+                  @org.apache.thrift.annotation.Nullable VectorCollectionInfo _elem477;
+                  for (int _i478 = 0; _i478 < _list476.size; ++_i478)
                   {
-                    _elem461 = new VectorCollectionInfo();
-                    _elem461.read(iprot);
-                    struct.success.add(_elem461);
+                    _elem477 = new VectorCollectionInfo();
+                    _elem477.read(iprot);
+                    struct.success.add(_elem477);
                   }
                   iprot.readListEnd();
                 }
@@ -59975,9 +60168,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (VectorCollectionInfo _iter463 : struct.success)
+            for (VectorCollectionInfo _iter479 : struct.success)
             {
-              _iter463.write(oprot);
+              _iter479.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -60017,9 +60210,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (VectorCollectionInfo _iter464 : struct.success)
+            for (VectorCollectionInfo _iter480 : struct.success)
             {
-              _iter464.write(oprot);
+              _iter480.write(oprot);
             }
           }
         }
@@ -60034,14 +60227,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list465 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<VectorCollectionInfo>(_list465.size);
-            @org.apache.thrift.annotation.Nullable VectorCollectionInfo _elem466;
-            for (int _i467 = 0; _i467 < _list465.size; ++_i467)
+            org.apache.thrift.protocol.TList _list481 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<VectorCollectionInfo>(_list481.size);
+            @org.apache.thrift.annotation.Nullable VectorCollectionInfo _elem482;
+            for (int _i483 = 0; _i483 < _list481.size; ++_i483)
             {
-              _elem466 = new VectorCollectionInfo();
-              _elem466.read(iprot);
-              struct.success.add(_elem466);
+              _elem482 = new VectorCollectionInfo();
+              _elem482.read(iprot);
+              struct.success.add(_elem482);
             }
           }
           struct.setSuccessIsSet(true);
@@ -68687,13 +68880,13 @@ public class NoSqlService {
             case 3: // IDS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list468 = iprot.readListBegin();
-                  struct.ids = new java.util.ArrayList<java.lang.String>(_list468.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem469;
-                  for (int _i470 = 0; _i470 < _list468.size; ++_i470)
+                  org.apache.thrift.protocol.TList _list484 = iprot.readListBegin();
+                  struct.ids = new java.util.ArrayList<java.lang.String>(_list484.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem485;
+                  for (int _i486 = 0; _i486 < _list484.size; ++_i486)
                   {
-                    _elem469 = iprot.readString();
-                    struct.ids.add(_elem469);
+                    _elem485 = iprot.readString();
+                    struct.ids.add(_elem485);
                   }
                   iprot.readListEnd();
                 }
@@ -68732,9 +68925,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(IDS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.ids.size()));
-            for (java.lang.String _iter471 : struct.ids)
+            for (java.lang.String _iter487 : struct.ids)
             {
-              oprot.writeString(_iter471);
+              oprot.writeString(_iter487);
             }
             oprot.writeListEnd();
           }
@@ -68778,9 +68971,9 @@ public class NoSqlService {
         if (struct.isSetIds()) {
           {
             oprot.writeI32(struct.ids.size());
-            for (java.lang.String _iter472 : struct.ids)
+            for (java.lang.String _iter488 : struct.ids)
             {
-              oprot.writeString(_iter472);
+              oprot.writeString(_iter488);
             }
           }
         }
@@ -68800,13 +68993,13 @@ public class NoSqlService {
         }
         if (incoming.get(2)) {
           {
-            org.apache.thrift.protocol.TList _list473 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.ids = new java.util.ArrayList<java.lang.String>(_list473.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem474;
-            for (int _i475 = 0; _i475 < _list473.size; ++_i475)
+            org.apache.thrift.protocol.TList _list489 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.ids = new java.util.ArrayList<java.lang.String>(_list489.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem490;
+            for (int _i491 = 0; _i491 < _list489.size; ++_i491)
             {
-              _elem474 = iprot.readString();
-              struct.ids.add(_elem474);
+              _elem490 = iprot.readString();
+              struct.ids.add(_elem490);
             }
           }
           struct.setIdsIsSet(true);
@@ -73488,14 +73681,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list476 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<MongoGridFsFileInfo>(_list476.size);
-                  @org.apache.thrift.annotation.Nullable MongoGridFsFileInfo _elem477;
-                  for (int _i478 = 0; _i478 < _list476.size; ++_i478)
+                  org.apache.thrift.protocol.TList _list492 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<MongoGridFsFileInfo>(_list492.size);
+                  @org.apache.thrift.annotation.Nullable MongoGridFsFileInfo _elem493;
+                  for (int _i494 = 0; _i494 < _list492.size; ++_i494)
                   {
-                    _elem477 = new MongoGridFsFileInfo();
-                    _elem477.read(iprot);
-                    struct.success.add(_elem477);
+                    _elem493 = new MongoGridFsFileInfo();
+                    _elem493.read(iprot);
+                    struct.success.add(_elem493);
                   }
                   iprot.readListEnd();
                 }
@@ -73533,9 +73726,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (MongoGridFsFileInfo _iter479 : struct.success)
+            for (MongoGridFsFileInfo _iter495 : struct.success)
             {
-              _iter479.write(oprot);
+              _iter495.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -73575,9 +73768,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (MongoGridFsFileInfo _iter480 : struct.success)
+            for (MongoGridFsFileInfo _iter496 : struct.success)
             {
-              _iter480.write(oprot);
+              _iter496.write(oprot);
             }
           }
         }
@@ -73592,14 +73785,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list481 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<MongoGridFsFileInfo>(_list481.size);
-            @org.apache.thrift.annotation.Nullable MongoGridFsFileInfo _elem482;
-            for (int _i483 = 0; _i483 < _list481.size; ++_i483)
+            org.apache.thrift.protocol.TList _list497 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<MongoGridFsFileInfo>(_list497.size);
+            @org.apache.thrift.annotation.Nullable MongoGridFsFileInfo _elem498;
+            for (int _i499 = 0; _i499 < _list497.size; ++_i499)
             {
-              _elem482 = new MongoGridFsFileInfo();
-              _elem482.read(iprot);
-              struct.success.add(_elem482);
+              _elem498 = new MongoGridFsFileInfo();
+              _elem498.read(iprot);
+              struct.success.add(_elem498);
             }
           }
           struct.setSuccessIsSet(true);
@@ -81569,14 +81762,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list484 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<MongoIndexInfo>(_list484.size);
-                  @org.apache.thrift.annotation.Nullable MongoIndexInfo _elem485;
-                  for (int _i486 = 0; _i486 < _list484.size; ++_i486)
+                  org.apache.thrift.protocol.TList _list500 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<MongoIndexInfo>(_list500.size);
+                  @org.apache.thrift.annotation.Nullable MongoIndexInfo _elem501;
+                  for (int _i502 = 0; _i502 < _list500.size; ++_i502)
                   {
-                    _elem485 = new MongoIndexInfo();
-                    _elem485.read(iprot);
-                    struct.success.add(_elem485);
+                    _elem501 = new MongoIndexInfo();
+                    _elem501.read(iprot);
+                    struct.success.add(_elem501);
                   }
                   iprot.readListEnd();
                 }
@@ -81614,9 +81807,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (MongoIndexInfo _iter487 : struct.success)
+            for (MongoIndexInfo _iter503 : struct.success)
             {
-              _iter487.write(oprot);
+              _iter503.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -81656,9 +81849,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (MongoIndexInfo _iter488 : struct.success)
+            for (MongoIndexInfo _iter504 : struct.success)
             {
-              _iter488.write(oprot);
+              _iter504.write(oprot);
             }
           }
         }
@@ -81673,14 +81866,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list489 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<MongoIndexInfo>(_list489.size);
-            @org.apache.thrift.annotation.Nullable MongoIndexInfo _elem490;
-            for (int _i491 = 0; _i491 < _list489.size; ++_i491)
+            org.apache.thrift.protocol.TList _list505 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<MongoIndexInfo>(_list505.size);
+            @org.apache.thrift.annotation.Nullable MongoIndexInfo _elem506;
+            for (int _i507 = 0; _i507 < _list505.size; ++_i507)
             {
-              _elem490 = new MongoIndexInfo();
-              _elem490.read(iprot);
-              struct.success.add(_elem490);
+              _elem506 = new MongoIndexInfo();
+              _elem506.read(iprot);
+              struct.success.add(_elem506);
             }
           }
           struct.setSuccessIsSet(true);
@@ -87313,6 +87506,1185 @@ public class NoSqlService {
   }
 
   @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class mongoInferDetailedSchema_args implements org.apache.thrift.TBase<mongoInferDetailedSchema_args, mongoInferDetailedSchema_args._Fields>, java.io.Serializable, Cloneable, Comparable<mongoInferDetailedSchema_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("mongoInferDetailedSchema_args");
+
+    private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
+    private static final org.apache.thrift.protocol.TField DATABASE_FIELD_DESC = new org.apache.thrift.protocol.TField("database", org.apache.thrift.protocol.TType.STRING, (short)2);
+    private static final org.apache.thrift.protocol.TField COLLECTION_FIELD_DESC = new org.apache.thrift.protocol.TField("collection", org.apache.thrift.protocol.TType.STRING, (short)3);
+    private static final org.apache.thrift.protocol.TField SAMPLE_SIZE_FIELD_DESC = new org.apache.thrift.protocol.TField("sampleSize", org.apache.thrift.protocol.TType.I32, (short)4);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new mongoInferDetailedSchema_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new mongoInferDetailedSchema_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String database; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String collection; // required
+    public int sampleSize; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      CONNECTION_ID((short)1, "connectionId"),
+      DATABASE((short)2, "database"),
+      COLLECTION((short)3, "collection"),
+      SAMPLE_SIZE((short)4, "sampleSize");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // CONNECTION_ID
+            return CONNECTION_ID;
+          case 2: // DATABASE
+            return DATABASE;
+          case 3: // COLLECTION
+            return COLLECTION;
+          case 4: // SAMPLE_SIZE
+            return SAMPLE_SIZE;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    private static final int __SAMPLESIZE_ISSET_ID = 0;
+    private byte __isset_bitfield = 0;
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.DATABASE, new org.apache.thrift.meta_data.FieldMetaData("database", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.COLLECTION, new org.apache.thrift.meta_data.FieldMetaData("collection", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.SAMPLE_SIZE, new org.apache.thrift.meta_data.FieldMetaData("sampleSize", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.I32)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(mongoInferDetailedSchema_args.class, metaDataMap);
+    }
+
+    public mongoInferDetailedSchema_args() {
+    }
+
+    public mongoInferDetailedSchema_args(
+      java.lang.String connectionId,
+      java.lang.String database,
+      java.lang.String collection,
+      int sampleSize)
+    {
+      this();
+      this.connectionId = connectionId;
+      this.database = database;
+      this.collection = collection;
+      this.sampleSize = sampleSize;
+      setSampleSizeIsSet(true);
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public mongoInferDetailedSchema_args(mongoInferDetailedSchema_args other) {
+      __isset_bitfield = other.__isset_bitfield;
+      if (other.isSetConnectionId()) {
+        this.connectionId = other.connectionId;
+      }
+      if (other.isSetDatabase()) {
+        this.database = other.database;
+      }
+      if (other.isSetCollection()) {
+        this.collection = other.collection;
+      }
+      this.sampleSize = other.sampleSize;
+    }
+
+    @Override
+    public mongoInferDetailedSchema_args deepCopy() {
+      return new mongoInferDetailedSchema_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.connectionId = null;
+      this.database = null;
+      this.collection = null;
+      setSampleSizeIsSet(false);
+      this.sampleSize = 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getConnectionId() {
+      return this.connectionId;
+    }
+
+    public mongoInferDetailedSchema_args setConnectionId(@org.apache.thrift.annotation.Nullable java.lang.String connectionId) {
+      this.connectionId = connectionId;
+      return this;
+    }
+
+    public void unsetConnectionId() {
+      this.connectionId = null;
+    }
+
+    /** Returns true if field connectionId is set (has been assigned a value) and false otherwise */
+    public boolean isSetConnectionId() {
+      return this.connectionId != null;
+    }
+
+    public void setConnectionIdIsSet(boolean value) {
+      if (!value) {
+        this.connectionId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getDatabase() {
+      return this.database;
+    }
+
+    public mongoInferDetailedSchema_args setDatabase(@org.apache.thrift.annotation.Nullable java.lang.String database) {
+      this.database = database;
+      return this;
+    }
+
+    public void unsetDatabase() {
+      this.database = null;
+    }
+
+    /** Returns true if field database is set (has been assigned a value) and false otherwise */
+    public boolean isSetDatabase() {
+      return this.database != null;
+    }
+
+    public void setDatabaseIsSet(boolean value) {
+      if (!value) {
+        this.database = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getCollection() {
+      return this.collection;
+    }
+
+    public mongoInferDetailedSchema_args setCollection(@org.apache.thrift.annotation.Nullable java.lang.String collection) {
+      this.collection = collection;
+      return this;
+    }
+
+    public void unsetCollection() {
+      this.collection = null;
+    }
+
+    /** Returns true if field collection is set (has been assigned a value) and false otherwise */
+    public boolean isSetCollection() {
+      return this.collection != null;
+    }
+
+    public void setCollectionIsSet(boolean value) {
+      if (!value) {
+        this.collection = null;
+      }
+    }
+
+    public int getSampleSize() {
+      return this.sampleSize;
+    }
+
+    public mongoInferDetailedSchema_args setSampleSize(int sampleSize) {
+      this.sampleSize = sampleSize;
+      setSampleSizeIsSet(true);
+      return this;
+    }
+
+    public void unsetSampleSize() {
+      __isset_bitfield = org.apache.thrift.EncodingUtils.clearBit(__isset_bitfield, __SAMPLESIZE_ISSET_ID);
+    }
+
+    /** Returns true if field sampleSize is set (has been assigned a value) and false otherwise */
+    public boolean isSetSampleSize() {
+      return org.apache.thrift.EncodingUtils.testBit(__isset_bitfield, __SAMPLESIZE_ISSET_ID);
+    }
+
+    public void setSampleSizeIsSet(boolean value) {
+      __isset_bitfield = org.apache.thrift.EncodingUtils.setBit(__isset_bitfield, __SAMPLESIZE_ISSET_ID, value);
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case CONNECTION_ID:
+        if (value == null) {
+          unsetConnectionId();
+        } else {
+          setConnectionId((java.lang.String)value);
+        }
+        break;
+
+      case DATABASE:
+        if (value == null) {
+          unsetDatabase();
+        } else {
+          setDatabase((java.lang.String)value);
+        }
+        break;
+
+      case COLLECTION:
+        if (value == null) {
+          unsetCollection();
+        } else {
+          setCollection((java.lang.String)value);
+        }
+        break;
+
+      case SAMPLE_SIZE:
+        if (value == null) {
+          unsetSampleSize();
+        } else {
+          setSampleSize((java.lang.Integer)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case CONNECTION_ID:
+        return getConnectionId();
+
+      case DATABASE:
+        return getDatabase();
+
+      case COLLECTION:
+        return getCollection();
+
+      case SAMPLE_SIZE:
+        return getSampleSize();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case CONNECTION_ID:
+        return isSetConnectionId();
+      case DATABASE:
+        return isSetDatabase();
+      case COLLECTION:
+        return isSetCollection();
+      case SAMPLE_SIZE:
+        return isSetSampleSize();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof mongoInferDetailedSchema_args)
+        return this.equals((mongoInferDetailedSchema_args)that);
+      return false;
+    }
+
+    public boolean equals(mongoInferDetailedSchema_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_connectionId = true && this.isSetConnectionId();
+      boolean that_present_connectionId = true && that.isSetConnectionId();
+      if (this_present_connectionId || that_present_connectionId) {
+        if (!(this_present_connectionId && that_present_connectionId))
+          return false;
+        if (!this.connectionId.equals(that.connectionId))
+          return false;
+      }
+
+      boolean this_present_database = true && this.isSetDatabase();
+      boolean that_present_database = true && that.isSetDatabase();
+      if (this_present_database || that_present_database) {
+        if (!(this_present_database && that_present_database))
+          return false;
+        if (!this.database.equals(that.database))
+          return false;
+      }
+
+      boolean this_present_collection = true && this.isSetCollection();
+      boolean that_present_collection = true && that.isSetCollection();
+      if (this_present_collection || that_present_collection) {
+        if (!(this_present_collection && that_present_collection))
+          return false;
+        if (!this.collection.equals(that.collection))
+          return false;
+      }
+
+      boolean this_present_sampleSize = true;
+      boolean that_present_sampleSize = true;
+      if (this_present_sampleSize || that_present_sampleSize) {
+        if (!(this_present_sampleSize && that_present_sampleSize))
+          return false;
+        if (this.sampleSize != that.sampleSize)
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetConnectionId()) ? 131071 : 524287);
+      if (isSetConnectionId())
+        hashCode = hashCode * 8191 + connectionId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetDatabase()) ? 131071 : 524287);
+      if (isSetDatabase())
+        hashCode = hashCode * 8191 + database.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetCollection()) ? 131071 : 524287);
+      if (isSetCollection())
+        hashCode = hashCode * 8191 + collection.hashCode();
+
+      hashCode = hashCode * 8191 + sampleSize;
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(mongoInferDetailedSchema_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetConnectionId(), other.isSetConnectionId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetConnectionId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectionId, other.connectionId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetDatabase(), other.isSetDatabase());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetDatabase()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.database, other.database);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetCollection(), other.isSetCollection());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetCollection()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.collection, other.collection);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetSampleSize(), other.isSetSampleSize());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSampleSize()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.sampleSize, other.sampleSize);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("mongoInferDetailedSchema_args(");
+      boolean first = true;
+
+      sb.append("connectionId:");
+      if (this.connectionId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.connectionId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("database:");
+      if (this.database == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.database);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("collection:");
+      if (this.collection == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.collection);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("sampleSize:");
+      sb.append(this.sampleSize);
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        // it doesn't seem like you should have to do this, but java serialization is wacky, and doesn't call the default constructor.
+        __isset_bitfield = 0;
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class mongoInferDetailedSchema_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public mongoInferDetailedSchema_argsStandardScheme getScheme() {
+        return new mongoInferDetailedSchema_argsStandardScheme();
+      }
+    }
+
+    private static class mongoInferDetailedSchema_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<mongoInferDetailedSchema_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, mongoInferDetailedSchema_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // CONNECTION_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.connectionId = iprot.readString();
+                struct.setConnectionIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 2: // DATABASE
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.database = iprot.readString();
+                struct.setDatabaseIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 3: // COLLECTION
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.collection = iprot.readString();
+                struct.setCollectionIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 4: // SAMPLE_SIZE
+              if (schemeField.type == org.apache.thrift.protocol.TType.I32) {
+                struct.sampleSize = iprot.readI32();
+                struct.setSampleSizeIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, mongoInferDetailedSchema_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.connectionId != null) {
+          oprot.writeFieldBegin(CONNECTION_ID_FIELD_DESC);
+          oprot.writeString(struct.connectionId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.database != null) {
+          oprot.writeFieldBegin(DATABASE_FIELD_DESC);
+          oprot.writeString(struct.database);
+          oprot.writeFieldEnd();
+        }
+        if (struct.collection != null) {
+          oprot.writeFieldBegin(COLLECTION_FIELD_DESC);
+          oprot.writeString(struct.collection);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldBegin(SAMPLE_SIZE_FIELD_DESC);
+        oprot.writeI32(struct.sampleSize);
+        oprot.writeFieldEnd();
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class mongoInferDetailedSchema_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public mongoInferDetailedSchema_argsTupleScheme getScheme() {
+        return new mongoInferDetailedSchema_argsTupleScheme();
+      }
+    }
+
+    private static class mongoInferDetailedSchema_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<mongoInferDetailedSchema_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, mongoInferDetailedSchema_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetConnectionId()) {
+          optionals.set(0);
+        }
+        if (struct.isSetDatabase()) {
+          optionals.set(1);
+        }
+        if (struct.isSetCollection()) {
+          optionals.set(2);
+        }
+        if (struct.isSetSampleSize()) {
+          optionals.set(3);
+        }
+        oprot.writeBitSet(optionals, 4);
+        if (struct.isSetConnectionId()) {
+          oprot.writeString(struct.connectionId);
+        }
+        if (struct.isSetDatabase()) {
+          oprot.writeString(struct.database);
+        }
+        if (struct.isSetCollection()) {
+          oprot.writeString(struct.collection);
+        }
+        if (struct.isSetSampleSize()) {
+          oprot.writeI32(struct.sampleSize);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, mongoInferDetailedSchema_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(4);
+        if (incoming.get(0)) {
+          struct.connectionId = iprot.readString();
+          struct.setConnectionIdIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.database = iprot.readString();
+          struct.setDatabaseIsSet(true);
+        }
+        if (incoming.get(2)) {
+          struct.collection = iprot.readString();
+          struct.setCollectionIsSet(true);
+        }
+        if (incoming.get(3)) {
+          struct.sampleSize = iprot.readI32();
+          struct.setSampleSizeIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class mongoInferDetailedSchema_result implements org.apache.thrift.TBase<mongoInferDetailedSchema_result, mongoInferDetailedSchema_result._Fields>, java.io.Serializable, Cloneable, Comparable<mongoInferDetailedSchema_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("mongoInferDetailedSchema_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.STRUCT, (short)0);
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new mongoInferDetailedSchema_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new mongoInferDetailedSchema_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable MongoSchemaInfo success; // required
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success"),
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, MongoSchemaInfo.class)));
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(mongoInferDetailedSchema_result.class, metaDataMap);
+    }
+
+    public mongoInferDetailedSchema_result() {
+    }
+
+    public mongoInferDetailedSchema_result(
+      MongoSchemaInfo success,
+      DBearException error)
+    {
+      this();
+      this.success = success;
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public mongoInferDetailedSchema_result(mongoInferDetailedSchema_result other) {
+      if (other.isSetSuccess()) {
+        this.success = new MongoSchemaInfo(other.success);
+      }
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public mongoInferDetailedSchema_result deepCopy() {
+      return new mongoInferDetailedSchema_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.success = null;
+      this.error = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public MongoSchemaInfo getSuccess() {
+      return this.success;
+    }
+
+    public mongoInferDetailedSchema_result setSuccess(@org.apache.thrift.annotation.Nullable MongoSchemaInfo success) {
+      this.success = success;
+      return this;
+    }
+
+    public void unsetSuccess() {
+      this.success = null;
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return this.success != null;
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      if (!value) {
+        this.success = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public mongoInferDetailedSchema_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((MongoSchemaInfo)value);
+        }
+        break;
+
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof mongoInferDetailedSchema_result)
+        return this.equals((mongoInferDetailedSchema_result)that);
+      return false;
+    }
+
+    public boolean equals(mongoInferDetailedSchema_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true && this.isSetSuccess();
+      boolean that_present_success = true && that.isSetSuccess();
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (!this.success.equals(that.success))
+          return false;
+      }
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetSuccess()) ? 131071 : 524287);
+      if (isSetSuccess())
+        hashCode = hashCode * 8191 + success.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(mongoInferDetailedSchema_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("mongoInferDetailedSchema_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      if (this.success == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.success);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (success != null) {
+        success.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class mongoInferDetailedSchema_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public mongoInferDetailedSchema_resultStandardScheme getScheme() {
+        return new mongoInferDetailedSchema_resultStandardScheme();
+      }
+    }
+
+    private static class mongoInferDetailedSchema_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<mongoInferDetailedSchema_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, mongoInferDetailedSchema_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 0: // SUCCESS
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.success = new MongoSchemaInfo();
+                struct.success.read(iprot);
+                struct.setSuccessIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, mongoInferDetailedSchema_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.success != null) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          struct.success.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class mongoInferDetailedSchema_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public mongoInferDetailedSchema_resultTupleScheme getScheme() {
+        return new mongoInferDetailedSchema_resultTupleScheme();
+      }
+    }
+
+    private static class mongoInferDetailedSchema_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<mongoInferDetailedSchema_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, mongoInferDetailedSchema_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        if (struct.isSetError()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetSuccess()) {
+          struct.success.write(oprot);
+        }
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, mongoInferDetailedSchema_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.success = new MongoSchemaInfo();
+          struct.success.read(iprot);
+          struct.setSuccessIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
   public static class redisPublish_args implements org.apache.thrift.TBase<redisPublish_args, redisPublish_args._Fields>, java.io.Serializable, Cloneable, Comparable<redisPublish_args>   {
     private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("redisPublish_args");
 
@@ -88886,15 +90258,15 @@ public class NoSqlService {
             case 3: // FIELDS
               if (schemeField.type == org.apache.thrift.protocol.TType.MAP) {
                 {
-                  org.apache.thrift.protocol.TMap _map492 = iprot.readMapBegin();
-                  struct.fields = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map492.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _key493;
-                  @org.apache.thrift.annotation.Nullable java.lang.String _val494;
-                  for (int _i495 = 0; _i495 < _map492.size; ++_i495)
+                  org.apache.thrift.protocol.TMap _map508 = iprot.readMapBegin();
+                  struct.fields = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map508.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _key509;
+                  @org.apache.thrift.annotation.Nullable java.lang.String _val510;
+                  for (int _i511 = 0; _i511 < _map508.size; ++_i511)
                   {
-                    _key493 = iprot.readString();
-                    _val494 = iprot.readString();
-                    struct.fields.put(_key493, _val494);
+                    _key509 = iprot.readString();
+                    _val510 = iprot.readString();
+                    struct.fields.put(_key509, _val510);
                   }
                   iprot.readMapEnd();
                 }
@@ -88933,10 +90305,10 @@ public class NoSqlService {
           oprot.writeFieldBegin(FIELDS_FIELD_DESC);
           {
             oprot.writeMapBegin(new org.apache.thrift.protocol.TMap(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING, struct.fields.size()));
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter496 : struct.fields.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter512 : struct.fields.entrySet())
             {
-              oprot.writeString(_iter496.getKey());
-              oprot.writeString(_iter496.getValue());
+              oprot.writeString(_iter512.getKey());
+              oprot.writeString(_iter512.getValue());
             }
             oprot.writeMapEnd();
           }
@@ -88980,10 +90352,10 @@ public class NoSqlService {
         if (struct.isSetFields()) {
           {
             oprot.writeI32(struct.fields.size());
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter497 : struct.fields.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter513 : struct.fields.entrySet())
             {
-              oprot.writeString(_iter497.getKey());
-              oprot.writeString(_iter497.getValue());
+              oprot.writeString(_iter513.getKey());
+              oprot.writeString(_iter513.getValue());
             }
           }
         }
@@ -89003,15 +90375,15 @@ public class NoSqlService {
         }
         if (incoming.get(2)) {
           {
-            org.apache.thrift.protocol.TMap _map498 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
-            struct.fields = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map498.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _key499;
-            @org.apache.thrift.annotation.Nullable java.lang.String _val500;
-            for (int _i501 = 0; _i501 < _map498.size; ++_i501)
+            org.apache.thrift.protocol.TMap _map514 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
+            struct.fields = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map514.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _key515;
+            @org.apache.thrift.annotation.Nullable java.lang.String _val516;
+            for (int _i517 = 0; _i517 < _map514.size; ++_i517)
             {
-              _key499 = iprot.readString();
-              _val500 = iprot.readString();
-              struct.fields.put(_key499, _val500);
+              _key515 = iprot.readString();
+              _val516 = iprot.readString();
+              struct.fields.put(_key515, _val516);
             }
           }
           struct.setFieldsIsSet(true);
@@ -90714,14 +92086,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list502 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<RedisStreamEntry>(_list502.size);
-                  @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem503;
-                  for (int _i504 = 0; _i504 < _list502.size; ++_i504)
+                  org.apache.thrift.protocol.TList _list518 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<RedisStreamEntry>(_list518.size);
+                  @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem519;
+                  for (int _i520 = 0; _i520 < _list518.size; ++_i520)
                   {
-                    _elem503 = new RedisStreamEntry();
-                    _elem503.read(iprot);
-                    struct.success.add(_elem503);
+                    _elem519 = new RedisStreamEntry();
+                    _elem519.read(iprot);
+                    struct.success.add(_elem519);
                   }
                   iprot.readListEnd();
                 }
@@ -90759,9 +92131,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (RedisStreamEntry _iter505 : struct.success)
+            for (RedisStreamEntry _iter521 : struct.success)
             {
-              _iter505.write(oprot);
+              _iter521.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -90801,9 +92173,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (RedisStreamEntry _iter506 : struct.success)
+            for (RedisStreamEntry _iter522 : struct.success)
             {
-              _iter506.write(oprot);
+              _iter522.write(oprot);
             }
           }
         }
@@ -90818,14 +92190,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list507 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<RedisStreamEntry>(_list507.size);
-            @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem508;
-            for (int _i509 = 0; _i509 < _list507.size; ++_i509)
+            org.apache.thrift.protocol.TList _list523 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<RedisStreamEntry>(_list523.size);
+            @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem524;
+            for (int _i525 = 0; _i525 < _list523.size; ++_i525)
             {
-              _elem508 = new RedisStreamEntry();
-              _elem508.read(iprot);
-              struct.success.add(_elem508);
+              _elem524 = new RedisStreamEntry();
+              _elem524.read(iprot);
+              struct.success.add(_elem524);
             }
           }
           struct.setSuccessIsSet(true);
@@ -91638,14 +93010,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list510 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<RedisStreamEntry>(_list510.size);
-                  @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem511;
-                  for (int _i512 = 0; _i512 < _list510.size; ++_i512)
+                  org.apache.thrift.protocol.TList _list526 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<RedisStreamEntry>(_list526.size);
+                  @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem527;
+                  for (int _i528 = 0; _i528 < _list526.size; ++_i528)
                   {
-                    _elem511 = new RedisStreamEntry();
-                    _elem511.read(iprot);
-                    struct.success.add(_elem511);
+                    _elem527 = new RedisStreamEntry();
+                    _elem527.read(iprot);
+                    struct.success.add(_elem527);
                   }
                   iprot.readListEnd();
                 }
@@ -91683,9 +93055,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (RedisStreamEntry _iter513 : struct.success)
+            for (RedisStreamEntry _iter529 : struct.success)
             {
-              _iter513.write(oprot);
+              _iter529.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -91725,9 +93097,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (RedisStreamEntry _iter514 : struct.success)
+            for (RedisStreamEntry _iter530 : struct.success)
             {
-              _iter514.write(oprot);
+              _iter530.write(oprot);
             }
           }
         }
@@ -91742,14 +93114,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list515 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<RedisStreamEntry>(_list515.size);
-            @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem516;
-            for (int _i517 = 0; _i517 < _list515.size; ++_i517)
+            org.apache.thrift.protocol.TList _list531 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<RedisStreamEntry>(_list531.size);
+            @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem532;
+            for (int _i533 = 0; _i533 < _list531.size; ++_i533)
             {
-              _elem516 = new RedisStreamEntry();
-              _elem516.read(iprot);
-              struct.success.add(_elem516);
+              _elem532 = new RedisStreamEntry();
+              _elem532.read(iprot);
+              struct.success.add(_elem532);
             }
           }
           struct.setSuccessIsSet(true);
@@ -93736,14 +95108,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list518 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<RedisStreamEntry>(_list518.size);
-                  @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem519;
-                  for (int _i520 = 0; _i520 < _list518.size; ++_i520)
+                  org.apache.thrift.protocol.TList _list534 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<RedisStreamEntry>(_list534.size);
+                  @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem535;
+                  for (int _i536 = 0; _i536 < _list534.size; ++_i536)
                   {
-                    _elem519 = new RedisStreamEntry();
-                    _elem519.read(iprot);
-                    struct.success.add(_elem519);
+                    _elem535 = new RedisStreamEntry();
+                    _elem535.read(iprot);
+                    struct.success.add(_elem535);
                   }
                   iprot.readListEnd();
                 }
@@ -93781,9 +95153,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (RedisStreamEntry _iter521 : struct.success)
+            for (RedisStreamEntry _iter537 : struct.success)
             {
-              _iter521.write(oprot);
+              _iter537.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -93823,9 +95195,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (RedisStreamEntry _iter522 : struct.success)
+            for (RedisStreamEntry _iter538 : struct.success)
             {
-              _iter522.write(oprot);
+              _iter538.write(oprot);
             }
           }
         }
@@ -93840,14 +95212,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list523 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<RedisStreamEntry>(_list523.size);
-            @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem524;
-            for (int _i525 = 0; _i525 < _list523.size; ++_i525)
+            org.apache.thrift.protocol.TList _list539 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<RedisStreamEntry>(_list539.size);
+            @org.apache.thrift.annotation.Nullable RedisStreamEntry _elem540;
+            for (int _i541 = 0; _i541 < _list539.size; ++_i541)
             {
-              _elem524 = new RedisStreamEntry();
-              _elem524.read(iprot);
-              struct.success.add(_elem524);
+              _elem540 = new RedisStreamEntry();
+              _elem540.read(iprot);
+              struct.success.add(_elem540);
             }
           }
           struct.setSuccessIsSet(true);
@@ -94462,13 +95834,13 @@ public class NoSqlService {
             case 4: // IDS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list526 = iprot.readListBegin();
-                  struct.ids = new java.util.ArrayList<java.lang.String>(_list526.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem527;
-                  for (int _i528 = 0; _i528 < _list526.size; ++_i528)
+                  org.apache.thrift.protocol.TList _list542 = iprot.readListBegin();
+                  struct.ids = new java.util.ArrayList<java.lang.String>(_list542.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem543;
+                  for (int _i544 = 0; _i544 < _list542.size; ++_i544)
                   {
-                    _elem527 = iprot.readString();
-                    struct.ids.add(_elem527);
+                    _elem543 = iprot.readString();
+                    struct.ids.add(_elem543);
                   }
                   iprot.readListEnd();
                 }
@@ -94512,9 +95884,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(IDS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.ids.size()));
-            for (java.lang.String _iter529 : struct.ids)
+            for (java.lang.String _iter545 : struct.ids)
             {
-              oprot.writeString(_iter529);
+              oprot.writeString(_iter545);
             }
             oprot.writeListEnd();
           }
@@ -94564,9 +95936,9 @@ public class NoSqlService {
         if (struct.isSetIds()) {
           {
             oprot.writeI32(struct.ids.size());
-            for (java.lang.String _iter530 : struct.ids)
+            for (java.lang.String _iter546 : struct.ids)
             {
-              oprot.writeString(_iter530);
+              oprot.writeString(_iter546);
             }
           }
         }
@@ -94590,13 +95962,13 @@ public class NoSqlService {
         }
         if (incoming.get(3)) {
           {
-            org.apache.thrift.protocol.TList _list531 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.ids = new java.util.ArrayList<java.lang.String>(_list531.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem532;
-            for (int _i533 = 0; _i533 < _list531.size; ++_i533)
+            org.apache.thrift.protocol.TList _list547 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.ids = new java.util.ArrayList<java.lang.String>(_list547.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem548;
+            for (int _i549 = 0; _i549 < _list547.size; ++_i549)
             {
-              _elem532 = iprot.readString();
-              struct.ids.add(_elem532);
+              _elem548 = iprot.readString();
+              struct.ids.add(_elem548);
             }
           }
           struct.setIdsIsSet(true);
@@ -98502,13 +99874,13 @@ public class NoSqlService {
             case 3: // KEYS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list534 = iprot.readListBegin();
-                  struct.keys = new java.util.ArrayList<java.lang.String>(_list534.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem535;
-                  for (int _i536 = 0; _i536 < _list534.size; ++_i536)
+                  org.apache.thrift.protocol.TList _list550 = iprot.readListBegin();
+                  struct.keys = new java.util.ArrayList<java.lang.String>(_list550.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem551;
+                  for (int _i552 = 0; _i552 < _list550.size; ++_i552)
                   {
-                    _elem535 = iprot.readString();
-                    struct.keys.add(_elem535);
+                    _elem551 = iprot.readString();
+                    struct.keys.add(_elem551);
                   }
                   iprot.readListEnd();
                 }
@@ -98520,13 +99892,13 @@ public class NoSqlService {
             case 4: // ARGUMENTS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list537 = iprot.readListBegin();
-                  struct.arguments = new java.util.ArrayList<java.lang.String>(_list537.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem538;
-                  for (int _i539 = 0; _i539 < _list537.size; ++_i539)
+                  org.apache.thrift.protocol.TList _list553 = iprot.readListBegin();
+                  struct.arguments = new java.util.ArrayList<java.lang.String>(_list553.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem554;
+                  for (int _i555 = 0; _i555 < _list553.size; ++_i555)
                   {
-                    _elem538 = iprot.readString();
-                    struct.arguments.add(_elem538);
+                    _elem554 = iprot.readString();
+                    struct.arguments.add(_elem554);
                   }
                   iprot.readListEnd();
                 }
@@ -98565,9 +99937,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(KEYS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.keys.size()));
-            for (java.lang.String _iter540 : struct.keys)
+            for (java.lang.String _iter556 : struct.keys)
             {
-              oprot.writeString(_iter540);
+              oprot.writeString(_iter556);
             }
             oprot.writeListEnd();
           }
@@ -98577,9 +99949,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(ARGUMENTS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.arguments.size()));
-            for (java.lang.String _iter541 : struct.arguments)
+            for (java.lang.String _iter557 : struct.arguments)
             {
-              oprot.writeString(_iter541);
+              oprot.writeString(_iter557);
             }
             oprot.writeListEnd();
           }
@@ -98626,18 +99998,18 @@ public class NoSqlService {
         if (struct.isSetKeys()) {
           {
             oprot.writeI32(struct.keys.size());
-            for (java.lang.String _iter542 : struct.keys)
+            for (java.lang.String _iter558 : struct.keys)
             {
-              oprot.writeString(_iter542);
+              oprot.writeString(_iter558);
             }
           }
         }
         if (struct.isSetArguments()) {
           {
             oprot.writeI32(struct.arguments.size());
-            for (java.lang.String _iter543 : struct.arguments)
+            for (java.lang.String _iter559 : struct.arguments)
             {
-              oprot.writeString(_iter543);
+              oprot.writeString(_iter559);
             }
           }
         }
@@ -98657,26 +100029,26 @@ public class NoSqlService {
         }
         if (incoming.get(2)) {
           {
-            org.apache.thrift.protocol.TList _list544 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.keys = new java.util.ArrayList<java.lang.String>(_list544.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem545;
-            for (int _i546 = 0; _i546 < _list544.size; ++_i546)
+            org.apache.thrift.protocol.TList _list560 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.keys = new java.util.ArrayList<java.lang.String>(_list560.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem561;
+            for (int _i562 = 0; _i562 < _list560.size; ++_i562)
             {
-              _elem545 = iprot.readString();
-              struct.keys.add(_elem545);
+              _elem561 = iprot.readString();
+              struct.keys.add(_elem561);
             }
           }
           struct.setKeysIsSet(true);
         }
         if (incoming.get(3)) {
           {
-            org.apache.thrift.protocol.TList _list547 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.arguments = new java.util.ArrayList<java.lang.String>(_list547.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem548;
-            for (int _i549 = 0; _i549 < _list547.size; ++_i549)
+            org.apache.thrift.protocol.TList _list563 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.arguments = new java.util.ArrayList<java.lang.String>(_list563.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem564;
+            for (int _i565 = 0; _i565 < _list563.size; ++_i565)
             {
-              _elem548 = iprot.readString();
-              struct.arguments.add(_elem548);
+              _elem564 = iprot.readString();
+              struct.arguments.add(_elem564);
             }
           }
           struct.setArgumentsIsSet(true);
@@ -100265,14 +101637,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list550 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<RedisScoredValue>(_list550.size);
-                  @org.apache.thrift.annotation.Nullable RedisScoredValue _elem551;
-                  for (int _i552 = 0; _i552 < _list550.size; ++_i552)
+                  org.apache.thrift.protocol.TList _list566 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<RedisScoredValue>(_list566.size);
+                  @org.apache.thrift.annotation.Nullable RedisScoredValue _elem567;
+                  for (int _i568 = 0; _i568 < _list566.size; ++_i568)
                   {
-                    _elem551 = new RedisScoredValue();
-                    _elem551.read(iprot);
-                    struct.success.add(_elem551);
+                    _elem567 = new RedisScoredValue();
+                    _elem567.read(iprot);
+                    struct.success.add(_elem567);
                   }
                   iprot.readListEnd();
                 }
@@ -100310,9 +101682,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (RedisScoredValue _iter553 : struct.success)
+            for (RedisScoredValue _iter569 : struct.success)
             {
-              _iter553.write(oprot);
+              _iter569.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -100352,9 +101724,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (RedisScoredValue _iter554 : struct.success)
+            for (RedisScoredValue _iter570 : struct.success)
             {
-              _iter554.write(oprot);
+              _iter570.write(oprot);
             }
           }
         }
@@ -100369,14 +101741,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list555 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<RedisScoredValue>(_list555.size);
-            @org.apache.thrift.annotation.Nullable RedisScoredValue _elem556;
-            for (int _i557 = 0; _i557 < _list555.size; ++_i557)
+            org.apache.thrift.protocol.TList _list571 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<RedisScoredValue>(_list571.size);
+            @org.apache.thrift.annotation.Nullable RedisScoredValue _elem572;
+            for (int _i573 = 0; _i573 < _list571.size; ++_i573)
             {
-              _elem556 = new RedisScoredValue();
-              _elem556.read(iprot);
-              struct.success.add(_elem556);
+              _elem572 = new RedisScoredValue();
+              _elem572.read(iprot);
+              struct.success.add(_elem572);
             }
           }
           struct.setSuccessIsSet(true);
@@ -101677,14 +103049,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list558 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<RedisScoredValue>(_list558.size);
-                  @org.apache.thrift.annotation.Nullable RedisScoredValue _elem559;
-                  for (int _i560 = 0; _i560 < _list558.size; ++_i560)
+                  org.apache.thrift.protocol.TList _list574 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<RedisScoredValue>(_list574.size);
+                  @org.apache.thrift.annotation.Nullable RedisScoredValue _elem575;
+                  for (int _i576 = 0; _i576 < _list574.size; ++_i576)
                   {
-                    _elem559 = new RedisScoredValue();
-                    _elem559.read(iprot);
-                    struct.success.add(_elem559);
+                    _elem575 = new RedisScoredValue();
+                    _elem575.read(iprot);
+                    struct.success.add(_elem575);
                   }
                   iprot.readListEnd();
                 }
@@ -101722,9 +103094,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (RedisScoredValue _iter561 : struct.success)
+            for (RedisScoredValue _iter577 : struct.success)
             {
-              _iter561.write(oprot);
+              _iter577.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -101764,9 +103136,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (RedisScoredValue _iter562 : struct.success)
+            for (RedisScoredValue _iter578 : struct.success)
             {
-              _iter562.write(oprot);
+              _iter578.write(oprot);
             }
           }
         }
@@ -101781,14 +103153,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list563 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<RedisScoredValue>(_list563.size);
-            @org.apache.thrift.annotation.Nullable RedisScoredValue _elem564;
-            for (int _i565 = 0; _i565 < _list563.size; ++_i565)
+            org.apache.thrift.protocol.TList _list579 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<RedisScoredValue>(_list579.size);
+            @org.apache.thrift.annotation.Nullable RedisScoredValue _elem580;
+            for (int _i581 = 0; _i581 < _list579.size; ++_i581)
             {
-              _elem564 = new RedisScoredValue();
-              _elem564.read(iprot);
-              struct.success.add(_elem564);
+              _elem580 = new RedisScoredValue();
+              _elem580.read(iprot);
+              struct.success.add(_elem580);
             }
           }
           struct.setSuccessIsSet(true);
@@ -102313,13 +103685,13 @@ public class NoSqlService {
             case 3: // ELEMENTS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list566 = iprot.readListBegin();
-                  struct.elements = new java.util.ArrayList<java.lang.String>(_list566.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem567;
-                  for (int _i568 = 0; _i568 < _list566.size; ++_i568)
+                  org.apache.thrift.protocol.TList _list582 = iprot.readListBegin();
+                  struct.elements = new java.util.ArrayList<java.lang.String>(_list582.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem583;
+                  for (int _i584 = 0; _i584 < _list582.size; ++_i584)
                   {
-                    _elem567 = iprot.readString();
-                    struct.elements.add(_elem567);
+                    _elem583 = iprot.readString();
+                    struct.elements.add(_elem583);
                   }
                   iprot.readListEnd();
                 }
@@ -102358,9 +103730,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(ELEMENTS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.elements.size()));
-            for (java.lang.String _iter569 : struct.elements)
+            for (java.lang.String _iter585 : struct.elements)
             {
-              oprot.writeString(_iter569);
+              oprot.writeString(_iter585);
             }
             oprot.writeListEnd();
           }
@@ -102404,9 +103776,9 @@ public class NoSqlService {
         if (struct.isSetElements()) {
           {
             oprot.writeI32(struct.elements.size());
-            for (java.lang.String _iter570 : struct.elements)
+            for (java.lang.String _iter586 : struct.elements)
             {
-              oprot.writeString(_iter570);
+              oprot.writeString(_iter586);
             }
           }
         }
@@ -102426,13 +103798,13 @@ public class NoSqlService {
         }
         if (incoming.get(2)) {
           {
-            org.apache.thrift.protocol.TList _list571 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.elements = new java.util.ArrayList<java.lang.String>(_list571.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem572;
-            for (int _i573 = 0; _i573 < _list571.size; ++_i573)
+            org.apache.thrift.protocol.TList _list587 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.elements = new java.util.ArrayList<java.lang.String>(_list587.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem588;
+            for (int _i589 = 0; _i589 < _list587.size; ++_i589)
             {
-              _elem572 = iprot.readString();
-              struct.elements.add(_elem572);
+              _elem588 = iprot.readString();
+              struct.elements.add(_elem588);
             }
           }
           struct.setElementsIsSet(true);
@@ -103344,13 +104716,13 @@ public class NoSqlService {
             case 2: // KEYS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list574 = iprot.readListBegin();
-                  struct.keys = new java.util.ArrayList<java.lang.String>(_list574.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem575;
-                  for (int _i576 = 0; _i576 < _list574.size; ++_i576)
+                  org.apache.thrift.protocol.TList _list590 = iprot.readListBegin();
+                  struct.keys = new java.util.ArrayList<java.lang.String>(_list590.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem591;
+                  for (int _i592 = 0; _i592 < _list590.size; ++_i592)
                   {
-                    _elem575 = iprot.readString();
-                    struct.keys.add(_elem575);
+                    _elem591 = iprot.readString();
+                    struct.keys.add(_elem591);
                   }
                   iprot.readListEnd();
                 }
@@ -103384,9 +104756,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(KEYS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.keys.size()));
-            for (java.lang.String _iter577 : struct.keys)
+            for (java.lang.String _iter593 : struct.keys)
             {
-              oprot.writeString(_iter577);
+              oprot.writeString(_iter593);
             }
             oprot.writeListEnd();
           }
@@ -103424,9 +104796,9 @@ public class NoSqlService {
         if (struct.isSetKeys()) {
           {
             oprot.writeI32(struct.keys.size());
-            for (java.lang.String _iter578 : struct.keys)
+            for (java.lang.String _iter594 : struct.keys)
             {
-              oprot.writeString(_iter578);
+              oprot.writeString(_iter594);
             }
           }
         }
@@ -103442,13 +104814,13 @@ public class NoSqlService {
         }
         if (incoming.get(1)) {
           {
-            org.apache.thrift.protocol.TList _list579 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.keys = new java.util.ArrayList<java.lang.String>(_list579.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem580;
-            for (int _i581 = 0; _i581 < _list579.size; ++_i581)
+            org.apache.thrift.protocol.TList _list595 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.keys = new java.util.ArrayList<java.lang.String>(_list595.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem596;
+            for (int _i597 = 0; _i597 < _list595.size; ++_i597)
             {
-              _elem580 = iprot.readString();
-              struct.keys.add(_elem580);
+              _elem596 = iprot.readString();
+              struct.keys.add(_elem596);
             }
           }
           struct.setKeysIsSet(true);
@@ -106005,14 +107377,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list582 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<RedisGeoResult>(_list582.size);
-                  @org.apache.thrift.annotation.Nullable RedisGeoResult _elem583;
-                  for (int _i584 = 0; _i584 < _list582.size; ++_i584)
+                  org.apache.thrift.protocol.TList _list598 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<RedisGeoResult>(_list598.size);
+                  @org.apache.thrift.annotation.Nullable RedisGeoResult _elem599;
+                  for (int _i600 = 0; _i600 < _list598.size; ++_i600)
                   {
-                    _elem583 = new RedisGeoResult();
-                    _elem583.read(iprot);
-                    struct.success.add(_elem583);
+                    _elem599 = new RedisGeoResult();
+                    _elem599.read(iprot);
+                    struct.success.add(_elem599);
                   }
                   iprot.readListEnd();
                 }
@@ -106050,9 +107422,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (RedisGeoResult _iter585 : struct.success)
+            for (RedisGeoResult _iter601 : struct.success)
             {
-              _iter585.write(oprot);
+              _iter601.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -106092,9 +107464,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (RedisGeoResult _iter586 : struct.success)
+            for (RedisGeoResult _iter602 : struct.success)
             {
-              _iter586.write(oprot);
+              _iter602.write(oprot);
             }
           }
         }
@@ -106109,14 +107481,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list587 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<RedisGeoResult>(_list587.size);
-            @org.apache.thrift.annotation.Nullable RedisGeoResult _elem588;
-            for (int _i589 = 0; _i589 < _list587.size; ++_i589)
+            org.apache.thrift.protocol.TList _list603 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<RedisGeoResult>(_list603.size);
+            @org.apache.thrift.annotation.Nullable RedisGeoResult _elem604;
+            for (int _i605 = 0; _i605 < _list603.size; ++_i605)
             {
-              _elem588 = new RedisGeoResult();
-              _elem588.read(iprot);
-              struct.success.add(_elem588);
+              _elem604 = new RedisGeoResult();
+              _elem604.read(iprot);
+              struct.success.add(_elem604);
             }
           }
           struct.setSuccessIsSet(true);
@@ -112370,14 +113742,14 @@ public class NoSqlService {
             case 2: // QUERIES
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list590 = iprot.readListBegin();
-                  struct.queries = new java.util.ArrayList<Neo4jBatchQuery>(_list590.size);
-                  @org.apache.thrift.annotation.Nullable Neo4jBatchQuery _elem591;
-                  for (int _i592 = 0; _i592 < _list590.size; ++_i592)
+                  org.apache.thrift.protocol.TList _list606 = iprot.readListBegin();
+                  struct.queries = new java.util.ArrayList<Neo4jBatchQuery>(_list606.size);
+                  @org.apache.thrift.annotation.Nullable Neo4jBatchQuery _elem607;
+                  for (int _i608 = 0; _i608 < _list606.size; ++_i608)
                   {
-                    _elem591 = new Neo4jBatchQuery();
-                    _elem591.read(iprot);
-                    struct.queries.add(_elem591);
+                    _elem607 = new Neo4jBatchQuery();
+                    _elem607.read(iprot);
+                    struct.queries.add(_elem607);
                   }
                   iprot.readListEnd();
                 }
@@ -112411,9 +113783,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(QUERIES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.queries.size()));
-            for (Neo4jBatchQuery _iter593 : struct.queries)
+            for (Neo4jBatchQuery _iter609 : struct.queries)
             {
-              _iter593.write(oprot);
+              _iter609.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -112451,9 +113823,9 @@ public class NoSqlService {
         if (struct.isSetQueries()) {
           {
             oprot.writeI32(struct.queries.size());
-            for (Neo4jBatchQuery _iter594 : struct.queries)
+            for (Neo4jBatchQuery _iter610 : struct.queries)
             {
-              _iter594.write(oprot);
+              _iter610.write(oprot);
             }
           }
         }
@@ -112469,14 +113841,14 @@ public class NoSqlService {
         }
         if (incoming.get(1)) {
           {
-            org.apache.thrift.protocol.TList _list595 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.queries = new java.util.ArrayList<Neo4jBatchQuery>(_list595.size);
-            @org.apache.thrift.annotation.Nullable Neo4jBatchQuery _elem596;
-            for (int _i597 = 0; _i597 < _list595.size; ++_i597)
+            org.apache.thrift.protocol.TList _list611 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.queries = new java.util.ArrayList<Neo4jBatchQuery>(_list611.size);
+            @org.apache.thrift.annotation.Nullable Neo4jBatchQuery _elem612;
+            for (int _i613 = 0; _i613 < _list611.size; ++_i613)
             {
-              _elem596 = new Neo4jBatchQuery();
-              _elem596.read(iprot);
-              struct.queries.add(_elem596);
+              _elem612 = new Neo4jBatchQuery();
+              _elem612.read(iprot);
+              struct.queries.add(_elem612);
             }
           }
           struct.setQueriesIsSet(true);
@@ -113766,13 +115138,13 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list598 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<java.lang.String>(_list598.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem599;
-                  for (int _i600 = 0; _i600 < _list598.size; ++_i600)
+                  org.apache.thrift.protocol.TList _list614 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<java.lang.String>(_list614.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem615;
+                  for (int _i616 = 0; _i616 < _list614.size; ++_i616)
                   {
-                    _elem599 = iprot.readString();
-                    struct.success.add(_elem599);
+                    _elem615 = iprot.readString();
+                    struct.success.add(_elem615);
                   }
                   iprot.readListEnd();
                 }
@@ -113810,9 +115182,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter601 : struct.success)
+            for (java.lang.String _iter617 : struct.success)
             {
-              oprot.writeString(_iter601);
+              oprot.writeString(_iter617);
             }
             oprot.writeListEnd();
           }
@@ -113852,9 +115224,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter602 : struct.success)
+            for (java.lang.String _iter618 : struct.success)
             {
-              oprot.writeString(_iter602);
+              oprot.writeString(_iter618);
             }
           }
         }
@@ -113869,13 +115241,13 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list603 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.success = new java.util.ArrayList<java.lang.String>(_list603.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem604;
-            for (int _i605 = 0; _i605 < _list603.size; ++_i605)
+            org.apache.thrift.protocol.TList _list619 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.success = new java.util.ArrayList<java.lang.String>(_list619.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem620;
+            for (int _i621 = 0; _i621 < _list619.size; ++_i621)
             {
-              _elem604 = iprot.readString();
-              struct.success.add(_elem604);
+              _elem620 = iprot.readString();
+              struct.success.add(_elem620);
             }
           }
           struct.setSuccessIsSet(true);
@@ -116411,14 +117783,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list606 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<Neo4jIndexInfo>(_list606.size);
-                  @org.apache.thrift.annotation.Nullable Neo4jIndexInfo _elem607;
-                  for (int _i608 = 0; _i608 < _list606.size; ++_i608)
+                  org.apache.thrift.protocol.TList _list622 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<Neo4jIndexInfo>(_list622.size);
+                  @org.apache.thrift.annotation.Nullable Neo4jIndexInfo _elem623;
+                  for (int _i624 = 0; _i624 < _list622.size; ++_i624)
                   {
-                    _elem607 = new Neo4jIndexInfo();
-                    _elem607.read(iprot);
-                    struct.success.add(_elem607);
+                    _elem623 = new Neo4jIndexInfo();
+                    _elem623.read(iprot);
+                    struct.success.add(_elem623);
                   }
                   iprot.readListEnd();
                 }
@@ -116456,9 +117828,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Neo4jIndexInfo _iter609 : struct.success)
+            for (Neo4jIndexInfo _iter625 : struct.success)
             {
-              _iter609.write(oprot);
+              _iter625.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -116498,9 +117870,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Neo4jIndexInfo _iter610 : struct.success)
+            for (Neo4jIndexInfo _iter626 : struct.success)
             {
-              _iter610.write(oprot);
+              _iter626.write(oprot);
             }
           }
         }
@@ -116515,14 +117887,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list611 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<Neo4jIndexInfo>(_list611.size);
-            @org.apache.thrift.annotation.Nullable Neo4jIndexInfo _elem612;
-            for (int _i613 = 0; _i613 < _list611.size; ++_i613)
+            org.apache.thrift.protocol.TList _list627 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<Neo4jIndexInfo>(_list627.size);
+            @org.apache.thrift.annotation.Nullable Neo4jIndexInfo _elem628;
+            for (int _i629 = 0; _i629 < _list627.size; ++_i629)
             {
-              _elem612 = new Neo4jIndexInfo();
-              _elem612.read(iprot);
-              struct.success.add(_elem612);
+              _elem628 = new Neo4jIndexInfo();
+              _elem628.read(iprot);
+              struct.success.add(_elem628);
             }
           }
           struct.setSuccessIsSet(true);
@@ -117219,13 +118591,13 @@ public class NoSqlService {
             case 4: // PROPERTIES
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list614 = iprot.readListBegin();
-                  struct.properties = new java.util.ArrayList<java.lang.String>(_list614.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem615;
-                  for (int _i616 = 0; _i616 < _list614.size; ++_i616)
+                  org.apache.thrift.protocol.TList _list630 = iprot.readListBegin();
+                  struct.properties = new java.util.ArrayList<java.lang.String>(_list630.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem631;
+                  for (int _i632 = 0; _i632 < _list630.size; ++_i632)
                   {
-                    _elem615 = iprot.readString();
-                    struct.properties.add(_elem615);
+                    _elem631 = iprot.readString();
+                    struct.properties.add(_elem631);
                   }
                   iprot.readListEnd();
                 }
@@ -117277,9 +118649,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(PROPERTIES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.properties.size()));
-            for (java.lang.String _iter617 : struct.properties)
+            for (java.lang.String _iter633 : struct.properties)
             {
-              oprot.writeString(_iter617);
+              oprot.writeString(_iter633);
             }
             oprot.writeListEnd();
           }
@@ -117337,9 +118709,9 @@ public class NoSqlService {
         if (struct.isSetProperties()) {
           {
             oprot.writeI32(struct.properties.size());
-            for (java.lang.String _iter618 : struct.properties)
+            for (java.lang.String _iter634 : struct.properties)
             {
-              oprot.writeString(_iter618);
+              oprot.writeString(_iter634);
             }
           }
         }
@@ -117366,13 +118738,13 @@ public class NoSqlService {
         }
         if (incoming.get(3)) {
           {
-            org.apache.thrift.protocol.TList _list619 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.properties = new java.util.ArrayList<java.lang.String>(_list619.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem620;
-            for (int _i621 = 0; _i621 < _list619.size; ++_i621)
+            org.apache.thrift.protocol.TList _list635 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.properties = new java.util.ArrayList<java.lang.String>(_list635.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem636;
+            for (int _i637 = 0; _i637 < _list635.size; ++_i637)
             {
-              _elem620 = iprot.readString();
-              struct.properties.add(_elem620);
+              _elem636 = iprot.readString();
+              struct.properties.add(_elem636);
             }
           }
           struct.setPropertiesIsSet(true);
@@ -119423,14 +120795,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list622 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<Neo4jConstraintInfo>(_list622.size);
-                  @org.apache.thrift.annotation.Nullable Neo4jConstraintInfo _elem623;
-                  for (int _i624 = 0; _i624 < _list622.size; ++_i624)
+                  org.apache.thrift.protocol.TList _list638 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<Neo4jConstraintInfo>(_list638.size);
+                  @org.apache.thrift.annotation.Nullable Neo4jConstraintInfo _elem639;
+                  for (int _i640 = 0; _i640 < _list638.size; ++_i640)
                   {
-                    _elem623 = new Neo4jConstraintInfo();
-                    _elem623.read(iprot);
-                    struct.success.add(_elem623);
+                    _elem639 = new Neo4jConstraintInfo();
+                    _elem639.read(iprot);
+                    struct.success.add(_elem639);
                   }
                   iprot.readListEnd();
                 }
@@ -119468,9 +120840,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Neo4jConstraintInfo _iter625 : struct.success)
+            for (Neo4jConstraintInfo _iter641 : struct.success)
             {
-              _iter625.write(oprot);
+              _iter641.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -119510,9 +120882,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Neo4jConstraintInfo _iter626 : struct.success)
+            for (Neo4jConstraintInfo _iter642 : struct.success)
             {
-              _iter626.write(oprot);
+              _iter642.write(oprot);
             }
           }
         }
@@ -119527,14 +120899,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list627 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<Neo4jConstraintInfo>(_list627.size);
-            @org.apache.thrift.annotation.Nullable Neo4jConstraintInfo _elem628;
-            for (int _i629 = 0; _i629 < _list627.size; ++_i629)
+            org.apache.thrift.protocol.TList _list643 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<Neo4jConstraintInfo>(_list643.size);
+            @org.apache.thrift.annotation.Nullable Neo4jConstraintInfo _elem644;
+            for (int _i645 = 0; _i645 < _list643.size; ++_i645)
             {
-              _elem628 = new Neo4jConstraintInfo();
-              _elem628.read(iprot);
-              struct.success.add(_elem628);
+              _elem644 = new Neo4jConstraintInfo();
+              _elem644.read(iprot);
+              struct.success.add(_elem644);
             }
           }
           struct.setSuccessIsSet(true);
@@ -120231,13 +121603,13 @@ public class NoSqlService {
             case 4: // PROPERTIES
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list630 = iprot.readListBegin();
-                  struct.properties = new java.util.ArrayList<java.lang.String>(_list630.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem631;
-                  for (int _i632 = 0; _i632 < _list630.size; ++_i632)
+                  org.apache.thrift.protocol.TList _list646 = iprot.readListBegin();
+                  struct.properties = new java.util.ArrayList<java.lang.String>(_list646.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem647;
+                  for (int _i648 = 0; _i648 < _list646.size; ++_i648)
                   {
-                    _elem631 = iprot.readString();
-                    struct.properties.add(_elem631);
+                    _elem647 = iprot.readString();
+                    struct.properties.add(_elem647);
                   }
                   iprot.readListEnd();
                 }
@@ -120289,9 +121661,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(PROPERTIES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.properties.size()));
-            for (java.lang.String _iter633 : struct.properties)
+            for (java.lang.String _iter649 : struct.properties)
             {
-              oprot.writeString(_iter633);
+              oprot.writeString(_iter649);
             }
             oprot.writeListEnd();
           }
@@ -120349,9 +121721,9 @@ public class NoSqlService {
         if (struct.isSetProperties()) {
           {
             oprot.writeI32(struct.properties.size());
-            for (java.lang.String _iter634 : struct.properties)
+            for (java.lang.String _iter650 : struct.properties)
             {
-              oprot.writeString(_iter634);
+              oprot.writeString(_iter650);
             }
           }
         }
@@ -120378,13 +121750,13 @@ public class NoSqlService {
         }
         if (incoming.get(3)) {
           {
-            org.apache.thrift.protocol.TList _list635 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.properties = new java.util.ArrayList<java.lang.String>(_list635.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem636;
-            for (int _i637 = 0; _i637 < _list635.size; ++_i637)
+            org.apache.thrift.protocol.TList _list651 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.properties = new java.util.ArrayList<java.lang.String>(_list651.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem652;
+            for (int _i653 = 0; _i653 < _list651.size; ++_i653)
             {
-              _elem636 = iprot.readString();
-              struct.properties.add(_elem636);
+              _elem652 = iprot.readString();
+              struct.properties.add(_elem652);
             }
           }
           struct.setPropertiesIsSet(true);
@@ -125564,13 +126936,13 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list638 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<java.lang.String>(_list638.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem639;
-                  for (int _i640 = 0; _i640 < _list638.size; ++_i640)
+                  org.apache.thrift.protocol.TList _list654 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<java.lang.String>(_list654.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem655;
+                  for (int _i656 = 0; _i656 < _list654.size; ++_i656)
                   {
-                    _elem639 = iprot.readString();
-                    struct.success.add(_elem639);
+                    _elem655 = iprot.readString();
+                    struct.success.add(_elem655);
                   }
                   iprot.readListEnd();
                 }
@@ -125608,9 +126980,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter641 : struct.success)
+            for (java.lang.String _iter657 : struct.success)
             {
-              oprot.writeString(_iter641);
+              oprot.writeString(_iter657);
             }
             oprot.writeListEnd();
           }
@@ -125650,9 +127022,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter642 : struct.success)
+            for (java.lang.String _iter658 : struct.success)
             {
-              oprot.writeString(_iter642);
+              oprot.writeString(_iter658);
             }
           }
         }
@@ -125667,13 +127039,13 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list643 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.success = new java.util.ArrayList<java.lang.String>(_list643.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem644;
-            for (int _i645 = 0; _i645 < _list643.size; ++_i645)
+            org.apache.thrift.protocol.TList _list659 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.success = new java.util.ArrayList<java.lang.String>(_list659.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem660;
+            for (int _i661 = 0; _i661 < _list659.size; ++_i661)
             {
-              _elem644 = iprot.readString();
-              struct.success.add(_elem644);
+              _elem660 = iprot.readString();
+              struct.success.add(_elem660);
             }
           }
           struct.setSuccessIsSet(true);
@@ -128136,13 +129508,13 @@ public class NoSqlService {
             case 3: // PARTITIONS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list646 = iprot.readListBegin();
-                  struct.partitions = new java.util.ArrayList<java.lang.String>(_list646.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem647;
-                  for (int _i648 = 0; _i648 < _list646.size; ++_i648)
+                  org.apache.thrift.protocol.TList _list662 = iprot.readListBegin();
+                  struct.partitions = new java.util.ArrayList<java.lang.String>(_list662.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem663;
+                  for (int _i664 = 0; _i664 < _list662.size; ++_i664)
                   {
-                    _elem647 = iprot.readString();
-                    struct.partitions.add(_elem647);
+                    _elem663 = iprot.readString();
+                    struct.partitions.add(_elem663);
                   }
                   iprot.readListEnd();
                 }
@@ -128181,9 +129553,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(PARTITIONS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.partitions.size()));
-            for (java.lang.String _iter649 : struct.partitions)
+            for (java.lang.String _iter665 : struct.partitions)
             {
-              oprot.writeString(_iter649);
+              oprot.writeString(_iter665);
             }
             oprot.writeListEnd();
           }
@@ -128227,9 +129599,9 @@ public class NoSqlService {
         if (struct.isSetPartitions()) {
           {
             oprot.writeI32(struct.partitions.size());
-            for (java.lang.String _iter650 : struct.partitions)
+            for (java.lang.String _iter666 : struct.partitions)
             {
-              oprot.writeString(_iter650);
+              oprot.writeString(_iter666);
             }
           }
         }
@@ -128249,13 +129621,13 @@ public class NoSqlService {
         }
         if (incoming.get(2)) {
           {
-            org.apache.thrift.protocol.TList _list651 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.partitions = new java.util.ArrayList<java.lang.String>(_list651.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem652;
-            for (int _i653 = 0; _i653 < _list651.size; ++_i653)
+            org.apache.thrift.protocol.TList _list667 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.partitions = new java.util.ArrayList<java.lang.String>(_list667.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem668;
+            for (int _i669 = 0; _i669 < _list667.size; ++_i669)
             {
-              _elem652 = iprot.readString();
-              struct.partitions.add(_elem652);
+              _elem668 = iprot.readString();
+              struct.partitions.add(_elem668);
             }
           }
           struct.setPartitionsIsSet(true);
@@ -129155,13 +130527,13 @@ public class NoSqlService {
             case 3: // PARTITIONS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list654 = iprot.readListBegin();
-                  struct.partitions = new java.util.ArrayList<java.lang.String>(_list654.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem655;
-                  for (int _i656 = 0; _i656 < _list654.size; ++_i656)
+                  org.apache.thrift.protocol.TList _list670 = iprot.readListBegin();
+                  struct.partitions = new java.util.ArrayList<java.lang.String>(_list670.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem671;
+                  for (int _i672 = 0; _i672 < _list670.size; ++_i672)
                   {
-                    _elem655 = iprot.readString();
-                    struct.partitions.add(_elem655);
+                    _elem671 = iprot.readString();
+                    struct.partitions.add(_elem671);
                   }
                   iprot.readListEnd();
                 }
@@ -129200,9 +130572,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(PARTITIONS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.partitions.size()));
-            for (java.lang.String _iter657 : struct.partitions)
+            for (java.lang.String _iter673 : struct.partitions)
             {
-              oprot.writeString(_iter657);
+              oprot.writeString(_iter673);
             }
             oprot.writeListEnd();
           }
@@ -129246,9 +130618,9 @@ public class NoSqlService {
         if (struct.isSetPartitions()) {
           {
             oprot.writeI32(struct.partitions.size());
-            for (java.lang.String _iter658 : struct.partitions)
+            for (java.lang.String _iter674 : struct.partitions)
             {
-              oprot.writeString(_iter658);
+              oprot.writeString(_iter674);
             }
           }
         }
@@ -129268,13 +130640,13 @@ public class NoSqlService {
         }
         if (incoming.get(2)) {
           {
-            org.apache.thrift.protocol.TList _list659 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.partitions = new java.util.ArrayList<java.lang.String>(_list659.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem660;
-            for (int _i661 = 0; _i661 < _list659.size; ++_i661)
+            org.apache.thrift.protocol.TList _list675 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.partitions = new java.util.ArrayList<java.lang.String>(_list675.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem676;
+            for (int _i677 = 0; _i677 < _list675.size; ++_i677)
             {
-              _elem660 = iprot.readString();
-              struct.partitions.add(_elem660);
+              _elem676 = iprot.readString();
+              struct.partitions.add(_elem676);
             }
           }
           struct.setPartitionsIsSet(true);
@@ -132778,13 +134150,13 @@ public class NoSqlService {
             case 2: // COLLECTIONS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list662 = iprot.readListBegin();
-                  struct.collections = new java.util.ArrayList<java.lang.String>(_list662.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem663;
-                  for (int _i664 = 0; _i664 < _list662.size; ++_i664)
+                  org.apache.thrift.protocol.TList _list678 = iprot.readListBegin();
+                  struct.collections = new java.util.ArrayList<java.lang.String>(_list678.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem679;
+                  for (int _i680 = 0; _i680 < _list678.size; ++_i680)
                   {
-                    _elem663 = iprot.readString();
-                    struct.collections.add(_elem663);
+                    _elem679 = iprot.readString();
+                    struct.collections.add(_elem679);
                   }
                   iprot.readListEnd();
                 }
@@ -132818,9 +134190,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(COLLECTIONS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.collections.size()));
-            for (java.lang.String _iter665 : struct.collections)
+            for (java.lang.String _iter681 : struct.collections)
             {
-              oprot.writeString(_iter665);
+              oprot.writeString(_iter681);
             }
             oprot.writeListEnd();
           }
@@ -132858,9 +134230,9 @@ public class NoSqlService {
         if (struct.isSetCollections()) {
           {
             oprot.writeI32(struct.collections.size());
-            for (java.lang.String _iter666 : struct.collections)
+            for (java.lang.String _iter682 : struct.collections)
             {
-              oprot.writeString(_iter666);
+              oprot.writeString(_iter682);
             }
           }
         }
@@ -132876,13 +134248,13 @@ public class NoSqlService {
         }
         if (incoming.get(1)) {
           {
-            org.apache.thrift.protocol.TList _list667 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.collections = new java.util.ArrayList<java.lang.String>(_list667.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem668;
-            for (int _i669 = 0; _i669 < _list667.size; ++_i669)
+            org.apache.thrift.protocol.TList _list683 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.collections = new java.util.ArrayList<java.lang.String>(_list683.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem684;
+            for (int _i685 = 0; _i685 < _list683.size; ++_i685)
             {
-              _elem668 = iprot.readString();
-              struct.collections.add(_elem668);
+              _elem684 = iprot.readString();
+              struct.collections.add(_elem684);
             }
           }
           struct.setCollectionsIsSet(true);
@@ -133951,13 +135323,13 @@ public class NoSqlService {
             case 4: // OUTPUT_FIELDS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list670 = iprot.readListBegin();
-                  struct.outputFields = new java.util.ArrayList<java.lang.String>(_list670.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem671;
-                  for (int _i672 = 0; _i672 < _list670.size; ++_i672)
+                  org.apache.thrift.protocol.TList _list686 = iprot.readListBegin();
+                  struct.outputFields = new java.util.ArrayList<java.lang.String>(_list686.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem687;
+                  for (int _i688 = 0; _i688 < _list686.size; ++_i688)
                   {
-                    _elem671 = iprot.readString();
-                    struct.outputFields.add(_elem671);
+                    _elem687 = iprot.readString();
+                    struct.outputFields.add(_elem687);
                   }
                   iprot.readListEnd();
                 }
@@ -134009,9 +135381,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(OUTPUT_FIELDS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.outputFields.size()));
-            for (java.lang.String _iter673 : struct.outputFields)
+            for (java.lang.String _iter689 : struct.outputFields)
             {
-              oprot.writeString(_iter673);
+              oprot.writeString(_iter689);
             }
             oprot.writeListEnd();
           }
@@ -134067,9 +135439,9 @@ public class NoSqlService {
         if (struct.isSetOutputFields()) {
           {
             oprot.writeI32(struct.outputFields.size());
-            for (java.lang.String _iter674 : struct.outputFields)
+            for (java.lang.String _iter690 : struct.outputFields)
             {
-              oprot.writeString(_iter674);
+              oprot.writeString(_iter690);
             }
           }
         }
@@ -134096,13 +135468,13 @@ public class NoSqlService {
         }
         if (incoming.get(3)) {
           {
-            org.apache.thrift.protocol.TList _list675 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.outputFields = new java.util.ArrayList<java.lang.String>(_list675.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem676;
-            for (int _i677 = 0; _i677 < _list675.size; ++_i677)
+            org.apache.thrift.protocol.TList _list691 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.outputFields = new java.util.ArrayList<java.lang.String>(_list691.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem692;
+            for (int _i693 = 0; _i693 < _list691.size; ++_i693)
             {
-              _elem676 = iprot.readString();
-              struct.outputFields.add(_elem676);
+              _elem692 = iprot.readString();
+              struct.outputFields.add(_elem692);
             }
           }
           struct.setOutputFieldsIsSet(true);
@@ -135211,13 +136583,13 @@ public class NoSqlService {
             case 3: // IDS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list678 = iprot.readListBegin();
-                  struct.ids = new java.util.ArrayList<java.lang.String>(_list678.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem679;
-                  for (int _i680 = 0; _i680 < _list678.size; ++_i680)
+                  org.apache.thrift.protocol.TList _list694 = iprot.readListBegin();
+                  struct.ids = new java.util.ArrayList<java.lang.String>(_list694.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem695;
+                  for (int _i696 = 0; _i696 < _list694.size; ++_i696)
                   {
-                    _elem679 = iprot.readString();
-                    struct.ids.add(_elem679);
+                    _elem695 = iprot.readString();
+                    struct.ids.add(_elem695);
                   }
                   iprot.readListEnd();
                 }
@@ -135229,13 +136601,13 @@ public class NoSqlService {
             case 4: // OUTPUT_FIELDS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list681 = iprot.readListBegin();
-                  struct.outputFields = new java.util.ArrayList<java.lang.String>(_list681.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem682;
-                  for (int _i683 = 0; _i683 < _list681.size; ++_i683)
+                  org.apache.thrift.protocol.TList _list697 = iprot.readListBegin();
+                  struct.outputFields = new java.util.ArrayList<java.lang.String>(_list697.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem698;
+                  for (int _i699 = 0; _i699 < _list697.size; ++_i699)
                   {
-                    _elem682 = iprot.readString();
-                    struct.outputFields.add(_elem682);
+                    _elem698 = iprot.readString();
+                    struct.outputFields.add(_elem698);
                   }
                   iprot.readListEnd();
                 }
@@ -135274,9 +136646,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(IDS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.ids.size()));
-            for (java.lang.String _iter684 : struct.ids)
+            for (java.lang.String _iter700 : struct.ids)
             {
-              oprot.writeString(_iter684);
+              oprot.writeString(_iter700);
             }
             oprot.writeListEnd();
           }
@@ -135286,9 +136658,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(OUTPUT_FIELDS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.outputFields.size()));
-            for (java.lang.String _iter685 : struct.outputFields)
+            for (java.lang.String _iter701 : struct.outputFields)
             {
-              oprot.writeString(_iter685);
+              oprot.writeString(_iter701);
             }
             oprot.writeListEnd();
           }
@@ -135335,18 +136707,18 @@ public class NoSqlService {
         if (struct.isSetIds()) {
           {
             oprot.writeI32(struct.ids.size());
-            for (java.lang.String _iter686 : struct.ids)
+            for (java.lang.String _iter702 : struct.ids)
             {
-              oprot.writeString(_iter686);
+              oprot.writeString(_iter702);
             }
           }
         }
         if (struct.isSetOutputFields()) {
           {
             oprot.writeI32(struct.outputFields.size());
-            for (java.lang.String _iter687 : struct.outputFields)
+            for (java.lang.String _iter703 : struct.outputFields)
             {
-              oprot.writeString(_iter687);
+              oprot.writeString(_iter703);
             }
           }
         }
@@ -135366,26 +136738,26 @@ public class NoSqlService {
         }
         if (incoming.get(2)) {
           {
-            org.apache.thrift.protocol.TList _list688 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.ids = new java.util.ArrayList<java.lang.String>(_list688.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem689;
-            for (int _i690 = 0; _i690 < _list688.size; ++_i690)
+            org.apache.thrift.protocol.TList _list704 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.ids = new java.util.ArrayList<java.lang.String>(_list704.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem705;
+            for (int _i706 = 0; _i706 < _list704.size; ++_i706)
             {
-              _elem689 = iprot.readString();
-              struct.ids.add(_elem689);
+              _elem705 = iprot.readString();
+              struct.ids.add(_elem705);
             }
           }
           struct.setIdsIsSet(true);
         }
         if (incoming.get(3)) {
           {
-            org.apache.thrift.protocol.TList _list691 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.outputFields = new java.util.ArrayList<java.lang.String>(_list691.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem692;
-            for (int _i693 = 0; _i693 < _list691.size; ++_i693)
+            org.apache.thrift.protocol.TList _list707 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.outputFields = new java.util.ArrayList<java.lang.String>(_list707.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem708;
+            for (int _i709 = 0; _i709 < _list707.size; ++_i709)
             {
-              _elem692 = iprot.readString();
-              struct.outputFields.add(_elem692);
+              _elem708 = iprot.readString();
+              struct.outputFields.add(_elem708);
             }
           }
           struct.setOutputFieldsIsSet(true);
@@ -138715,13 +140087,13 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list694 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<java.lang.String>(_list694.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem695;
-                  for (int _i696 = 0; _i696 < _list694.size; ++_i696)
+                  org.apache.thrift.protocol.TList _list710 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<java.lang.String>(_list710.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem711;
+                  for (int _i712 = 0; _i712 < _list710.size; ++_i712)
                   {
-                    _elem695 = iprot.readString();
-                    struct.success.add(_elem695);
+                    _elem711 = iprot.readString();
+                    struct.success.add(_elem711);
                   }
                   iprot.readListEnd();
                 }
@@ -138759,9 +140131,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter697 : struct.success)
+            for (java.lang.String _iter713 : struct.success)
             {
-              oprot.writeString(_iter697);
+              oprot.writeString(_iter713);
             }
             oprot.writeListEnd();
           }
@@ -138801,9 +140173,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter698 : struct.success)
+            for (java.lang.String _iter714 : struct.success)
             {
-              oprot.writeString(_iter698);
+              oprot.writeString(_iter714);
             }
           }
         }
@@ -138818,13 +140190,13 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list699 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.success = new java.util.ArrayList<java.lang.String>(_list699.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem700;
-            for (int _i701 = 0; _i701 < _list699.size; ++_i701)
+            org.apache.thrift.protocol.TList _list715 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.success = new java.util.ArrayList<java.lang.String>(_list715.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem716;
+            for (int _i717 = 0; _i717 < _list715.size; ++_i717)
             {
-              _elem700 = iprot.readString();
-              struct.success.add(_elem700);
+              _elem716 = iprot.readString();
+              struct.success.add(_elem716);
             }
           }
           struct.setSuccessIsSet(true);
@@ -144775,13 +146147,13 @@ public class NoSqlService {
             case 3: // POSITIVE_IDS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list702 = iprot.readListBegin();
-                  struct.positiveIds = new java.util.ArrayList<java.lang.String>(_list702.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem703;
-                  for (int _i704 = 0; _i704 < _list702.size; ++_i704)
+                  org.apache.thrift.protocol.TList _list718 = iprot.readListBegin();
+                  struct.positiveIds = new java.util.ArrayList<java.lang.String>(_list718.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem719;
+                  for (int _i720 = 0; _i720 < _list718.size; ++_i720)
                   {
-                    _elem703 = iprot.readString();
-                    struct.positiveIds.add(_elem703);
+                    _elem719 = iprot.readString();
+                    struct.positiveIds.add(_elem719);
                   }
                   iprot.readListEnd();
                 }
@@ -144793,13 +146165,13 @@ public class NoSqlService {
             case 4: // NEGATIVE_IDS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list705 = iprot.readListBegin();
-                  struct.negativeIds = new java.util.ArrayList<java.lang.String>(_list705.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem706;
-                  for (int _i707 = 0; _i707 < _list705.size; ++_i707)
+                  org.apache.thrift.protocol.TList _list721 = iprot.readListBegin();
+                  struct.negativeIds = new java.util.ArrayList<java.lang.String>(_list721.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem722;
+                  for (int _i723 = 0; _i723 < _list721.size; ++_i723)
                   {
-                    _elem706 = iprot.readString();
-                    struct.negativeIds.add(_elem706);
+                    _elem722 = iprot.readString();
+                    struct.negativeIds.add(_elem722);
                   }
                   iprot.readListEnd();
                 }
@@ -144846,9 +146218,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(POSITIVE_IDS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.positiveIds.size()));
-            for (java.lang.String _iter708 : struct.positiveIds)
+            for (java.lang.String _iter724 : struct.positiveIds)
             {
-              oprot.writeString(_iter708);
+              oprot.writeString(_iter724);
             }
             oprot.writeListEnd();
           }
@@ -144858,9 +146230,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(NEGATIVE_IDS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.negativeIds.size()));
-            for (java.lang.String _iter709 : struct.negativeIds)
+            for (java.lang.String _iter725 : struct.negativeIds)
             {
-              oprot.writeString(_iter709);
+              oprot.writeString(_iter725);
             }
             oprot.writeListEnd();
           }
@@ -144913,18 +146285,18 @@ public class NoSqlService {
         if (struct.isSetPositiveIds()) {
           {
             oprot.writeI32(struct.positiveIds.size());
-            for (java.lang.String _iter710 : struct.positiveIds)
+            for (java.lang.String _iter726 : struct.positiveIds)
             {
-              oprot.writeString(_iter710);
+              oprot.writeString(_iter726);
             }
           }
         }
         if (struct.isSetNegativeIds()) {
           {
             oprot.writeI32(struct.negativeIds.size());
-            for (java.lang.String _iter711 : struct.negativeIds)
+            for (java.lang.String _iter727 : struct.negativeIds)
             {
-              oprot.writeString(_iter711);
+              oprot.writeString(_iter727);
             }
           }
         }
@@ -144947,26 +146319,26 @@ public class NoSqlService {
         }
         if (incoming.get(2)) {
           {
-            org.apache.thrift.protocol.TList _list712 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.positiveIds = new java.util.ArrayList<java.lang.String>(_list712.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem713;
-            for (int _i714 = 0; _i714 < _list712.size; ++_i714)
+            org.apache.thrift.protocol.TList _list728 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.positiveIds = new java.util.ArrayList<java.lang.String>(_list728.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem729;
+            for (int _i730 = 0; _i730 < _list728.size; ++_i730)
             {
-              _elem713 = iprot.readString();
-              struct.positiveIds.add(_elem713);
+              _elem729 = iprot.readString();
+              struct.positiveIds.add(_elem729);
             }
           }
           struct.setPositiveIdsIsSet(true);
         }
         if (incoming.get(3)) {
           {
-            org.apache.thrift.protocol.TList _list715 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.negativeIds = new java.util.ArrayList<java.lang.String>(_list715.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem716;
-            for (int _i717 = 0; _i717 < _list715.size; ++_i717)
+            org.apache.thrift.protocol.TList _list731 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.negativeIds = new java.util.ArrayList<java.lang.String>(_list731.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem732;
+            for (int _i733 = 0; _i733 < _list731.size; ++_i733)
             {
-              _elem716 = iprot.readString();
-              struct.negativeIds.add(_elem716);
+              _elem732 = iprot.readString();
+              struct.negativeIds.add(_elem732);
             }
           }
           struct.setNegativeIdsIsSet(true);
@@ -147337,14 +148709,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list718 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<QdrantSnapshotInfo>(_list718.size);
-                  @org.apache.thrift.annotation.Nullable QdrantSnapshotInfo _elem719;
-                  for (int _i720 = 0; _i720 < _list718.size; ++_i720)
+                  org.apache.thrift.protocol.TList _list734 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<QdrantSnapshotInfo>(_list734.size);
+                  @org.apache.thrift.annotation.Nullable QdrantSnapshotInfo _elem735;
+                  for (int _i736 = 0; _i736 < _list734.size; ++_i736)
                   {
-                    _elem719 = new QdrantSnapshotInfo();
-                    _elem719.read(iprot);
-                    struct.success.add(_elem719);
+                    _elem735 = new QdrantSnapshotInfo();
+                    _elem735.read(iprot);
+                    struct.success.add(_elem735);
                   }
                   iprot.readListEnd();
                 }
@@ -147382,9 +148754,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (QdrantSnapshotInfo _iter721 : struct.success)
+            for (QdrantSnapshotInfo _iter737 : struct.success)
             {
-              _iter721.write(oprot);
+              _iter737.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -147424,9 +148796,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (QdrantSnapshotInfo _iter722 : struct.success)
+            for (QdrantSnapshotInfo _iter738 : struct.success)
             {
-              _iter722.write(oprot);
+              _iter738.write(oprot);
             }
           }
         }
@@ -147441,14 +148813,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list723 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<QdrantSnapshotInfo>(_list723.size);
-            @org.apache.thrift.annotation.Nullable QdrantSnapshotInfo _elem724;
-            for (int _i725 = 0; _i725 < _list723.size; ++_i725)
+            org.apache.thrift.protocol.TList _list739 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<QdrantSnapshotInfo>(_list739.size);
+            @org.apache.thrift.annotation.Nullable QdrantSnapshotInfo _elem740;
+            for (int _i741 = 0; _i741 < _list739.size; ++_i741)
             {
-              _elem724 = new QdrantSnapshotInfo();
-              _elem724.read(iprot);
-              struct.success.add(_elem724);
+              _elem740 = new QdrantSnapshotInfo();
+              _elem740.read(iprot);
+              struct.success.add(_elem740);
             }
           }
           struct.setSuccessIsSet(true);
@@ -150167,13 +151539,13 @@ public class NoSqlService {
             case 3: // IDS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list726 = iprot.readListBegin();
-                  struct.ids = new java.util.ArrayList<java.lang.String>(_list726.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem727;
-                  for (int _i728 = 0; _i728 < _list726.size; ++_i728)
+                  org.apache.thrift.protocol.TList _list742 = iprot.readListBegin();
+                  struct.ids = new java.util.ArrayList<java.lang.String>(_list742.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem743;
+                  for (int _i744 = 0; _i744 < _list742.size; ++_i744)
                   {
-                    _elem727 = iprot.readString();
-                    struct.ids.add(_elem727);
+                    _elem743 = iprot.readString();
+                    struct.ids.add(_elem743);
                   }
                   iprot.readListEnd();
                 }
@@ -150228,9 +151600,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(IDS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.ids.size()));
-            for (java.lang.String _iter729 : struct.ids)
+            for (java.lang.String _iter745 : struct.ids)
             {
-              oprot.writeString(_iter729);
+              oprot.writeString(_iter745);
             }
             oprot.writeListEnd();
           }
@@ -150286,9 +151658,9 @@ public class NoSqlService {
         if (struct.isSetIds()) {
           {
             oprot.writeI32(struct.ids.size());
-            for (java.lang.String _iter730 : struct.ids)
+            for (java.lang.String _iter746 : struct.ids)
             {
-              oprot.writeString(_iter730);
+              oprot.writeString(_iter746);
             }
           }
         }
@@ -150314,13 +151686,13 @@ public class NoSqlService {
         }
         if (incoming.get(2)) {
           {
-            org.apache.thrift.protocol.TList _list731 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.ids = new java.util.ArrayList<java.lang.String>(_list731.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem732;
-            for (int _i733 = 0; _i733 < _list731.size; ++_i733)
+            org.apache.thrift.protocol.TList _list747 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.ids = new java.util.ArrayList<java.lang.String>(_list747.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem748;
+            for (int _i749 = 0; _i749 < _list747.size; ++_i749)
             {
-              _elem732 = iprot.readString();
-              struct.ids.add(_elem732);
+              _elem748 = iprot.readString();
+              struct.ids.add(_elem748);
             }
           }
           struct.setIdsIsSet(true);
@@ -151325,13 +152697,13 @@ public class NoSqlService {
             case 2: // STATEMENTS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list734 = iprot.readListBegin();
-                  struct.statements = new java.util.ArrayList<java.lang.String>(_list734.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem735;
-                  for (int _i736 = 0; _i736 < _list734.size; ++_i736)
+                  org.apache.thrift.protocol.TList _list750 = iprot.readListBegin();
+                  struct.statements = new java.util.ArrayList<java.lang.String>(_list750.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem751;
+                  for (int _i752 = 0; _i752 < _list750.size; ++_i752)
                   {
-                    _elem735 = iprot.readString();
-                    struct.statements.add(_elem735);
+                    _elem751 = iprot.readString();
+                    struct.statements.add(_elem751);
                   }
                   iprot.readListEnd();
                 }
@@ -151373,9 +152745,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(STATEMENTS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.statements.size()));
-            for (java.lang.String _iter737 : struct.statements)
+            for (java.lang.String _iter753 : struct.statements)
             {
-              oprot.writeString(_iter737);
+              oprot.writeString(_iter753);
             }
             oprot.writeListEnd();
           }
@@ -151421,9 +152793,9 @@ public class NoSqlService {
         if (struct.isSetStatements()) {
           {
             oprot.writeI32(struct.statements.size());
-            for (java.lang.String _iter738 : struct.statements)
+            for (java.lang.String _iter754 : struct.statements)
             {
-              oprot.writeString(_iter738);
+              oprot.writeString(_iter754);
             }
           }
         }
@@ -151442,13 +152814,13 @@ public class NoSqlService {
         }
         if (incoming.get(1)) {
           {
-            org.apache.thrift.protocol.TList _list739 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.statements = new java.util.ArrayList<java.lang.String>(_list739.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem740;
-            for (int _i741 = 0; _i741 < _list739.size; ++_i741)
+            org.apache.thrift.protocol.TList _list755 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.statements = new java.util.ArrayList<java.lang.String>(_list755.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem756;
+            for (int _i757 = 0; _i757 < _list755.size; ++_i757)
             {
-              _elem740 = iprot.readString();
-              struct.statements.add(_elem740);
+              _elem756 = iprot.readString();
+              struct.statements.add(_elem756);
             }
           }
           struct.setStatementsIsSet(true);
@@ -163991,14 +165363,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list742 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<CassandraNodeInfo>(_list742.size);
-                  @org.apache.thrift.annotation.Nullable CassandraNodeInfo _elem743;
-                  for (int _i744 = 0; _i744 < _list742.size; ++_i744)
+                  org.apache.thrift.protocol.TList _list758 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<CassandraNodeInfo>(_list758.size);
+                  @org.apache.thrift.annotation.Nullable CassandraNodeInfo _elem759;
+                  for (int _i760 = 0; _i760 < _list758.size; ++_i760)
                   {
-                    _elem743 = new CassandraNodeInfo();
-                    _elem743.read(iprot);
-                    struct.success.add(_elem743);
+                    _elem759 = new CassandraNodeInfo();
+                    _elem759.read(iprot);
+                    struct.success.add(_elem759);
                   }
                   iprot.readListEnd();
                 }
@@ -164036,9 +165408,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (CassandraNodeInfo _iter745 : struct.success)
+            for (CassandraNodeInfo _iter761 : struct.success)
             {
-              _iter745.write(oprot);
+              _iter761.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -164078,9 +165450,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (CassandraNodeInfo _iter746 : struct.success)
+            for (CassandraNodeInfo _iter762 : struct.success)
             {
-              _iter746.write(oprot);
+              _iter762.write(oprot);
             }
           }
         }
@@ -164095,14 +165467,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list747 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<CassandraNodeInfo>(_list747.size);
-            @org.apache.thrift.annotation.Nullable CassandraNodeInfo _elem748;
-            for (int _i749 = 0; _i749 < _list747.size; ++_i749)
+            org.apache.thrift.protocol.TList _list763 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<CassandraNodeInfo>(_list763.size);
+            @org.apache.thrift.annotation.Nullable CassandraNodeInfo _elem764;
+            for (int _i765 = 0; _i765 < _list763.size; ++_i765)
             {
-              _elem748 = new CassandraNodeInfo();
-              _elem748.read(iprot);
-              struct.success.add(_elem748);
+              _elem764 = new CassandraNodeInfo();
+              _elem764.read(iprot);
+              struct.success.add(_elem764);
             }
           }
           struct.setSuccessIsSet(true);

@@ -93,5 +93,25 @@
             </parameters>
         </driver>
 
+        <driver id="apacheDoris"
+                name="Apache Doris"
+                class="com.mysql.cj.jdbc.Driver"
+                url-template="jdbc:mysql://{host}[:{port}]/[{database}]"
+                default-port="9030"
+                default-user="root"
+                categories="sql,analytic"
+                description="Apache Doris - High-performance real-time analytical database with MySQL protocol">
+            <maven group="com.mysql" artifact="mysql-connector-j" version="8.3.0"/>
+            <properties>
+                <property name="connectTimeout" value="20000"/>
+            </properties>
+            <parameters>
+                <parameter name="supports-partitions" value="false"/>
+                <parameter name="supports-references" value="false"/>
+                <parameter name="supports-triggers" value="false"/>
+                <parameter name="supports-events" value="false"/>
+            </parameters>
+        </driver>
+
     </drivers>
 </dbear-plugin>

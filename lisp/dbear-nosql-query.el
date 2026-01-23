@@ -20,6 +20,7 @@
 (require 'js)
 (require 'dbear-core)
 (require 'dbear-nosql)
+(require 'dbear-nosql-completion)
 
 ;;; Customization
 
@@ -59,6 +60,7 @@
     (define-key map (kbd "C-c C-d") #'dbear-nosql-query-set-database)
     (define-key map (kbd "C-c C-l") #'dbear-nosql-query-set-collection)
     (define-key map (kbd "C-c C-f") #'dbear-nosql-query-format)
+    (define-key map (kbd "C-c C-s") #'dbear-nosql-completion-refresh-schema)
     (define-key map (kbd "M-p") #'dbear-nosql-query-history-prev)
     (define-key map (kbd "M-n") #'dbear-nosql-query-history-next)
     (define-key map (kbd "C-c C-q") #'dbear-nosql-query-quit)
@@ -79,7 +81,8 @@ For Redis, write commands:
 \\{dbear-nosql-query-mode-map}"
   :group 'dbear-nosql-query
   (setq-local comment-start "// ")
-  (setq-local comment-end ""))
+  (setq-local comment-end "")
+  (dbear-nosql-completion-setup))
 
 ;;; Buffer Management
 

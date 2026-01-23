@@ -731,4 +731,120 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             throw new NoSqlException("GET_DATABASE_STATS_FAILED", e.getMessage());
         }
     }
+    
+    @Override
+    public MongoSchemaInfo inferDetailedSchema(NoSqlConnection conn, String database, String collection, int sampleSize) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoCollection<Document> coll = client.getDatabase(database).getCollection(collection);
+            
+            long totalCount = coll.countDocuments();
+            int actualSampleSize = Math.min(sampleSize, (int) totalCount);
+            
+            Map<String, FieldStats> fieldStatsMap = new LinkedHashMap<>();
+            
+            FindIterable<Document> docs = coll.find().limit(actualSampleSize);
+            int docCount = 0;
+            for (Document doc : docs) {
+                docCount++;
+                analyzeDocument(doc, "", fieldStatsMap);
+            }
+            
+            List<MongoFieldInfo> fields = buildFieldInfoList(fieldStatsMap, docCount);
+            
+            return new MongoSchemaInfo(fields, totalCount, docCount);
+            
+        } catch (Exception e) {
+            throw new NoSqlException("SCHEMA_INFERENCE_FAILED", e.getMessage());
+        }
+    }
+    
+    private void analyzeDocument(Document doc, String prefix, Map<String, FieldStats> fieldStatsMap) {
+        for (String key : doc.keySet()) {
+            String path = prefix.isEmpty() ? key : prefix + "." + key;
+            Object value = doc.get(key);
+            String type = inferBsonType(value);
+            
+            fieldStatsMap.computeIfAbsent(path, k -> new FieldStats()).addOccurrence(type);
+            
+            if (value instanceof Document nestedDoc) {
+                analyzeDocument(nestedDoc, path, fieldStatsMap);
+            } else if (value instanceof List<?> list && !list.isEmpty()) {
+                Object firstElement = list.get(0);
+                if (firstElement instanceof Document nestedDoc) {
+                    analyzeDocument(nestedDoc, path + "[]", fieldStatsMap);
+                }
+            }
+        }
+    }
+    
+    private String inferBsonType(Object value) {
+        if (value == null) return "null";
+        if (value instanceof String) return "string";
+        if (value instanceof Integer) return "int";
+        if (value instanceof Long) return "long";
+        if (value instanceof Double) return "double";
+        if (value instanceof Boolean) return "bool";
+        if (value instanceof Date) return "date";
+        if (value instanceof ObjectId) return "objectId";
+        if (value instanceof Document) return "object";
+        if (value instanceof List) return "array";
+        if (value instanceof byte[]) return "binData";
+        return value.getClass().getSimpleName().toLowerCase();
+    }
+    
+    private List<MongoFieldInfo> buildFieldInfoList(Map<String, FieldStats> fieldStatsMap, int docCount) {
+        List<MongoFieldInfo> fields = new ArrayList<>();
+        
+        for (Map.Entry<String, FieldStats> entry : fieldStatsMap.entrySet()) {
+            String path = entry.getKey();
+            FieldStats stats = entry.getValue();
+            
+            String primaryType = stats.getPrimaryType();
+            double frequency = (double) stats.getTotalCount() / docCount;
+            
+            List<MongoFieldInfo> nestedFields = null;
+            if (primaryType.equals("object") || primaryType.equals("array")) {
+                String nestedPrefix = path + (primaryType.equals("array") ? "[]." : ".");
+                nestedFields = fieldStatsMap.entrySet().stream()
+                    .filter(e -> e.getKey().startsWith(nestedPrefix) && 
+                                 !e.getKey().substring(nestedPrefix.length()).contains("."))
+                    .map(e -> new MongoFieldInfo(
+                        e.getKey().substring(nestedPrefix.length()),
+                        e.getValue().getPrimaryType(),
+                        (double) e.getValue().getTotalCount() / docCount,
+                        null
+                    ))
+                    .collect(Collectors.toList());
+            }
+            
+            if (!path.contains(".") && !path.contains("[]")) {
+                fields.add(new MongoFieldInfo(path, primaryType, frequency, nestedFields));
+            }
+        }
+        
+        return fields;
+    }
+    
+    private static class FieldStats {
+        private final Map<String, Integer> typeCounts = new HashMap<>();
+        private int totalCount = 0;
+        
+        void addOccurrence(String type) {
+            typeCounts.merge(type, 1, Integer::sum);
+            totalCount++;
+        }
+        
+        String getPrimaryType() {
+            return typeCounts.entrySet().stream()
+                .max(Map.Entry.comparingByValue())
+                .map(Map.Entry::getKey)
+                .orElse("unknown");
+        }
+        
+        int getTotalCount() {
+            return totalCount;
+        }
+    }
 }

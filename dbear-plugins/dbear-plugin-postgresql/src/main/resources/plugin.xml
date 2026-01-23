@@ -254,5 +254,24 @@
             </parameters>
         </driver>
 
+        <driver id="postgres-questdb-jdbc"
+                name="QuestDB"
+                class="org.postgresql.Driver"
+                url-template="jdbc:postgresql://{host}[:{port}]/[{database}]"
+                default-port="8812"
+                default-database="qdb"
+                default-user="admin"
+                categories="sql,timeseries"
+                description="QuestDB - High-performance time-series database with PostgreSQL wire protocol">
+            <maven group="org.postgresql" artifact="postgresql" version="42.7.2"/>
+            <properties>
+                <property name="loginTimeout" value="20"/>
+                <property name="connectTimeout" value="20"/>
+            </properties>
+            <parameters>
+                <parameter name="serverType" value="questdb"/>
+            </parameters>
+        </driver>
+
     </drivers>
 </dbear-plugin>

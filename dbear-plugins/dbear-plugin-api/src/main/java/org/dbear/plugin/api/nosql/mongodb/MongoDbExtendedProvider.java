@@ -313,4 +313,33 @@ public interface MongoDbExtendedProvider extends DocumentProvider {
             throws NoSqlException {
         throw new NoSqlException("UNSUPPORTED", "Database stats not supported by this driver");
     }
+    
+    /**
+     * Infer detailed schema from a collection by sampling documents.
+     * Returns field names, types, frequency, and nested structure.
+     * 
+     * @param conn MongoDB connection
+     * @param database Database name
+     * @param collection Collection name
+     * @param sampleSize Number of documents to sample (default 100)
+     * @return Schema information with field paths and types
+     * @throws NoSqlException if schema inference fails
+     */
+    default MongoSchemaInfo inferDetailedSchema(NoSqlConnection conn, String database, String collection, int sampleSize) 
+            throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "Schema inference not supported by this driver");
+    }
+    
+    record MongoSchemaInfo(
+        List<MongoFieldInfo> fields,
+        long documentCount,
+        long sampleSize
+    ) {}
+    
+    record MongoFieldInfo(
+        String path,
+        String type,
+        double frequency,
+        List<MongoFieldInfo> nestedFields
+    ) {}
 }

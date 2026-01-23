@@ -794,6 +794,19 @@ struct CassandraTraceResult {
     4: optional string coordinator
 }
 
+struct MongoFieldInfo {
+    1: required string path,
+    2: required string type,
+    3: required double frequency,
+    4: optional list<MongoFieldInfo> nestedFields
+}
+
+struct MongoSchemaInfo {
+    1: required list<MongoFieldInfo> fields,
+    2: required i64 documentCount,
+    3: required i64 sampleSize
+}
+
 // ============================================================================
 // Control Service (stdin/stdout)
 // ============================================================================
@@ -936,6 +949,7 @@ service NoSqlService {
     void mongoDropCollection(1: string connectionId, 2: string database, 3: string collection) throws (1: DBearException error),
     JsonString mongoGetCollectionStats(1: string connectionId, 2: string database, 3: string collection) throws (1: DBearException error),
     JsonString mongoGetDatabaseStats(1: string connectionId, 2: string database) throws (1: DBearException error),
+    MongoSchemaInfo mongoInferDetailedSchema(1: string connectionId, 2: string database, 3: string collection, 4: i32 sampleSize) throws (1: DBearException error),
     
     // Redis-specific operations
     i64 redisPublish(1: string connectionId, 2: string channel, 3: string message) throws (1: DBearException error),

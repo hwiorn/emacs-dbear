@@ -1,0 +1,144 @@
+;;; dbear-nosql-completion.el --- NoSQL Query Completion -*- lexical-binding: t; -*-
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'json)
+(require 'dbear-core)
+
+(defvar-local dbear-nosql-completion--schema-cache nil
+  "Cached schema for the current collection.")
+
+(defvar-local dbear-nosql-completion--schema-timestamp nil
+  "Timestamp of the cached schema.")
+
+(defconst dbear-nosql-completion--mql-operators
+  '("$eq" "$ne" "$gt" "$gte" "$lt" "$lte" "$in" "$nin"
+    "$and" "$or" "$not" "$nor"
+    "$exists" "$type" "$regex" "$options"
+    "$all" "$elemMatch" "$size"
+    "$set" "$unset" "$inc" "$push" "$pull" "$addToSet" "$pop"
+    "$match" "$group" "$project" "$sort" "$limit" "$skip"
+    "$lookup" "$unwind" "$count" "$facet" "$bucket"
+    "$sum" "$avg" "$min" "$max" "$first" "$last"
+    "$concat" "$substr" "$toLower" "$toUpper" "$trim"
+    "$dateToString" "$year" "$month" "$dayOfMonth"
+    "$cond" "$ifNull" "$switch")
+  "MongoDB Query Language operators.")
+
+(defconst dbear-nosql-completion--mql-types
+  '("double" "string" "object" "array" "binData" "objectId"
+    "bool" "date" "null" "regex" "int" "timestamp" "long"
+    "decimal" "minKey" "maxKey")
+  "MongoDB BSON types for $type operator.")
+
+(defun dbear-nosql-completion--fetch-schema (connection-id database collection callback)
+  "Fetch schema for COLLECTION in DATABASE via CONNECTION-ID.
+Call CALLBACK with the schema info."
+  (dbear-core-request
+   "nosql_mongo_infer_detailed_schema"
+   `((connectionId . ,connection-id)
+     (database . ,database)
+     (collection . ,collection)
+     (sampleSize . 100))
+   (lambda (response)
+     (when callback
+       (funcall callback response)))))
+
+(defun dbear-nosql-completion--get-field-paths (schema-info)
+  "Extract field paths from SCHEMA-INFO."
+  (let ((fields (alist-get 'fields schema-info))
+        (paths '()))
+    (dolist (field fields)
+      (let ((path (alist-get 'path field))
+            (nested (alist-get 'nestedFields field)))
+        (push path paths)
+        (when nested
+          (dolist (nf nested)
+            (push (concat path "." (alist-get 'path nf)) paths)))))
+    (nreverse paths)))
+
+(defun dbear-nosql-completion--in-string-p ()
+  "Check if point is inside a JSON string."
+  (let ((state (syntax-ppss)))
+    (nth 3 state)))
+
+(defun dbear-nosql-completion--get-context ()
+  "Determine completion context at point.
+Returns one of: operator, field, type, value, or nil."
+  (save-excursion
+    (let ((start (point)))
+      (skip-chars-backward "a-zA-Z0-9_.$")
+      (let ((prefix (buffer-substring-no-properties (point) start)))
+        (cond
+         ((string-prefix-p "$" prefix) 'operator)
+         ((looking-back "\"\\$type\"\\s-*:\\s-*\"?" (line-beginning-position)) 'type)
+         ((looking-back "\"" (1- (point))) 'field)
+         (t nil))))))
+
+(defun dbear-nosql-completion--prefix-bounds ()
+  "Get the bounds of the current completion prefix."
+  (save-excursion
+    (let ((end (point)))
+      (skip-chars-backward "a-zA-Z0-9_.$")
+      (cons (point) end))))
+
+(defun dbear-nosql-completion-at-point ()
+  "Completion-at-point function for MongoDB queries."
+  (when (and (bound-and-true-p dbear-nosql-query--category)
+             (equal dbear-nosql-query--category "DOCUMENT"))
+    (let* ((bounds (dbear-nosql-completion--prefix-bounds))
+           (start (car bounds))
+           (end (cdr bounds))
+           (prefix (buffer-substring-no-properties start end))
+           (context (dbear-nosql-completion--get-context)))
+      (when context
+        (list start end
+              (pcase context
+                ('operator dbear-nosql-completion--mql-operators)
+                ('type dbear-nosql-completion--mql-types)
+                ('field (or (dbear-nosql-completion--get-cached-fields) '()))
+                (_ '()))
+              :exclusive 'no
+              :annotation-function
+              (lambda (candidate)
+                (pcase context
+                  ('operator " [MQL op]")
+                  ('type " [BSON type]")
+                  ('field " [field]")
+                  (_ ""))))))))
+
+(defun dbear-nosql-completion--get-cached-fields ()
+  "Get cached field names for current collection."
+  (when (and dbear-nosql-completion--schema-cache
+             dbear-nosql-completion--schema-timestamp
+             (< (- (float-time) dbear-nosql-completion--schema-timestamp) 300))
+    (dbear-nosql-completion--get-field-paths dbear-nosql-completion--schema-cache)))
+
+(defun dbear-nosql-completion-refresh-schema ()
+  "Refresh the schema cache for the current collection."
+  (interactive)
+  (when (and (bound-and-true-p dbear-nosql-query--connection-id)
+             (bound-and-true-p dbear-nosql-query--database)
+             (bound-and-true-p dbear-nosql-query--collection))
+    (message "Fetching schema for %s.%s..."
+             dbear-nosql-query--database
+             dbear-nosql-query--collection)
+    (dbear-nosql-completion--fetch-schema
+     dbear-nosql-query--connection-id
+     dbear-nosql-query--database
+     dbear-nosql-query--collection
+     (lambda (schema)
+       (setq dbear-nosql-completion--schema-cache schema)
+       (setq dbear-nosql-completion--schema-timestamp (float-time))
+       (message "Schema loaded: %d fields"
+                (length (dbear-nosql-completion--get-field-paths schema)))))))
+
+(defun dbear-nosql-completion-setup ()
+  "Set up completion for NoSQL query buffers."
+  (add-hook 'completion-at-point-functions
+            #'dbear-nosql-completion-at-point nil t))
+
+(provide 'dbear-nosql-completion)
+
+;;; dbear-nosql-completion.el ends here
