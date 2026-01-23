@@ -56,10 +56,18 @@ If nil, searches in the project's references/dbeaver/plugins directory."
 ;;; Msgpack encoding/decoding
 
 (defun dbear-core--alistp (obj)
-  "Return t if OBJ is an alist (list of cons cells)."
+  "Return t if OBJ is an alist (list of cons cells).
+An alist is a list where each element is a cons cell with a symbol or string key."
   (and (listp obj)
        (consp obj)
-       (cl-every (lambda (x) (and (consp x) (not (listp (cdr x))))) obj)))
+       (cl-every (lambda (x)
+                   (and (consp x)
+                        (or (symbolp (car x)) (stringp (car x)))
+                        ;; cdr can be any atom (including nil) but not a proper list
+                        (or (atom (cdr x))
+                            ;; Allow nested alists
+                            (dbear-core--alistp (cdr x)))))
+                 obj)))
 
 (defun dbear-core--msgpack-encode (obj)
   "Encode OBJ to msgpack bytes."

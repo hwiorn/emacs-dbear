@@ -49,6 +49,14 @@ Keys: enabled, min-idle, max-size, connection-timeout, idle-timeout, max-lifetim
 (defvar dbear-connect--active-connections (make-hash-table :test 'equal)
   "Hash table of active connections: id -> connection-info.")
 
+(defvar dbear-connect--connection-added-hook nil
+  "Hook run when a new connection is added.
+Functions are called with the connection ID as argument.")
+
+(defvar dbear-connect--connection-removed-hook nil
+  "Hook run when a connection is removed.
+Functions are called with the connection ID as argument.")
+
 (defvar dbear-connect--saved-connections-cache nil
   "Cache of saved connections from Rust backend.")
 
@@ -202,11 +210,12 @@ Keys: enabled, min-idle, max-size, connection-timeout, idle-timeout, max-lifetim
        (database . ,database)
        (user . ,(alist-get 'user params)))
      :callback (lambda (response)
-                 (let ((data (alist-get 'data response)))
-                   (puthash saved-id data dbear-connect--active-connections)
-                   (message "Connected to %s" database)
-                   (require 'dbear-browser)
-                   (dbear-browser-open saved-id)))
+                  (let ((data (alist-get 'data response)))
+                    (puthash saved-id data dbear-connect--active-connections)
+                    (run-hook-with-args 'dbear-connect--connection-added-hook saved-id)
+                    (message "Connected to %s" database)
+                    (require 'dbear-browser)
+                    (dbear-browser-open saved-id)))
      :error-callback (lambda (err)
                        (dbear-error-handle (format "Connection failed: %s" err)
                                            (format "Connecting to %s" database))))))
@@ -1291,35 +1300,36 @@ Proxy can be used for:
      :save-password save-password
      :network-path network-path
      :ssh-config ssh-config
-     :pool-properties pool-props
+     :properties pool-props
      :callback (lambda (response)
                  (let* ((data (alist-get 'data response))
                         (status (alist-get 'status data)))
                    (cond
                     ((equal status "driver_required")
                      (dbear-connect--handle-driver-required data conn-id display-name))
-                    ((equal status "connected")
-                     (puthash conn-id
-                              `((name . ,display-name)
-                                (driver . ,driver)
-                                (host . ,host)
-                                (port . ,port)
-                                (database . ,database)
-                                (user . ,user)
-                                (url . ,url)
-                                (network-path . ,(and network-path t))
-                                (ssh-enabled . ,(and ssh-config t))
-                                (pooled . ,(and pool-props t))
-                                ,@data)
-                              dbear-connect--active-connections)
-                     (message "Connected to %s%s%s"
-                              display-name
-                              (cond (network-path (format " (via %d hops)" (length dbear-connect--network-hops)))
-                                    (ssh-config " (via SSH tunnel)")
-                                    (t ""))
-                              (if pool-props " (pooled)" ""))
-                     (require 'dbear-browser)
-                     (dbear-browser-open conn-id))
+                     ((equal status "connected")
+                      (puthash conn-id
+                               `((name . ,display-name)
+                                 (driver . ,driver)
+                                 (host . ,host)
+                                 (port . ,port)
+                                 (database . ,database)
+                                 (user . ,user)
+                                 (url . ,url)
+                                 (network-path . ,(and network-path t))
+                                 (ssh-enabled . ,(and ssh-config t))
+                                 (pooled . ,(and pool-props t))
+                                 ,@data)
+                               dbear-connect--active-connections)
+                      (run-hook-with-args 'dbear-connect--connection-added-hook conn-id)
+                      (message "Connected to %s%s%s"
+                               display-name
+                               (cond (network-path (format " (via %d hops)" (length dbear-connect--network-hops)))
+                                     (ssh-config " (via SSH tunnel)")
+                                     (t ""))
+                               (if pool-props " (pooled)" ""))
+                      (require 'dbear-browser)
+                      (dbear-browser-open conn-id))
                     (t
                      (message "Connection response: %s" status)))))
      :error-callback (lambda (err)
@@ -1375,6 +1385,7 @@ Proxy can be used for:
    conn-id
    :callback (lambda (_response)
                (remhash conn-id dbear-connect--active-connections)
+               (run-hook-with-args 'dbear-connect--connection-removed-hook conn-id)
                (message "Disconnected: %s" conn-id))
    :error-callback (lambda (err)
                      (message "Disconnect failed: %s" err))))
@@ -1413,6 +1424,7 @@ Proxy can be used for:
                     :callback (lambda (resp)
                                 (let ((conn-data (alist-get 'data resp)))
                                   (puthash saved-id conn-data dbear-connect--active-connections)
+                                  (run-hook-with-args 'dbear-connect--connection-added-hook saved-id)
                                   (message "Connected to %s" database)
                                   (require 'dbear-browser)
                                   (dbear-browser-open saved-id)))

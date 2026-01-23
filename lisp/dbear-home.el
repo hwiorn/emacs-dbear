@@ -449,7 +449,9 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
 (defun dbear-home--insert-status ()
   "Insert the status line."
   (require 'dbear-core)
-  (let* ((core-running (ignore-errors (dbear-core-running-p)))
+  (let* ((core-running (condition-case nil
+                           (dbear-core-running-p)
+                         (error nil)))
          (status-icon (if core-running
                           (propertize "●" 'face 'dbear-connected)
                         (propertize "○" 'face 'dbear-disconnected)))
@@ -486,10 +488,40 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
 
 ;;; Public Functions
 
+(defun dbear-home--on-core-started ()
+  "Called when dbear-core starts."
+  (when-let ((buf (get-buffer (dbear-home--buffer-name))))
+    (with-current-buffer buf
+      (when (eq major-mode 'dbear-home-mode)
+        (dbear-home--render)
+        (dbear-home--load-saved-connections)
+        (dbear-home--load-query-history)))))
+
+(defun dbear-home--on-core-stopped ()
+  "Called when dbear-core stops."
+  (when-let ((buf (get-buffer (dbear-home--buffer-name))))
+    (with-current-buffer buf
+      (when (eq major-mode 'dbear-home-mode)
+        (dbear-home--render)))))
+
+(defun dbear-home--on-connection-changed (_conn-id)
+  "Called when a connection is added or removed."
+  (when-let ((buf (get-buffer (dbear-home--buffer-name))))
+    (with-current-buffer buf
+      (when (eq major-mode 'dbear-home-mode)
+        (dbear-home--render)))))
+
 ;;;###autoload
 (defun dbear-home ()
   "Open the DBear home screen."
   (interactive)
+  ;; Register hooks for core state changes
+  (require 'dbear-core)
+  (require 'dbear-connect)
+  (add-hook 'dbear-core--started-hook #'dbear-home--on-core-started)
+  (add-hook 'dbear-core--stopped-hook #'dbear-home--on-core-stopped)
+  (add-hook 'dbear-connect--connection-added-hook #'dbear-home--on-connection-changed)
+  (add-hook 'dbear-connect--connection-removed-hook #'dbear-home--on-connection-changed)
   (let ((buf (get-buffer-create (dbear-home--buffer-name))))
     (with-current-buffer buf
       (unless (eq major-mode 'dbear-home-mode)
