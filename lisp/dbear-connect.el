@@ -1261,6 +1261,26 @@ Proxy can be used for:
                              (message "Driver download failed: %s" err))))
       (message "Connection cancelled - driver not available"))))
 
+(defun dbear-connect--handle-driver-not-installed (driver-id conn-id display-name)
+  "Handle DRIVER_NOT_INSTALLED error for DRIVER-ID.
+CONN-ID and DISPLAY-NAME are used for retry after download."
+  (if (yes-or-no-p (format "Driver '%s' not installed. Download it? " driver-id))
+      (progn
+        (message "Downloading driver %s (this may take a moment)..." driver-id)
+        (dbear-core-download-driver
+         driver-id
+         :callback (lambda (response)
+                     (let* ((data (alist-get 'data response))
+                            (available (alist-get 'available data)))
+                       (if available
+                           (progn
+                             (message "Driver %s installed. Retrying connection..." driver-id)
+                             (run-with-timer 0.5 nil #'dbear-connect--do-connect))
+                         (message "Driver download completed but driver not available"))))
+         :error-callback (lambda (err)
+                           (message "Driver download failed: %s" err))))
+    (message "Connection cancelled - driver not available")))
+
 (transient-define-suffix dbear-connect--do-connect ()
   "Connect to the database."
   :transient nil
@@ -1333,10 +1353,14 @@ Proxy can be used for:
                     (t
                      (message "Connection response: %s" status)))))
      :error-callback (lambda (err)
-                       (dbear-error-connection-failed 
-                        (or host "localhost")
-                        (or port 0)
-                        (format "%s" err))))))
+                       (let ((err-str (format "%s" err)))
+                         (if (string-match-p "DRIVER_NOT_INSTALLED" err-str)
+                             ;; Trigger driver download flow
+                             (dbear-connect--handle-driver-not-installed driver conn-id display-name)
+                           (dbear-error-connection-failed 
+                            (or host "localhost")
+                            (or port 0)
+                            err-str)))))))
 
 (transient-define-suffix dbear-connect--test-connection ()
   "Test the database connection."

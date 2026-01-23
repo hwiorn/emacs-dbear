@@ -166,7 +166,13 @@ ELISP
 # Replace placeholders with actual paths
 sed -i.bak "s|DBEAR_LISP_PATH|$PROJECT_ROOT/lisp|g" "$INIT_FILE"
 sed -i.bak "s|DBEAR_JDBC_JAR_VALUE|$JAVA_JAR|g" "$INIT_FILE"
-sed -i.bak "s|DBEAR_DRIVER_PATH_VALUE|$PROJECT_ROOT/drivers|g" "$INIT_FILE"
+# Use ~/.dbear/drivers if it exists, otherwise project drivers/
+if [ -d "$HOME/.dbear/drivers" ]; then
+	DRIVER_PATH="$HOME/.dbear/drivers"
+else
+	DRIVER_PATH="$PROJECT_ROOT/drivers"
+fi
+sed -i.bak "s|DBEAR_DRIVER_PATH_VALUE|$DRIVER_PATH|g" "$INIT_FILE"
 sed -i.bak "s|DBEAR_PLUGIN_PATH_VALUE|$PLUGIN_PATH|g" "$INIT_FILE"
 sed -i.bak "s|DBEAR_BINARY_PATH|$RUST_BINARY|g" "$INIT_FILE"
 rm -f "$INIT_FILE.bak"
