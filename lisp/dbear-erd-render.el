@@ -681,27 +681,31 @@ SELECTED indicates if this edge is currently selected."
                        label))))))))
 
 (defun dbear-erd-render--shorten-path (points amount)
-  "Shorten POINTS path by AMOUNT pixels at both ends."
+  "Shorten POINTS path by AMOUNT pixels at both ends.
+Returns a new list without modifying the original POINTS."
   (when (>= (length points) 2)
-    (let* ((first (car points))
-           (second (cadr points))
-           (last (car (last points)))
-           (second-last (car (last points 2))))
+    ;; Make a deep copy to avoid modifying original edge points
+    (let* ((result (mapcar (lambda (p) (cons (car p) (cdr p))) points))
+           (first (car result))
+           (second (cadr result))
+           (last-cell (last result))
+           (last-pt (car last-cell))
+           (second-last (car (last result 2))))
       ;; Shorten start
       (let* ((dx1 (- (car second) (car first)))
              (dy1 (- (cdr second) (cdr first)))
              (len1 (sqrt (+ (* dx1 dx1) (* dy1 dy1)))))
         (when (> len1 amount)
-          (setcar points (cons (+ (car first) (round (* amount (/ dx1 len1))))
+          (setcar result (cons (+ (car first) (round (* amount (/ dx1 len1))))
                                (+ (cdr first) (round (* amount (/ dy1 len1))))))))
       ;; Shorten end
-      (let* ((dx2 (- (car second-last) (car last)))
-             (dy2 (- (cdr second-last) (cdr last)))
+      (let* ((dx2 (- (car second-last) (car last-pt)))
+             (dy2 (- (cdr second-last) (cdr last-pt)))
              (len2 (sqrt (+ (* dx2 dx2) (* dy2 dy2)))))
         (when (> len2 amount)
-          (setcar (last points) (cons (+ (car last) (round (* amount (/ dx2 len2))))
-                                      (+ (cdr last) (round (* amount (/ dy2 len2))))))))
-      points)))
+          (setcar last-cell (cons (+ (car last-pt) (round (* amount (/ dx2 len2))))
+                                  (+ (cdr last-pt) (round (* amount (/ dy2 len2))))))))
+      result)))
 
 (defun dbear-erd-render--cardinality-labels (svg points offset-x offset-y cardinality line-color selected)
   "Render cardinality labels for edge.
