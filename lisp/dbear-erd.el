@@ -124,6 +124,9 @@
 (defvar-local dbear-erd--ascii-mode nil
   "If non-nil, render in ASCII mode instead of SVG.")
 
+(defvar-local dbear-erd--resize-timer nil
+  "Timer for debouncing window resize events.")
+
 ;;; Mode Definition
 
 (defvar dbear-erd-mode-map
@@ -213,9 +216,8 @@
   (setq-local dbear-erd--ascii-mode
               (or dbear-erd-prefer-ascii
                   (not (display-graphic-p))))
-  ;; Window resize handler (only for GUI mode)
-  (unless dbear-erd--ascii-mode
-    (add-hook 'window-size-change-functions #'dbear-erd--on-window-resize nil t)))
+  ;; Window resize handler - use window-state-change-hook for better tracking
+  (add-hook 'window-state-change-hook #'dbear-erd--on-window-state-change nil t))
 
 ;;; Core Functions
 
@@ -801,29 +803,26 @@ Keeps header stable to prevent screen jumping."
         (dbear-erd--insert-svg))
       (goto-char (point-min)))))
 
-(defun dbear-erd--on-window-resize (frame)
-  "Handle window resize for FRAME."
-  (when (frame-live-p frame)
-    (dolist (window (window-list frame))
-      (when (and (window-live-p window)
-                 (buffer-live-p (window-buffer window))
-                 (eq (window-frame window) frame)  ; Ensure window is on this frame
-                 (with-current-buffer (window-buffer window)
-                   (eq major-mode 'dbear-erd-mode)))
-        (condition-case nil
-            (let* ((new-size (cons (window-body-width window t)
-                                   (window-body-height window t))))
-              (with-current-buffer (window-buffer window)
-                (unless (equal new-size dbear-erd--window-size)
-                  (setq dbear-erd--window-size new-size)
-                  ;; Debounce: only re-render after resize settles
-                  (run-with-idle-timer 0.2 nil
-                                       (lambda (buf)
-                                         (when (buffer-live-p buf)
-                                           (with-current-buffer buf
-                                             (dbear-erd--render))))
-                                       (current-buffer)))))
-          (error nil))))))
+(defun dbear-erd--on-window-state-change ()
+  "Handle window state change for current buffer."
+  (when (eq major-mode 'dbear-erd-mode)
+    (let* ((window (get-buffer-window (current-buffer)))
+           (new-size (when window
+                       (cons (window-body-width window t)
+                             (window-body-height window t)))))
+      (when (and new-size (not (equal new-size dbear-erd--window-size)))
+        (setq dbear-erd--window-size new-size)
+        ;; Debounce: only re-render after resize settles
+        (when dbear-erd--resize-timer
+          (cancel-timer dbear-erd--resize-timer))
+        (setq dbear-erd--resize-timer
+              (run-with-idle-timer 0.1 nil
+                                   (lambda (buf)
+                                     (when (buffer-live-p buf)
+                                       (with-current-buffer buf
+                                         (setq dbear-erd--resize-timer nil)
+                                         (dbear-erd--render))))
+                                   (current-buffer)))))))
 
 ;;; Zoom Commands
 
@@ -1409,9 +1408,12 @@ Accounts for current zoom level."
   "Start mouse drag for panning or node moving at EVENT.
 Uses `track-mouse' for real-time updates during drag."
   (interactive "e")
-  (let* ((start-coords (dbear-erd--mouse-to-diagram-coords event))
-         (start-img-pos (posn-object-x-y (event-start event))))
-    (when (and start-coords start-img-pos)
+  ;; In ASCII mode, treat down-mouse-1 as a click instead of drag
+  (if dbear-erd--ascii-mode
+      (dbear-erd--ascii-mouse-click event)
+    (let* ((start-coords (dbear-erd--mouse-to-diagram-coords event))
+           (start-img-pos (posn-object-x-y (event-start event))))
+      (when (and start-coords start-img-pos)
       (let* ((start-x (car start-coords))
              (start-y (cdr start-coords))
              (node (dbear-erd--node-at-position start-x start-y))
@@ -1467,7 +1469,7 @@ Uses `track-mouse' for real-time updates during drag."
         (when moved
           (dbear-erd--render)
           (when node
-            (message "Moved: %s" (dbear-erd-node-name node))))))))
+            (message "Moved: %s" (dbear-erd-node-name node)))))))))
 
 (defun dbear-erd--node-at-position (x y)
   "Find node at position X, Y. Returns node struct or nil."
