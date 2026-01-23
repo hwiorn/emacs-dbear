@@ -161,7 +161,7 @@ Configure via the connection wizard:
 Supported:
 - SSH tunnels (password, public key, agent)
 - Multi-hop SSH (bastion chains)
-- SOCKS4/SOCKS5/HTTP proxies
+- SOCKS4/SOCKS5/HTTP proxies (empty port becomes 0, default port 1080; status shows disabled when host missing or type is none)
 
 ## Plugin Manager
 

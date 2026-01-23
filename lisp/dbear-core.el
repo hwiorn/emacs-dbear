@@ -527,7 +527,7 @@ If SYNC is non-nil, wait synchronously for response."
     (dbear-core-start)
     (sit-for 0.1))
   (let* ((id (dbear-core--next-request-id))
-         (request `((type . ,type) ,@params)))
+         (request `((request_id . ,id) (type . ,type) ,@params)))
     (setq dbear-core--last-request-id id)
     (puthash id (cons callback error-callback) dbear-core--pending-requests)
     (dbear-core--send-raw request)

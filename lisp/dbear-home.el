@@ -332,7 +332,7 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
          (port (alist-get 'port info))
          (url (or (alist-get 'url info)
                   (dbear-home--build-display-url driver host port database))))
-    (magit-insert-section (dbear-home-connection-section conn-id
+    (magit-insert-section (dbear-home-connection-section conn-id nil
                            :connection-id conn-id
                            :driver driver
                            :database database
@@ -368,10 +368,10 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
          (port (alist-get 'port conn))
          (database (or (alist-get 'database conn) ""))
          (url (dbear-home--build-display-url driver host port database)))
-    (magit-insert-section (dbear-home-saved-connection-section id
-                           :saved-id id
-                           :name name
-                           :driver driver)
+    (magit-insert-section (dbear-home-saved-connection-section id nil
+                            :saved-id id
+                            :name name
+                            :driver driver)
       (magit-insert-heading
         (format "  %s %s  %s  %s\n"
                 (propertize dbear-icon-disconnected 'face 'dbear-disconnected)
@@ -407,10 +407,10 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
                             (concat (substring sql 0 57) "...")
                           sql))
          (single-line-sql (replace-regexp-in-string "[\n\r\t]+" " " truncated-sql)))
-    (magit-insert-section (dbear-home-history-item-section id
-                           :query-id id
-                           :sql sql
-                           :connection-id conn-id
+    (magit-insert-section (dbear-home-history-item-section id nil
+                            :query-id id
+                            :sql sql
+                            :connection-id conn-id
                            :executed-at executed-at
                            :duration-ms duration-ms)
       (magit-insert-heading

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use thrift::protocol::TSerializable;
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, Semaphore};
 
 use super::process::JavaBridge;
 use super::socket::SocketClient;
@@ -21,12 +21,12 @@ use crate::generated::{
 
 pub struct ThriftBridgeManager {
     bridge: Arc<RwLock<Option<JavaBridge>>>,
-    socket_client: Arc<RwLock<Option<SocketClient>>>,
     jar_path: String,
     driver_path: String,
     dbeaver_plugins_path: Option<String>,
     plugin_path: Option<String>,
     socket_path: PathBuf,
+    socket_semaphore: Arc<Semaphore>,
 }
 
 impl ThriftBridgeManager {
@@ -35,12 +35,12 @@ impl ThriftBridgeManager {
 
         Self {
             bridge: Arc::new(RwLock::new(None)),
-            socket_client: Arc::new(RwLock::new(None)),
             jar_path,
             driver_path,
             dbeaver_plugins_path: None,
             plugin_path: None,
             socket_path,
+            socket_semaphore: Arc::new(Semaphore::new(8)),
         }
     }
 
@@ -79,14 +79,11 @@ impl ThriftBridgeManager {
 
             tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
 
-            let mut socket_guard = self.socket_client.write().await;
-            let mut client = SocketClient::new();
-
             for attempt in 1..=5 {
+                let mut client = SocketClient::new();
                 match client.connect(&self.socket_path).await {
                     Ok(_) => {
                         tracing::info!("Connected to Java Unix socket");
-                        *socket_guard = Some(client);
                         break;
                     }
                     Err(e) => {
@@ -351,16 +348,12 @@ impl ThriftBridgeManager {
     }
 
     async fn send_database_request(&self, request_bytes: &[u8]) -> Result<Vec<u8>> {
-        let mut socket_guard = self.socket_client.write().await;
-        if let Some(ref mut client) = *socket_guard {
-            client.send_raw(request_bytes).await?;
-            let response_bytes = client.receive_raw().await?;
-            Ok(response_bytes)
-        } else {
-            Err(anyhow::anyhow!(
-                "Socket not connected. Database operations require socket connection."
-            ))
-        }
+        let _permit = self.socket_semaphore.acquire().await?;
+        let mut client = SocketClient::new();
+        client.connect(&self.socket_path).await?;
+        client.send_raw(request_bytes).await?;
+        let response_bytes = client.receive_raw().await?;
+        Ok(response_bytes)
     }
 
     pub async fn shutdown(&self) -> Result<()> {
@@ -368,9 +361,6 @@ impl ThriftBridgeManager {
         if let Some(bridge) = bridge_guard.take() {
             let _ = bridge.shutdown().await;
         }
-
-        let mut socket_guard = self.socket_client.write().await;
-        *socket_guard = None;
 
         if self.socket_path.exists() {
             let _ = std::fs::remove_file(&self.socket_path);
@@ -381,11 +371,6 @@ impl ThriftBridgeManager {
 
     pub async fn restart(&self) -> Result<()> {
         tracing::info!("Restarting Java bridge...");
-
-        {
-            let mut socket_guard = self.socket_client.write().await;
-            *socket_guard = None;
-        }
 
         {
             let mut bridge_guard = self.bridge.write().await;
@@ -427,8 +412,7 @@ impl ThriftBridgeManager {
     }
 
     pub async fn has_socket(&self) -> bool {
-        let socket_guard = self.socket_client.read().await;
-        socket_guard.is_some()
+        self.socket_path.exists()
     }
 }
 

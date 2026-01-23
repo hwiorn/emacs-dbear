@@ -3,11 +3,19 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader, BufWriter};
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 
 use crate::config::{ConfigStore, ConnectionConfig};
 use crate::ipc::thrift_bridge::ThriftBridgeManager;
 use crate::generated::ConnectionInfo as ThriftConnectionInfo;
+
+#[derive(Debug, Deserialize)]
+struct RequestEnvelope {
+    #[serde(rename = "request_id")]
+    request_id: Option<u64>,
+    #[serde(flatten)]
+    request: Request,
+}
 
 /// Request types from Emacs
 #[derive(Debug, Serialize, Deserialize)]
@@ -172,6 +180,7 @@ struct AppState {
     connections: HashMap<String, ConnectionState>,
     completion_cache: HashMap<String, CompletionData>,
     bridge: Option<Arc<ThriftBridgeManager>>,
+    connection_locks: HashMap<String, Arc<Mutex<()>>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -189,6 +198,7 @@ impl AppState {
             connections: HashMap::new(),
             completion_cache: HashMap::new(),
             bridge: None,
+            connection_locks: HashMap::new(),
         }
     }
 
@@ -214,7 +224,7 @@ pub async fn run_message_loop() -> Result<()> {
     let stdout = tokio::io::stdout();
 
     let mut reader = BufReader::new(stdin);
-    let mut writer = BufWriter::new(stdout);
+    let writer = BufWriter::new(stdout);
 
     let state = Arc::new(RwLock::new(AppState::new()));
 
@@ -246,6 +256,17 @@ pub async fn run_message_loop() -> Result<()> {
         tracing::info!("Bridge manager initialized");
     }
 
+    let (response_tx, mut response_rx) = tokio::sync::mpsc::channel::<Response>(64);
+    let writer_handle = tokio::spawn(async move {
+        let mut writer = writer;
+        while let Some(response) = response_rx.recv().await {
+            if let Err(e) = send_response(&mut writer, &response).await {
+                tracing::error!("Failed to send response: {}", e);
+                break;
+            }
+        }
+    });
+
     loop {
         // Read length prefix (4 bytes, little-endian)
         let mut len_buf = [0u8; 4];
@@ -270,7 +291,7 @@ pub async fn run_message_loop() -> Result<()> {
         }
 
         // Deserialize request
-        let request: Request = match rmp_serde::from_slice(&data) {
+        let envelope: RequestEnvelope = match rmp_serde::from_slice(&data) {
             Ok(req) => req,
             Err(e) => {
                 tracing::error!("Failed to deserialize request: {}", e);
@@ -279,23 +300,31 @@ pub async fn run_message_loop() -> Result<()> {
                     code: "PARSE_ERROR".to_string(),
                     message: e.to_string(),
                 };
-                send_response(&mut writer, &response).await?;
+                let _ = response_tx.send(response).await;
                 continue;
             }
         };
 
-        // Process request
-        let response = process_request(&state, request).await;
+        let request_id = envelope.request_id;
+        let request = envelope.request;
 
-        // Check for shutdown
-        if matches!(response, Response::Success { ref data, .. } if data.get("shutdown") == Some(&serde_json::json!(true))) {
-            send_response(&mut writer, &response).await?;
+        if matches!(request, Request::Shutdown) {
+            let response = attach_response_id(process_request(&state, request).await, request_id);
+            let _ = response_tx.send(response).await;
             break;
         }
 
-        // Send response
-        send_response(&mut writer, &response).await?;
+        let state = Arc::clone(&state);
+        let response_tx = response_tx.clone();
+        tokio::spawn(async move {
+            let response = attach_response_id(process_request(&state, request).await, request_id);
+            let _ = response_tx.send(response).await;
+        });
+
     }
+
+    drop(response_tx);
+    let _ = writer_handle.await;
 
     Ok(())
 }
@@ -395,6 +424,10 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                                 cursor_id: None,
                             },
                         );
+                        state_guard
+                            .connection_locks
+                            .entry(conn_id.clone())
+                            .or_insert_with(|| Arc::new(Mutex::new(())));
 
                         Response::Success {
                             id: None,
@@ -426,10 +459,17 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
         Request::Disconnect { connection_id } => {
             tracing::info!("Disconnect request: {}", connection_id);
 
-            let bridge = {
+            let (bridge, lock) = {
                 let state_guard = state.read().await;
-                state_guard.bridge.clone()
+                let lock = state_guard.connection_locks.get(&connection_id).cloned();
+                (state_guard.bridge.clone(), lock)
             };
+
+            let lock = match lock {
+                Some(lock) => lock,
+                None => Arc::new(Mutex::new(())),
+            };
+            let _guard = lock.lock().await;
 
             if let Some(bridge) = bridge {
                 match bridge.disconnect(&connection_id).await {
@@ -437,6 +477,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                         let mut state_guard = state.write().await;
                         state_guard.connections.remove(&connection_id);
                         state_guard.completion_cache.remove(&connection_id);
+                        state_guard.connection_locks.remove(&connection_id);
 
                         Response::Success {
                             id: None,
@@ -455,6 +496,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
             } else {
                 let mut state_guard = state.write().await;
                 state_guard.connections.remove(&connection_id);
+                state_guard.connection_locks.remove(&connection_id);
                 Response::Success {
                     id: None,
                     data: serde_json::json!({
@@ -579,7 +621,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
         } => {
             tracing::info!("Query request: {} -> {}", connection_id, sql);
 
-            let bridge = {
+            let (bridge, lock) = {
                 let state_guard = state.read().await;
                 if !state_guard.connections.contains_key(&connection_id) {
                     return Response::Error {
@@ -588,10 +630,24 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                         message: format!("Connection {} not found", connection_id),
                     };
                 }
-                state_guard.bridge.clone()
+                let lock = state_guard.connection_locks.get(&connection_id).cloned();
+                (state_guard.bridge.clone(), lock)
+            };
+
+            let lock = match lock {
+                Some(lock) => lock,
+                None => {
+                    let mut state_guard = state.write().await;
+                    state_guard
+                        .connection_locks
+                        .entry(connection_id.clone())
+                        .or_insert_with(|| Arc::new(Mutex::new(())))
+                        .clone()
+                }
             };
 
             if let Some(bridge) = bridge {
+                let _guard = lock.lock().await;
                 match bridge.execute_query(&connection_id, &sql, fetch_size.unwrap_or(1000) as i32).await {
                     Ok(result) => {
                         if let Some(ref qr) = result.query_result {
@@ -658,11 +714,12 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
             connection_id,
             fetch_size,
         } => {
-            let (bridge, cursor_id) = {
+            let (bridge, cursor_id, lock) = {
                 let state_guard = state.read().await;
                 let cursor = state_guard.connections.get(&connection_id)
                     .and_then(|c| c.cursor_id.clone());
-                (state_guard.bridge.clone(), cursor)
+                let lock = state_guard.connection_locks.get(&connection_id).cloned();
+                (state_guard.bridge.clone(), cursor, lock)
             };
 
             let cursor_id = match cursor_id {
@@ -674,7 +731,20 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                 },
             };
 
+            let lock = match lock {
+                Some(lock) => lock,
+                None => {
+                    let mut state_guard = state.write().await;
+                    state_guard
+                        .connection_locks
+                        .entry(connection_id.clone())
+                        .or_insert_with(|| Arc::new(Mutex::new(())))
+                        .clone()
+                }
+            };
+
             if let Some(bridge) = bridge {
+                let _guard = lock.lock().await;
                 match bridge.fetch_more(&connection_id, &cursor_id, fetch_size.unwrap_or(1000) as i32).await {
                     Ok(result) => {
                         if !result.has_more {
@@ -756,7 +826,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                 table
             );
 
-            let bridge = {
+            let (bridge, lock) = {
                 let state_guard = state.read().await;
                 if !state_guard.connections.contains_key(&connection_id) {
                     return Response::Error {
@@ -765,10 +835,24 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                         message: format!("Connection {} not found", connection_id),
                     };
                 }
-                state_guard.bridge.clone()
+                let lock = state_guard.connection_locks.get(&connection_id).cloned();
+                (state_guard.bridge.clone(), lock)
+            };
+
+            let lock = match lock {
+                Some(lock) => lock,
+                None => {
+                    let mut state_guard = state.write().await;
+                    state_guard
+                        .connection_locks
+                        .entry(connection_id.clone())
+                        .or_insert_with(|| Arc::new(Mutex::new(())))
+                        .clone()
+                }
             };
 
             if let Some(bridge) = bridge {
+                let _guard = lock.lock().await;
                 match bridge.get_metadata(
                     &connection_id,
                     &metadata_type,
@@ -1478,6 +1562,21 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                 }
             }
         }
+    }
+}
+
+fn attach_response_id(response: Response, request_id: Option<u64>) -> Response {
+    match response {
+        Response::Success { data, .. } => Response::Success {
+            id: request_id,
+            data,
+        },
+        Response::Error { code, message, .. } => Response::Error {
+            id: request_id,
+            code,
+            message,
+        },
+        Response::Pong { .. } => Response::Pong { id: request_id },
     }
 }
 
