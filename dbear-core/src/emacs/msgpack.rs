@@ -168,10 +168,13 @@ impl AppState {
         Ok(())
     }
 
-    fn init_bridge(&mut self, jar_path: String, driver_path: String, dbeaver_plugins_path: Option<String>) {
+    fn init_bridge(&mut self, jar_path: String, driver_path: String, dbeaver_plugins_path: Option<String>, plugin_path: Option<String>) {
         let mut bridge = ThriftBridgeManager::new(jar_path, driver_path);
         if let Some(plugins_path) = dbeaver_plugins_path {
             bridge = bridge.with_dbeaver_plugins(plugins_path);
+        }
+        if let Some(plugins_path) = plugin_path {
+            bridge = bridge.with_plugin_path(plugins_path);
         }
         self.bridge = Some(Arc::new(bridge));
     }
@@ -208,8 +211,9 @@ pub async fn run_message_loop() -> Result<()> {
         let driver_path = std::env::var("DBEAR_DRIVER_PATH")
             .unwrap_or_else(|_| "drivers/".to_string());
         let dbeaver_plugins_path = std::env::var("DBEAR_DBEAVER_PLUGINS").ok();
+        let plugin_path = std::env::var("DBEAR_PLUGIN_PATH").ok();
         
-        state_guard.init_bridge(jar_path, driver_path, dbeaver_plugins_path);
+        state_guard.init_bridge(jar_path, driver_path, dbeaver_plugins_path, plugin_path);
         tracing::info!("Bridge manager initialized");
     }
 

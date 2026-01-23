@@ -182,13 +182,14 @@ If nil, uses the default logo in the assets directory."
 
 (defun dbear-home--get-logo-path ()
   "Get the path to the logo image.
-Tries PNG first, then WebP."
+Tries PNG first, then WebP. Searches in project root's assets/ directory."
   (or dbear-home-logo-path
-      (let* ((base-dir (file-name-directory
+      (let* ((lisp-dir (file-name-directory
                         (or load-file-name buffer-file-name
                             (locate-library "dbear-home"))))
-             (png-path (expand-file-name "assets/logo.png" base-dir))
-             (webp-path (expand-file-name "assets/logo.webp" base-dir)))
+             (project-root (file-name-directory (directory-file-name lisp-dir)))
+             (png-path (expand-file-name "assets/logo.png" project-root))
+             (webp-path (expand-file-name "assets/logo.webp" project-root)))
         (cond
          ((and (file-exists-p png-path) (image-type-available-p 'png)) png-path)
          ((and (file-exists-p webp-path) (image-type-available-p 'webp)) webp-path)

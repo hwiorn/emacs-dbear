@@ -8,6 +8,7 @@
 (require 'dbear-core)
 (require 'dbear-faces)
 (require 'dbear-error)
+(require 'dbear-remote nil t)
 
 (declare-function dbear-session-connect "dbear-session")
 (declare-function dbear-session-disconnect "dbear-session")
@@ -116,6 +117,9 @@ Keys: enabled, min-idle, max-size, connection-timeout, idle-timeout, max-lifetim
    ("1" dbear-connect--saved-1 :if (lambda () (nth 0 dbear-connect--saved-connections-cache)))
    ("2" dbear-connect--saved-2 :if (lambda () (nth 1 dbear-connect--saved-connections-cache)))
    ("3" dbear-connect--saved-3 :if (lambda () (nth 2 dbear-connect--saved-connections-cache)))]
+  ["Remote Execution"
+   :if (lambda () (featurep 'dbear-remote))
+   ("R" dbear-connect-remote-host)]
   ["Actions"
    ("e" "Edit Connection" dbear-connect-edit)
    ("r" "Refresh" dbear-connect-refresh-all)
@@ -214,6 +218,40 @@ Keys: enabled, min-idle, max-size, connection-timeout, idle-timeout, max-lifetim
   (dbear-connect--load-saved-connections)
   (dbear-connect--load-drivers)
   (message "Refreshing..."))
+
+(transient-define-suffix dbear-connect-remote-host ()
+  "Configure remote host for DBear execution."
+  :description (lambda ()
+                 (let ((host (and (fboundp 'dbear-remote-current-host)
+                                  (dbear-remote-current-host))))
+                   (if host
+                       (format "Remote: %s" (propertize host 'face 'transient-value))
+                     "Remote: local")))
+  :transient t
+  (interactive)
+  (unless (featurep 'dbear-remote)
+    (require 'dbear-remote))
+  (let* ((current (and (boundp 'dbear-remote-host) dbear-remote-host))
+         (detected (and (fboundp 'dbear-remote-detect-host)
+                        (let ((dbear-remote-host nil))
+                          (dbear-remote-detect-host))))
+         (prompt (if detected
+                     (format "Remote host (detected: %s): " detected)
+                   "Remote host (empty for local): "))
+         (input (read-string prompt current)))
+    (setq dbear-remote-host (if (string-empty-p input) nil input))
+    (if dbear-remote-host
+        (progn
+          (message "DBear will run on: %s" dbear-remote-host)
+          (when (dbear-core-running-p)
+            (when (y-or-n-p "Restart DBear core to apply remote host change? ")
+              (dbear-core-restart))))
+      (message "DBear will run locally")
+      (when (and (dbear-core-running-p)
+                 (fboundp 'dbear-remote--current-host)
+                 dbear-remote--current-host)
+        (when (y-or-n-p "Restart DBear core to switch to local execution? ")
+          (dbear-core-restart))))))
 
 (transient-define-suffix dbear-connect-edit ()
   "Edit an existing saved or active connection."

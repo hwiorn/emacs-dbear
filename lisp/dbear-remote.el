@@ -1,0 +1,336 @@
+;;; dbear-remote.el --- DBear Remote Execution Support -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2024 DBear Team
+
+;;; Commentary:
+;;
+;; Remote execution support for DBear.
+;; Allows running dbear-core + Java bridge on a remote server via SSH.
+;;
+;; Use cases:
+;; - Database only accessible from remote server (firewall/network)
+;; - JDK not available locally but present on remote
+;; - TRAMP-based remote project development
+;;
+;; Architecture:
+;;   [Emacs] <--SSH stdin/stdout--> [Remote: dbear-core + Java Bridge] <--> [DB]
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'tramp)
+
+(defgroup dbear-remote nil
+  "DBear remote execution settings."
+  :group 'dbear
+  :prefix "dbear-remote-")
+
+;;; Configuration
+
+(defcustom dbear-remote-host nil
+  "Remote host for DBear execution.
+Format: user@host or just host (uses current user).
+When set, dbear-core runs on this host via SSH instead of locally.
+Set to nil for local execution."
+  :type '(choice (const :tag "Local execution" nil)
+                 (string :tag "Remote host (user@host)"))
+  :group 'dbear-remote)
+
+(defcustom dbear-remote-port 22
+  "SSH port for remote connection."
+  :type 'integer
+  :group 'dbear-remote)
+
+(defcustom dbear-remote-identity-file nil
+  "SSH identity file (private key) for remote connection.
+If nil, uses default SSH key or agent."
+  :type '(choice (const :tag "Default" nil)
+                 (file :tag "Identity file"))
+  :group 'dbear-remote)
+
+(defcustom dbear-remote-dbear-path "~/.dbear"
+  "Path to DBear installation on remote host.
+Expected structure:
+  ~/.dbear/bin/dbear-core
+  ~/.dbear/lib/dbear-jdbc.jar
+  ~/.dbear/plugins/*.jar (optional)
+  ~/.dbear/drivers/ (auto-populated)"
+  :type 'directory
+  :group 'dbear-remote)
+
+(defcustom dbear-remote-java-home nil
+  "JAVA_HOME on remote host.
+If nil, uses system default Java."
+  :type '(choice (const :tag "System default" nil)
+                 (directory :tag "JAVA_HOME path"))
+  :group 'dbear-remote)
+
+(defcustom dbear-remote-auto-detect-tramp t
+  "Automatically switch to remote mode when in TRAMP buffer.
+When non-nil and `default-directory' is a TRAMP path,
+DBear will attempt to run on that remote host."
+  :type 'boolean
+  :group 'dbear-remote)
+
+(defcustom dbear-remote-ssh-options '("-o" "BatchMode=yes"
+                                       "-o" "StrictHostKeyChecking=accept-new"
+                                       "-o" "ServerAliveInterval=60")
+  "Additional SSH options for remote connection."
+  :type '(repeat string)
+  :group 'dbear-remote)
+
+;;; State
+
+(defvar dbear-remote--current-host nil
+  "Currently active remote host, or nil for local.")
+
+(defvar dbear-remote--process nil
+  "The SSH process for remote dbear-core.")
+
+;;; Host Detection
+
+(defun dbear-remote-detect-host ()
+  "Detect remote host from current context.
+Returns host string or nil for local execution."
+  (cond
+   ;; Explicit configuration takes precedence
+   (dbear-remote-host
+    dbear-remote-host)
+   ;; Auto-detect from TRAMP
+   ((and dbear-remote-auto-detect-tramp
+         (tramp-tramp-file-p default-directory))
+    (let ((vec (tramp-dissect-file-name default-directory)))
+      (let ((user (tramp-file-name-user vec))
+            (host (tramp-file-name-host vec)))
+        (if user
+            (format "%s@%s" user host)
+          host))))
+   ;; Local execution
+   (t nil)))
+
+(defun dbear-remote-p ()
+  "Return non-nil if DBear should run remotely."
+  (not (null (dbear-remote-detect-host))))
+
+(defun dbear-remote-current-host ()
+  "Return the current remote host or nil."
+  (or dbear-remote--current-host
+      (dbear-remote-detect-host)))
+
+;;; SSH Command Building
+
+(defun dbear-remote--ssh-command (host command)
+  "Build SSH command to run COMMAND on HOST."
+  (let ((args (list "ssh")))
+    ;; Add port if non-standard
+    (unless (= dbear-remote-port 22)
+      (setq args (append args (list "-p" (number-to-string dbear-remote-port)))))
+    ;; Add identity file if specified
+    (when dbear-remote-identity-file
+      (setq args (append args (list "-i" (expand-file-name dbear-remote-identity-file)))))
+    ;; Add custom SSH options
+    (setq args (append args dbear-remote-ssh-options))
+    ;; Add host
+    (setq args (append args (list host)))
+    ;; Add command
+    (setq args (append args (list command)))
+    args))
+
+(defun dbear-remote--build-remote-command ()
+  "Build the command to run dbear-core on remote host."
+  (let* ((dbear-bin (concat dbear-remote-dbear-path "/bin/dbear-core"))
+         (jdbc-jar (concat dbear-remote-dbear-path "/lib/dbear-jdbc.jar"))
+         (plugins-dir (concat dbear-remote-dbear-path "/plugins"))
+         (drivers-dir (concat dbear-remote-dbear-path "/drivers"))
+         (env-vars (list (format "DBEAR_JDBC_JAR=%s" jdbc-jar)
+                         (format "DBEAR_DRIVER_PATH=%s" drivers-dir)
+                         (format "DBEAR_PLUGIN_PATH=%s" plugins-dir)
+                         "RUST_LOG=info")))
+    ;; Add JAVA_HOME if specified
+    (when dbear-remote-java-home
+      (push (format "JAVA_HOME=%s" dbear-remote-java-home) env-vars)
+      (push (format "PATH=%s/bin:$PATH" dbear-remote-java-home) env-vars))
+    ;; Build command with environment
+    (format "export %s && exec %s"
+            (mapconcat #'identity env-vars " ")
+            dbear-bin)))
+
+;;; Remote Process Management
+
+(defun dbear-remote-start-process ()
+  "Start dbear-core on remote host via SSH.
+Returns the process object."
+  (let* ((host (dbear-remote-detect-host))
+         (remote-cmd (dbear-remote--build-remote-command))
+         (ssh-args (dbear-remote--ssh-command host remote-cmd))
+         (process-connection-type nil))
+    (message "DBear: Starting remote process on %s..." host)
+    (let ((proc (apply #'start-process
+                       "dbear-core-remote"
+                       " *dbear-core*"
+                       (car ssh-args)
+                       (cdr ssh-args))))
+      (set-process-coding-system proc 'binary 'binary)
+      (setq dbear-remote--current-host host)
+      (setq dbear-remote--process proc)
+      (message "DBear: Remote process started on %s (pid: %d)"
+               host (process-id proc))
+      proc)))
+
+(defun dbear-remote-stop-process ()
+  "Stop the remote dbear-core process."
+  (when (and dbear-remote--process
+             (process-live-p dbear-remote--process))
+    (delete-process dbear-remote--process))
+  (setq dbear-remote--process nil)
+  (setq dbear-remote--current-host nil))
+
+(defun dbear-remote-process-live-p ()
+  "Return non-nil if remote process is running."
+  (and dbear-remote--process
+       (process-live-p dbear-remote--process)))
+
+;;; Installation
+
+(defun dbear-remote-check-installation (host)
+  "Check if DBear is installed on HOST.
+Returns an alist with installation status."
+  (interactive
+   (list (read-string "Remote host: " (dbear-remote-detect-host))))
+  (let* ((check-cmd (format "test -x %s/bin/dbear-core && echo 'core:ok' || echo 'core:missing'; \
+test -f %s/lib/dbear-jdbc.jar && echo 'jdbc:ok' || echo 'jdbc:missing'; \
+java -version 2>&1 | head -1 || echo 'java:missing'"
+                            dbear-remote-dbear-path
+                            dbear-remote-dbear-path))
+         (ssh-args (dbear-remote--ssh-command host check-cmd))
+         (output (with-temp-buffer
+                   (apply #'call-process (car ssh-args) nil t nil (cdr ssh-args))
+                   (buffer-string)))
+         (result '()))
+    (when (string-match "core:\\(ok\\|missing\\)" output)
+      (push (cons 'core (equal (match-string 1 output) "ok")) result))
+    (when (string-match "jdbc:\\(ok\\|missing\\)" output)
+      (push (cons 'jdbc (equal (match-string 1 output) "ok")) result))
+    (when (string-match "java version\\|openjdk version" output)
+      (push (cons 'java t) result))
+    (unless (assq 'java result)
+      (push (cons 'java nil) result))
+    (when (called-interactively-p 'any)
+      (message "DBear installation on %s: core=%s, jdbc=%s, java=%s"
+               host
+               (if (alist-get 'core result) "OK" "MISSING")
+               (if (alist-get 'jdbc result) "OK" "MISSING")
+               (if (alist-get 'java result) "OK" "MISSING")))
+    result))
+
+(defun dbear-remote-install (host &optional source-dir)
+  "Install DBear on remote HOST.
+SOURCE-DIR is the local DBear project directory.
+Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
+  (interactive
+   (list (read-string "Remote host: " (dbear-remote-detect-host))
+         (read-directory-name "Local DBear directory: "
+                              (locate-dominating-file default-directory "AGENTS.md"))))
+  (let* ((source-dir (or source-dir
+                         (locate-dominating-file default-directory "AGENTS.md")
+                         (error "Cannot find DBear project directory")))
+         (core-binary (expand-file-name "dbear-core/target/release/dbear-core" source-dir))
+         (jdbc-jar (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.1.0-SNAPSHOT.jar" source-dir))
+         (remote-base dbear-remote-dbear-path))
+    ;; Verify local files exist
+    (unless (file-exists-p core-binary)
+      (error "dbear-core binary not found. Run: cd dbear-core && cargo build --release"))
+    (unless (file-exists-p jdbc-jar)
+      (error "dbear-jdbc.jar not found. Run: cd dbear-jdbc && mvn package -DskipTests"))
+    ;; Create remote directories
+    (message "Creating remote directories on %s..." host)
+    (let ((mkdir-cmd (format "mkdir -p %s/{bin,lib,plugins,drivers}" remote-base)))
+      (apply #'call-process "ssh" nil nil nil
+             (append (cdr (dbear-remote--ssh-command host mkdir-cmd)))))
+    ;; Copy files using scp
+    (message "Copying dbear-core to %s..." host)
+    (dbear-remote--scp-file core-binary host (format "%s/bin/dbear-core" remote-base))
+    (message "Copying dbear-jdbc.jar to %s..." host)
+    (dbear-remote--scp-file jdbc-jar host (format "%s/lib/dbear-jdbc.jar" remote-base))
+    ;; Make binary executable
+    (let ((chmod-cmd (format "chmod +x %s/bin/dbear-core" remote-base)))
+      (apply #'call-process "ssh" nil nil nil
+             (append (cdr (dbear-remote--ssh-command host chmod-cmd)))))
+    (message "DBear installed on %s at %s" host remote-base)))
+
+(defun dbear-remote--scp-file (local-path host remote-path)
+  "Copy LOCAL-PATH to REMOTE-PATH on HOST using scp."
+  (let ((args (list "scp")))
+    ;; Add port if non-standard
+    (unless (= dbear-remote-port 22)
+      (setq args (append args (list "-P" (number-to-string dbear-remote-port)))))
+    ;; Add identity file if specified
+    (when dbear-remote-identity-file
+      (setq args (append args (list "-i" (expand-file-name dbear-remote-identity-file)))))
+    ;; Add source and destination
+    (setq args (append args (list local-path (format "%s:%s" host remote-path))))
+    (let ((exit-code (apply #'call-process (car args) nil nil nil (cdr args))))
+      (unless (zerop exit-code)
+        (error "scp failed with exit code %d" exit-code)))))
+
+;;; Plugin Installation
+
+(defun dbear-remote-install-plugins (host &optional source-dir)
+  "Install DBear plugins on remote HOST.
+SOURCE-DIR is the local DBear project directory."
+  (interactive
+   (list (read-string "Remote host: " (dbear-remote-detect-host))
+         (read-directory-name "Local DBear directory: "
+                              (locate-dominating-file default-directory "AGENTS.md"))))
+  (let* ((source-dir (or source-dir
+                         (locate-dominating-file default-directory "AGENTS.md")
+                         (error "Cannot find DBear project directory")))
+         (plugins-dir (expand-file-name "dbear-plugins" source-dir))
+         (remote-plugins (format "%s/plugins" dbear-remote-dbear-path)))
+    ;; Find all plugin JARs
+    (let ((plugin-jars (directory-files-recursively
+                        plugins-dir
+                        "dbear-plugin-.*\\.jar$"
+                        nil
+                        (lambda (dir)
+                          (string-match-p "/target$" dir)))))
+      (if (null plugin-jars)
+          (message "No plugin JARs found. Run: cd dbear-plugins && mvn package -DskipTests")
+        (message "Installing %d plugins to %s..." (length plugin-jars) host)
+        (dolist (jar plugin-jars)
+          (let ((jar-name (file-name-nondirectory jar)))
+            (message "  Copying %s..." jar-name)
+            (dbear-remote--scp-file jar host (format "%s/%s" remote-plugins jar-name))))
+        (message "Plugins installed on %s" host)))))
+
+;;; Status
+
+(defun dbear-remote-status ()
+  "Display remote execution status."
+  (interactive)
+  (let ((host (dbear-remote-current-host)))
+    (if host
+        (let ((status (dbear-remote-check-installation host)))
+          (message "DBear Remote: %s\n  Process: %s\n  Installation: core=%s, jdbc=%s, java=%s"
+                   host
+                   (if (dbear-remote-process-live-p) "running" "stopped")
+                   (if (alist-get 'core status) "OK" "MISSING")
+                   (if (alist-get 'jdbc status) "OK" "MISSING")
+                   (if (alist-get 'java status) "OK" "MISSING")))
+      (message "DBear Remote: disabled (local execution)"))))
+
+;;; Integration with dbear-core
+
+(defun dbear-remote-get-process-args ()
+  "Get process arguments for starting dbear-core.
+Returns (PROGRAM . ARGS) for local or remote execution."
+  (if (dbear-remote-p)
+      (let* ((host (dbear-remote-detect-host))
+             (remote-cmd (dbear-remote--build-remote-command))
+             (ssh-args (dbear-remote--ssh-command host remote-cmd)))
+        (cons (car ssh-args) (cdr ssh-args)))
+    ;; Local execution - return nil to use default behavior
+    nil))
+
+(provide 'dbear-remote)
+;;; dbear-remote.el ends here

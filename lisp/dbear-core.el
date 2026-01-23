@@ -287,10 +287,49 @@ ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
   (and dbear-core--process (process-live-p dbear-core--process)))
 
 (defun dbear-core-start ()
-  "Start the dbear-core process."
+  "Start the dbear-core process.
+If `dbear-remote' is loaded and remote execution is configured,
+starts dbear-core on the remote host via SSH."
   (interactive)
   (when (dbear-core-running-p)
     (user-error "DBear core is already running"))
+  ;; Check for remote execution
+  (let ((remote-args (and (featurep 'dbear-remote)
+                          (fboundp 'dbear-remote-get-process-args)
+                          (dbear-remote-get-process-args))))
+    (if remote-args
+        ;; Remote execution via SSH
+        (dbear-core--start-remote remote-args)
+      ;; Local execution
+      (dbear-core--start-local))))
+
+(defun dbear-core--start-remote (ssh-args)
+  "Start dbear-core remotely using SSH-ARGS.
+SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
+  (let* ((process-connection-type nil)
+         (proc (make-process
+                :name "dbear-core"
+                :buffer " *dbear-core*"
+                :command (cons (car ssh-args) (cdr ssh-args))
+                :connection-type 'pipe
+                :coding 'binary
+                :noquery t
+                :filter #'dbear-core--process-filter
+                :sentinel #'dbear-core--process-sentinel
+                :stderr (get-buffer-create " *dbear-core-stderr*"))))
+    (setq dbear-core--process proc)
+    (setq dbear-core--response-buffer nil)
+    (setq dbear-core--expected-length nil)
+    (setq dbear-core--request-id 0)
+    (clrhash dbear-core--pending-requests)
+    (let ((host (and (fboundp 'dbear-remote-current-host)
+                     (dbear-remote-current-host))))
+      (message "DBear core started on %s (pid: %d)" (or host "remote") (process-id proc)))
+    (run-hooks 'dbear-core--started-hook)
+    proc))
+
+(defun dbear-core--start-local ()
+  "Start dbear-core locally."
   (let ((binary (dbear-core--find-binary)))
     (unless binary
       (user-error "Cannot find dbear binary. Build with: cd dbear-core && cargo build --release"))
@@ -303,6 +342,9 @@ ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
            (driver-path (or (getenv "DBEAR_DRIVER_PATH")
                             (when project-root
                               (expand-file-name "drivers/" project-root))))
+           (plugin-path (or (getenv "DBEAR_PLUGIN_PATH")
+                            (when project-root
+                              (expand-file-name "dbear-plugins/" project-root))))
            (dbeaver-plugins (or dbear-core-dbeaver-plugins-path
                                 (getenv "DBEAR_DBEAVER_PLUGINS")
                                 (when project-root
@@ -310,7 +352,8 @@ ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
                                     (when (file-directory-p path) path)))))
            (process-environment (append (list (format "RUST_LOG=%s" dbear-core-log-level)
                                               (format "DBEAR_JDBC_JAR=%s" jdbc-jar)
-                                              (format "DBEAR_DRIVER_PATH=%s" driver-path))
+                                              (format "DBEAR_DRIVER_PATH=%s" driver-path)
+                                              (format "DBEAR_PLUGIN_PATH=%s" plugin-path))
                                         (when dbeaver-plugins
                                           (list (format "DBEAR_DBEAVER_PLUGINS=%s" dbeaver-plugins)))
                                         process-environment))

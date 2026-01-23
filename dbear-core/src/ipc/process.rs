@@ -23,12 +23,16 @@ impl JavaBridge {
         driver_path: &str,
         socket_path: &PathBuf,
         dbeaver_plugins_path: Option<&str>,
+        plugin_path: Option<&str>,
     ) -> Result<Self> {
         tracing::info!("Spawning Java bridge with JAR: {}", jar_path);
         tracing::info!("Driver path: {}", driver_path);
         tracing::info!("Socket path: {:?}", socket_path);
         if let Some(plugins) = dbeaver_plugins_path {
             tracing::info!("DBeaver plugins path: {}", plugins);
+        }
+        if let Some(plugins) = plugin_path {
+            tracing::info!("Plugin path: {}", plugins);
         }
 
         if !std::path::Path::new(jar_path).exists() {
@@ -50,6 +54,11 @@ impl JavaBridge {
 
         if let Some(plugins) = dbeaver_plugins_path {
             args.push("--dbeaver-plugins".to_string());
+            args.push(plugins.to_string());
+        }
+
+        if let Some(plugins) = plugin_path {
+            args.push("--plugin-path".to_string());
             args.push(plugins.to_string());
         }
 
@@ -123,7 +132,7 @@ mod tests {
     #[ignore]
     async fn test_java_bridge_spawn() {
         let socket_path = std::env::temp_dir().join("test.sock");
-        let result = JavaBridge::spawn("target/dbear-jdbc.jar", "drivers/", &socket_path, None).await;
+        let result = JavaBridge::spawn("target/dbear-jdbc.jar", "drivers/", &socket_path, None, None).await;
         assert!(result.is_err());
     }
 }

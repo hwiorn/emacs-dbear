@@ -20,6 +20,7 @@ pub struct ThriftBridgeManager {
     jar_path: String,
     driver_path: String,
     dbeaver_plugins_path: Option<String>,
+    plugin_path: Option<String>,
     socket_path: PathBuf,
 }
 
@@ -33,12 +34,18 @@ impl ThriftBridgeManager {
             jar_path,
             driver_path,
             dbeaver_plugins_path: None,
+            plugin_path: None,
             socket_path,
         }
     }
 
     pub fn with_dbeaver_plugins(mut self, path: String) -> Self {
         self.dbeaver_plugins_path = Some(path);
+        self
+    }
+
+    pub fn with_plugin_path(mut self, path: String) -> Self {
+        self.plugin_path = Some(path);
         self
     }
 
@@ -56,6 +63,7 @@ impl ThriftBridgeManager {
                 &self.driver_path,
                 &self.socket_path,
                 self.dbeaver_plugins_path.as_deref(),
+                self.plugin_path.as_deref(),
             )
             .await?;
 

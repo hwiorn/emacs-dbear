@@ -98,6 +98,21 @@ else
 	echo -e "${YELLOW}⚠ Java JAR not found. Build with: cd dbear-jdbc && mvn package -DskipTests${NC}"
 fi
 
+# Check for plugins (use plugins/ directory for PF4J)
+PLUGIN_PATH="$PROJECT_ROOT/plugins"
+if [ -d "$PLUGIN_PATH" ]; then
+	PLUGIN_COUNT=$(ls "$PLUGIN_PATH"/dbear-plugin-*.jar 2>/dev/null | wc -l)
+	if [ "$PLUGIN_COUNT" -gt 0 ]; then
+		echo -e "${GREEN}✓ Plugins found: $PLUGIN_COUNT plugin JARs in $PLUGIN_PATH${NC}"
+	else
+		echo -e "${YELLOW}⚠ No plugins in $PLUGIN_PATH. Copy with:${NC}"
+		echo -e "${YELLOW}  mkdir -p plugins && find dbear-plugins -name 'dbear-plugin-*.jar' -path '*/target/*' -exec cp {} plugins/ \\;${NC}"
+	fi
+else
+	echo -e "${YELLOW}⚠ plugins/ directory not found. Create and copy JARs:${NC}"
+	echo -e "${YELLOW}  mkdir -p plugins && find dbear-plugins -name 'dbear-plugin-*.jar' -path '*/target/*' -exec cp {} plugins/ \\;${NC}"
+fi
+
 echo ""
 echo "Starting DBear..."
 echo ""
@@ -127,9 +142,13 @@ cat >"$INIT_FILE" <<'ELISP'
 ;; Load DBear
 (add-to-list 'load-path "DBEAR_LISP_PATH")
 
-;; Set environment for Rust binary
-(setenv "DBEAR_JDBC_JAR" "DBEAR_JDBC_JAR_PATH")
-(setenv "DBEAR_DRIVER_PATH" "DBEAR_DRIVER_PATH")
+;; Set environment for Rust binary and plugins
+(setenv "DBEAR_JDBC_JAR" "DBEAR_JDBC_JAR_VALUE")
+(setenv "DBEAR_DRIVER_PATH" "DBEAR_DRIVER_PATH_VALUE")
+(setenv "DBEAR_PLUGIN_PATH" "DBEAR_PLUGIN_PATH_VALUE")
+
+;; Set binary path explicitly for development
+(setq dbear-core-binary-path "DBEAR_BINARY_PATH")
 
 ;; Load DBear
 (require 'dbear)
@@ -146,8 +165,10 @@ ELISP
 
 # Replace placeholders with actual paths
 sed -i.bak "s|DBEAR_LISP_PATH|$PROJECT_ROOT/lisp|g" "$INIT_FILE"
-sed -i.bak "s|DBEAR_JDBC_JAR_PATH|$JAVA_JAR|g" "$INIT_FILE"
-sed -i.bak "s|DBEAR_DRIVER_PATH|$PROJECT_ROOT/drivers|g" "$INIT_FILE"
+sed -i.bak "s|DBEAR_JDBC_JAR_VALUE|$JAVA_JAR|g" "$INIT_FILE"
+sed -i.bak "s|DBEAR_DRIVER_PATH_VALUE|$PROJECT_ROOT/drivers|g" "$INIT_FILE"
+sed -i.bak "s|DBEAR_PLUGIN_PATH_VALUE|$PLUGIN_PATH|g" "$INIT_FILE"
+sed -i.bak "s|DBEAR_BINARY_PATH|$RUST_BINARY|g" "$INIT_FILE"
 rm -f "$INIT_FILE.bak"
 
 # Debug mode

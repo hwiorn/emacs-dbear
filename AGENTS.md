@@ -312,6 +312,36 @@ Error handling, performance optimization, and documentation improvements.
   - [x] Updated README.md with current features and usage
   - [x] Updated AGENTS.md with milestone completion
 
+### ✅ Milestone 10: Remote Execution - Complete
+Run DBear on remote servers for databases not accessible locally.
+
+- [x] Remote execution module (`dbear-remote.el`)
+  - [x] SSH-based process spawning for dbear-core
+  - [x] Configurable remote host, port, identity file
+  - [x] Remote installation check and status
+  - [x] TRAMP auto-detection for seamless remote switching
+- [x] Integration with dbear-core.el
+  - [x] `dbear-core--start-remote` for SSH-based execution
+  - [x] Automatic detection of remote vs local mode
+- [x] Remote installation script (`scripts/install-remote.sh`)
+  - [x] Copies dbear-core binary and dbear-jdbc.jar to remote
+  - [x] Optional plugin installation (`--with-plugins`)
+  - [x] Build-first option (`--build-first`)
+  - [x] Java version verification on remote
+- [x] Connection wizard integration
+  - [x] Remote host configuration via `R` key
+  - [x] Display current remote host status
+
+**Use Cases**:
+- Database only accessible from remote server (firewall/network)
+- JDK not available locally but present on remote
+- TRAMP-based remote project development
+
+**Architecture**:
+```
+[Emacs] <--SSH stdin/stdout--> [Remote: dbear-core + Java Bridge] <--> [DB]
+```
+
 ---
 
 ## Quick Start
