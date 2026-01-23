@@ -560,15 +560,17 @@ EDGE-INDEX is used to offset the routing path to avoid overlaps."
             ;; Self-reference: draw loop on right side of box
             (let* ((loop-x (+ sx sw 2))  ; 2 chars to the right of box
                    (start-y (+ sy 2))     ; near top
-                   (end-y (+ sy sh -3)))  ; near bottom
+                   (end-y (+ sy sh -3))   ; near bottom
+                   (corner-tr (if is-selected ?┓ ?┐))
+                   (corner-br (if is-selected ?┛ ?┘)))
               ;; Horizontal out from box
               (dbear-erd--ascii-draw-h-line grid (+ sx sw) loop-x start-y h-char is-selected)
               ;; Corner down
-              (dbear-erd--ascii-set-char grid loop-x start-y ?┐)
+              (dbear-erd--ascii-set-char grid loop-x start-y corner-tr)
               ;; Vertical down
               (dbear-erd--ascii-draw-v-line grid (1+ start-y) (1- end-y) loop-x v-char is-selected)
               ;; Corner left
-              (dbear-erd--ascii-set-char grid loop-x end-y ?┘)
+              (dbear-erd--ascii-set-char grid loop-x end-y corner-br)
               ;; Horizontal back with arrow
               (dbear-erd--ascii-draw-h-line grid (+ sx sw 1) (1- loop-x) end-y h-char is-selected)
               (dbear-erd--ascii-set-char grid (+ sx sw) end-y ?◀)
@@ -687,32 +689,40 @@ Only draws if the position is within grid bounds and doesn't overwrite nodes."
             (dbear-erd--ascii-set-char grid cx y (aref label i))))))))
 
 (defun dbear-erd--ascii-merge-corner (existing new is-selected)
-  "Merge EXISTING char with NEW corner char."
-  (let ((cross (if is-selected ?╋ ?┼)))
+  "Merge EXISTING char with NEW corner char.
+When IS-SELECTED is non-nil, use bold box-drawing characters."
+  (let ((cross (if is-selected ?╋ ?┼))
+        ;; Convert corner to bold version if selected
+        (new-char (if is-selected
+                      (pcase new
+                        (?┐ ?┓) (?┘ ?┛) (?┌ ?┏) (?└ ?┗)
+                        (_ new))
+                    new)))
     (cond
-     ((or (null existing) (= existing ?\s)) new)
-     ((= existing new) existing)
-     ;; Already a cross - keep it
-     ((memq existing '(?┼ ?╋)) existing)
+     ((or (null existing) (= existing ?\s)) new-char)
+     ((= existing new-char) existing)
+     ;; Already a cross - keep it (upgrade to bold if selected)
+     ((memq existing '(?┼ ?╋)) (if is-selected ?╋ existing))
      ;; T-junction + anything = cross
-     ((memq existing '(?├ ?┤ ?┬ ?┴)) cross)
+     ((memq existing '(?├ ?┤ ?┬ ?┴ ?┣ ?┫ ?┳ ?┻)) cross)
      ;; Two different corners meeting - create cross
-     ((and (memq existing '(?┐ ?┘ ?┌ ?└)) (memq new '(?┐ ?┘ ?┌ ?└)))
+     ((and (memq existing '(?┐ ?┘ ?┌ ?└ ?┓ ?┛ ?┏ ?┗)) 
+           (memq new '(?┐ ?┘ ?┌ ?└)))
       cross)
      ;; Corner + vertical line
-     ((and (memq existing '(?│ ?┃)) (memq new '(?┐ ?┘))) ?┤)
-     ((and (memq existing '(?│ ?┃)) (memq new '(?┌ ?└))) ?├)
-     ((and (memq new '(?│ ?┃)) (memq existing '(?┐ ?┘))) ?┤)
-     ((and (memq new '(?│ ?┃)) (memq existing '(?┌ ?└))) ?├)
+     ((and (memq existing '(?│ ?┃)) (memq new '(?┐ ?┘))) (if is-selected ?┫ ?┤))
+     ((and (memq existing '(?│ ?┃)) (memq new '(?┌ ?└))) (if is-selected ?┣ ?├))
+     ((and (memq new '(?│ ?┃)) (memq existing '(?┐ ?┘ ?┓ ?┛))) (if is-selected ?┫ ?┤))
+     ((and (memq new '(?│ ?┃)) (memq existing '(?┌ ?└ ?┏ ?┗))) (if is-selected ?┣ ?├))
      ;; Corner + horizontal line
-     ((and (memq existing '(?─ ?━)) (memq new '(?┌ ?┐))) ?┬)
-     ((and (memq existing '(?─ ?━)) (memq new '(?└ ?┘))) ?┴)
-     ((and (memq new '(?─ ?━)) (memq existing '(?┌ ?┐))) ?┬)
-     ((and (memq new '(?─ ?━)) (memq existing '(?└ ?┘))) ?┴)
+     ((and (memq existing '(?─ ?━)) (memq new '(?┌ ?┐))) (if is-selected ?┳ ?┬))
+     ((and (memq existing '(?─ ?━)) (memq new '(?└ ?┘))) (if is-selected ?┻ ?┴))
+     ((and (memq new '(?─ ?━)) (memq existing '(?┌ ?┐ ?┏ ?┓))) (if is-selected ?┳ ?┬))
+     ((and (memq new '(?─ ?━)) (memq existing '(?└ ?┘ ?┗ ?┛))) (if is-selected ?┻ ?┴))
      ;; Lines crossing
      ((and (memq existing '(?─ ?━)) (memq new '(?│ ?┃))) cross)
      ((and (memq existing '(?│ ?┃)) (memq new '(?─ ?━))) cross)
-     (t new))))
+     (t new-char))))
 
 (defun dbear-erd--ascii-corner-char (prev-x prev-y next-x next-y is-selected)
   "Return corner character for turn at current position.
