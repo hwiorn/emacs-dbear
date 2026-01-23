@@ -295,7 +295,9 @@ Otherwise, reuse existing graph layout (faster for selection changes)."
         (dbear-erd--insert-ascii)
       (dbear-erd--insert-svg))
     
-    (goto-char (point-min))))
+    (goto-char (point-min))
+    ;; Force display update for image changes
+    (redisplay t)))
 
 (defun dbear-erd--insert-header ()
   "Insert the ERD header with status info."
@@ -1491,36 +1493,16 @@ Returns (x . y) in diagram space, accounting for pan, zoom, and render offset."
       nil)))
 
 (defun dbear-erd-mouse-click (event)
-  "Handle mouse click EVENT on ERD diagram."
+  "Handle mouse click EVENT on ERD diagram.
+Note: In GUI mode, clicks are primarily handled by `dbear-erd-mouse-drag-start'
+which uses track-mouse. This function serves as a fallback."
   (interactive "e")
   (if dbear-erd--ascii-mode
       ;; ASCII mode - try to find entity/edge at click line
       (dbear-erd--ascii-mouse-click event)
     ;; GUI mode - use coordinate-based detection
     (when-let ((coords (dbear-erd--mouse-to-diagram-coords event)))
-      (let ((x (car coords))
-            (y (cdr coords)))
-        ;; First try to find entity at click position
-        (if-let ((entity (dbear-erd--entity-at-position x y)))
-            (progn
-              (setq dbear-erd--selected-entity entity
-                    dbear-erd--selected-edge nil)
-              (dbear-erd--render)
-              (message "Selected: %s" entity))
-          ;; If no entity, try to find edge at click position
-          (if-let ((edge (dbear-erd--edge-at-position x y)))
-              (progn
-                (setq dbear-erd--selected-edge edge
-                      dbear-erd--selected-entity nil)
-                (dbear-erd--render)
-                (message "Relationship: %s → %s"
-                         (dbear-erd-node-name (dbear-erd-edge-source edge))
-                         (dbear-erd-node-name (dbear-erd-edge-target edge))))
-            ;; Click on empty space - clear selection
-            (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
-              (setq dbear-erd--selected-entity nil
-                    dbear-erd--selected-edge nil)
-              (dbear-erd--render))))))))
+      (dbear-erd--handle-click (car coords) (cdr coords)))))
 
 (defun dbear-erd--ascii-mouse-click (event)
   "Handle mouse click in ASCII mode using grid coordinates."
@@ -1617,6 +1599,32 @@ Returns (x . y) in diagram space, accounting for pan, zoom, and render offset."
         (when-let ((entity (dbear-erd--entity-at-position x y)))
           (setq dbear-erd--selected-entity entity)
           (dbear-erd-open-entity entity))))))
+
+(defun dbear-erd--handle-click (x y)
+  "Handle click at diagram coordinates X, Y.
+Selects entity or edge at position, or clears selection if empty space."
+  (if-let ((entity (dbear-erd--entity-at-position x y)))
+      (progn
+        (setq dbear-erd--selected-entity entity
+              dbear-erd--selected-edge nil)
+        (dbear-erd--render)
+        (redisplay t)
+        (message "Selected: %s" entity))
+    (if-let ((edge (dbear-erd--edge-at-position x y)))
+        (progn
+          (setq dbear-erd--selected-edge edge
+                dbear-erd--selected-entity nil)
+          (dbear-erd--render)
+          (redisplay t)
+          (message "Relationship: %s → %s"
+                   (dbear-erd-node-name (dbear-erd-edge-source edge))
+                   (dbear-erd-node-name (dbear-erd-edge-target edge))))
+      ;; Click on empty space - clear selection
+      (when (or dbear-erd--selected-entity dbear-erd--selected-edge)
+        (setq dbear-erd--selected-entity nil
+              dbear-erd--selected-edge nil)
+        (dbear-erd--render)
+        (redisplay t)))))
 
 (defun dbear-erd--entity-at-position (x y)
   "Find entity at position X, Y."
@@ -1766,11 +1774,15 @@ Uses `track-mouse' for real-time updates during drag."
                ((not (mouse-event-p ev))
                 (setq dragging nil)
                 (when ev (push ev unread-command-events)))))))
-        ;; Final render
-        (when moved
-          (dbear-erd--render)
-          (when node
-            (message "Moved: %s" (dbear-erd-node-name node)))))))))
+        ;; Final action
+        (if moved
+            ;; Dragged - render final position
+            (progn
+              (dbear-erd--render)
+              (when node
+                (message "Moved: %s" (dbear-erd-node-name node))))
+          ;; Not moved - treat as click (select entity/edge)
+          (dbear-erd--handle-click start-x start-y)))))))
 
 (defun dbear-erd--node-at-position (x y)
   "Find node at position X, Y. Returns node struct or nil."
