@@ -240,8 +240,13 @@ Returns an SVG object that can be inserted with `svg-insert-image'."
     
     ;; Render edges first (behind nodes)
     (dolist (edge (dbear-erd-graph-edges graph))
-      (dbear-erd-render--edge svg edge offset-x offset-y
-                              :selected (eq edge selected-edge)))
+      (let* ((source-name (dbear-erd-node-name (dbear-erd-edge-source edge)))
+             (target-name (dbear-erd-node-name (dbear-erd-edge-target edge)))
+             (is-connected (and selected-entity
+                                (or (equal source-name selected-entity)
+                                    (equal target-name selected-entity)))))
+        (dbear-erd-render--edge svg edge offset-x offset-y
+                                :selected (or (eq edge selected-edge) is-connected))))
     
     ;; Render nodes
     (let ((node-index 0))
@@ -654,7 +659,7 @@ SELECTED indicates if this edge is currently selected."
                  (mid-y (+ (cdr mid-point) offset-y -8))
                  (label-bg-color (if selected
                                     dbear-erd-render-selection-color
-                                  (dbear-erd-render--color :background))))
+                                  "#888888")))
             ;; Label background
             (dom-append-child
              svg
