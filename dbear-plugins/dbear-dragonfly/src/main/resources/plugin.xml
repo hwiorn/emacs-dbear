@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="dragonfly" version="0.1.0">
+    <name>DragonflyDB</name>
+    <description>DragonflyDB (Redis-compatible) key-value database plugin</description>
+
+    <drivers>
+        <driver id="dragonfly"
+                name="DragonflyDB"
+                category="key-value"
+                url-template="redis://{host}:{port}"
+                default-port="6379"
+                description="DragonflyDB key-value database driver (Redis protocol)">
+            <maven group="redis.clients" artifact="jedis" version="5.2.0"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

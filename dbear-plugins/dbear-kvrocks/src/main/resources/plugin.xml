@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="kvrocks" version="0.1.0">
+    <name>Kvrocks</name>
+    <description>Kvrocks (Redis-compatible on RocksDB) key-value database plugin</description>
+
+    <drivers>
+        <driver id="kvrocks"
+                name="Kvrocks"
+                category="key-value"
+                url-template="redis://{host}:{port}"
+                default-port="6666"
+                description="Kvrocks key-value database driver (Redis protocol)">
+            <maven group="redis.clients" artifact="jedis" version="5.2.0"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

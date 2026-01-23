@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="ignite" version="0.1.0">
+    <name>Apache Ignite</name>
+    <description>Apache Ignite distributed database plugin</description>
+
+    <drivers>
+        <driver id="ignite"
+                name="Apache Ignite"
+                category="key-value"
+                url-template="ignite://{host}:{port}"
+                default-port="10800"
+                description="Apache Ignite distributed database driver">
+            <maven group="org.apache.ignite" artifact="ignite-core" version="2.16.0"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

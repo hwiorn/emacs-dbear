@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="valkey" version="0.1.0">
+    <name>Valkey</name>
+    <description>Valkey (Redis-compatible) key-value database plugin</description>
+
+    <drivers>
+        <driver id="valkey"
+                name="Valkey"
+                category="key-value"
+                url-template="valkey://{host}:{port}"
+                default-port="6379"
+                description="Valkey key-value database driver">
+            <maven group="io.valkey" artifact="valkey-java" version="5.3.0"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

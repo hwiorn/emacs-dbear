@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="datastax" version="0.1.0">
+    <name>DataStax Astra</name>
+    <description>DataStax Astra document database plugin</description>
+
+    <drivers>
+        <driver id="datastax"
+                name="DataStax Astra"
+                category="document"
+                url-template="https://{host}"
+                default-port="443"
+                description="DataStax Astra Document API driver">
+            <maven group="com.datastax.astra" artifact="astra-sdk" version="1.2.9"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

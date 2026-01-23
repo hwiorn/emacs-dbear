@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="scylladb" version="0.1.0">
+    <name>ScyllaDB</name>
+    <description>ScyllaDB wide-column database plugin (via Alternator DynamoDB API)</description>
+
+    <drivers>
+        <driver id="scylladb"
+                name="ScyllaDB"
+                category="wide-column"
+                url-template="http://{host}:{port}"
+                default-port="8000"
+                description="ScyllaDB Alternator API driver (DynamoDB compatible)">
+            <maven group="software.amazon.awssdk" artifact="dynamodb" version="2.29.51"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

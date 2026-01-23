@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="turso" version="0.1.0">
+    <name>Turso</name>
+    <description>Turso distributed SQLite database plugin (Platform API)</description>
+
+    <drivers>
+        <driver id="turso"
+                name="Turso"
+                category="distributed-sql"
+                url-template="https://api.turso.tech"
+                default-port="443"
+                description="Turso Platform API driver">
+            <maven group="com.squareup.okhttp3" artifact="okhttp" version="4.12.0"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

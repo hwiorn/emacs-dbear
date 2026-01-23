@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="hazelcast" version="0.1.0">
+    <name>Hazelcast</name>
+    <description>Hazelcast in-memory data grid plugin</description>
+
+    <drivers>
+        <driver id="hazelcast"
+                name="Hazelcast"
+                category="key-value"
+                url-template="hazelcast://{host}:{port}"
+                default-port="5701"
+                description="Hazelcast in-memory data grid driver">
+            <maven group="com.hazelcast" artifact="hazelcast" version="5.5.0"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="keydb" version="0.1.0">
+    <name>KeyDB</name>
+    <description>KeyDB (Redis-compatible) key-value database plugin</description>
+
+    <drivers>
+        <driver id="keydb"
+                name="KeyDB"
+                category="key-value"
+                url-template="redis://{host}:{port}"
+                default-port="6379"
+                description="KeyDB key-value database driver (Redis protocol)">
+            <maven group="redis.clients" artifact="jedis" version="5.2.0"/>
+        </driver>
+    </drivers>
+</dbear-plugin>
