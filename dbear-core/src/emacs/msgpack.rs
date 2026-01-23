@@ -114,6 +114,19 @@ pub enum Request {
         plugin_id: String,
         version: Option<String>,
     },
+    #[serde(rename = "uninstall_plugin")]
+    UninstallPlugin { plugin_id: String },
+    #[serde(rename = "reinstall_plugin")]
+    ReinstallPlugin {
+        plugin_id: String,
+        version: Option<String>,
+    },
+    #[serde(rename = "update_all_plugins")]
+    UpdateAllPlugins { dry_run: Option<bool> },
+    #[serde(rename = "rollback_plugin")]
+    RollbackPlugin { plugin_id: String },
+    #[serde(rename = "list_plugin_backups")]
+    ListPluginBackups { plugin_id: Option<String> },
 
     // System
     #[serde(rename = "ping")]
@@ -1197,6 +1210,193 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                     Err(e) => Response::Error {
                         id: None,
                         code: "DOWNLOAD_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::UninstallPlugin { plugin_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge.uninstall_plugin(&plugin_id).await {
+                    Ok(response) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({
+                            "plugin_id": response.plugin_id,
+                            "success": response.success,
+                            "error_message": response.error_message,
+                        }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "UNINSTALL_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::ReinstallPlugin { plugin_id, version } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge
+                    .reinstall_plugin(&plugin_id, version.as_deref())
+                    .await
+                {
+                    Ok(response) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({
+                            "plugin_id": response.plugin_id,
+                            "version": response.version,
+                            "success": response.success,
+                            "installed_path": response.installed_path,
+                            "error_message": response.error_message,
+                        }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "REINSTALL_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::UpdateAllPlugins { dry_run } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge.update_all_plugins(dry_run.unwrap_or(false)).await {
+                    Ok(response) => {
+                        let updates: Vec<serde_json::Value> = response
+                            .updates
+                            .iter()
+                            .map(|u| {
+                                serde_json::json!({
+                                    "plugin_id": u.plugin_id,
+                                    "current_version": u.current_version,
+                                    "new_version": u.new_version,
+                                    "success": u.success,
+                                    "error_message": u.error_message,
+                                })
+                            })
+                            .collect();
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({
+                                "updates": updates,
+                                "success_count": response.success_count,
+                                "failure_count": response.failure_count,
+                            }),
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "UPDATE_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::RollbackPlugin { plugin_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge.rollback_plugin(&plugin_id).await {
+                    Ok(response) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({
+                            "plugin_id": response.plugin_id,
+                            "restored_version": response.restored_version,
+                            "success": response.success,
+                            "error_message": response.error_message,
+                        }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "ROLLBACK_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::ListPluginBackups { plugin_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge.list_plugin_backups(plugin_id.as_deref()).await {
+                    Ok(response) => {
+                        let backups: Vec<serde_json::Value> = response
+                            .backups
+                            .iter()
+                            .map(|b| {
+                                serde_json::json!({
+                                    "plugin_id": b.plugin_id,
+                                    "version": b.version,
+                                    "backup_path": b.backup_path,
+                                    "backup_time": b.backup_time,
+                                    "file_size": b.file_size,
+                                })
+                            })
+                            .collect();
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({ "backups": backups }),
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "LIST_BACKUPS_ERROR".to_string(),
                         message: e.to_string(),
                     },
                 }

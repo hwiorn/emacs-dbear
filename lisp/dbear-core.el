@@ -796,6 +796,47 @@ VERSION if specified downloads that specific version, otherwise latest."
       (message "Failed to download plugin: %s" response)
       nil)))
 
+(cl-defun dbear-core-uninstall-plugin (plugin-id &key callback error-callback)
+  "Uninstall PLUGIN-ID."
+  (dbear-core-request
+   "uninstall_plugin"
+   `((plugin_id . ,plugin-id))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-reinstall-plugin (plugin-id &key version callback error-callback)
+  "Reinstall PLUGIN-ID with optional VERSION."
+  (dbear-core-request
+   "reinstall_plugin"
+   (delq nil `((plugin_id . ,plugin-id)
+               ,(when version `(version . ,version))))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-update-all-plugins (&key dry-run callback error-callback)
+  "Update all plugins. If DRY-RUN, just check what would be updated."
+  (dbear-core-request
+   "update_all_plugins"
+   `((dry_run . ,(if dry-run t :false)))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-rollback-plugin (plugin-id &key callback error-callback)
+  "Rollback PLUGIN-ID to previous version."
+  (dbear-core-request
+   "rollback_plugin"
+   `((plugin_id . ,plugin-id))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-list-plugin-backups (&key plugin-id callback error-callback)
+  "List plugin backups, optionally filtered by PLUGIN-ID."
+  (dbear-core-request
+   "list_plugin_backups"
+   (delq nil `(,(when plugin-id `(plugin_id . ,plugin-id))))
+   :callback callback
+   :error-callback error-callback))
+
 ;;; Bridge Management
 
 (cl-defun dbear-core-restart-bridge (&key callback error-callback)

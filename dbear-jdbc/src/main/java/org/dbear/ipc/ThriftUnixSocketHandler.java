@@ -135,6 +135,11 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 13 -> handleGetMetadata(thriftBytes);
                 case 14 -> handleListPlugins(thriftBytes);
                 case 15 -> handleDownloadPlugin(thriftBytes);
+                case 16 -> handleUninstallPlugin(thriftBytes);
+                case 17 -> handleReinstallPlugin(thriftBytes);
+                case 18 -> handleUpdateAllPlugins(thriftBytes);
+                case 19 -> handleRollbackPlugin(thriftBytes);
+                case 20 -> handleListPluginBackups(thriftBytes);
                 // NoSQL operations (100-199)
                 case 100 -> handleNoSqlConnect(thriftBytes);
                 case 101 -> handleNoSqlDisconnect(thriftBytes);
@@ -357,6 +362,71 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         } catch (Exception e) {
             log.error("DownloadPlugin error", e);
             return wrapError(ThriftTransport.serialize(ThriftTransport.createError("DOWNLOAD_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleUninstallPlugin(byte[] requestBytes) throws TException {
+        UninstallPluginRequest request = ThriftTransport.deserialize(requestBytes, UninstallPluginRequest.class);
+        try {
+            UninstallPluginResponse response = requestHandler.handleUninstallPlugin(request);
+            return wrapSuccess(ThriftTransport.serialize(response));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("UninstallPlugin error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("PLUGIN_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleReinstallPlugin(byte[] requestBytes) throws TException {
+        ReinstallPluginRequest request = ThriftTransport.deserialize(requestBytes, ReinstallPluginRequest.class);
+        try {
+            ReinstallPluginResponse response = requestHandler.handleReinstallPlugin(request);
+            return wrapSuccess(ThriftTransport.serialize(response));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("ReinstallPlugin error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("PLUGIN_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleUpdateAllPlugins(byte[] requestBytes) throws TException {
+        UpdateAllPluginsRequest request = ThriftTransport.deserialize(requestBytes, UpdateAllPluginsRequest.class);
+        try {
+            UpdateAllPluginsResponse response = requestHandler.handleUpdateAllPlugins(request);
+            return wrapSuccess(ThriftTransport.serialize(response));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("UpdateAllPlugins error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("PLUGIN_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleRollbackPlugin(byte[] requestBytes) throws TException {
+        RollbackPluginRequest request = ThriftTransport.deserialize(requestBytes, RollbackPluginRequest.class);
+        try {
+            RollbackPluginResponse response = requestHandler.handleRollbackPlugin(request);
+            return wrapSuccess(ThriftTransport.serialize(response));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("RollbackPlugin error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("PLUGIN_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleListPluginBackups(byte[] requestBytes) throws TException {
+        ListPluginBackupsRequest request = ThriftTransport.deserialize(requestBytes, ListPluginBackupsRequest.class);
+        try {
+            ListPluginBackupsResponse response = requestHandler.handleListPluginBackups(request);
+            return wrapSuccess(ThriftTransport.serialize(response));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("ListPluginBackups error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("PLUGIN_ERROR", e.getMessage(), null)));
         }
     }
 

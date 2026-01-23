@@ -855,4 +855,96 @@ public class ThriftRequestHandler {
         
         return response;
     }
+    
+    public UninstallPluginResponse handleUninstallPlugin(UninstallPluginRequest request) throws DBearException {
+        String pluginId = request.getPluginId();
+        log.info("Uninstalling plugin: {}", pluginId);
+        
+        PluginDownloader.UninstallResult result = pluginDownloader.uninstallPlugin(pluginId);
+        
+        UninstallPluginResponse response = new UninstallPluginResponse();
+        response.setPluginId(result.pluginId());
+        response.setSuccess(result.success());
+        if (result.errorMessage() != null) response.setErrorMessage(result.errorMessage());
+        
+        return response;
+    }
+    
+    public ReinstallPluginResponse handleReinstallPlugin(ReinstallPluginRequest request) throws DBearException {
+        String pluginId = request.getPluginId();
+        String version = request.isSetVersion() ? request.getVersion() : null;
+        log.info("Reinstalling plugin: {} (version: {})", pluginId, version != null ? version : "latest");
+        
+        PluginDownloader.ReinstallResult result = pluginDownloader.reinstallPlugin(pluginId, version);
+        
+        ReinstallPluginResponse response = new ReinstallPluginResponse();
+        response.setPluginId(result.pluginId());
+        response.setVersion(result.version() != null ? result.version() : "");
+        response.setSuccess(result.success());
+        if (result.installedPath() != null) response.setInstalledPath(result.installedPath());
+        if (result.errorMessage() != null) response.setErrorMessage(result.errorMessage());
+        
+        return response;
+    }
+    
+    public UpdateAllPluginsResponse handleUpdateAllPlugins(UpdateAllPluginsRequest request) throws DBearException {
+        boolean dryRun = request.isSetDryRun() && request.isDryRun();
+        log.info("Updating all plugins (dryRun: {})", dryRun);
+        
+        PluginDownloader.UpdateAllResult result = pluginDownloader.updateAllPlugins(dryRun);
+        
+        UpdateAllPluginsResponse response = new UpdateAllPluginsResponse();
+        List<PluginUpdateInfo> updates = new ArrayList<>();
+        for (PluginDownloader.PluginUpdateInfo u : result.updates()) {
+            PluginUpdateInfo info = new PluginUpdateInfo();
+            info.setPluginId(u.pluginId());
+            info.setCurrentVersion(u.currentVersion());
+            info.setNewVersion(u.newVersion());
+            info.setSuccess(u.success());
+            if (u.errorMessage() != null) info.setErrorMessage(u.errorMessage());
+            updates.add(info);
+        }
+        response.setUpdates(updates);
+        response.setSuccessCount(result.successCount());
+        response.setFailureCount(result.failureCount());
+        
+        return response;
+    }
+    
+    public RollbackPluginResponse handleRollbackPlugin(RollbackPluginRequest request) throws DBearException {
+        String pluginId = request.getPluginId();
+        log.info("Rolling back plugin: {}", pluginId);
+        
+        PluginDownloader.RollbackResult result = pluginDownloader.rollbackPlugin(pluginId);
+        
+        RollbackPluginResponse response = new RollbackPluginResponse();
+        response.setPluginId(result.pluginId());
+        response.setRestoredVersion(result.restoredVersion() != null ? result.restoredVersion() : "");
+        response.setSuccess(result.success());
+        if (result.errorMessage() != null) response.setErrorMessage(result.errorMessage());
+        
+        return response;
+    }
+    
+    public ListPluginBackupsResponse handleListPluginBackups(ListPluginBackupsRequest request) throws DBearException {
+        String pluginId = request.isSetPluginId() ? request.getPluginId() : null;
+        log.info("Listing plugin backups (pluginId: {})", pluginId != null ? pluginId : "all");
+        
+        List<PluginDownloader.BackupInfo> backups = pluginDownloader.listBackups(pluginId);
+        
+        ListPluginBackupsResponse response = new ListPluginBackupsResponse();
+        List<PluginBackupInfo> backupInfos = new ArrayList<>();
+        for (PluginDownloader.BackupInfo b : backups) {
+            PluginBackupInfo info = new PluginBackupInfo();
+            info.setPluginId(b.pluginId());
+            info.setVersion(b.version());
+            info.setBackupPath(b.backupPath());
+            info.setBackupTime(b.backupTime());
+            info.setFileSize(b.fileSize());
+            backupInfos.add(info);
+        }
+        response.setBackups(backupInfos);
+        
+        return response;
+    }
 }

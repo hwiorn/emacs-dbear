@@ -8,7 +8,10 @@ import org.slf4j.LoggerFactory;
 import java.io.*;
 import java.net.*;
 import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 
 public class PluginDownloader {
     private static final Logger log = LoggerFactory.getLogger(PluginDownloader.class);
@@ -16,8 +19,10 @@ public class PluginDownloader {
     private static final String GITHUB_API = "https://api.github.com/repos/%s/%s/releases";
     private static final String DEFAULT_OWNER = "hwiorn";
     private static final String DEFAULT_REPO = "emacs-dbear";
+    private static final String BACKUP_DIR_NAME = "backups";
     
     private final Path pluginDir;
+    private final Path backupDir;
     private final ObjectMapper mapper;
     private final String owner;
     private final String repo;
@@ -32,11 +37,13 @@ public class PluginDownloader {
     
     public PluginDownloader(Path pluginDir, String owner, String repo) {
         this.pluginDir = pluginDir;
+        this.backupDir = pluginDir.resolve(BACKUP_DIR_NAME);
         this.mapper = new ObjectMapper();
         this.owner = owner;
         this.repo = repo;
         try {
             Files.createDirectories(pluginDir);
+            Files.createDirectories(backupDir);
         } catch (IOException e) {
             log.warn("Failed to create plugin directory: {}", pluginDir, e);
         }
@@ -63,7 +70,11 @@ public class PluginDownloader {
         boolean installed,
         String description,
         String downloadUrl,
-        long fileSize
+        long fileSize,
+        String installedVersion,
+        String latestVersion,
+        boolean hasUpdate,
+        String installedPath
     ) {}
     
     public record DownloadResult(
@@ -74,32 +85,56 @@ public class PluginDownloader {
         String errorMessage
     ) {}
     
+    public record UninstallResult(
+        String pluginId,
+        boolean success,
+        String errorMessage
+    ) {}
+    
+    public record ReinstallResult(
+        String pluginId,
+        String version,
+        boolean success,
+        String installedPath,
+        String errorMessage
+    ) {}
+    
+    public record PluginUpdateInfo(
+        String pluginId,
+        String currentVersion,
+        String newVersion,
+        boolean success,
+        String errorMessage
+    ) {}
+    
+    public record UpdateAllResult(
+        List<PluginUpdateInfo> updates,
+        int successCount,
+        int failureCount
+    ) {}
+    
+    public record RollbackResult(
+        String pluginId,
+        String restoredVersion,
+        boolean success,
+        String errorMessage
+    ) {}
+    
+    public record BackupInfo(
+        String pluginId,
+        String version,
+        String backupPath,
+        long backupTime,
+        long fileSize
+    ) {}
+    
     public List<PluginInfo> listPlugins(boolean includeInstalled, boolean includeAvailable) throws IOException {
         List<PluginInfo> result = new ArrayList<>();
-        Set<String> installedPlugins = new HashSet<>();
+        Map<String, InstalledPlugin> installedPlugins = new HashMap<>();
+        Map<String, AssetInfo> latestVersions = new HashMap<>();
+        Map<String, String> latestVersionTags = new HashMap<>();
         
-        if (includeInstalled) {
-            try (var stream = Files.list(pluginDir)) {
-                stream.filter(p -> p.toString().endsWith(".jar"))
-                      .filter(p -> p.getFileName().toString().startsWith("dbear-plugin-"))
-                      .forEach(p -> {
-                          String fileName = p.getFileName().toString();
-                          String pluginId = extractPluginId(fileName);
-                          String version = extractVersion(fileName);
-                          installedPlugins.add(pluginId);
-                          result.add(new PluginInfo(
-                              pluginId,
-                              formatPluginName(pluginId),
-                              version,
-                              true,
-                              null,
-                              null,
-                              getFileSize(p)
-                          ));
-                      });
-            }
-        }
-        
+        // First, fetch available versions from GitHub
         if (includeAvailable) {
             try {
                 List<ReleaseInfo> releases = fetchReleases();
@@ -107,17 +142,10 @@ public class PluginDownloader {
                     for (AssetInfo asset : release.assets) {
                         if (asset.name.startsWith("dbear-plugin-") && asset.name.endsWith(".jar")) {
                             String pluginId = extractPluginId(asset.name);
-                            if (!installedPlugins.contains(pluginId)) {
-                                result.add(new PluginInfo(
-                                    pluginId,
-                                    formatPluginName(pluginId),
-                                    release.tagName,
-                                    false,
-                                    null,
-                                    asset.downloadUrl,
-                                    asset.size
-                                ));
-                                installedPlugins.add(pluginId);
+                            // Keep only the latest (first encountered) version
+                            if (!latestVersions.containsKey(pluginId)) {
+                                latestVersions.put(pluginId, asset);
+                                latestVersionTags.put(pluginId, release.tagName);
                             }
                         }
                     }
@@ -127,8 +155,102 @@ public class PluginDownloader {
             }
         }
         
+        // Collect installed plugins
+        if (includeInstalled) {
+            try (var stream = Files.list(pluginDir)) {
+                stream.filter(p -> p.toString().endsWith(".jar"))
+                      .filter(p -> p.getFileName().toString().startsWith("dbear-plugin-"))
+                      .forEach(p -> {
+                          String fileName = p.getFileName().toString();
+                          String pluginId = extractPluginId(fileName);
+                          String version = extractVersion(fileName);
+                          installedPlugins.put(pluginId, new InstalledPlugin(pluginId, version, p));
+                      });
+            }
+        }
+        
+        // Build result list
+        Set<String> processedPlugins = new HashSet<>();
+        
+        // Add installed plugins with update info
+        for (InstalledPlugin installed : installedPlugins.values()) {
+            String latestVersion = latestVersionTags.get(installed.pluginId);
+            AssetInfo latestAsset = latestVersions.get(installed.pluginId);
+            boolean hasUpdate = latestVersion != null && !latestVersion.equals(installed.version) 
+                && isNewerVersion(latestVersion, installed.version);
+            
+            result.add(new PluginInfo(
+                installed.pluginId,
+                formatPluginName(installed.pluginId),
+                installed.version,
+                true,
+                null,
+                latestAsset != null ? latestAsset.downloadUrl : null,
+                getFileSize(installed.path),
+                installed.version,
+                latestVersion,
+                hasUpdate,
+                installed.path.toString()
+            ));
+            processedPlugins.add(installed.pluginId);
+        }
+        
+        // Add available but not installed plugins
+        if (includeAvailable) {
+            for (Map.Entry<String, AssetInfo> entry : latestVersions.entrySet()) {
+                String pluginId = entry.getKey();
+                if (!processedPlugins.contains(pluginId)) {
+                    AssetInfo asset = entry.getValue();
+                    String version = latestVersionTags.get(pluginId);
+                    result.add(new PluginInfo(
+                        pluginId,
+                        formatPluginName(pluginId),
+                        version,
+                        false,
+                        null,
+                        asset.downloadUrl,
+                        asset.size,
+                        null,
+                        version,
+                        false,
+                        null
+                    ));
+                }
+            }
+        }
+        
         result.sort(Comparator.comparing(PluginInfo::pluginId));
         return result;
+    }
+    
+    private record InstalledPlugin(String pluginId, String version, Path path) {}
+    
+    private boolean isNewerVersion(String v1, String v2) {
+        // Simple version comparison - assumes semver-like format
+        // v1.0.0 > v0.9.0, etc.
+        try {
+            String[] parts1 = v1.replaceFirst("^v", "").split("[.-]");
+            String[] parts2 = v2.replaceFirst("^v", "").split("[.-]");
+            
+            for (int i = 0; i < Math.max(parts1.length, parts2.length); i++) {
+                int n1 = i < parts1.length ? parseVersionPart(parts1[i]) : 0;
+                int n2 = i < parts2.length ? parseVersionPart(parts2[i]) : 0;
+                if (n1 > n2) return true;
+                if (n1 < n2) return false;
+            }
+            return false;
+        } catch (Exception e) {
+            // Fallback to string comparison
+            return v1.compareTo(v2) > 0;
+        }
+    }
+    
+    private int parseVersionPart(String part) {
+        try {
+            return Integer.parseInt(part.replaceAll("[^0-9]", ""));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
     
     public DownloadResult downloadPlugin(String pluginId, String version) {
@@ -161,9 +283,10 @@ public class PluginDownloader {
             
             Path targetPath = pluginDir.resolve(targetAsset.name);
             
-            if (Files.exists(targetPath)) {
-                return new DownloadResult(pluginId, targetVersion, true, 
-                    targetPath.toString(), null);
+            Path existingPlugin = findInstalledPlugin(pluginId);
+            if (existingPlugin != null) {
+                backupPlugin(existingPlugin);
+                Files.deleteIfExists(existingPlugin);
             }
             
             log.info("Downloading plugin {} from {}", pluginId, targetAsset.downloadUrl);
@@ -177,6 +300,173 @@ public class PluginDownloader {
             log.error("Failed to download plugin: {}", pluginId, e);
             return new DownloadResult(pluginId, version, false, null, e.getMessage());
         }
+    }
+    
+    public UninstallResult uninstallPlugin(String pluginId) {
+        try {
+            Path installedPlugin = findInstalledPlugin(pluginId);
+            if (installedPlugin == null) {
+                return new UninstallResult(pluginId, false, "Plugin not installed: " + pluginId);
+            }
+            
+            backupPlugin(installedPlugin);
+            Files.delete(installedPlugin);
+            
+            log.info("Plugin uninstalled: {}", pluginId);
+            return new UninstallResult(pluginId, true, null);
+            
+        } catch (Exception e) {
+            log.error("Failed to uninstall plugin: {}", pluginId, e);
+            return new UninstallResult(pluginId, false, e.getMessage());
+        }
+    }
+    
+    public ReinstallResult reinstallPlugin(String pluginId, String version) {
+        try {
+            Path installedPlugin = findInstalledPlugin(pluginId);
+            if (installedPlugin != null) {
+                backupPlugin(installedPlugin);
+                Files.delete(installedPlugin);
+            }
+            
+            DownloadResult downloadResult = downloadPlugin(pluginId, version);
+            
+            return new ReinstallResult(
+                pluginId,
+                downloadResult.version(),
+                downloadResult.success(),
+                downloadResult.installedPath(),
+                downloadResult.errorMessage()
+            );
+            
+        } catch (Exception e) {
+            log.error("Failed to reinstall plugin: {}", pluginId, e);
+            return new ReinstallResult(pluginId, version, false, null, e.getMessage());
+        }
+    }
+    
+    public UpdateAllResult updateAllPlugins(boolean dryRun) {
+        List<PluginUpdateInfo> updates = new ArrayList<>();
+        int successCount = 0;
+        int failureCount = 0;
+        
+        try {
+            List<PluginInfo> plugins = listPlugins(true, true);
+            
+            for (PluginInfo plugin : plugins) {
+                if (plugin.installed() && plugin.hasUpdate()) {
+                    if (dryRun) {
+                        updates.add(new PluginUpdateInfo(
+                            plugin.pluginId(),
+                            plugin.installedVersion(),
+                            plugin.latestVersion(),
+                            true,
+                            null
+                        ));
+                        successCount++;
+                    } else {
+                        DownloadResult result = downloadPlugin(plugin.pluginId(), plugin.latestVersion());
+                        updates.add(new PluginUpdateInfo(
+                            plugin.pluginId(),
+                            plugin.installedVersion(),
+                            plugin.latestVersion(),
+                            result.success(),
+                            result.errorMessage()
+                        ));
+                        if (result.success()) {
+                            successCount++;
+                        } else {
+                            failureCount++;
+                        }
+                    }
+                }
+            }
+            
+        } catch (Exception e) {
+            log.error("Failed to update plugins", e);
+        }
+        
+        return new UpdateAllResult(updates, successCount, failureCount);
+    }
+    
+    public RollbackResult rollbackPlugin(String pluginId) {
+        try {
+            List<BackupInfo> backups = listBackups(pluginId);
+            if (backups.isEmpty()) {
+                return new RollbackResult(pluginId, null, false, "No backup found for plugin: " + pluginId);
+            }
+            
+            BackupInfo latestBackup = backups.get(0);
+            Path backupPath = Path.of(latestBackup.backupPath());
+            
+            Path currentPlugin = findInstalledPlugin(pluginId);
+            if (currentPlugin != null) {
+                Files.delete(currentPlugin);
+            }
+            
+            Path targetPath = pluginDir.resolve(backupPath.getFileName().toString()
+                .replaceFirst("\\.backup-\\d+$", ""));
+            Files.copy(backupPath, targetPath);
+            
+            Files.delete(backupPath);
+            
+            log.info("Plugin rolled back: {} to version {}", pluginId, latestBackup.version());
+            return new RollbackResult(pluginId, latestBackup.version(), true, null);
+            
+        } catch (Exception e) {
+            log.error("Failed to rollback plugin: {}", pluginId, e);
+            return new RollbackResult(pluginId, null, false, e.getMessage());
+        }
+    }
+    
+    public List<BackupInfo> listBackups(String pluginId) {
+        List<BackupInfo> backups = new ArrayList<>();
+        
+        try (var stream = Files.list(backupDir)) {
+            stream.filter(p -> p.toString().endsWith(".jar.backup-" + pluginId) || 
+                              (p.getFileName().toString().startsWith("dbear-plugin-") &&
+                               p.getFileName().toString().contains(".backup-")))
+                  .filter(p -> pluginId == null || extractPluginId(p.getFileName().toString()).equals(pluginId))
+                  .forEach(p -> {
+                      try {
+                          String fileName = p.getFileName().toString();
+                          String extractedPluginId = extractPluginId(fileName);
+                          String version = extractVersion(fileName.replaceFirst("\\.backup-\\d+$", ""));
+                          BasicFileAttributes attrs = Files.readAttributes(p, BasicFileAttributes.class);
+                          
+                          backups.add(new BackupInfo(
+                              extractedPluginId,
+                              version,
+                              p.toString(),
+                              attrs.creationTime().toMillis(),
+                              attrs.size()
+                          ));
+                      } catch (IOException e) {
+                          log.warn("Failed to read backup info: {}", p, e);
+                      }
+                  });
+        } catch (IOException e) {
+            log.warn("Failed to list backups", e);
+        }
+        
+        backups.sort((a, b) -> Long.compare(b.backupTime(), a.backupTime()));
+        return backups;
+    }
+    
+    private Path findInstalledPlugin(String pluginId) throws IOException {
+        try (var stream = Files.list(pluginDir)) {
+            return stream.filter(p -> p.toString().endsWith(".jar"))
+                         .filter(p -> p.getFileName().toString().startsWith("dbear-plugin-" + pluginId))
+                         .findFirst()
+                         .orElse(null);
+        }
+    }
+    
+    private void backupPlugin(Path pluginPath) throws IOException {
+        String backupName = pluginPath.getFileName().toString() + ".backup-" + Instant.now().toEpochMilli();
+        Path backupPath = backupDir.resolve(backupName);
+        Files.copy(pluginPath, backupPath);
+        log.info("Plugin backed up: {} -> {}", pluginPath, backupPath);
     }
     
     private List<ReleaseInfo> fetchReleases() throws IOException {

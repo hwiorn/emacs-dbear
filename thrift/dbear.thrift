@@ -274,7 +274,11 @@ struct PluginInfo {
     4: required bool installed,
     5: optional string description,
     6: optional string downloadUrl,
-    7: optional i64 fileSize
+    7: optional i64 fileSize,
+    8: optional string installedVersion,
+    9: optional string latestVersion,
+    10: optional bool hasUpdate,
+    11: optional string installedPath
 }
 
 struct ListPluginsRequest {
@@ -297,6 +301,79 @@ struct DownloadPluginResponse {
 
 struct ListPluginsResponse {
     1: required list<PluginInfo> plugins
+}
+
+// Uninstall plugin
+struct UninstallPluginRequest {
+    1: required string pluginId
+}
+
+struct UninstallPluginResponse {
+    1: required string pluginId,
+    2: required bool success,
+    3: optional string errorMessage
+}
+
+// Reinstall plugin (uninstall + download)
+struct ReinstallPluginRequest {
+    1: required string pluginId,
+    2: optional string version
+}
+
+struct ReinstallPluginResponse {
+    1: required string pluginId,
+    2: required string version,
+    3: required bool success,
+    4: optional string installedPath,
+    5: optional string errorMessage
+}
+
+// Update all plugins
+struct UpdateAllPluginsRequest {
+    1: optional bool dryRun  // If true, just return what would be updated
+}
+
+struct PluginUpdateInfo {
+    1: required string pluginId,
+    2: required string currentVersion,
+    3: required string newVersion,
+    4: required bool success,
+    5: optional string errorMessage
+}
+
+struct UpdateAllPluginsResponse {
+    1: required list<PluginUpdateInfo> updates,
+    2: required i32 successCount,
+    3: required i32 failureCount
+}
+
+// Rollback plugin to previous version
+struct RollbackPluginRequest {
+    1: required string pluginId
+}
+
+struct RollbackPluginResponse {
+    1: required string pluginId,
+    2: required string restoredVersion,
+    3: required bool success,
+    4: optional string errorMessage
+}
+
+// List available backups for rollback
+struct ListPluginBackupsRequest {
+    1: optional string pluginId  // If null, list all backups
+}
+
+struct PluginBackupInfo {
+    1: required string pluginId,
+    2: required string version,
+    3: required string backupPath,
+    4: required i64 backupTime,
+    5: required i64 fileSize
+}
+
+struct ListPluginBackupsResponse {
+    1: required list<PluginBackupInfo> backups
 }
 
 // ============================================================================
@@ -1025,7 +1102,12 @@ service DatabaseService {
     
     // Plugin management (GitHub Releases)
     list<PluginInfo> listPlugins(1: ListPluginsRequest request) throws (1: DBearException error),
-    DownloadPluginResponse downloadPlugin(1: DownloadPluginRequest request) throws (1: DBearException error)
+    DownloadPluginResponse downloadPlugin(1: DownloadPluginRequest request) throws (1: DBearException error),
+    UninstallPluginResponse uninstallPlugin(1: UninstallPluginRequest request) throws (1: DBearException error),
+    ReinstallPluginResponse reinstallPlugin(1: ReinstallPluginRequest request) throws (1: DBearException error),
+    UpdateAllPluginsResponse updateAllPlugins(1: UpdateAllPluginsRequest request) throws (1: DBearException error),
+    RollbackPluginResponse rollbackPlugin(1: RollbackPluginRequest request) throws (1: DBearException error),
+    ListPluginBackupsResponse listPluginBackups(1: ListPluginBackupsRequest request) throws (1: DBearException error)
 }
 
 // ============================================================================

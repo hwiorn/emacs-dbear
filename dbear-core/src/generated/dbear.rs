@@ -3124,10 +3124,14 @@ pub struct PluginInfo {
   pub description: Option<String>,
   pub download_url: Option<String>,
   pub file_size: Option<i64>,
+  pub installed_version: Option<String>,
+  pub latest_version: Option<String>,
+  pub has_update: Option<bool>,
+  pub installed_path: Option<String>,
 }
 
 impl PluginInfo {
-  pub fn new<F5, F6, F7>(plugin_id: String, name: String, version: String, installed: bool, description: F5, download_url: F6, file_size: F7) -> PluginInfo where F5: Into<Option<String>>, F6: Into<Option<String>>, F7: Into<Option<i64>> {
+  pub fn new<F5, F6, F7, F8, F9, F10, F11>(plugin_id: String, name: String, version: String, installed: bool, description: F5, download_url: F6, file_size: F7, installed_version: F8, latest_version: F9, has_update: F10, installed_path: F11) -> PluginInfo where F5: Into<Option<String>>, F6: Into<Option<String>>, F7: Into<Option<i64>>, F8: Into<Option<String>>, F9: Into<Option<String>>, F10: Into<Option<bool>>, F11: Into<Option<String>> {
     PluginInfo {
       plugin_id,
       name,
@@ -3136,6 +3140,10 @@ impl PluginInfo {
       description: description.into(),
       download_url: download_url.into(),
       file_size: file_size.into(),
+      installed_version: installed_version.into(),
+      latest_version: latest_version.into(),
+      has_update: has_update.into(),
+      installed_path: installed_path.into(),
     }
   }
 }
@@ -3150,6 +3158,10 @@ impl TSerializable for PluginInfo {
     let mut f_5: Option<String> = None;
     let mut f_6: Option<String> = None;
     let mut f_7: Option<i64> = None;
+    let mut f_8: Option<String> = None;
+    let mut f_9: Option<String> = None;
+    let mut f_10: Option<bool> = None;
+    let mut f_11: Option<String> = None;
     loop {
       let field_ident = i_prot.read_field_begin()?;
       if field_ident.field_type == TType::Stop {
@@ -3185,6 +3197,22 @@ impl TSerializable for PluginInfo {
           let val = i_prot.read_i64()?;
           f_7 = Some(val);
         },
+        8 => {
+          let val = i_prot.read_string()?;
+          f_8 = Some(val);
+        },
+        9 => {
+          let val = i_prot.read_string()?;
+          f_9 = Some(val);
+        },
+        10 => {
+          let val = i_prot.read_bool()?;
+          f_10 = Some(val);
+        },
+        11 => {
+          let val = i_prot.read_string()?;
+          f_11 = Some(val);
+        },
         _ => {
           i_prot.skip(field_ident.field_type)?;
         },
@@ -3204,6 +3232,10 @@ impl TSerializable for PluginInfo {
       description: f_5,
       download_url: f_6,
       file_size: f_7,
+      installed_version: f_8,
+      latest_version: f_9,
+      has_update: f_10,
+      installed_path: f_11,
     };
     Ok(ret)
   }
@@ -3235,6 +3267,26 @@ impl TSerializable for PluginInfo {
     if let Some(fld_var) = self.file_size {
       o_prot.write_field_begin(&TFieldIdentifier::new("fileSize", TType::I64, 7))?;
       o_prot.write_i64(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.installed_version {
+      o_prot.write_field_begin(&TFieldIdentifier::new("installedVersion", TType::String, 8))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.latest_version {
+      o_prot.write_field_begin(&TFieldIdentifier::new("latestVersion", TType::String, 9))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.has_update {
+      o_prot.write_field_begin(&TFieldIdentifier::new("hasUpdate", TType::Bool, 10))?;
+      o_prot.write_bool(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.installed_path {
+      o_prot.write_field_begin(&TFieldIdentifier::new("installedPath", TType::String, 11))?;
+      o_prot.write_string(fld_var)?;
       o_prot.write_field_end()?
     }
     o_prot.write_field_stop()?;
@@ -3554,6 +3606,946 @@ impl TSerializable for ListPluginsResponse {
 }
 
 //
+// UninstallPluginRequest
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct UninstallPluginRequest {
+  pub plugin_id: String,
+}
+
+impl UninstallPluginRequest {
+  pub fn new(plugin_id: String) -> UninstallPluginRequest {
+    UninstallPluginRequest {
+      plugin_id,
+    }
+  }
+}
+
+impl TSerializable for UninstallPluginRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<UninstallPluginRequest> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("UninstallPluginRequest.plugin_id", &f_1)?;
+    let ret = UninstallPluginRequest {
+      plugin_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("UninstallPluginRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// UninstallPluginResponse
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct UninstallPluginResponse {
+  pub plugin_id: String,
+  pub success: bool,
+  pub error_message: Option<String>,
+}
+
+impl UninstallPluginResponse {
+  pub fn new<F3>(plugin_id: String, success: bool, error_message: F3) -> UninstallPluginResponse where F3: Into<Option<String>> {
+    UninstallPluginResponse {
+      plugin_id,
+      success,
+      error_message: error_message.into(),
+    }
+  }
+}
+
+impl TSerializable for UninstallPluginResponse {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<UninstallPluginResponse> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<bool> = None;
+    let mut f_3: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_bool()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("UninstallPluginResponse.plugin_id", &f_1)?;
+    verify_required_field_exists("UninstallPluginResponse.success", &f_2)?;
+    let ret = UninstallPluginResponse {
+      plugin_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      success: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      error_message: f_3,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("UninstallPluginResponse");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("success", TType::Bool, 2))?;
+    o_prot.write_bool(self.success)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.error_message {
+      o_prot.write_field_begin(&TFieldIdentifier::new("errorMessage", TType::String, 3))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ReinstallPluginRequest
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ReinstallPluginRequest {
+  pub plugin_id: String,
+  pub version: Option<String>,
+}
+
+impl ReinstallPluginRequest {
+  pub fn new<F2>(plugin_id: String, version: F2) -> ReinstallPluginRequest where F2: Into<Option<String>> {
+    ReinstallPluginRequest {
+      plugin_id,
+      version: version.into(),
+    }
+  }
+}
+
+impl TSerializable for ReinstallPluginRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ReinstallPluginRequest> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ReinstallPluginRequest.plugin_id", &f_1)?;
+    let ret = ReinstallPluginRequest {
+      plugin_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      version: f_2,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ReinstallPluginRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_id)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.version {
+      o_prot.write_field_begin(&TFieldIdentifier::new("version", TType::String, 2))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ReinstallPluginResponse
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ReinstallPluginResponse {
+  pub plugin_id: String,
+  pub version: String,
+  pub success: bool,
+  pub installed_path: Option<String>,
+  pub error_message: Option<String>,
+}
+
+impl ReinstallPluginResponse {
+  pub fn new<F4, F5>(plugin_id: String, version: String, success: bool, installed_path: F4, error_message: F5) -> ReinstallPluginResponse where F4: Into<Option<String>>, F5: Into<Option<String>> {
+    ReinstallPluginResponse {
+      plugin_id,
+      version,
+      success,
+      installed_path: installed_path.into(),
+      error_message: error_message.into(),
+    }
+  }
+}
+
+impl TSerializable for ReinstallPluginResponse {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ReinstallPluginResponse> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<bool> = None;
+    let mut f_4: Option<String> = None;
+    let mut f_5: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_bool()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ReinstallPluginResponse.plugin_id", &f_1)?;
+    verify_required_field_exists("ReinstallPluginResponse.version", &f_2)?;
+    verify_required_field_exists("ReinstallPluginResponse.success", &f_3)?;
+    let ret = ReinstallPluginResponse {
+      plugin_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      version: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      success: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      installed_path: f_4,
+      error_message: f_5,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ReinstallPluginResponse");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("version", TType::String, 2))?;
+    o_prot.write_string(&self.version)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("success", TType::Bool, 3))?;
+    o_prot.write_bool(self.success)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.installed_path {
+      o_prot.write_field_begin(&TFieldIdentifier::new("installedPath", TType::String, 4))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error_message {
+      o_prot.write_field_begin(&TFieldIdentifier::new("errorMessage", TType::String, 5))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// UpdateAllPluginsRequest
+//
+
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct UpdateAllPluginsRequest {
+  pub dry_run: Option<bool>,
+}
+
+impl UpdateAllPluginsRequest {
+  pub fn new<F1>(dry_run: F1) -> UpdateAllPluginsRequest where F1: Into<Option<bool>> {
+    UpdateAllPluginsRequest {
+      dry_run: dry_run.into(),
+    }
+  }
+}
+
+impl TSerializable for UpdateAllPluginsRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<UpdateAllPluginsRequest> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<bool> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_bool()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = UpdateAllPluginsRequest {
+      dry_run: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("UpdateAllPluginsRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(fld_var) = self.dry_run {
+      o_prot.write_field_begin(&TFieldIdentifier::new("dryRun", TType::Bool, 1))?;
+      o_prot.write_bool(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// PluginUpdateInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct PluginUpdateInfo {
+  pub plugin_id: String,
+  pub current_version: String,
+  pub new_version: String,
+  pub success: bool,
+  pub error_message: Option<String>,
+}
+
+impl PluginUpdateInfo {
+  pub fn new<F5>(plugin_id: String, current_version: String, new_version: String, success: bool, error_message: F5) -> PluginUpdateInfo where F5: Into<Option<String>> {
+    PluginUpdateInfo {
+      plugin_id,
+      current_version,
+      new_version,
+      success,
+      error_message: error_message.into(),
+    }
+  }
+}
+
+impl TSerializable for PluginUpdateInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<PluginUpdateInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<bool> = None;
+    let mut f_5: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_bool()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("PluginUpdateInfo.plugin_id", &f_1)?;
+    verify_required_field_exists("PluginUpdateInfo.current_version", &f_2)?;
+    verify_required_field_exists("PluginUpdateInfo.new_version", &f_3)?;
+    verify_required_field_exists("PluginUpdateInfo.success", &f_4)?;
+    let ret = PluginUpdateInfo {
+      plugin_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      current_version: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      new_version: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      success: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      error_message: f_5,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("PluginUpdateInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("currentVersion", TType::String, 2))?;
+    o_prot.write_string(&self.current_version)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("newVersion", TType::String, 3))?;
+    o_prot.write_string(&self.new_version)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("success", TType::Bool, 4))?;
+    o_prot.write_bool(self.success)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.error_message {
+      o_prot.write_field_begin(&TFieldIdentifier::new("errorMessage", TType::String, 5))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// UpdateAllPluginsResponse
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct UpdateAllPluginsResponse {
+  pub updates: Vec<PluginUpdateInfo>,
+  pub success_count: i32,
+  pub failure_count: i32,
+}
+
+impl UpdateAllPluginsResponse {
+  pub fn new(updates: Vec<PluginUpdateInfo>, success_count: i32, failure_count: i32) -> UpdateAllPluginsResponse {
+    UpdateAllPluginsResponse {
+      updates,
+      success_count,
+      failure_count,
+    }
+  }
+}
+
+impl TSerializable for UpdateAllPluginsResponse {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<UpdateAllPluginsResponse> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<Vec<PluginUpdateInfo>> = None;
+    let mut f_2: Option<i32> = None;
+    let mut f_3: Option<i32> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<PluginUpdateInfo> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_12 = PluginUpdateInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_12);
+          }
+          i_prot.read_list_end()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_i32()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_i32()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("UpdateAllPluginsResponse.updates", &f_1)?;
+    verify_required_field_exists("UpdateAllPluginsResponse.success_count", &f_2)?;
+    verify_required_field_exists("UpdateAllPluginsResponse.failure_count", &f_3)?;
+    let ret = UpdateAllPluginsResponse {
+      updates: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      success_count: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      failure_count: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("UpdateAllPluginsResponse");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("updates", TType::List, 1))?;
+    o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, self.updates.len() as i32))?;
+    for e in &self.updates {
+      e.write_to_out_protocol(o_prot)?;
+    }
+    o_prot.write_list_end()?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("successCount", TType::I32, 2))?;
+    o_prot.write_i32(self.success_count)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("failureCount", TType::I32, 3))?;
+    o_prot.write_i32(self.failure_count)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// RollbackPluginRequest
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RollbackPluginRequest {
+  pub plugin_id: String,
+}
+
+impl RollbackPluginRequest {
+  pub fn new(plugin_id: String) -> RollbackPluginRequest {
+    RollbackPluginRequest {
+      plugin_id,
+    }
+  }
+}
+
+impl TSerializable for RollbackPluginRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<RollbackPluginRequest> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("RollbackPluginRequest.plugin_id", &f_1)?;
+    let ret = RollbackPluginRequest {
+      plugin_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("RollbackPluginRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// RollbackPluginResponse
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RollbackPluginResponse {
+  pub plugin_id: String,
+  pub restored_version: String,
+  pub success: bool,
+  pub error_message: Option<String>,
+}
+
+impl RollbackPluginResponse {
+  pub fn new<F4>(plugin_id: String, restored_version: String, success: bool, error_message: F4) -> RollbackPluginResponse where F4: Into<Option<String>> {
+    RollbackPluginResponse {
+      plugin_id,
+      restored_version,
+      success,
+      error_message: error_message.into(),
+    }
+  }
+}
+
+impl TSerializable for RollbackPluginResponse {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<RollbackPluginResponse> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<bool> = None;
+    let mut f_4: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_bool()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("RollbackPluginResponse.plugin_id", &f_1)?;
+    verify_required_field_exists("RollbackPluginResponse.restored_version", &f_2)?;
+    verify_required_field_exists("RollbackPluginResponse.success", &f_3)?;
+    let ret = RollbackPluginResponse {
+      plugin_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      restored_version: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      success: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      error_message: f_4,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("RollbackPluginResponse");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("restoredVersion", TType::String, 2))?;
+    o_prot.write_string(&self.restored_version)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("success", TType::Bool, 3))?;
+    o_prot.write_bool(self.success)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.error_message {
+      o_prot.write_field_begin(&TFieldIdentifier::new("errorMessage", TType::String, 4))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ListPluginBackupsRequest
+//
+
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ListPluginBackupsRequest {
+  pub plugin_id: Option<String>,
+}
+
+impl ListPluginBackupsRequest {
+  pub fn new<F1>(plugin_id: F1) -> ListPluginBackupsRequest where F1: Into<Option<String>> {
+    ListPluginBackupsRequest {
+      plugin_id: plugin_id.into(),
+    }
+  }
+}
+
+impl TSerializable for ListPluginBackupsRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ListPluginBackupsRequest> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = ListPluginBackupsRequest {
+      plugin_id: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ListPluginBackupsRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.plugin_id {
+      o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// PluginBackupInfo
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct PluginBackupInfo {
+  pub plugin_id: String,
+  pub version: String,
+  pub backup_path: String,
+  pub backup_time: i64,
+  pub file_size: i64,
+}
+
+impl PluginBackupInfo {
+  pub fn new(plugin_id: String, version: String, backup_path: String, backup_time: i64, file_size: i64) -> PluginBackupInfo {
+    PluginBackupInfo {
+      plugin_id,
+      version,
+      backup_path,
+      backup_time,
+      file_size,
+    }
+  }
+}
+
+impl TSerializable for PluginBackupInfo {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<PluginBackupInfo> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<i64> = None;
+    let mut f_5: Option<i64> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_i64()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_i64()?;
+          f_5 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("PluginBackupInfo.plugin_id", &f_1)?;
+    verify_required_field_exists("PluginBackupInfo.version", &f_2)?;
+    verify_required_field_exists("PluginBackupInfo.backup_path", &f_3)?;
+    verify_required_field_exists("PluginBackupInfo.backup_time", &f_4)?;
+    verify_required_field_exists("PluginBackupInfo.file_size", &f_5)?;
+    let ret = PluginBackupInfo {
+      plugin_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      version: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      backup_path: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      backup_time: f_4.expect("auto-generated code should have checked for presence of required fields"),
+      file_size: f_5.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("PluginBackupInfo");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pluginId", TType::String, 1))?;
+    o_prot.write_string(&self.plugin_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("version", TType::String, 2))?;
+    o_prot.write_string(&self.version)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("backupPath", TType::String, 3))?;
+    o_prot.write_string(&self.backup_path)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("backupTime", TType::I64, 4))?;
+    o_prot.write_i64(self.backup_time)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("fileSize", TType::I64, 5))?;
+    o_prot.write_i64(self.file_size)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// ListPluginBackupsResponse
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ListPluginBackupsResponse {
+  pub backups: Vec<PluginBackupInfo>,
+}
+
+impl ListPluginBackupsResponse {
+  pub fn new(backups: Vec<PluginBackupInfo>) -> ListPluginBackupsResponse {
+    ListPluginBackupsResponse {
+      backups,
+    }
+  }
+}
+
+impl TSerializable for ListPluginBackupsResponse {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<ListPluginBackupsResponse> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<Vec<PluginBackupInfo>> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<PluginBackupInfo> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_13 = PluginBackupInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_13);
+          }
+          i_prot.read_list_end()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("ListPluginBackupsResponse.backups", &f_1)?;
+    let ret = ListPluginBackupsResponse {
+      backups: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("ListPluginBackupsResponse");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("backups", TType::List, 1))?;
+    o_prot.write_list_begin(&TListIdentifier::new(TType::Struct, self.backups.len() as i32))?;
+    for e in &self.backups {
+      e.write_to_out_protocol(o_prot)?;
+    }
+    o_prot.write_list_end()?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
 // BridgeStatus
 //
 
@@ -3615,8 +4607,8 @@ impl TSerializable for BridgeStatus {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_12 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_12);
+            let list_elem_14 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_14);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -3625,8 +4617,8 @@ impl TSerializable for BridgeStatus {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<ConnectionSummary> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_13 = ConnectionSummary::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_13);
+            let list_elem_15 = ConnectionSummary::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_15);
           }
           i_prot.read_list_end()?;
           f_5 = Some(val);
@@ -4055,9 +5047,9 @@ impl TSerializable for NoSqlConnectRequest {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_14 = i_prot.read_string()?;
-            let map_val_15 = i_prot.read_string()?;
-            val.insert(map_key_14, map_val_15);
+            let map_key_16 = i_prot.read_string()?;
+            let map_val_17 = i_prot.read_string()?;
+            val.insert(map_key_16, map_val_17);
           }
           i_prot.read_map_end()?;
           f_6 = Some(val);
@@ -4427,8 +5419,8 @@ impl TSerializable for DocumentResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Document> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_16 = Document::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_16);
+            let list_elem_18 = Document::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_18);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -4620,8 +5612,8 @@ impl TSerializable for InsertResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_17 = i_prot.read_string()?;
-            val.push(list_elem_17);
+            let list_elem_19 = i_prot.read_string()?;
+            val.push(list_elem_19);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -4979,8 +5971,8 @@ impl TSerializable for DocumentInsertRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_18 = i_prot.read_string()?;
-            val.push(list_elem_18);
+            let list_elem_20 = i_prot.read_string()?;
+            val.push(list_elem_20);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -5378,8 +6370,8 @@ impl TSerializable for ScanResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_19 = i_prot.read_string()?;
-            val.push(list_elem_19);
+            let list_elem_21 = i_prot.read_string()?;
+            val.push(list_elem_21);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -5630,8 +6622,8 @@ impl TSerializable for KeyValueDeleteRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_20 = i_prot.read_string()?;
-            val.push(list_elem_20);
+            let list_elem_22 = i_prot.read_string()?;
+            val.push(list_elem_22);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -5804,8 +6796,8 @@ impl TSerializable for GraphNode {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_21 = i_prot.read_string()?;
-            val.push(list_elem_21);
+            let list_elem_23 = i_prot.read_string()?;
+            val.push(list_elem_23);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -5994,8 +6986,8 @@ impl TSerializable for GraphResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_22 = i_prot.read_string()?;
-            val.push(list_elem_22);
+            let list_elem_24 = i_prot.read_string()?;
+            val.push(list_elem_24);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -6004,8 +6996,8 @@ impl TSerializable for GraphResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_23 = i_prot.read_string()?;
-            val.push(list_elem_23);
+            let list_elem_25 = i_prot.read_string()?;
+            val.push(list_elem_25);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -6316,8 +7308,8 @@ impl TSerializable for VectorMatch {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<OrderedFloat<f64>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_24 = OrderedFloat::from(i_prot.read_double()?);
-            val.push(list_elem_24);
+            let list_elem_26 = OrderedFloat::from(i_prot.read_double()?);
+            val.push(list_elem_26);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -6405,8 +7397,8 @@ impl TSerializable for VectorSearchResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<VectorMatch> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_25 = VectorMatch::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_25);
+            let list_elem_27 = VectorMatch::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_27);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -6500,8 +7492,8 @@ impl TSerializable for VectorInsertRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_26 = i_prot.read_string()?;
-            val.push(list_elem_26);
+            let list_elem_28 = i_prot.read_string()?;
+            val.push(list_elem_28);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -6511,13 +7503,13 @@ impl TSerializable for VectorInsertRequest {
           let mut val: Vec<Vec<OrderedFloat<f64>>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
             let list_ident = i_prot.read_list_begin()?;
-            let mut list_elem_27: Vec<OrderedFloat<f64>> = Vec::with_capacity(list_ident.size as usize);
+            let mut list_elem_29: Vec<OrderedFloat<f64>> = Vec::with_capacity(list_ident.size as usize);
             for _ in 0..list_ident.size {
-              let list_elem_28 = OrderedFloat::from(i_prot.read_double()?);
-              list_elem_27.push(list_elem_28);
+              let list_elem_30 = OrderedFloat::from(i_prot.read_double()?);
+              list_elem_29.push(list_elem_30);
             }
             i_prot.read_list_end()?;
-            val.push(list_elem_27);
+            val.push(list_elem_29);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -6526,8 +7518,8 @@ impl TSerializable for VectorInsertRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_29 = i_prot.read_string()?;
-            val.push(list_elem_29);
+            let list_elem_31 = i_prot.read_string()?;
+            val.push(list_elem_31);
           }
           i_prot.read_list_end()?;
           f_5 = Some(val);
@@ -6644,8 +7636,8 @@ impl TSerializable for VectorSearchRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<OrderedFloat<f64>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_30 = OrderedFloat::from(i_prot.read_double()?);
-            val.push(list_elem_30);
+            let list_elem_32 = OrderedFloat::from(i_prot.read_double()?);
+            val.push(list_elem_32);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -6771,8 +7763,8 @@ impl TSerializable for VectorHybridSearchRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<OrderedFloat<f64>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_31 = OrderedFloat::from(i_prot.read_double()?);
-            val.push(list_elem_31);
+            let list_elem_33 = OrderedFloat::from(i_prot.read_double()?);
+            val.push(list_elem_33);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -6781,9 +7773,9 @@ impl TSerializable for VectorHybridSearchRequest {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<i32, OrderedFloat<f64>> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_32 = i_prot.read_i32()?;
-            let map_val_33 = OrderedFloat::from(i_prot.read_double()?);
-            val.insert(map_key_32, map_val_33);
+            let map_key_34 = i_prot.read_i32()?;
+            let map_val_35 = OrderedFloat::from(i_prot.read_double()?);
+            val.insert(map_key_34, map_val_35);
           }
           i_prot.read_map_end()?;
           f_4 = Some(val);
@@ -6939,8 +7931,8 @@ impl TSerializable for DocumentAggregateRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_34 = i_prot.read_string()?;
-            val.push(list_elem_34);
+            let list_elem_36 = i_prot.read_string()?;
+            val.push(list_elem_36);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -7047,8 +8039,8 @@ impl TSerializable for MongoChangeStreamRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_35 = i_prot.read_string()?;
-            val.push(list_elem_35);
+            let list_elem_37 = i_prot.read_string()?;
+            val.push(list_elem_37);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -7275,8 +8267,8 @@ impl TSerializable for MongoChangeStreamResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoChangeEvent> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_36 = MongoChangeEvent::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_36);
+            let list_elem_38 = MongoChangeEvent::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_38);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -8254,8 +9246,8 @@ impl TSerializable for MongoGeoWithinRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoGeoPoint> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_37 = MongoGeoPoint::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_37);
+            let list_elem_39 = MongoGeoPoint::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_39);
           }
           i_prot.read_list_end()?;
           f_5 = Some(val);
@@ -8866,9 +9858,9 @@ impl TSerializable for RedisStreamEntry {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_38 = i_prot.read_string()?;
-            let map_val_39 = i_prot.read_string()?;
-            val.insert(map_key_38, map_val_39);
+            let map_key_40 = i_prot.read_string()?;
+            let map_val_41 = i_prot.read_string()?;
+            val.insert(map_key_40, map_val_41);
           }
           i_prot.read_map_end()?;
           f_3 = Some(val);
@@ -9140,9 +10132,9 @@ impl TSerializable for RedisStreamReadRequest {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_40 = i_prot.read_string()?;
-            let map_val_41 = i_prot.read_string()?;
-            val.insert(map_key_40, map_val_41);
+            let map_key_42 = i_prot.read_string()?;
+            let map_val_43 = i_prot.read_string()?;
+            val.insert(map_key_42, map_val_43);
           }
           i_prot.read_map_end()?;
           f_4 = Some(val);
@@ -9258,9 +10250,9 @@ impl TSerializable for RedisStreamGroupReadRequest {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_42 = i_prot.read_string()?;
-            let map_val_43 = i_prot.read_string()?;
-            val.insert(map_key_42, map_val_43);
+            let map_key_44 = i_prot.read_string()?;
+            let map_val_45 = i_prot.read_string()?;
+            val.insert(map_key_44, map_val_45);
           }
           i_prot.read_map_end()?;
           f_6 = Some(val);
@@ -9368,8 +10360,8 @@ impl TSerializable for RedisEvalRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_44 = i_prot.read_string()?;
-            val.push(list_elem_44);
+            let list_elem_46 = i_prot.read_string()?;
+            val.push(list_elem_46);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -9378,8 +10370,8 @@ impl TSerializable for RedisEvalRequest {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_45 = i_prot.read_string()?;
-            val.push(list_elem_45);
+            let list_elem_47 = i_prot.read_string()?;
+            val.push(list_elem_47);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -9666,8 +10658,8 @@ impl TSerializable for Neo4jBatchResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_46 = i_prot.read_string()?;
-            val.push(list_elem_46);
+            let list_elem_48 = i_prot.read_string()?;
+            val.push(list_elem_48);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -9784,8 +10776,8 @@ impl TSerializable for Neo4jIndexInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_47 = i_prot.read_string()?;
-            val.push(list_elem_47);
+            let list_elem_49 = i_prot.read_string()?;
+            val.push(list_elem_49);
           }
           i_prot.read_list_end()?;
           f_5 = Some(val);
@@ -9794,8 +10786,8 @@ impl TSerializable for Neo4jIndexInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_48 = i_prot.read_string()?;
-            val.push(list_elem_48);
+            let list_elem_50 = i_prot.read_string()?;
+            val.push(list_elem_50);
           }
           i_prot.read_list_end()?;
           f_6 = Some(val);
@@ -9923,8 +10915,8 @@ impl TSerializable for Neo4jConstraintInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_49 = i_prot.read_string()?;
-            val.push(list_elem_49);
+            let list_elem_51 = i_prot.read_string()?;
+            val.push(list_elem_51);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -9933,8 +10925,8 @@ impl TSerializable for Neo4jConstraintInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_50 = i_prot.read_string()?;
-            val.push(list_elem_50);
+            let list_elem_52 = i_prot.read_string()?;
+            val.push(list_elem_52);
           }
           i_prot.read_list_end()?;
           f_5 = Some(val);
@@ -10036,8 +11028,8 @@ impl TSerializable for Neo4jServerInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_51 = i_prot.read_string()?;
-            val.push(list_elem_51);
+            let list_elem_53 = i_prot.read_string()?;
+            val.push(list_elem_53);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -10149,8 +11141,8 @@ impl TSerializable for Neo4jQueryPlan {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_52 = i_prot.read_string()?;
-            val.push(list_elem_52);
+            let list_elem_54 = i_prot.read_string()?;
+            val.push(list_elem_54);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -10159,8 +11151,8 @@ impl TSerializable for Neo4jQueryPlan {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Box<Neo4jQueryPlan>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_53 = Box::new(Neo4jQueryPlan::read_from_in_protocol(i_prot)?);
-            val.push(list_elem_53);
+            let list_elem_55 = Box::new(Neo4jQueryPlan::read_from_in_protocol(i_prot)?);
+            val.push(list_elem_55);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -10796,8 +11788,8 @@ impl TSerializable for MongoFieldInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Box<MongoFieldInfo>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_54 = Box::new(MongoFieldInfo::read_from_in_protocol(i_prot)?);
-            val.push(list_elem_54);
+            let list_elem_56 = Box::new(MongoFieldInfo::read_from_in_protocol(i_prot)?);
+            val.push(list_elem_56);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -10884,8 +11876,8 @@ impl TSerializable for MongoSchemaInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoFieldInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_55 = MongoFieldInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_55);
+            let list_elem_57 = MongoFieldInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_57);
           }
           i_prot.read_list_end()?;
           f_1 = Some(val);
@@ -11018,8 +12010,8 @@ impl TSerializable for TursoDatabaseInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_56 = i_prot.read_string()?;
-            val.push(list_elem_56);
+            let list_elem_58 = i_prot.read_string()?;
+            val.push(list_elem_58);
           }
           i_prot.read_list_end()?;
           f_6 = Some(val);
@@ -11189,8 +12181,8 @@ impl TSerializable for TursoGroupInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_57 = i_prot.read_string()?;
-            val.push(list_elem_57);
+            let list_elem_59 = i_prot.read_string()?;
+            val.push(list_elem_59);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -11785,8 +12777,8 @@ impl TSerializable for ScyllaTableInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Box<ScyllaAttributeDefinition>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_58 = Box::new(ScyllaAttributeDefinition::read_from_in_protocol(i_prot)?);
-            val.push(list_elem_58);
+            let list_elem_60 = Box::new(ScyllaAttributeDefinition::read_from_in_protocol(i_prot)?);
+            val.push(list_elem_60);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -11795,8 +12787,8 @@ impl TSerializable for ScyllaTableInfo {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Box<ScyllaKeySchemaElement>> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_59 = Box::new(ScyllaKeySchemaElement::read_from_in_protocol(i_prot)?);
-            val.push(list_elem_59);
+            let list_elem_61 = Box::new(ScyllaKeySchemaElement::read_from_in_protocol(i_prot)?);
+            val.push(list_elem_61);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -13052,8 +14044,8 @@ impl ControlServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_60 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_60);
+            let list_elem_62 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_62);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -13111,6 +14103,11 @@ pub trait TDatabaseServiceSyncClient {
   fn cancel_download(&mut self, download_id: String) -> thrift::Result<()>;
   fn list_plugins(&mut self, request: ListPluginsRequest) -> thrift::Result<Vec<PluginInfo>>;
   fn download_plugin(&mut self, request: DownloadPluginRequest) -> thrift::Result<DownloadPluginResponse>;
+  fn uninstall_plugin(&mut self, request: UninstallPluginRequest) -> thrift::Result<UninstallPluginResponse>;
+  fn reinstall_plugin(&mut self, request: ReinstallPluginRequest) -> thrift::Result<ReinstallPluginResponse>;
+  fn update_all_plugins(&mut self, request: UpdateAllPluginsRequest) -> thrift::Result<UpdateAllPluginsResponse>;
+  fn rollback_plugin(&mut self, request: RollbackPluginRequest) -> thrift::Result<RollbackPluginResponse>;
+  fn list_plugin_backups(&mut self, request: ListPluginBackupsRequest) -> thrift::Result<ListPluginBackupsResponse>;
 }
 
 pub trait TDatabaseServiceSyncClientMarker {}
@@ -13650,6 +14647,141 @@ impl <C: TThriftClient + TDatabaseServiceSyncClientMarker> TDatabaseServiceSyncC
       result.ok_or()
     }
   }
+  fn uninstall_plugin(&mut self, request: UninstallPluginRequest) -> thrift::Result<UninstallPluginResponse> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("uninstallPlugin", TMessageType::Call, self.sequence_number());
+        let call_args = DatabaseServiceUninstallPluginArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("uninstallPlugin", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = DatabaseServiceUninstallPluginResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn reinstall_plugin(&mut self, request: ReinstallPluginRequest) -> thrift::Result<ReinstallPluginResponse> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("reinstallPlugin", TMessageType::Call, self.sequence_number());
+        let call_args = DatabaseServiceReinstallPluginArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("reinstallPlugin", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = DatabaseServiceReinstallPluginResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn update_all_plugins(&mut self, request: UpdateAllPluginsRequest) -> thrift::Result<UpdateAllPluginsResponse> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("updateAllPlugins", TMessageType::Call, self.sequence_number());
+        let call_args = DatabaseServiceUpdateAllPluginsArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("updateAllPlugins", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = DatabaseServiceUpdateAllPluginsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn rollback_plugin(&mut self, request: RollbackPluginRequest) -> thrift::Result<RollbackPluginResponse> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("rollbackPlugin", TMessageType::Call, self.sequence_number());
+        let call_args = DatabaseServiceRollbackPluginArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("rollbackPlugin", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = DatabaseServiceRollbackPluginResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn list_plugin_backups(&mut self, request: ListPluginBackupsRequest) -> thrift::Result<ListPluginBackupsResponse> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("listPluginBackups", TMessageType::Call, self.sequence_number());
+        let call_args = DatabaseServiceListPluginBackupsArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("listPluginBackups", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = DatabaseServiceListPluginBackupsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
 }
 
 //
@@ -13676,6 +14808,11 @@ pub trait DatabaseServiceSyncHandler {
   fn handle_cancel_download(&self, download_id: String) -> thrift::Result<()>;
   fn handle_list_plugins(&self, request: ListPluginsRequest) -> thrift::Result<Vec<PluginInfo>>;
   fn handle_download_plugin(&self, request: DownloadPluginRequest) -> thrift::Result<DownloadPluginResponse>;
+  fn handle_uninstall_plugin(&self, request: UninstallPluginRequest) -> thrift::Result<UninstallPluginResponse>;
+  fn handle_reinstall_plugin(&self, request: ReinstallPluginRequest) -> thrift::Result<ReinstallPluginResponse>;
+  fn handle_update_all_plugins(&self, request: UpdateAllPluginsRequest) -> thrift::Result<UpdateAllPluginsResponse>;
+  fn handle_rollback_plugin(&self, request: RollbackPluginRequest) -> thrift::Result<RollbackPluginResponse>;
+  fn handle_list_plugin_backups(&self, request: ListPluginBackupsRequest) -> thrift::Result<ListPluginBackupsResponse>;
 }
 
 pub struct DatabaseServiceSyncProcessor<H: DatabaseServiceSyncHandler> {
@@ -13744,6 +14881,21 @@ impl <H: DatabaseServiceSyncHandler> DatabaseServiceSyncProcessor<H> {
   }
   fn process_download_plugin(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TDatabaseServiceProcessFunctions::process_download_plugin(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_uninstall_plugin(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TDatabaseServiceProcessFunctions::process_uninstall_plugin(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_reinstall_plugin(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TDatabaseServiceProcessFunctions::process_reinstall_plugin(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_update_all_plugins(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TDatabaseServiceProcessFunctions::process_update_all_plugins(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_rollback_plugin(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TDatabaseServiceProcessFunctions::process_rollback_plugin(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_list_plugin_backups(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TDatabaseServiceProcessFunctions::process_list_plugin_backups(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
 }
 
@@ -14890,6 +16042,306 @@ impl TDatabaseServiceProcessFunctions {
       },
     }
   }
+  pub fn process_uninstall_plugin<H: DatabaseServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = DatabaseServiceUninstallPluginArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_uninstall_plugin(args.request) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("uninstallPlugin", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = DatabaseServiceUninstallPluginResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = DatabaseServiceUninstallPluginResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("uninstallPlugin", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("uninstallPlugin", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("uninstallPlugin", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("uninstallPlugin", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_reinstall_plugin<H: DatabaseServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = DatabaseServiceReinstallPluginArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_reinstall_plugin(args.request) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("reinstallPlugin", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = DatabaseServiceReinstallPluginResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = DatabaseServiceReinstallPluginResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("reinstallPlugin", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("reinstallPlugin", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("reinstallPlugin", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("reinstallPlugin", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_update_all_plugins<H: DatabaseServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = DatabaseServiceUpdateAllPluginsArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_update_all_plugins(args.request) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("updateAllPlugins", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = DatabaseServiceUpdateAllPluginsResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = DatabaseServiceUpdateAllPluginsResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("updateAllPlugins", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("updateAllPlugins", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("updateAllPlugins", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("updateAllPlugins", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_rollback_plugin<H: DatabaseServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = DatabaseServiceRollbackPluginArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_rollback_plugin(args.request) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("rollbackPlugin", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = DatabaseServiceRollbackPluginResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = DatabaseServiceRollbackPluginResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("rollbackPlugin", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("rollbackPlugin", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("rollbackPlugin", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("rollbackPlugin", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_list_plugin_backups<H: DatabaseServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = DatabaseServiceListPluginBackupsArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_list_plugin_backups(args.request) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("listPluginBackups", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = DatabaseServiceListPluginBackupsResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = DatabaseServiceListPluginBackupsResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("listPluginBackups", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("listPluginBackups", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("listPluginBackups", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("listPluginBackups", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
 }
 
 impl <H: DatabaseServiceSyncHandler> TProcessor for DatabaseServiceSyncProcessor<H> {
@@ -14952,6 +16404,21 @@ impl <H: DatabaseServiceSyncHandler> TProcessor for DatabaseServiceSyncProcessor
       },
       "downloadPlugin" => {
         self.process_download_plugin(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "uninstallPlugin" => {
+        self.process_uninstall_plugin(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "reinstallPlugin" => {
+        self.process_reinstall_plugin(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "updateAllPlugins" => {
+        self.process_update_all_plugins(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "rollbackPlugin" => {
+        self.process_rollback_plugin(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "listPluginBackups" => {
+        self.process_list_plugin_backups(message_ident.sequence_number, i_prot, o_prot)
       },
       method => {
         Err(
@@ -16561,8 +18028,8 @@ impl DatabaseServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_61 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_61);
+            let list_elem_63 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_63);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -17050,8 +18517,8 @@ impl DatabaseServiceListPluginsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<PluginInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_62 = PluginInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_62);
+            let list_elem_64 = PluginInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_64);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -17204,6 +18671,631 @@ impl DatabaseServiceDownloadPluginResult {
   }
   fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     let struct_ident = TStructIdentifier::new("DatabaseServiceDownloadPluginResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceUninstallPluginArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceUninstallPluginArgs {
+  request: UninstallPluginRequest,
+}
+
+impl DatabaseServiceUninstallPluginArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceUninstallPluginArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<UninstallPluginRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = UninstallPluginRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DatabaseServiceUninstallPluginArgs.request", &f_1)?;
+    let ret = DatabaseServiceUninstallPluginArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("uninstallPlugin_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceUninstallPluginResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceUninstallPluginResult {
+  result_value: Option<UninstallPluginResponse>,
+  error: Option<DBearException>,
+}
+
+impl DatabaseServiceUninstallPluginResult {
+  fn ok_or(self) -> thrift::Result<UninstallPluginResponse> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for DatabaseServiceUninstallPlugin"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceUninstallPluginResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<UninstallPluginResponse> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = UninstallPluginResponse::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = DatabaseServiceUninstallPluginResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DatabaseServiceUninstallPluginResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceReinstallPluginArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceReinstallPluginArgs {
+  request: ReinstallPluginRequest,
+}
+
+impl DatabaseServiceReinstallPluginArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceReinstallPluginArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<ReinstallPluginRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = ReinstallPluginRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DatabaseServiceReinstallPluginArgs.request", &f_1)?;
+    let ret = DatabaseServiceReinstallPluginArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("reinstallPlugin_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceReinstallPluginResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceReinstallPluginResult {
+  result_value: Option<ReinstallPluginResponse>,
+  error: Option<DBearException>,
+}
+
+impl DatabaseServiceReinstallPluginResult {
+  fn ok_or(self) -> thrift::Result<ReinstallPluginResponse> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for DatabaseServiceReinstallPlugin"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceReinstallPluginResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<ReinstallPluginResponse> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = ReinstallPluginResponse::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = DatabaseServiceReinstallPluginResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DatabaseServiceReinstallPluginResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceUpdateAllPluginsArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceUpdateAllPluginsArgs {
+  request: UpdateAllPluginsRequest,
+}
+
+impl DatabaseServiceUpdateAllPluginsArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceUpdateAllPluginsArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<UpdateAllPluginsRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = UpdateAllPluginsRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DatabaseServiceUpdateAllPluginsArgs.request", &f_1)?;
+    let ret = DatabaseServiceUpdateAllPluginsArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("updateAllPlugins_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceUpdateAllPluginsResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceUpdateAllPluginsResult {
+  result_value: Option<UpdateAllPluginsResponse>,
+  error: Option<DBearException>,
+}
+
+impl DatabaseServiceUpdateAllPluginsResult {
+  fn ok_or(self) -> thrift::Result<UpdateAllPluginsResponse> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for DatabaseServiceUpdateAllPlugins"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceUpdateAllPluginsResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<UpdateAllPluginsResponse> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = UpdateAllPluginsResponse::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = DatabaseServiceUpdateAllPluginsResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DatabaseServiceUpdateAllPluginsResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceRollbackPluginArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceRollbackPluginArgs {
+  request: RollbackPluginRequest,
+}
+
+impl DatabaseServiceRollbackPluginArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceRollbackPluginArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<RollbackPluginRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = RollbackPluginRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DatabaseServiceRollbackPluginArgs.request", &f_1)?;
+    let ret = DatabaseServiceRollbackPluginArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("rollbackPlugin_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceRollbackPluginResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceRollbackPluginResult {
+  result_value: Option<RollbackPluginResponse>,
+  error: Option<DBearException>,
+}
+
+impl DatabaseServiceRollbackPluginResult {
+  fn ok_or(self) -> thrift::Result<RollbackPluginResponse> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for DatabaseServiceRollbackPlugin"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceRollbackPluginResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<RollbackPluginResponse> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = RollbackPluginResponse::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = DatabaseServiceRollbackPluginResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DatabaseServiceRollbackPluginResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceListPluginBackupsArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceListPluginBackupsArgs {
+  request: ListPluginBackupsRequest,
+}
+
+impl DatabaseServiceListPluginBackupsArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceListPluginBackupsArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<ListPluginBackupsRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = ListPluginBackupsRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DatabaseServiceListPluginBackupsArgs.request", &f_1)?;
+    let ret = DatabaseServiceListPluginBackupsArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("listPluginBackups_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DatabaseServiceListPluginBackupsResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct DatabaseServiceListPluginBackupsResult {
+  result_value: Option<ListPluginBackupsResponse>,
+  error: Option<DBearException>,
+}
+
+impl DatabaseServiceListPluginBackupsResult {
+  fn ok_or(self) -> thrift::Result<ListPluginBackupsResponse> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for DatabaseServiceListPluginBackups"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DatabaseServiceListPluginBackupsResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<ListPluginBackupsResponse> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = ListPluginBackupsResponse::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = DatabaseServiceListPluginBackupsResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DatabaseServiceListPluginBackupsResult");
     o_prot.write_struct_begin(&struct_ident)?;
     if let Some(ref fld_var) = self.result_value {
       o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
@@ -35562,8 +37654,8 @@ impl NoSqlServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<NoSqlDriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_63 = NoSqlDriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_63);
+            let list_elem_65 = NoSqlDriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_65);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -36301,8 +38393,8 @@ impl NoSqlServiceListDatabasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_64 = i_prot.read_string()?;
-            val.push(list_elem_64);
+            let list_elem_66 = i_prot.read_string()?;
+            val.push(list_elem_66);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -36447,8 +38539,8 @@ impl NoSqlServiceListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<CollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_65 = CollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_65);
+            let list_elem_67 = CollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_67);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -37980,8 +40072,8 @@ impl NoSqlServiceGraphListLabelsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_66 = i_prot.read_string()?;
-            val.push(list_elem_66);
+            let list_elem_68 = i_prot.read_string()?;
+            val.push(list_elem_68);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -38115,8 +40207,8 @@ impl NoSqlServiceGraphListRelationshipTypesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_67 = i_prot.read_string()?;
-            val.push(list_elem_67);
+            let list_elem_69 = i_prot.read_string()?;
+            val.push(list_elem_69);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -38250,8 +40342,8 @@ impl NoSqlServiceGraphListPropertyKeysResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_68 = i_prot.read_string()?;
-            val.push(list_elem_68);
+            let list_elem_70 = i_prot.read_string()?;
+            val.push(list_elem_70);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -38452,8 +40544,8 @@ impl NoSqlServiceGraphCreateNodeArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_69 = i_prot.read_string()?;
-            val.push(list_elem_69);
+            let list_elem_71 = i_prot.read_string()?;
+            val.push(list_elem_71);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -39904,8 +41996,8 @@ impl NoSqlServiceVectorListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<VectorCollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_70 = VectorCollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_70);
+            let list_elem_72 = VectorCollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_72);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -41083,8 +43175,8 @@ impl NoSqlServiceVectorDeleteArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_71 = i_prot.read_string()?;
-            val.push(list_elem_71);
+            let list_elem_73 = i_prot.read_string()?;
+            val.push(list_elem_73);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -41773,8 +43865,8 @@ impl NoSqlServiceMongoGridFsListResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoGridFsFileInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_72 = MongoGridFsFileInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_72);
+            let list_elem_74 = MongoGridFsFileInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_74);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -42890,8 +44982,8 @@ impl NoSqlServiceMongoListIndexesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<MongoIndexInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_73 = MongoIndexInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_73);
+            let list_elem_75 = MongoIndexInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_75);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -44030,9 +46122,9 @@ impl NoSqlServiceRedisXaddArgs {
           let map_ident = i_prot.read_map_begin()?;
           let mut val: BTreeMap<String, String> = BTreeMap::new();
           for _ in 0..map_ident.size {
-            let map_key_74 = i_prot.read_string()?;
-            let map_val_75 = i_prot.read_string()?;
-            val.insert(map_key_74, map_val_75);
+            let map_key_76 = i_prot.read_string()?;
+            let map_val_77 = i_prot.read_string()?;
+            val.insert(map_key_76, map_val_77);
           }
           i_prot.read_map_end()?;
           f_3 = Some(val);
@@ -44287,8 +46379,8 @@ impl NoSqlServiceRedisXrangeResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_76 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_76);
+            let list_elem_78 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_78);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -44422,8 +46514,8 @@ impl NoSqlServiceRedisXreadResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_77 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_77);
+            let list_elem_79 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_79);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -44705,8 +46797,8 @@ impl NoSqlServiceRedisXreadGroupResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisStreamEntry> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_78 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_78);
+            let list_elem_80 = RedisStreamEntry::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_80);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -44792,8 +46884,8 @@ impl NoSqlServiceRedisXackArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_79 = i_prot.read_string()?;
-            val.push(list_elem_79);
+            let list_elem_81 = i_prot.read_string()?;
+            val.push(list_elem_81);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -45353,8 +47445,8 @@ impl NoSqlServiceRedisEvalshaArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_80 = i_prot.read_string()?;
-            val.push(list_elem_80);
+            let list_elem_82 = i_prot.read_string()?;
+            val.push(list_elem_82);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -45363,8 +47455,8 @@ impl NoSqlServiceRedisEvalshaArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_81 = i_prot.read_string()?;
-            val.push(list_elem_81);
+            let list_elem_83 = i_prot.read_string()?;
+            val.push(list_elem_83);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -45616,8 +47708,8 @@ impl NoSqlServiceRedisZrangeWithScoresResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisScoredValue> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_82 = RedisScoredValue::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_82);
+            let list_elem_84 = RedisScoredValue::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_84);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -45806,8 +47898,8 @@ impl NoSqlServiceRedisZrangeByScoreResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisScoredValue> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_83 = RedisScoredValue::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_83);
+            let list_elem_85 = RedisScoredValue::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_85);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -45887,8 +47979,8 @@ impl NoSqlServiceRedisPfaddArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_84 = i_prot.read_string()?;
-            val.push(list_elem_84);
+            let list_elem_86 = i_prot.read_string()?;
+            val.push(list_elem_86);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -46038,8 +48130,8 @@ impl NoSqlServiceRedisPfcountArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_85 = i_prot.read_string()?;
-            val.push(list_elem_85);
+            let list_elem_87 = i_prot.read_string()?;
+            val.push(list_elem_87);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -46413,8 +48505,8 @@ impl NoSqlServiceRedisGeosearchResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<RedisGeoResult> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_86 = RedisGeoResult::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_86);
+            let list_elem_88 = RedisGeoResult::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_88);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -47284,8 +49376,8 @@ impl NoSqlServiceNeo4jExecuteBatchArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jBatchQuery> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_87 = Neo4jBatchQuery::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_87);
+            let list_elem_89 = Neo4jBatchQuery::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_89);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -47490,8 +49582,8 @@ impl NoSqlServiceNeo4jListDatabasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_88 = i_prot.read_string()?;
-            val.push(list_elem_88);
+            let list_elem_90 = i_prot.read_string()?;
+            val.push(list_elem_90);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -47855,8 +49947,8 @@ impl NoSqlServiceNeo4jListIndexesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jIndexInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_89 = Neo4jIndexInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_89);
+            let list_elem_91 = Neo4jIndexInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_91);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -47944,8 +50036,8 @@ impl NoSqlServiceNeo4jCreateIndexArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_90 = i_prot.read_string()?;
-            val.push(list_elem_90);
+            let list_elem_92 = i_prot.read_string()?;
+            val.push(list_elem_92);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -48263,8 +50355,8 @@ impl NoSqlServiceNeo4jListConstraintsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<Neo4jConstraintInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_91 = Neo4jConstraintInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_91);
+            let list_elem_93 = Neo4jConstraintInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_93);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -48352,8 +50444,8 @@ impl NoSqlServiceNeo4jCreateConstraintArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_92 = i_prot.read_string()?;
-            val.push(list_elem_92);
+            let list_elem_94 = i_prot.read_string()?;
+            val.push(list_elem_94);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -49101,8 +51193,8 @@ impl NoSqlServiceMilvusListPartitionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_93 = i_prot.read_string()?;
-            val.push(list_elem_93);
+            let list_elem_95 = i_prot.read_string()?;
+            val.push(list_elem_95);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -49434,8 +51526,8 @@ impl NoSqlServiceMilvusLoadPartitionsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_94 = i_prot.read_string()?;
-            val.push(list_elem_94);
+            let list_elem_96 = i_prot.read_string()?;
+            val.push(list_elem_96);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -49570,8 +51662,8 @@ impl NoSqlServiceMilvusReleasePartitionsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_95 = i_prot.read_string()?;
-            val.push(list_elem_95);
+            let list_elem_97 = i_prot.read_string()?;
+            val.push(list_elem_97);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -50066,8 +52158,8 @@ impl NoSqlServiceMilvusFlushArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_96 = i_prot.read_string()?;
-            val.push(list_elem_96);
+            let list_elem_98 = i_prot.read_string()?;
+            val.push(list_elem_98);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -50205,8 +52297,8 @@ impl NoSqlServiceMilvusQueryArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_97 = i_prot.read_string()?;
-            val.push(list_elem_97);
+            let list_elem_99 = i_prot.read_string()?;
+            val.push(list_elem_99);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -50378,8 +52470,8 @@ impl NoSqlServiceMilvusGetByIdsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_98 = i_prot.read_string()?;
-            val.push(list_elem_98);
+            let list_elem_100 = i_prot.read_string()?;
+            val.push(list_elem_100);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -50388,8 +52480,8 @@ impl NoSqlServiceMilvusGetByIdsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_99 = i_prot.read_string()?;
-            val.push(list_elem_99);
+            let list_elem_101 = i_prot.read_string()?;
+            val.push(list_elem_101);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -50891,8 +52983,8 @@ impl NoSqlServiceMilvusListAliasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_100 = i_prot.read_string()?;
-            val.push(list_elem_100);
+            let list_elem_102 = i_prot.read_string()?;
+            val.push(list_elem_102);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -51660,8 +53752,8 @@ impl NoSqlServiceQdrantRecommendArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_101 = i_prot.read_string()?;
-            val.push(list_elem_101);
+            let list_elem_103 = i_prot.read_string()?;
+            val.push(list_elem_103);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -51670,8 +53762,8 @@ impl NoSqlServiceQdrantRecommendArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_102 = i_prot.read_string()?;
-            val.push(list_elem_102);
+            let list_elem_104 = i_prot.read_string()?;
+            val.push(list_elem_104);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -52046,8 +54138,8 @@ impl NoSqlServiceQdrantListSnapshotsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<QdrantSnapshotInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_103 = QdrantSnapshotInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_103);
+            let list_elem_105 = QdrantSnapshotInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_105);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -52404,8 +54496,8 @@ impl NoSqlServiceQdrantGetPointsArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_104 = i_prot.read_string()?;
-            val.push(list_elem_104);
+            let list_elem_106 = i_prot.read_string()?;
+            val.push(list_elem_106);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -52575,8 +54667,8 @@ impl NoSqlServiceCassandraExecuteBatchArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_105 = i_prot.read_string()?;
-            val.push(list_elem_105);
+            let list_elem_107 = i_prot.read_string()?;
+            val.push(list_elem_107);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -54285,8 +56377,8 @@ impl NoSqlServiceCassandraListNodesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<CassandraNodeInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_106 = CassandraNodeInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_106);
+            let list_elem_108 = CassandraNodeInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_108);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -54420,8 +56512,8 @@ impl NoSqlServiceTursoListDatabasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<TursoDatabaseInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_107 = TursoDatabaseInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_107);
+            let list_elem_109 = TursoDatabaseInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_109);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -54964,8 +57056,8 @@ impl NoSqlServiceTursoListGroupsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<TursoGroupInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_108 = TursoGroupInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_108);
+            let list_elem_110 = TursoGroupInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_110);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -55051,8 +57143,8 @@ impl NoSqlServiceTursoCreateGroupArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_109 = i_prot.read_string()?;
-            val.push(list_elem_109);
+            let list_elem_111 = i_prot.read_string()?;
+            val.push(list_elem_111);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -55382,8 +57474,8 @@ impl NoSqlServiceTursoListLocationsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<TursoLocationInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_110 = TursoLocationInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_110);
+            let list_elem_112 = TursoLocationInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_112);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -55528,8 +57620,8 @@ impl NoSqlServiceTursoListReplicasResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<TursoReplicaInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_111 = TursoReplicaInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_111);
+            let list_elem_113 = TursoReplicaInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_113);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -56094,8 +58186,8 @@ impl NoSqlServiceTursoListBranchesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<TursoBranchInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_112 = TursoBranchInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_112);
+            let list_elem_114 = TursoBranchInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_114);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -56889,8 +58981,8 @@ impl NoSqlServiceScyllaListTablesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_113 = i_prot.read_string()?;
-            val.push(list_elem_113);
+            let list_elem_115 = i_prot.read_string()?;
+            val.push(list_elem_115);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -57110,8 +59202,8 @@ impl NoSqlServiceScyllaCreateTableArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<ScyllaAttributeDefinition> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_114 = ScyllaAttributeDefinition::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_114);
+            let list_elem_116 = ScyllaAttributeDefinition::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_116);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -57120,8 +59212,8 @@ impl NoSqlServiceScyllaCreateTableArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<ScyllaKeySchemaElement> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_115 = ScyllaKeySchemaElement::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_115);
+            let list_elem_117 = ScyllaKeySchemaElement::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_117);
           }
           i_prot.read_list_end()?;
           f_4 = Some(val);
@@ -58601,8 +60693,8 @@ impl NoSqlServiceDatastaxListNamespacesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_116 = i_prot.read_string()?;
-            val.push(list_elem_116);
+            let list_elem_118 = i_prot.read_string()?;
+            val.push(list_elem_118);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -58977,8 +61069,8 @@ impl NoSqlServiceDatastaxListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DataStaxCollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_117 = DataStaxCollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_117);
+            let list_elem_119 = DataStaxCollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_119);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);

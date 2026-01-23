@@ -13,6 +13,9 @@ use crate::generated::{
     DBearError, DisconnectRequest, DownloadDriverRequest, DownloadPluginRequest,
     DownloadPluginResponse, DriverInfo, ExecuteQueryRequest, FetchMoreRequest, FetchMoreResult,
     GetMetadataRequest, ListDriversRequest, ListPluginsRequest, ListPluginsResponse, QueryResult,
+    UninstallPluginRequest, UninstallPluginResponse, ReinstallPluginRequest, ReinstallPluginResponse,
+    UpdateAllPluginsRequest, UpdateAllPluginsResponse, RollbackPluginRequest, RollbackPluginResponse,
+    ListPluginBackupsRequest, ListPluginBackupsResponse,
 };
 
 pub struct ThriftBridgeManager {
@@ -272,6 +275,58 @@ impl ThriftBridgeManager {
 
         let request = DownloadPluginRequest::new(plugin_id.to_string(), version.map(|v| v.to_string()));
         let request_bytes = serialize_thrift_with_type(15, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn uninstall_plugin(&self, plugin_id: &str) -> Result<UninstallPluginResponse> {
+        self.ensure_started().await?;
+
+        let request = UninstallPluginRequest::new(plugin_id.to_string());
+        let request_bytes = serialize_thrift_with_type(16, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn reinstall_plugin(
+        &self,
+        plugin_id: &str,
+        version: Option<&str>,
+    ) -> Result<ReinstallPluginResponse> {
+        self.ensure_started().await?;
+
+        let request = ReinstallPluginRequest::new(plugin_id.to_string(), version.map(|v| v.to_string()));
+        let request_bytes = serialize_thrift_with_type(17, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn update_all_plugins(&self, dry_run: bool) -> Result<UpdateAllPluginsResponse> {
+        self.ensure_started().await?;
+
+        let request = UpdateAllPluginsRequest::new(Some(dry_run));
+        let request_bytes = serialize_thrift_with_type(18, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn rollback_plugin(&self, plugin_id: &str) -> Result<RollbackPluginResponse> {
+        self.ensure_started().await?;
+
+        let request = RollbackPluginRequest::new(plugin_id.to_string());
+        let request_bytes = serialize_thrift_with_type(19, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn list_plugin_backups(
+        &self,
+        plugin_id: Option<&str>,
+    ) -> Result<ListPluginBackupsResponse> {
+        self.ensure_started().await?;
+
+        let request = ListPluginBackupsRequest::new(plugin_id.map(|s| s.to_string()));
+        let request_bytes = serialize_thrift_with_type(20, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
         parse_response(&response_bytes)
     }

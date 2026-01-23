@@ -1,0 +1,200 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g., v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-plugins:
+    name: Build Plugins
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+          
+      - name: Build Plugin API
+        run: |
+          cd dbear-plugins/dbear-plugin-api
+          mvn clean install -DskipTests
+          
+      - name: Build All Plugins
+        run: |
+          cd dbear-plugins
+          mvn clean package -DskipTests -pl '!dbear-plugin-api'
+          
+      - name: Collect Plugin JARs
+        run: |
+          mkdir -p dist/plugins
+          find dbear-plugins -name "dbear-plugin-*.jar" -path "*/target/*" ! -name "*-sources.jar" ! -name "*-javadoc.jar" -exec cp {} dist/plugins/ \;
+          ls -la dist/plugins/
+          
+      - name: Upload Plugin Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugins
+          path: dist/plugins/*.jar
+          retention-days: 5
+
+  build-core:
+    name: Build Core (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            artifact: dbear
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            artifact: dbear
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: dbear
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: dbear.exe
+            
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        
+      - name: Install Rust
+        uses: dtolnay/rust-action@stable
+        with:
+          targets: ${{ matrix.target }}
+          
+      - name: Build Rust Core
+        run: |
+          cd dbear-core
+          cargo build --release --target ${{ matrix.target }}
+          
+      - name: Upload Core Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbear-${{ matrix.target }}
+          path: dbear-core/target/${{ matrix.target }}/release/${{ matrix.artifact }}
+          retention-days: 5
+
+  build-jdbc:
+    name: Build JDBC Bridge
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+          
+      - name: Build JDBC Bridge
+        run: |
+          cd dbear-jdbc
+          mvn clean package -DskipTests
+          
+      - name: Upload JDBC Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jdbc-bridge
+          path: dbear-jdbc/target/dbear-jdbc-*.jar
+          retention-days: 5
+
+  release:
+    name: Create Release
+    needs: [build-plugins, build-core, build-jdbc]
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          
+      - name: Prepare Release Assets
+        run: |
+          mkdir -p release
+          
+          # Copy plugins
+          cp artifacts/plugins/*.jar release/
+          
+          # Copy JDBC bridge
+          cp artifacts/jdbc-bridge/*.jar release/
+          
+          # Package core binaries
+          for dir in artifacts/dbear-*; do
+            target=$(basename "$dir" | sed 's/dbear-//')
+            if [ -f "$dir/dbear" ]; then
+              tar -czvf "release/dbear-${target}.tar.gz" -C "$dir" dbear
+            elif [ -f "$dir/dbear.exe" ]; then
+              zip -j "release/dbear-${target}.zip" "$dir/dbear.exe"
+            fi
+          done
+          
+          ls -la release/
+          
+      - name: Get Tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ inputs.tag }}" >> $GITHUB_OUTPUT
+          else
+            echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          fi
+          
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: DBear ${{ steps.tag.outputs.tag }}
+          draft: false
+          prerelease: ${{ contains(steps.tag.outputs.tag, '-') }}
+          files: release/*
+          body: |
+            ## DBear ${{ steps.tag.outputs.tag }}
+            
+            ### Downloads
+            
+            #### Core Binary
+            - Linux (x86_64): `dbear-x86_64-unknown-linux-gnu.tar.gz`
+            - macOS (Intel): `dbear-x86_64-apple-darwin.tar.gz`
+            - macOS (Apple Silicon): `dbear-aarch64-apple-darwin.tar.gz`
+            - Windows: `dbear-x86_64-pc-windows-msvc.zip`
+            
+            #### JDBC Bridge
+            - `dbear-jdbc-*.jar`
+            
+            #### Plugins
+            Individual plugin JARs for each database type.
+            
+            ### Installation
+            
+            1. Download the core binary for your platform
+            2. Download `dbear-jdbc-*.jar`
+            3. Download desired plugin JARs to `~/.dbear/plugins/`
+            4. Configure Emacs (see README.md)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

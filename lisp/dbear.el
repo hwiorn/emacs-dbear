@@ -97,6 +97,13 @@
 (autoload 'dbear-home "dbear-home" "Open DBear home screen." t)
 (autoload 'dbear-home-refresh "dbear-home" "Refresh DBear home screen.")
 
+;; Plugin Manager
+(autoload 'dbear-plugin-manager "dbear-plugin" "Open DBear plugin manager." t)
+(autoload 'dbear-plugin-refresh "dbear-plugin" "Refresh plugin list." t)
+(autoload 'dbear-plugin-install "dbear-plugin" "Install a plugin." t)
+(autoload 'dbear-plugin-uninstall "dbear-plugin" "Uninstall a plugin." t)
+(autoload 'dbear-plugin-update-all "dbear-plugin" "Update all plugins." t)
+
 ;;; Main Entry Points
 
 ;;;###autoload
