@@ -60,27 +60,53 @@ public class NoSqlService {
 
     public java.util.List<java.lang.String> graphListRelationshipTypes(java.lang.String connectionId) throws DBearException, org.apache.thrift.TException;
 
+    public java.util.List<java.lang.String> graphListPropertyKeys(java.lang.String connectionId) throws DBearException, org.apache.thrift.TException;
+
     public GraphResult graphQuery(GraphQueryRequest request) throws DBearException, org.apache.thrift.TException;
 
     public GraphNode graphCreateNode(java.lang.String connectionId, java.util.List<java.lang.String> labels, java.lang.String properties) throws DBearException, org.apache.thrift.TException;
 
     public GraphRelationship graphCreateRelationship(java.lang.String connectionId, java.lang.String startNodeId, java.lang.String endNodeId, java.lang.String type, java.lang.String properties) throws DBearException, org.apache.thrift.TException;
 
+    public GraphNode graphGetNode(java.lang.String connectionId, java.lang.String nodeId) throws DBearException, org.apache.thrift.TException;
+
+    public GraphRelationship graphGetRelationship(java.lang.String connectionId, java.lang.String relationshipId) throws DBearException, org.apache.thrift.TException;
+
+    public GraphNode graphUpdateNode(java.lang.String connectionId, java.lang.String nodeId, java.lang.String properties) throws DBearException, org.apache.thrift.TException;
+
+    public GraphRelationship graphUpdateRelationship(java.lang.String connectionId, java.lang.String relationshipId, java.lang.String properties) throws DBearException, org.apache.thrift.TException;
+
     public void graphDeleteNode(java.lang.String connectionId, java.lang.String nodeId) throws DBearException, org.apache.thrift.TException;
 
     public void graphDeleteRelationship(java.lang.String connectionId, java.lang.String relationshipId) throws DBearException, org.apache.thrift.TException;
 
+    public long graphCountNodes(java.lang.String connectionId, java.lang.String label) throws DBearException, org.apache.thrift.TException;
+
+    public long graphCountRelationships(java.lang.String connectionId, java.lang.String type) throws DBearException, org.apache.thrift.TException;
+
     public java.util.List<VectorCollectionInfo> vectorListCollections(java.lang.String connectionId) throws DBearException, org.apache.thrift.TException;
+
+    public VectorCollectionInfo vectorGetCollectionInfo(java.lang.String connectionId, java.lang.String name) throws DBearException, org.apache.thrift.TException;
 
     public void vectorCreateCollection(java.lang.String connectionId, java.lang.String name, int dimension, java.lang.String metricType) throws DBearException, org.apache.thrift.TException;
 
     public void vectorDropCollection(java.lang.String connectionId, java.lang.String name) throws DBearException, org.apache.thrift.TException;
 
+    public void vectorCreateIndex(java.lang.String connectionId, java.lang.String collection, java.lang.String indexType, java.lang.String params) throws DBearException, org.apache.thrift.TException;
+
+    public void vectorDropIndex(java.lang.String connectionId, java.lang.String collection) throws DBearException, org.apache.thrift.TException;
+
     public void vectorInsert(VectorInsertRequest request) throws DBearException, org.apache.thrift.TException;
+
+    public void vectorUpsert(VectorInsertRequest request) throws DBearException, org.apache.thrift.TException;
 
     public VectorSearchResult vectorSearch(VectorSearchRequest request) throws DBearException, org.apache.thrift.TException;
 
+    public VectorSearchResult vectorHybridSearch(VectorHybridSearchRequest request) throws DBearException, org.apache.thrift.TException;
+
     public void vectorDelete(java.lang.String connectionId, java.lang.String collection, java.util.List<java.lang.String> ids) throws DBearException, org.apache.thrift.TException;
+
+    public java.lang.String documentAggregate(DocumentAggregateRequest request) throws DBearException, org.apache.thrift.TException;
 
   }
 
@@ -134,27 +160,53 @@ public class NoSqlService {
 
     public void graphListRelationshipTypes(java.lang.String connectionId, org.apache.thrift.async.AsyncMethodCallback<java.util.List<java.lang.String>> resultHandler) throws org.apache.thrift.TException;
 
+    public void graphListPropertyKeys(java.lang.String connectionId, org.apache.thrift.async.AsyncMethodCallback<java.util.List<java.lang.String>> resultHandler) throws org.apache.thrift.TException;
+
     public void graphQuery(GraphQueryRequest request, org.apache.thrift.async.AsyncMethodCallback<GraphResult> resultHandler) throws org.apache.thrift.TException;
 
     public void graphCreateNode(java.lang.String connectionId, java.util.List<java.lang.String> labels, java.lang.String properties, org.apache.thrift.async.AsyncMethodCallback<GraphNode> resultHandler) throws org.apache.thrift.TException;
 
     public void graphCreateRelationship(java.lang.String connectionId, java.lang.String startNodeId, java.lang.String endNodeId, java.lang.String type, java.lang.String properties, org.apache.thrift.async.AsyncMethodCallback<GraphRelationship> resultHandler) throws org.apache.thrift.TException;
 
+    public void graphGetNode(java.lang.String connectionId, java.lang.String nodeId, org.apache.thrift.async.AsyncMethodCallback<GraphNode> resultHandler) throws org.apache.thrift.TException;
+
+    public void graphGetRelationship(java.lang.String connectionId, java.lang.String relationshipId, org.apache.thrift.async.AsyncMethodCallback<GraphRelationship> resultHandler) throws org.apache.thrift.TException;
+
+    public void graphUpdateNode(java.lang.String connectionId, java.lang.String nodeId, java.lang.String properties, org.apache.thrift.async.AsyncMethodCallback<GraphNode> resultHandler) throws org.apache.thrift.TException;
+
+    public void graphUpdateRelationship(java.lang.String connectionId, java.lang.String relationshipId, java.lang.String properties, org.apache.thrift.async.AsyncMethodCallback<GraphRelationship> resultHandler) throws org.apache.thrift.TException;
+
     public void graphDeleteNode(java.lang.String connectionId, java.lang.String nodeId, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException;
 
     public void graphDeleteRelationship(java.lang.String connectionId, java.lang.String relationshipId, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException;
 
+    public void graphCountNodes(java.lang.String connectionId, java.lang.String label, org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> resultHandler) throws org.apache.thrift.TException;
+
+    public void graphCountRelationships(java.lang.String connectionId, java.lang.String type, org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> resultHandler) throws org.apache.thrift.TException;
+
     public void vectorListCollections(java.lang.String connectionId, org.apache.thrift.async.AsyncMethodCallback<java.util.List<VectorCollectionInfo>> resultHandler) throws org.apache.thrift.TException;
+
+    public void vectorGetCollectionInfo(java.lang.String connectionId, java.lang.String name, org.apache.thrift.async.AsyncMethodCallback<VectorCollectionInfo> resultHandler) throws org.apache.thrift.TException;
 
     public void vectorCreateCollection(java.lang.String connectionId, java.lang.String name, int dimension, java.lang.String metricType, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException;
 
     public void vectorDropCollection(java.lang.String connectionId, java.lang.String name, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException;
 
+    public void vectorCreateIndex(java.lang.String connectionId, java.lang.String collection, java.lang.String indexType, java.lang.String params, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException;
+
+    public void vectorDropIndex(java.lang.String connectionId, java.lang.String collection, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException;
+
     public void vectorInsert(VectorInsertRequest request, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException;
+
+    public void vectorUpsert(VectorInsertRequest request, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException;
 
     public void vectorSearch(VectorSearchRequest request, org.apache.thrift.async.AsyncMethodCallback<VectorSearchResult> resultHandler) throws org.apache.thrift.TException;
 
+    public void vectorHybridSearch(VectorHybridSearchRequest request, org.apache.thrift.async.AsyncMethodCallback<VectorSearchResult> resultHandler) throws org.apache.thrift.TException;
+
     public void vectorDelete(java.lang.String connectionId, java.lang.String collection, java.util.List<java.lang.String> ids, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException;
+
+    public void documentAggregate(DocumentAggregateRequest request, org.apache.thrift.async.AsyncMethodCallback<java.lang.String> resultHandler) throws org.apache.thrift.TException;
 
   }
 
@@ -821,6 +873,33 @@ public class NoSqlService {
     }
 
     @Override
+    public java.util.List<java.lang.String> graphListPropertyKeys(java.lang.String connectionId) throws DBearException, org.apache.thrift.TException
+    {
+      send_graphListPropertyKeys(connectionId);
+      return recv_graphListPropertyKeys();
+    }
+
+    public void send_graphListPropertyKeys(java.lang.String connectionId) throws org.apache.thrift.TException
+    {
+      graphListPropertyKeys_args args = new graphListPropertyKeys_args();
+      args.setConnectionId(connectionId);
+      sendBase("graphListPropertyKeys", args);
+    }
+
+    public java.util.List<java.lang.String> recv_graphListPropertyKeys() throws DBearException, org.apache.thrift.TException
+    {
+      graphListPropertyKeys_result result = new graphListPropertyKeys_result();
+      receiveBase(result, "graphListPropertyKeys");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      if (result.error != null) {
+        throw result.error;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "graphListPropertyKeys failed: unknown result");
+    }
+
+    @Override
     public GraphResult graphQuery(GraphQueryRequest request) throws DBearException, org.apache.thrift.TException
     {
       send_graphQuery(request);
@@ -908,6 +987,120 @@ public class NoSqlService {
     }
 
     @Override
+    public GraphNode graphGetNode(java.lang.String connectionId, java.lang.String nodeId) throws DBearException, org.apache.thrift.TException
+    {
+      send_graphGetNode(connectionId, nodeId);
+      return recv_graphGetNode();
+    }
+
+    public void send_graphGetNode(java.lang.String connectionId, java.lang.String nodeId) throws org.apache.thrift.TException
+    {
+      graphGetNode_args args = new graphGetNode_args();
+      args.setConnectionId(connectionId);
+      args.setNodeId(nodeId);
+      sendBase("graphGetNode", args);
+    }
+
+    public GraphNode recv_graphGetNode() throws DBearException, org.apache.thrift.TException
+    {
+      graphGetNode_result result = new graphGetNode_result();
+      receiveBase(result, "graphGetNode");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      if (result.error != null) {
+        throw result.error;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "graphGetNode failed: unknown result");
+    }
+
+    @Override
+    public GraphRelationship graphGetRelationship(java.lang.String connectionId, java.lang.String relationshipId) throws DBearException, org.apache.thrift.TException
+    {
+      send_graphGetRelationship(connectionId, relationshipId);
+      return recv_graphGetRelationship();
+    }
+
+    public void send_graphGetRelationship(java.lang.String connectionId, java.lang.String relationshipId) throws org.apache.thrift.TException
+    {
+      graphGetRelationship_args args = new graphGetRelationship_args();
+      args.setConnectionId(connectionId);
+      args.setRelationshipId(relationshipId);
+      sendBase("graphGetRelationship", args);
+    }
+
+    public GraphRelationship recv_graphGetRelationship() throws DBearException, org.apache.thrift.TException
+    {
+      graphGetRelationship_result result = new graphGetRelationship_result();
+      receiveBase(result, "graphGetRelationship");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      if (result.error != null) {
+        throw result.error;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "graphGetRelationship failed: unknown result");
+    }
+
+    @Override
+    public GraphNode graphUpdateNode(java.lang.String connectionId, java.lang.String nodeId, java.lang.String properties) throws DBearException, org.apache.thrift.TException
+    {
+      send_graphUpdateNode(connectionId, nodeId, properties);
+      return recv_graphUpdateNode();
+    }
+
+    public void send_graphUpdateNode(java.lang.String connectionId, java.lang.String nodeId, java.lang.String properties) throws org.apache.thrift.TException
+    {
+      graphUpdateNode_args args = new graphUpdateNode_args();
+      args.setConnectionId(connectionId);
+      args.setNodeId(nodeId);
+      args.setProperties(properties);
+      sendBase("graphUpdateNode", args);
+    }
+
+    public GraphNode recv_graphUpdateNode() throws DBearException, org.apache.thrift.TException
+    {
+      graphUpdateNode_result result = new graphUpdateNode_result();
+      receiveBase(result, "graphUpdateNode");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      if (result.error != null) {
+        throw result.error;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "graphUpdateNode failed: unknown result");
+    }
+
+    @Override
+    public GraphRelationship graphUpdateRelationship(java.lang.String connectionId, java.lang.String relationshipId, java.lang.String properties) throws DBearException, org.apache.thrift.TException
+    {
+      send_graphUpdateRelationship(connectionId, relationshipId, properties);
+      return recv_graphUpdateRelationship();
+    }
+
+    public void send_graphUpdateRelationship(java.lang.String connectionId, java.lang.String relationshipId, java.lang.String properties) throws org.apache.thrift.TException
+    {
+      graphUpdateRelationship_args args = new graphUpdateRelationship_args();
+      args.setConnectionId(connectionId);
+      args.setRelationshipId(relationshipId);
+      args.setProperties(properties);
+      sendBase("graphUpdateRelationship", args);
+    }
+
+    public GraphRelationship recv_graphUpdateRelationship() throws DBearException, org.apache.thrift.TException
+    {
+      graphUpdateRelationship_result result = new graphUpdateRelationship_result();
+      receiveBase(result, "graphUpdateRelationship");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      if (result.error != null) {
+        throw result.error;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "graphUpdateRelationship failed: unknown result");
+    }
+
+    @Override
     public void graphDeleteNode(java.lang.String connectionId, java.lang.String nodeId) throws DBearException, org.apache.thrift.TException
     {
       send_graphDeleteNode(connectionId, nodeId);
@@ -958,6 +1151,62 @@ public class NoSqlService {
     }
 
     @Override
+    public long graphCountNodes(java.lang.String connectionId, java.lang.String label) throws DBearException, org.apache.thrift.TException
+    {
+      send_graphCountNodes(connectionId, label);
+      return recv_graphCountNodes();
+    }
+
+    public void send_graphCountNodes(java.lang.String connectionId, java.lang.String label) throws org.apache.thrift.TException
+    {
+      graphCountNodes_args args = new graphCountNodes_args();
+      args.setConnectionId(connectionId);
+      args.setLabel(label);
+      sendBase("graphCountNodes", args);
+    }
+
+    public long recv_graphCountNodes() throws DBearException, org.apache.thrift.TException
+    {
+      graphCountNodes_result result = new graphCountNodes_result();
+      receiveBase(result, "graphCountNodes");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      if (result.error != null) {
+        throw result.error;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "graphCountNodes failed: unknown result");
+    }
+
+    @Override
+    public long graphCountRelationships(java.lang.String connectionId, java.lang.String type) throws DBearException, org.apache.thrift.TException
+    {
+      send_graphCountRelationships(connectionId, type);
+      return recv_graphCountRelationships();
+    }
+
+    public void send_graphCountRelationships(java.lang.String connectionId, java.lang.String type) throws org.apache.thrift.TException
+    {
+      graphCountRelationships_args args = new graphCountRelationships_args();
+      args.setConnectionId(connectionId);
+      args.setType(type);
+      sendBase("graphCountRelationships", args);
+    }
+
+    public long recv_graphCountRelationships() throws DBearException, org.apache.thrift.TException
+    {
+      graphCountRelationships_result result = new graphCountRelationships_result();
+      receiveBase(result, "graphCountRelationships");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      if (result.error != null) {
+        throw result.error;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "graphCountRelationships failed: unknown result");
+    }
+
+    @Override
     public java.util.List<VectorCollectionInfo> vectorListCollections(java.lang.String connectionId) throws DBearException, org.apache.thrift.TException
     {
       send_vectorListCollections(connectionId);
@@ -982,6 +1231,34 @@ public class NoSqlService {
         throw result.error;
       }
       throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "vectorListCollections failed: unknown result");
+    }
+
+    @Override
+    public VectorCollectionInfo vectorGetCollectionInfo(java.lang.String connectionId, java.lang.String name) throws DBearException, org.apache.thrift.TException
+    {
+      send_vectorGetCollectionInfo(connectionId, name);
+      return recv_vectorGetCollectionInfo();
+    }
+
+    public void send_vectorGetCollectionInfo(java.lang.String connectionId, java.lang.String name) throws org.apache.thrift.TException
+    {
+      vectorGetCollectionInfo_args args = new vectorGetCollectionInfo_args();
+      args.setConnectionId(connectionId);
+      args.setName(name);
+      sendBase("vectorGetCollectionInfo", args);
+    }
+
+    public VectorCollectionInfo recv_vectorGetCollectionInfo() throws DBearException, org.apache.thrift.TException
+    {
+      vectorGetCollectionInfo_result result = new vectorGetCollectionInfo_result();
+      receiveBase(result, "vectorGetCollectionInfo");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      if (result.error != null) {
+        throw result.error;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "vectorGetCollectionInfo failed: unknown result");
     }
 
     @Override
@@ -1037,6 +1314,58 @@ public class NoSqlService {
     }
 
     @Override
+    public void vectorCreateIndex(java.lang.String connectionId, java.lang.String collection, java.lang.String indexType, java.lang.String params) throws DBearException, org.apache.thrift.TException
+    {
+      send_vectorCreateIndex(connectionId, collection, indexType, params);
+      recv_vectorCreateIndex();
+    }
+
+    public void send_vectorCreateIndex(java.lang.String connectionId, java.lang.String collection, java.lang.String indexType, java.lang.String params) throws org.apache.thrift.TException
+    {
+      vectorCreateIndex_args args = new vectorCreateIndex_args();
+      args.setConnectionId(connectionId);
+      args.setCollection(collection);
+      args.setIndexType(indexType);
+      args.setParams(params);
+      sendBase("vectorCreateIndex", args);
+    }
+
+    public void recv_vectorCreateIndex() throws DBearException, org.apache.thrift.TException
+    {
+      vectorCreateIndex_result result = new vectorCreateIndex_result();
+      receiveBase(result, "vectorCreateIndex");
+      if (result.error != null) {
+        throw result.error;
+      }
+      return;
+    }
+
+    @Override
+    public void vectorDropIndex(java.lang.String connectionId, java.lang.String collection) throws DBearException, org.apache.thrift.TException
+    {
+      send_vectorDropIndex(connectionId, collection);
+      recv_vectorDropIndex();
+    }
+
+    public void send_vectorDropIndex(java.lang.String connectionId, java.lang.String collection) throws org.apache.thrift.TException
+    {
+      vectorDropIndex_args args = new vectorDropIndex_args();
+      args.setConnectionId(connectionId);
+      args.setCollection(collection);
+      sendBase("vectorDropIndex", args);
+    }
+
+    public void recv_vectorDropIndex() throws DBearException, org.apache.thrift.TException
+    {
+      vectorDropIndex_result result = new vectorDropIndex_result();
+      receiveBase(result, "vectorDropIndex");
+      if (result.error != null) {
+        throw result.error;
+      }
+      return;
+    }
+
+    @Override
     public void vectorInsert(VectorInsertRequest request) throws DBearException, org.apache.thrift.TException
     {
       send_vectorInsert(request);
@@ -1054,6 +1383,30 @@ public class NoSqlService {
     {
       vectorInsert_result result = new vectorInsert_result();
       receiveBase(result, "vectorInsert");
+      if (result.error != null) {
+        throw result.error;
+      }
+      return;
+    }
+
+    @Override
+    public void vectorUpsert(VectorInsertRequest request) throws DBearException, org.apache.thrift.TException
+    {
+      send_vectorUpsert(request);
+      recv_vectorUpsert();
+    }
+
+    public void send_vectorUpsert(VectorInsertRequest request) throws org.apache.thrift.TException
+    {
+      vectorUpsert_args args = new vectorUpsert_args();
+      args.setRequest(request);
+      sendBase("vectorUpsert", args);
+    }
+
+    public void recv_vectorUpsert() throws DBearException, org.apache.thrift.TException
+    {
+      vectorUpsert_result result = new vectorUpsert_result();
+      receiveBase(result, "vectorUpsert");
       if (result.error != null) {
         throw result.error;
       }
@@ -1088,6 +1441,33 @@ public class NoSqlService {
     }
 
     @Override
+    public VectorSearchResult vectorHybridSearch(VectorHybridSearchRequest request) throws DBearException, org.apache.thrift.TException
+    {
+      send_vectorHybridSearch(request);
+      return recv_vectorHybridSearch();
+    }
+
+    public void send_vectorHybridSearch(VectorHybridSearchRequest request) throws org.apache.thrift.TException
+    {
+      vectorHybridSearch_args args = new vectorHybridSearch_args();
+      args.setRequest(request);
+      sendBase("vectorHybridSearch", args);
+    }
+
+    public VectorSearchResult recv_vectorHybridSearch() throws DBearException, org.apache.thrift.TException
+    {
+      vectorHybridSearch_result result = new vectorHybridSearch_result();
+      receiveBase(result, "vectorHybridSearch");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      if (result.error != null) {
+        throw result.error;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "vectorHybridSearch failed: unknown result");
+    }
+
+    @Override
     public void vectorDelete(java.lang.String connectionId, java.lang.String collection, java.util.List<java.lang.String> ids) throws DBearException, org.apache.thrift.TException
     {
       send_vectorDelete(connectionId, collection, ids);
@@ -1111,6 +1491,33 @@ public class NoSqlService {
         throw result.error;
       }
       return;
+    }
+
+    @Override
+    public java.lang.String documentAggregate(DocumentAggregateRequest request) throws DBearException, org.apache.thrift.TException
+    {
+      send_documentAggregate(request);
+      return recv_documentAggregate();
+    }
+
+    public void send_documentAggregate(DocumentAggregateRequest request) throws org.apache.thrift.TException
+    {
+      documentAggregate_args args = new documentAggregate_args();
+      args.setRequest(request);
+      sendBase("documentAggregate", args);
+    }
+
+    public java.lang.String recv_documentAggregate() throws DBearException, org.apache.thrift.TException
+    {
+      documentAggregate_result result = new documentAggregate_result();
+      receiveBase(result, "documentAggregate");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      if (result.error != null) {
+        throw result.error;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "documentAggregate failed: unknown result");
     }
 
   }
@@ -1989,6 +2396,41 @@ public class NoSqlService {
     }
 
     @Override
+    public void graphListPropertyKeys(java.lang.String connectionId, org.apache.thrift.async.AsyncMethodCallback<java.util.List<java.lang.String>> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      graphListPropertyKeys_call method_call = new graphListPropertyKeys_call(connectionId, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class graphListPropertyKeys_call extends org.apache.thrift.async.TAsyncMethodCall<java.util.List<java.lang.String>> {
+      private java.lang.String connectionId;
+      public graphListPropertyKeys_call(java.lang.String connectionId, org.apache.thrift.async.AsyncMethodCallback<java.util.List<java.lang.String>> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.connectionId = connectionId;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("graphListPropertyKeys", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        graphListPropertyKeys_args args = new graphListPropertyKeys_args();
+        args.setConnectionId(connectionId);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public java.util.List<java.lang.String> getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_graphListPropertyKeys();
+      }
+    }
+
+    @Override
     public void graphQuery(GraphQueryRequest request, org.apache.thrift.async.AsyncMethodCallback<GraphResult> resultHandler) throws org.apache.thrift.TException {
       checkReady();
       graphQuery_call method_call = new graphQuery_call(request, resultHandler, this, ___protocolFactory, ___transport);
@@ -2112,6 +2554,164 @@ public class NoSqlService {
     }
 
     @Override
+    public void graphGetNode(java.lang.String connectionId, java.lang.String nodeId, org.apache.thrift.async.AsyncMethodCallback<GraphNode> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      graphGetNode_call method_call = new graphGetNode_call(connectionId, nodeId, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class graphGetNode_call extends org.apache.thrift.async.TAsyncMethodCall<GraphNode> {
+      private java.lang.String connectionId;
+      private java.lang.String nodeId;
+      public graphGetNode_call(java.lang.String connectionId, java.lang.String nodeId, org.apache.thrift.async.AsyncMethodCallback<GraphNode> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.connectionId = connectionId;
+        this.nodeId = nodeId;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("graphGetNode", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        graphGetNode_args args = new graphGetNode_args();
+        args.setConnectionId(connectionId);
+        args.setNodeId(nodeId);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public GraphNode getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_graphGetNode();
+      }
+    }
+
+    @Override
+    public void graphGetRelationship(java.lang.String connectionId, java.lang.String relationshipId, org.apache.thrift.async.AsyncMethodCallback<GraphRelationship> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      graphGetRelationship_call method_call = new graphGetRelationship_call(connectionId, relationshipId, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class graphGetRelationship_call extends org.apache.thrift.async.TAsyncMethodCall<GraphRelationship> {
+      private java.lang.String connectionId;
+      private java.lang.String relationshipId;
+      public graphGetRelationship_call(java.lang.String connectionId, java.lang.String relationshipId, org.apache.thrift.async.AsyncMethodCallback<GraphRelationship> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.connectionId = connectionId;
+        this.relationshipId = relationshipId;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("graphGetRelationship", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        graphGetRelationship_args args = new graphGetRelationship_args();
+        args.setConnectionId(connectionId);
+        args.setRelationshipId(relationshipId);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public GraphRelationship getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_graphGetRelationship();
+      }
+    }
+
+    @Override
+    public void graphUpdateNode(java.lang.String connectionId, java.lang.String nodeId, java.lang.String properties, org.apache.thrift.async.AsyncMethodCallback<GraphNode> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      graphUpdateNode_call method_call = new graphUpdateNode_call(connectionId, nodeId, properties, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class graphUpdateNode_call extends org.apache.thrift.async.TAsyncMethodCall<GraphNode> {
+      private java.lang.String connectionId;
+      private java.lang.String nodeId;
+      private java.lang.String properties;
+      public graphUpdateNode_call(java.lang.String connectionId, java.lang.String nodeId, java.lang.String properties, org.apache.thrift.async.AsyncMethodCallback<GraphNode> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.connectionId = connectionId;
+        this.nodeId = nodeId;
+        this.properties = properties;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("graphUpdateNode", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        graphUpdateNode_args args = new graphUpdateNode_args();
+        args.setConnectionId(connectionId);
+        args.setNodeId(nodeId);
+        args.setProperties(properties);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public GraphNode getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_graphUpdateNode();
+      }
+    }
+
+    @Override
+    public void graphUpdateRelationship(java.lang.String connectionId, java.lang.String relationshipId, java.lang.String properties, org.apache.thrift.async.AsyncMethodCallback<GraphRelationship> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      graphUpdateRelationship_call method_call = new graphUpdateRelationship_call(connectionId, relationshipId, properties, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class graphUpdateRelationship_call extends org.apache.thrift.async.TAsyncMethodCall<GraphRelationship> {
+      private java.lang.String connectionId;
+      private java.lang.String relationshipId;
+      private java.lang.String properties;
+      public graphUpdateRelationship_call(java.lang.String connectionId, java.lang.String relationshipId, java.lang.String properties, org.apache.thrift.async.AsyncMethodCallback<GraphRelationship> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.connectionId = connectionId;
+        this.relationshipId = relationshipId;
+        this.properties = properties;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("graphUpdateRelationship", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        graphUpdateRelationship_args args = new graphUpdateRelationship_args();
+        args.setConnectionId(connectionId);
+        args.setRelationshipId(relationshipId);
+        args.setProperties(properties);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public GraphRelationship getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_graphUpdateRelationship();
+      }
+    }
+
+    @Override
     public void graphDeleteNode(java.lang.String connectionId, java.lang.String nodeId, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException {
       checkReady();
       graphDeleteNode_call method_call = new graphDeleteNode_call(connectionId, nodeId, resultHandler, this, ___protocolFactory, ___transport);
@@ -2190,6 +2790,82 @@ public class NoSqlService {
     }
 
     @Override
+    public void graphCountNodes(java.lang.String connectionId, java.lang.String label, org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      graphCountNodes_call method_call = new graphCountNodes_call(connectionId, label, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class graphCountNodes_call extends org.apache.thrift.async.TAsyncMethodCall<java.lang.Long> {
+      private java.lang.String connectionId;
+      private java.lang.String label;
+      public graphCountNodes_call(java.lang.String connectionId, java.lang.String label, org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.connectionId = connectionId;
+        this.label = label;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("graphCountNodes", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        graphCountNodes_args args = new graphCountNodes_args();
+        args.setConnectionId(connectionId);
+        args.setLabel(label);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public java.lang.Long getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_graphCountNodes();
+      }
+    }
+
+    @Override
+    public void graphCountRelationships(java.lang.String connectionId, java.lang.String type, org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      graphCountRelationships_call method_call = new graphCountRelationships_call(connectionId, type, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class graphCountRelationships_call extends org.apache.thrift.async.TAsyncMethodCall<java.lang.Long> {
+      private java.lang.String connectionId;
+      private java.lang.String type;
+      public graphCountRelationships_call(java.lang.String connectionId, java.lang.String type, org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.connectionId = connectionId;
+        this.type = type;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("graphCountRelationships", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        graphCountRelationships_args args = new graphCountRelationships_args();
+        args.setConnectionId(connectionId);
+        args.setType(type);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public java.lang.Long getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_graphCountRelationships();
+      }
+    }
+
+    @Override
     public void vectorListCollections(java.lang.String connectionId, org.apache.thrift.async.AsyncMethodCallback<java.util.List<VectorCollectionInfo>> resultHandler) throws org.apache.thrift.TException {
       checkReady();
       vectorListCollections_call method_call = new vectorListCollections_call(connectionId, resultHandler, this, ___protocolFactory, ___transport);
@@ -2221,6 +2897,44 @@ public class NoSqlService {
         org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
         org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
         return (new Client(prot)).recv_vectorListCollections();
+      }
+    }
+
+    @Override
+    public void vectorGetCollectionInfo(java.lang.String connectionId, java.lang.String name, org.apache.thrift.async.AsyncMethodCallback<VectorCollectionInfo> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      vectorGetCollectionInfo_call method_call = new vectorGetCollectionInfo_call(connectionId, name, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class vectorGetCollectionInfo_call extends org.apache.thrift.async.TAsyncMethodCall<VectorCollectionInfo> {
+      private java.lang.String connectionId;
+      private java.lang.String name;
+      public vectorGetCollectionInfo_call(java.lang.String connectionId, java.lang.String name, org.apache.thrift.async.AsyncMethodCallback<VectorCollectionInfo> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.connectionId = connectionId;
+        this.name = name;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("vectorGetCollectionInfo", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        vectorGetCollectionInfo_args args = new vectorGetCollectionInfo_args();
+        args.setConnectionId(connectionId);
+        args.setName(name);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public VectorCollectionInfo getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_vectorGetCollectionInfo();
       }
     }
 
@@ -2309,6 +3023,90 @@ public class NoSqlService {
     }
 
     @Override
+    public void vectorCreateIndex(java.lang.String connectionId, java.lang.String collection, java.lang.String indexType, java.lang.String params, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      vectorCreateIndex_call method_call = new vectorCreateIndex_call(connectionId, collection, indexType, params, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class vectorCreateIndex_call extends org.apache.thrift.async.TAsyncMethodCall<Void> {
+      private java.lang.String connectionId;
+      private java.lang.String collection;
+      private java.lang.String indexType;
+      private java.lang.String params;
+      public vectorCreateIndex_call(java.lang.String connectionId, java.lang.String collection, java.lang.String indexType, java.lang.String params, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.connectionId = connectionId;
+        this.collection = collection;
+        this.indexType = indexType;
+        this.params = params;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("vectorCreateIndex", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        vectorCreateIndex_args args = new vectorCreateIndex_args();
+        args.setConnectionId(connectionId);
+        args.setCollection(collection);
+        args.setIndexType(indexType);
+        args.setParams(params);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public Void getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        (new Client(prot)).recv_vectorCreateIndex();
+        return null;
+      }
+    }
+
+    @Override
+    public void vectorDropIndex(java.lang.String connectionId, java.lang.String collection, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      vectorDropIndex_call method_call = new vectorDropIndex_call(connectionId, collection, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class vectorDropIndex_call extends org.apache.thrift.async.TAsyncMethodCall<Void> {
+      private java.lang.String connectionId;
+      private java.lang.String collection;
+      public vectorDropIndex_call(java.lang.String connectionId, java.lang.String collection, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.connectionId = connectionId;
+        this.collection = collection;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("vectorDropIndex", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        vectorDropIndex_args args = new vectorDropIndex_args();
+        args.setConnectionId(connectionId);
+        args.setCollection(collection);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public Void getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        (new Client(prot)).recv_vectorDropIndex();
+        return null;
+      }
+    }
+
+    @Override
     public void vectorInsert(VectorInsertRequest request, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException {
       checkReady();
       vectorInsert_call method_call = new vectorInsert_call(request, resultHandler, this, ___protocolFactory, ___transport);
@@ -2345,6 +3143,42 @@ public class NoSqlService {
     }
 
     @Override
+    public void vectorUpsert(VectorInsertRequest request, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      vectorUpsert_call method_call = new vectorUpsert_call(request, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class vectorUpsert_call extends org.apache.thrift.async.TAsyncMethodCall<Void> {
+      private VectorInsertRequest request;
+      public vectorUpsert_call(VectorInsertRequest request, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.request = request;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("vectorUpsert", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        vectorUpsert_args args = new vectorUpsert_args();
+        args.setRequest(request);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public Void getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        (new Client(prot)).recv_vectorUpsert();
+        return null;
+      }
+    }
+
+    @Override
     public void vectorSearch(VectorSearchRequest request, org.apache.thrift.async.AsyncMethodCallback<VectorSearchResult> resultHandler) throws org.apache.thrift.TException {
       checkReady();
       vectorSearch_call method_call = new vectorSearch_call(request, resultHandler, this, ___protocolFactory, ___transport);
@@ -2376,6 +3210,41 @@ public class NoSqlService {
         org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
         org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
         return (new Client(prot)).recv_vectorSearch();
+      }
+    }
+
+    @Override
+    public void vectorHybridSearch(VectorHybridSearchRequest request, org.apache.thrift.async.AsyncMethodCallback<VectorSearchResult> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      vectorHybridSearch_call method_call = new vectorHybridSearch_call(request, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class vectorHybridSearch_call extends org.apache.thrift.async.TAsyncMethodCall<VectorSearchResult> {
+      private VectorHybridSearchRequest request;
+      public vectorHybridSearch_call(VectorHybridSearchRequest request, org.apache.thrift.async.AsyncMethodCallback<VectorSearchResult> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.request = request;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("vectorHybridSearch", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        vectorHybridSearch_args args = new vectorHybridSearch_args();
+        args.setRequest(request);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public VectorSearchResult getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_vectorHybridSearch();
       }
     }
 
@@ -2421,6 +3290,41 @@ public class NoSqlService {
       }
     }
 
+    @Override
+    public void documentAggregate(DocumentAggregateRequest request, org.apache.thrift.async.AsyncMethodCallback<java.lang.String> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      documentAggregate_call method_call = new documentAggregate_call(request, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class documentAggregate_call extends org.apache.thrift.async.TAsyncMethodCall<java.lang.String> {
+      private DocumentAggregateRequest request;
+      public documentAggregate_call(DocumentAggregateRequest request, org.apache.thrift.async.AsyncMethodCallback<java.lang.String> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.request = request;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("documentAggregate", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        documentAggregate_args args = new documentAggregate_args();
+        args.setRequest(request);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public java.lang.String getResult() throws DBearException, org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_documentAggregate();
+      }
+    }
+
   }
 
   public static class Processor<I extends Iface> extends org.apache.thrift.TBaseProcessor<I> implements org.apache.thrift.TProcessor {
@@ -2458,17 +3362,30 @@ public class NoSqlService {
       processMap.put("kvType", new kvType());
       processMap.put("graphListLabels", new graphListLabels());
       processMap.put("graphListRelationshipTypes", new graphListRelationshipTypes());
+      processMap.put("graphListPropertyKeys", new graphListPropertyKeys());
       processMap.put("graphQuery", new graphQuery());
       processMap.put("graphCreateNode", new graphCreateNode());
       processMap.put("graphCreateRelationship", new graphCreateRelationship());
+      processMap.put("graphGetNode", new graphGetNode());
+      processMap.put("graphGetRelationship", new graphGetRelationship());
+      processMap.put("graphUpdateNode", new graphUpdateNode());
+      processMap.put("graphUpdateRelationship", new graphUpdateRelationship());
       processMap.put("graphDeleteNode", new graphDeleteNode());
       processMap.put("graphDeleteRelationship", new graphDeleteRelationship());
+      processMap.put("graphCountNodes", new graphCountNodes());
+      processMap.put("graphCountRelationships", new graphCountRelationships());
       processMap.put("vectorListCollections", new vectorListCollections());
+      processMap.put("vectorGetCollectionInfo", new vectorGetCollectionInfo());
       processMap.put("vectorCreateCollection", new vectorCreateCollection());
       processMap.put("vectorDropCollection", new vectorDropCollection());
+      processMap.put("vectorCreateIndex", new vectorCreateIndex());
+      processMap.put("vectorDropIndex", new vectorDropIndex());
       processMap.put("vectorInsert", new vectorInsert());
+      processMap.put("vectorUpsert", new vectorUpsert());
       processMap.put("vectorSearch", new vectorSearch());
+      processMap.put("vectorHybridSearch", new vectorHybridSearch());
       processMap.put("vectorDelete", new vectorDelete());
+      processMap.put("documentAggregate", new documentAggregate());
       return processMap;
     }
 
@@ -3363,6 +4280,43 @@ public class NoSqlService {
       }
     }
 
+    public static class graphListPropertyKeys<I extends Iface> extends org.apache.thrift.ProcessFunction<I, graphListPropertyKeys_args, graphListPropertyKeys_result> {
+      public graphListPropertyKeys() {
+        super("graphListPropertyKeys");
+      }
+
+      @Override
+      public graphListPropertyKeys_args getEmptyArgsInstance() {
+        return new graphListPropertyKeys_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public graphListPropertyKeys_result getEmptyResultInstance() {
+        return new graphListPropertyKeys_result();
+      }
+
+      @Override
+      public graphListPropertyKeys_result getResult(I iface, graphListPropertyKeys_args args) throws org.apache.thrift.TException {
+        graphListPropertyKeys_result result = getEmptyResultInstance();
+        try {
+          result.success = iface.graphListPropertyKeys(args.connectionId);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
     public static class graphQuery<I extends Iface> extends org.apache.thrift.ProcessFunction<I, graphQuery_args, graphQuery_result> {
       public graphQuery() {
         super("graphQuery");
@@ -3474,6 +4428,154 @@ public class NoSqlService {
       }
     }
 
+    public static class graphGetNode<I extends Iface> extends org.apache.thrift.ProcessFunction<I, graphGetNode_args, graphGetNode_result> {
+      public graphGetNode() {
+        super("graphGetNode");
+      }
+
+      @Override
+      public graphGetNode_args getEmptyArgsInstance() {
+        return new graphGetNode_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public graphGetNode_result getEmptyResultInstance() {
+        return new graphGetNode_result();
+      }
+
+      @Override
+      public graphGetNode_result getResult(I iface, graphGetNode_args args) throws org.apache.thrift.TException {
+        graphGetNode_result result = getEmptyResultInstance();
+        try {
+          result.success = iface.graphGetNode(args.connectionId, args.nodeId);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
+    public static class graphGetRelationship<I extends Iface> extends org.apache.thrift.ProcessFunction<I, graphGetRelationship_args, graphGetRelationship_result> {
+      public graphGetRelationship() {
+        super("graphGetRelationship");
+      }
+
+      @Override
+      public graphGetRelationship_args getEmptyArgsInstance() {
+        return new graphGetRelationship_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public graphGetRelationship_result getEmptyResultInstance() {
+        return new graphGetRelationship_result();
+      }
+
+      @Override
+      public graphGetRelationship_result getResult(I iface, graphGetRelationship_args args) throws org.apache.thrift.TException {
+        graphGetRelationship_result result = getEmptyResultInstance();
+        try {
+          result.success = iface.graphGetRelationship(args.connectionId, args.relationshipId);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
+    public static class graphUpdateNode<I extends Iface> extends org.apache.thrift.ProcessFunction<I, graphUpdateNode_args, graphUpdateNode_result> {
+      public graphUpdateNode() {
+        super("graphUpdateNode");
+      }
+
+      @Override
+      public graphUpdateNode_args getEmptyArgsInstance() {
+        return new graphUpdateNode_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public graphUpdateNode_result getEmptyResultInstance() {
+        return new graphUpdateNode_result();
+      }
+
+      @Override
+      public graphUpdateNode_result getResult(I iface, graphUpdateNode_args args) throws org.apache.thrift.TException {
+        graphUpdateNode_result result = getEmptyResultInstance();
+        try {
+          result.success = iface.graphUpdateNode(args.connectionId, args.nodeId, args.properties);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
+    public static class graphUpdateRelationship<I extends Iface> extends org.apache.thrift.ProcessFunction<I, graphUpdateRelationship_args, graphUpdateRelationship_result> {
+      public graphUpdateRelationship() {
+        super("graphUpdateRelationship");
+      }
+
+      @Override
+      public graphUpdateRelationship_args getEmptyArgsInstance() {
+        return new graphUpdateRelationship_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public graphUpdateRelationship_result getEmptyResultInstance() {
+        return new graphUpdateRelationship_result();
+      }
+
+      @Override
+      public graphUpdateRelationship_result getResult(I iface, graphUpdateRelationship_args args) throws org.apache.thrift.TException {
+        graphUpdateRelationship_result result = getEmptyResultInstance();
+        try {
+          result.success = iface.graphUpdateRelationship(args.connectionId, args.relationshipId, args.properties);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
     public static class graphDeleteNode<I extends Iface> extends org.apache.thrift.ProcessFunction<I, graphDeleteNode_args, graphDeleteNode_result> {
       public graphDeleteNode() {
         super("graphDeleteNode");
@@ -3548,6 +4650,82 @@ public class NoSqlService {
       }
     }
 
+    public static class graphCountNodes<I extends Iface> extends org.apache.thrift.ProcessFunction<I, graphCountNodes_args, graphCountNodes_result> {
+      public graphCountNodes() {
+        super("graphCountNodes");
+      }
+
+      @Override
+      public graphCountNodes_args getEmptyArgsInstance() {
+        return new graphCountNodes_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public graphCountNodes_result getEmptyResultInstance() {
+        return new graphCountNodes_result();
+      }
+
+      @Override
+      public graphCountNodes_result getResult(I iface, graphCountNodes_args args) throws org.apache.thrift.TException {
+        graphCountNodes_result result = getEmptyResultInstance();
+        try {
+          result.success = iface.graphCountNodes(args.connectionId, args.label);
+          result.setSuccessIsSet(true);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
+    public static class graphCountRelationships<I extends Iface> extends org.apache.thrift.ProcessFunction<I, graphCountRelationships_args, graphCountRelationships_result> {
+      public graphCountRelationships() {
+        super("graphCountRelationships");
+      }
+
+      @Override
+      public graphCountRelationships_args getEmptyArgsInstance() {
+        return new graphCountRelationships_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public graphCountRelationships_result getEmptyResultInstance() {
+        return new graphCountRelationships_result();
+      }
+
+      @Override
+      public graphCountRelationships_result getResult(I iface, graphCountRelationships_args args) throws org.apache.thrift.TException {
+        graphCountRelationships_result result = getEmptyResultInstance();
+        try {
+          result.success = iface.graphCountRelationships(args.connectionId, args.type);
+          result.setSuccessIsSet(true);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
     public static class vectorListCollections<I extends Iface> extends org.apache.thrift.ProcessFunction<I, vectorListCollections_args, vectorListCollections_result> {
       public vectorListCollections() {
         super("vectorListCollections");
@@ -3578,6 +4756,43 @@ public class NoSqlService {
         vectorListCollections_result result = getEmptyResultInstance();
         try {
           result.success = iface.vectorListCollections(args.connectionId);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
+    public static class vectorGetCollectionInfo<I extends Iface> extends org.apache.thrift.ProcessFunction<I, vectorGetCollectionInfo_args, vectorGetCollectionInfo_result> {
+      public vectorGetCollectionInfo() {
+        super("vectorGetCollectionInfo");
+      }
+
+      @Override
+      public vectorGetCollectionInfo_args getEmptyArgsInstance() {
+        return new vectorGetCollectionInfo_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public vectorGetCollectionInfo_result getEmptyResultInstance() {
+        return new vectorGetCollectionInfo_result();
+      }
+
+      @Override
+      public vectorGetCollectionInfo_result getResult(I iface, vectorGetCollectionInfo_args args) throws org.apache.thrift.TException {
+        vectorGetCollectionInfo_result result = getEmptyResultInstance();
+        try {
+          result.success = iface.vectorGetCollectionInfo(args.connectionId, args.name);
         } catch (DBearException error) {
           result.error = error;
         }
@@ -3659,6 +4874,80 @@ public class NoSqlService {
       }
     }
 
+    public static class vectorCreateIndex<I extends Iface> extends org.apache.thrift.ProcessFunction<I, vectorCreateIndex_args, vectorCreateIndex_result> {
+      public vectorCreateIndex() {
+        super("vectorCreateIndex");
+      }
+
+      @Override
+      public vectorCreateIndex_args getEmptyArgsInstance() {
+        return new vectorCreateIndex_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public vectorCreateIndex_result getEmptyResultInstance() {
+        return new vectorCreateIndex_result();
+      }
+
+      @Override
+      public vectorCreateIndex_result getResult(I iface, vectorCreateIndex_args args) throws org.apache.thrift.TException {
+        vectorCreateIndex_result result = getEmptyResultInstance();
+        try {
+          iface.vectorCreateIndex(args.connectionId, args.collection, args.indexType, args.params);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
+    public static class vectorDropIndex<I extends Iface> extends org.apache.thrift.ProcessFunction<I, vectorDropIndex_args, vectorDropIndex_result> {
+      public vectorDropIndex() {
+        super("vectorDropIndex");
+      }
+
+      @Override
+      public vectorDropIndex_args getEmptyArgsInstance() {
+        return new vectorDropIndex_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public vectorDropIndex_result getEmptyResultInstance() {
+        return new vectorDropIndex_result();
+      }
+
+      @Override
+      public vectorDropIndex_result getResult(I iface, vectorDropIndex_args args) throws org.apache.thrift.TException {
+        vectorDropIndex_result result = getEmptyResultInstance();
+        try {
+          iface.vectorDropIndex(args.connectionId, args.collection);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
     public static class vectorInsert<I extends Iface> extends org.apache.thrift.ProcessFunction<I, vectorInsert_args, vectorInsert_result> {
       public vectorInsert() {
         super("vectorInsert");
@@ -3689,6 +4978,43 @@ public class NoSqlService {
         vectorInsert_result result = getEmptyResultInstance();
         try {
           iface.vectorInsert(args.request);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
+    public static class vectorUpsert<I extends Iface> extends org.apache.thrift.ProcessFunction<I, vectorUpsert_args, vectorUpsert_result> {
+      public vectorUpsert() {
+        super("vectorUpsert");
+      }
+
+      @Override
+      public vectorUpsert_args getEmptyArgsInstance() {
+        return new vectorUpsert_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public vectorUpsert_result getEmptyResultInstance() {
+        return new vectorUpsert_result();
+      }
+
+      @Override
+      public vectorUpsert_result getResult(I iface, vectorUpsert_args args) throws org.apache.thrift.TException {
+        vectorUpsert_result result = getEmptyResultInstance();
+        try {
+          iface.vectorUpsert(args.request);
         } catch (DBearException error) {
           result.error = error;
         }
@@ -3733,6 +5059,43 @@ public class NoSqlService {
       }
     }
 
+    public static class vectorHybridSearch<I extends Iface> extends org.apache.thrift.ProcessFunction<I, vectorHybridSearch_args, vectorHybridSearch_result> {
+      public vectorHybridSearch() {
+        super("vectorHybridSearch");
+      }
+
+      @Override
+      public vectorHybridSearch_args getEmptyArgsInstance() {
+        return new vectorHybridSearch_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public vectorHybridSearch_result getEmptyResultInstance() {
+        return new vectorHybridSearch_result();
+      }
+
+      @Override
+      public vectorHybridSearch_result getResult(I iface, vectorHybridSearch_args args) throws org.apache.thrift.TException {
+        vectorHybridSearch_result result = getEmptyResultInstance();
+        try {
+          result.success = iface.vectorHybridSearch(args.request);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
     public static class vectorDelete<I extends Iface> extends org.apache.thrift.ProcessFunction<I, vectorDelete_args, vectorDelete_result> {
       public vectorDelete() {
         super("vectorDelete");
@@ -3763,6 +5126,43 @@ public class NoSqlService {
         vectorDelete_result result = getEmptyResultInstance();
         try {
           iface.vectorDelete(args.connectionId, args.collection, args.ids);
+        } catch (DBearException error) {
+          result.error = error;
+        }
+        return result;
+      }
+    }
+
+    public static class documentAggregate<I extends Iface> extends org.apache.thrift.ProcessFunction<I, documentAggregate_args, documentAggregate_result> {
+      public documentAggregate() {
+        super("documentAggregate");
+      }
+
+      @Override
+      public documentAggregate_args getEmptyArgsInstance() {
+        return new documentAggregate_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public documentAggregate_result getEmptyResultInstance() {
+        return new documentAggregate_result();
+      }
+
+      @Override
+      public documentAggregate_result getResult(I iface, documentAggregate_args args) throws org.apache.thrift.TException {
+        documentAggregate_result result = getEmptyResultInstance();
+        try {
+          result.success = iface.documentAggregate(args.request);
         } catch (DBearException error) {
           result.error = error;
         }
@@ -3807,17 +5207,30 @@ public class NoSqlService {
       processMap.put("kvType", new kvType());
       processMap.put("graphListLabels", new graphListLabels());
       processMap.put("graphListRelationshipTypes", new graphListRelationshipTypes());
+      processMap.put("graphListPropertyKeys", new graphListPropertyKeys());
       processMap.put("graphQuery", new graphQuery());
       processMap.put("graphCreateNode", new graphCreateNode());
       processMap.put("graphCreateRelationship", new graphCreateRelationship());
+      processMap.put("graphGetNode", new graphGetNode());
+      processMap.put("graphGetRelationship", new graphGetRelationship());
+      processMap.put("graphUpdateNode", new graphUpdateNode());
+      processMap.put("graphUpdateRelationship", new graphUpdateRelationship());
       processMap.put("graphDeleteNode", new graphDeleteNode());
       processMap.put("graphDeleteRelationship", new graphDeleteRelationship());
+      processMap.put("graphCountNodes", new graphCountNodes());
+      processMap.put("graphCountRelationships", new graphCountRelationships());
       processMap.put("vectorListCollections", new vectorListCollections());
+      processMap.put("vectorGetCollectionInfo", new vectorGetCollectionInfo());
       processMap.put("vectorCreateCollection", new vectorCreateCollection());
       processMap.put("vectorDropCollection", new vectorDropCollection());
+      processMap.put("vectorCreateIndex", new vectorCreateIndex());
+      processMap.put("vectorDropIndex", new vectorDropIndex());
       processMap.put("vectorInsert", new vectorInsert());
+      processMap.put("vectorUpsert", new vectorUpsert());
       processMap.put("vectorSearch", new vectorSearch());
+      processMap.put("vectorHybridSearch", new vectorHybridSearch());
       processMap.put("vectorDelete", new vectorDelete());
+      processMap.put("documentAggregate", new documentAggregate());
       return processMap;
     }
 
@@ -5644,6 +7057,82 @@ public class NoSqlService {
       }
     }
 
+    public static class graphListPropertyKeys<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, graphListPropertyKeys_args, java.util.List<java.lang.String>, graphListPropertyKeys_result> {
+      public graphListPropertyKeys() {
+        super("graphListPropertyKeys");
+      }
+
+      @Override
+      public graphListPropertyKeys_result getEmptyResultInstance() {
+        return new graphListPropertyKeys_result();
+      }
+
+      @Override
+      public graphListPropertyKeys_args getEmptyArgsInstance() {
+        return new graphListPropertyKeys_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<java.util.List<java.lang.String>> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<java.util.List<java.lang.String>>() { 
+          @Override
+          public void onComplete(java.util.List<java.lang.String> o) {
+            graphListPropertyKeys_result result = new graphListPropertyKeys_result();
+            result.success = o;
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            graphListPropertyKeys_result result = new graphListPropertyKeys_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, graphListPropertyKeys_args args, org.apache.thrift.async.AsyncMethodCallback<java.util.List<java.lang.String>> resultHandler) throws org.apache.thrift.TException {
+        iface.graphListPropertyKeys(args.connectionId,resultHandler);
+      }
+    }
+
     public static class graphQuery<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, graphQuery_args, GraphResult, graphQuery_result> {
       public graphQuery() {
         super("graphQuery");
@@ -5872,6 +7361,310 @@ public class NoSqlService {
       }
     }
 
+    public static class graphGetNode<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, graphGetNode_args, GraphNode, graphGetNode_result> {
+      public graphGetNode() {
+        super("graphGetNode");
+      }
+
+      @Override
+      public graphGetNode_result getEmptyResultInstance() {
+        return new graphGetNode_result();
+      }
+
+      @Override
+      public graphGetNode_args getEmptyArgsInstance() {
+        return new graphGetNode_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<GraphNode> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<GraphNode>() { 
+          @Override
+          public void onComplete(GraphNode o) {
+            graphGetNode_result result = new graphGetNode_result();
+            result.success = o;
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            graphGetNode_result result = new graphGetNode_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, graphGetNode_args args, org.apache.thrift.async.AsyncMethodCallback<GraphNode> resultHandler) throws org.apache.thrift.TException {
+        iface.graphGetNode(args.connectionId, args.nodeId,resultHandler);
+      }
+    }
+
+    public static class graphGetRelationship<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, graphGetRelationship_args, GraphRelationship, graphGetRelationship_result> {
+      public graphGetRelationship() {
+        super("graphGetRelationship");
+      }
+
+      @Override
+      public graphGetRelationship_result getEmptyResultInstance() {
+        return new graphGetRelationship_result();
+      }
+
+      @Override
+      public graphGetRelationship_args getEmptyArgsInstance() {
+        return new graphGetRelationship_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<GraphRelationship> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<GraphRelationship>() { 
+          @Override
+          public void onComplete(GraphRelationship o) {
+            graphGetRelationship_result result = new graphGetRelationship_result();
+            result.success = o;
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            graphGetRelationship_result result = new graphGetRelationship_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, graphGetRelationship_args args, org.apache.thrift.async.AsyncMethodCallback<GraphRelationship> resultHandler) throws org.apache.thrift.TException {
+        iface.graphGetRelationship(args.connectionId, args.relationshipId,resultHandler);
+      }
+    }
+
+    public static class graphUpdateNode<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, graphUpdateNode_args, GraphNode, graphUpdateNode_result> {
+      public graphUpdateNode() {
+        super("graphUpdateNode");
+      }
+
+      @Override
+      public graphUpdateNode_result getEmptyResultInstance() {
+        return new graphUpdateNode_result();
+      }
+
+      @Override
+      public graphUpdateNode_args getEmptyArgsInstance() {
+        return new graphUpdateNode_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<GraphNode> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<GraphNode>() { 
+          @Override
+          public void onComplete(GraphNode o) {
+            graphUpdateNode_result result = new graphUpdateNode_result();
+            result.success = o;
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            graphUpdateNode_result result = new graphUpdateNode_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, graphUpdateNode_args args, org.apache.thrift.async.AsyncMethodCallback<GraphNode> resultHandler) throws org.apache.thrift.TException {
+        iface.graphUpdateNode(args.connectionId, args.nodeId, args.properties,resultHandler);
+      }
+    }
+
+    public static class graphUpdateRelationship<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, graphUpdateRelationship_args, GraphRelationship, graphUpdateRelationship_result> {
+      public graphUpdateRelationship() {
+        super("graphUpdateRelationship");
+      }
+
+      @Override
+      public graphUpdateRelationship_result getEmptyResultInstance() {
+        return new graphUpdateRelationship_result();
+      }
+
+      @Override
+      public graphUpdateRelationship_args getEmptyArgsInstance() {
+        return new graphUpdateRelationship_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<GraphRelationship> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<GraphRelationship>() { 
+          @Override
+          public void onComplete(GraphRelationship o) {
+            graphUpdateRelationship_result result = new graphUpdateRelationship_result();
+            result.success = o;
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            graphUpdateRelationship_result result = new graphUpdateRelationship_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, graphUpdateRelationship_args args, org.apache.thrift.async.AsyncMethodCallback<GraphRelationship> resultHandler) throws org.apache.thrift.TException {
+        iface.graphUpdateRelationship(args.connectionId, args.relationshipId, args.properties,resultHandler);
+      }
+    }
+
     public static class graphDeleteNode<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, graphDeleteNode_args, Void, graphDeleteNode_result> {
       public graphDeleteNode() {
         super("graphDeleteNode");
@@ -6022,6 +7815,160 @@ public class NoSqlService {
       }
     }
 
+    public static class graphCountNodes<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, graphCountNodes_args, java.lang.Long, graphCountNodes_result> {
+      public graphCountNodes() {
+        super("graphCountNodes");
+      }
+
+      @Override
+      public graphCountNodes_result getEmptyResultInstance() {
+        return new graphCountNodes_result();
+      }
+
+      @Override
+      public graphCountNodes_args getEmptyArgsInstance() {
+        return new graphCountNodes_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<java.lang.Long>() { 
+          @Override
+          public void onComplete(java.lang.Long o) {
+            graphCountNodes_result result = new graphCountNodes_result();
+            result.success = o;
+            result.setSuccessIsSet(true);
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            graphCountNodes_result result = new graphCountNodes_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, graphCountNodes_args args, org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> resultHandler) throws org.apache.thrift.TException {
+        iface.graphCountNodes(args.connectionId, args.label,resultHandler);
+      }
+    }
+
+    public static class graphCountRelationships<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, graphCountRelationships_args, java.lang.Long, graphCountRelationships_result> {
+      public graphCountRelationships() {
+        super("graphCountRelationships");
+      }
+
+      @Override
+      public graphCountRelationships_result getEmptyResultInstance() {
+        return new graphCountRelationships_result();
+      }
+
+      @Override
+      public graphCountRelationships_args getEmptyArgsInstance() {
+        return new graphCountRelationships_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<java.lang.Long>() { 
+          @Override
+          public void onComplete(java.lang.Long o) {
+            graphCountRelationships_result result = new graphCountRelationships_result();
+            result.success = o;
+            result.setSuccessIsSet(true);
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            graphCountRelationships_result result = new graphCountRelationships_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, graphCountRelationships_args args, org.apache.thrift.async.AsyncMethodCallback<java.lang.Long> resultHandler) throws org.apache.thrift.TException {
+        iface.graphCountRelationships(args.connectionId, args.type,resultHandler);
+      }
+    }
+
     public static class vectorListCollections<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, vectorListCollections_args, java.util.List<VectorCollectionInfo>, vectorListCollections_result> {
       public vectorListCollections() {
         super("vectorListCollections");
@@ -6095,6 +8042,82 @@ public class NoSqlService {
       @Override
       public void start(I iface, vectorListCollections_args args, org.apache.thrift.async.AsyncMethodCallback<java.util.List<VectorCollectionInfo>> resultHandler) throws org.apache.thrift.TException {
         iface.vectorListCollections(args.connectionId,resultHandler);
+      }
+    }
+
+    public static class vectorGetCollectionInfo<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, vectorGetCollectionInfo_args, VectorCollectionInfo, vectorGetCollectionInfo_result> {
+      public vectorGetCollectionInfo() {
+        super("vectorGetCollectionInfo");
+      }
+
+      @Override
+      public vectorGetCollectionInfo_result getEmptyResultInstance() {
+        return new vectorGetCollectionInfo_result();
+      }
+
+      @Override
+      public vectorGetCollectionInfo_args getEmptyArgsInstance() {
+        return new vectorGetCollectionInfo_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<VectorCollectionInfo> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<VectorCollectionInfo>() { 
+          @Override
+          public void onComplete(VectorCollectionInfo o) {
+            vectorGetCollectionInfo_result result = new vectorGetCollectionInfo_result();
+            result.success = o;
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            vectorGetCollectionInfo_result result = new vectorGetCollectionInfo_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, vectorGetCollectionInfo_args args, org.apache.thrift.async.AsyncMethodCallback<VectorCollectionInfo> resultHandler) throws org.apache.thrift.TException {
+        iface.vectorGetCollectionInfo(args.connectionId, args.name,resultHandler);
       }
     }
 
@@ -6248,6 +8271,156 @@ public class NoSqlService {
       }
     }
 
+    public static class vectorCreateIndex<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, vectorCreateIndex_args, Void, vectorCreateIndex_result> {
+      public vectorCreateIndex() {
+        super("vectorCreateIndex");
+      }
+
+      @Override
+      public vectorCreateIndex_result getEmptyResultInstance() {
+        return new vectorCreateIndex_result();
+      }
+
+      @Override
+      public vectorCreateIndex_args getEmptyArgsInstance() {
+        return new vectorCreateIndex_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<Void> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<Void>() { 
+          @Override
+          public void onComplete(Void o) {
+            vectorCreateIndex_result result = new vectorCreateIndex_result();
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            vectorCreateIndex_result result = new vectorCreateIndex_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, vectorCreateIndex_args args, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException {
+        iface.vectorCreateIndex(args.connectionId, args.collection, args.indexType, args.params,resultHandler);
+      }
+    }
+
+    public static class vectorDropIndex<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, vectorDropIndex_args, Void, vectorDropIndex_result> {
+      public vectorDropIndex() {
+        super("vectorDropIndex");
+      }
+
+      @Override
+      public vectorDropIndex_result getEmptyResultInstance() {
+        return new vectorDropIndex_result();
+      }
+
+      @Override
+      public vectorDropIndex_args getEmptyArgsInstance() {
+        return new vectorDropIndex_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<Void> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<Void>() { 
+          @Override
+          public void onComplete(Void o) {
+            vectorDropIndex_result result = new vectorDropIndex_result();
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            vectorDropIndex_result result = new vectorDropIndex_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, vectorDropIndex_args args, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException {
+        iface.vectorDropIndex(args.connectionId, args.collection,resultHandler);
+      }
+    }
+
     public static class vectorInsert<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, vectorInsert_args, Void, vectorInsert_result> {
       public vectorInsert() {
         super("vectorInsert");
@@ -6320,6 +8493,81 @@ public class NoSqlService {
       @Override
       public void start(I iface, vectorInsert_args args, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException {
         iface.vectorInsert(args.request,resultHandler);
+      }
+    }
+
+    public static class vectorUpsert<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, vectorUpsert_args, Void, vectorUpsert_result> {
+      public vectorUpsert() {
+        super("vectorUpsert");
+      }
+
+      @Override
+      public vectorUpsert_result getEmptyResultInstance() {
+        return new vectorUpsert_result();
+      }
+
+      @Override
+      public vectorUpsert_args getEmptyArgsInstance() {
+        return new vectorUpsert_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<Void> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<Void>() { 
+          @Override
+          public void onComplete(Void o) {
+            vectorUpsert_result result = new vectorUpsert_result();
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            vectorUpsert_result result = new vectorUpsert_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, vectorUpsert_args args, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException {
+        iface.vectorUpsert(args.request,resultHandler);
       }
     }
 
@@ -6399,6 +8647,82 @@ public class NoSqlService {
       }
     }
 
+    public static class vectorHybridSearch<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, vectorHybridSearch_args, VectorSearchResult, vectorHybridSearch_result> {
+      public vectorHybridSearch() {
+        super("vectorHybridSearch");
+      }
+
+      @Override
+      public vectorHybridSearch_result getEmptyResultInstance() {
+        return new vectorHybridSearch_result();
+      }
+
+      @Override
+      public vectorHybridSearch_args getEmptyArgsInstance() {
+        return new vectorHybridSearch_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<VectorSearchResult> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<VectorSearchResult>() { 
+          @Override
+          public void onComplete(VectorSearchResult o) {
+            vectorHybridSearch_result result = new vectorHybridSearch_result();
+            result.success = o;
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            vectorHybridSearch_result result = new vectorHybridSearch_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, vectorHybridSearch_args args, org.apache.thrift.async.AsyncMethodCallback<VectorSearchResult> resultHandler) throws org.apache.thrift.TException {
+        iface.vectorHybridSearch(args.request,resultHandler);
+      }
+    }
+
     public static class vectorDelete<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, vectorDelete_args, Void, vectorDelete_result> {
       public vectorDelete() {
         super("vectorDelete");
@@ -6471,6 +8795,82 @@ public class NoSqlService {
       @Override
       public void start(I iface, vectorDelete_args args, org.apache.thrift.async.AsyncMethodCallback<Void> resultHandler) throws org.apache.thrift.TException {
         iface.vectorDelete(args.connectionId, args.collection, args.ids,resultHandler);
+      }
+    }
+
+    public static class documentAggregate<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, documentAggregate_args, java.lang.String, documentAggregate_result> {
+      public documentAggregate() {
+        super("documentAggregate");
+      }
+
+      @Override
+      public documentAggregate_result getEmptyResultInstance() {
+        return new documentAggregate_result();
+      }
+
+      @Override
+      public documentAggregate_args getEmptyArgsInstance() {
+        return new documentAggregate_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<java.lang.String> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<java.lang.String>() { 
+          @Override
+          public void onComplete(java.lang.String o) {
+            documentAggregate_result result = new documentAggregate_result();
+            result.success = o;
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            documentAggregate_result result = new documentAggregate_result();
+            if (e instanceof DBearException) {
+              result.error = (DBearException) e;
+              result.setErrorIsSet(true);
+              msg = result;
+            } else if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, documentAggregate_args args, org.apache.thrift.async.AsyncMethodCallback<java.lang.String> resultHandler) throws org.apache.thrift.TException {
+        iface.documentAggregate(args.request,resultHandler);
       }
     }
 
@@ -9550,14 +11950,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list244 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<NoSqlDriverInfo>(_list244.size);
-                  @org.apache.thrift.annotation.Nullable NoSqlDriverInfo _elem245;
-                  for (int _i246 = 0; _i246 < _list244.size; ++_i246)
+                  org.apache.thrift.protocol.TList _list270 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<NoSqlDriverInfo>(_list270.size);
+                  @org.apache.thrift.annotation.Nullable NoSqlDriverInfo _elem271;
+                  for (int _i272 = 0; _i272 < _list270.size; ++_i272)
                   {
-                    _elem245 = new NoSqlDriverInfo();
-                    _elem245.read(iprot);
-                    struct.success.add(_elem245);
+                    _elem271 = new NoSqlDriverInfo();
+                    _elem271.read(iprot);
+                    struct.success.add(_elem271);
                   }
                   iprot.readListEnd();
                 }
@@ -9595,9 +11995,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (NoSqlDriverInfo _iter247 : struct.success)
+            for (NoSqlDriverInfo _iter273 : struct.success)
             {
-              _iter247.write(oprot);
+              _iter273.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -9637,9 +12037,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (NoSqlDriverInfo _iter248 : struct.success)
+            for (NoSqlDriverInfo _iter274 : struct.success)
             {
-              _iter248.write(oprot);
+              _iter274.write(oprot);
             }
           }
         }
@@ -9654,14 +12054,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list249 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<NoSqlDriverInfo>(_list249.size);
-            @org.apache.thrift.annotation.Nullable NoSqlDriverInfo _elem250;
-            for (int _i251 = 0; _i251 < _list249.size; ++_i251)
+            org.apache.thrift.protocol.TList _list275 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<NoSqlDriverInfo>(_list275.size);
+            @org.apache.thrift.annotation.Nullable NoSqlDriverInfo _elem276;
+            for (int _i277 = 0; _i277 < _list275.size; ++_i277)
             {
-              _elem250 = new NoSqlDriverInfo();
-              _elem250.read(iprot);
-              struct.success.add(_elem250);
+              _elem276 = new NoSqlDriverInfo();
+              _elem276.read(iprot);
+              struct.success.add(_elem276);
             }
           }
           struct.setSuccessIsSet(true);
@@ -14716,13 +17116,13 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list252 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<java.lang.String>(_list252.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem253;
-                  for (int _i254 = 0; _i254 < _list252.size; ++_i254)
+                  org.apache.thrift.protocol.TList _list278 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<java.lang.String>(_list278.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem279;
+                  for (int _i280 = 0; _i280 < _list278.size; ++_i280)
                   {
-                    _elem253 = iprot.readString();
-                    struct.success.add(_elem253);
+                    _elem279 = iprot.readString();
+                    struct.success.add(_elem279);
                   }
                   iprot.readListEnd();
                 }
@@ -14760,9 +17160,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter255 : struct.success)
+            for (java.lang.String _iter281 : struct.success)
             {
-              oprot.writeString(_iter255);
+              oprot.writeString(_iter281);
             }
             oprot.writeListEnd();
           }
@@ -14802,9 +17202,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter256 : struct.success)
+            for (java.lang.String _iter282 : struct.success)
             {
-              oprot.writeString(_iter256);
+              oprot.writeString(_iter282);
             }
           }
         }
@@ -14819,13 +17219,13 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list257 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.success = new java.util.ArrayList<java.lang.String>(_list257.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem258;
-            for (int _i259 = 0; _i259 < _list257.size; ++_i259)
+            org.apache.thrift.protocol.TList _list283 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.success = new java.util.ArrayList<java.lang.String>(_list283.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem284;
+            for (int _i285 = 0; _i285 < _list283.size; ++_i285)
             {
-              _elem258 = iprot.readString();
-              struct.success.add(_elem258);
+              _elem284 = iprot.readString();
+              struct.success.add(_elem284);
             }
           }
           struct.setSuccessIsSet(true);
@@ -15738,14 +18138,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list260 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<CollectionInfo>(_list260.size);
-                  @org.apache.thrift.annotation.Nullable CollectionInfo _elem261;
-                  for (int _i262 = 0; _i262 < _list260.size; ++_i262)
+                  org.apache.thrift.protocol.TList _list286 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<CollectionInfo>(_list286.size);
+                  @org.apache.thrift.annotation.Nullable CollectionInfo _elem287;
+                  for (int _i288 = 0; _i288 < _list286.size; ++_i288)
                   {
-                    _elem261 = new CollectionInfo();
-                    _elem261.read(iprot);
-                    struct.success.add(_elem261);
+                    _elem287 = new CollectionInfo();
+                    _elem287.read(iprot);
+                    struct.success.add(_elem287);
                   }
                   iprot.readListEnd();
                 }
@@ -15783,9 +18183,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (CollectionInfo _iter263 : struct.success)
+            for (CollectionInfo _iter289 : struct.success)
             {
-              _iter263.write(oprot);
+              _iter289.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -15825,9 +18225,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (CollectionInfo _iter264 : struct.success)
+            for (CollectionInfo _iter290 : struct.success)
             {
-              _iter264.write(oprot);
+              _iter290.write(oprot);
             }
           }
         }
@@ -15842,14 +18242,14 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list265 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<CollectionInfo>(_list265.size);
-            @org.apache.thrift.annotation.Nullable CollectionInfo _elem266;
-            for (int _i267 = 0; _i267 < _list265.size; ++_i267)
+            org.apache.thrift.protocol.TList _list291 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<CollectionInfo>(_list291.size);
+            @org.apache.thrift.annotation.Nullable CollectionInfo _elem292;
+            for (int _i293 = 0; _i293 < _list291.size; ++_i293)
             {
-              _elem266 = new CollectionInfo();
-              _elem266.read(iprot);
-              struct.success.add(_elem266);
+              _elem292 = new CollectionInfo();
+              _elem292.read(iprot);
+              struct.success.add(_elem292);
             }
           }
           struct.setSuccessIsSet(true);
@@ -26529,13 +28929,13 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list268 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<java.lang.String>(_list268.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem269;
-                  for (int _i270 = 0; _i270 < _list268.size; ++_i270)
+                  org.apache.thrift.protocol.TList _list294 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<java.lang.String>(_list294.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem295;
+                  for (int _i296 = 0; _i296 < _list294.size; ++_i296)
                   {
-                    _elem269 = iprot.readString();
-                    struct.success.add(_elem269);
+                    _elem295 = iprot.readString();
+                    struct.success.add(_elem295);
                   }
                   iprot.readListEnd();
                 }
@@ -26573,9 +28973,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter271 : struct.success)
+            for (java.lang.String _iter297 : struct.success)
             {
-              oprot.writeString(_iter271);
+              oprot.writeString(_iter297);
             }
             oprot.writeListEnd();
           }
@@ -26615,9 +29015,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter272 : struct.success)
+            for (java.lang.String _iter298 : struct.success)
             {
-              oprot.writeString(_iter272);
+              oprot.writeString(_iter298);
             }
           }
         }
@@ -26632,13 +29032,13 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list273 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.success = new java.util.ArrayList<java.lang.String>(_list273.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem274;
-            for (int _i275 = 0; _i275 < _list273.size; ++_i275)
+            org.apache.thrift.protocol.TList _list299 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.success = new java.util.ArrayList<java.lang.String>(_list299.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem300;
+            for (int _i301 = 0; _i301 < _list299.size; ++_i301)
             {
-              _elem274 = iprot.readString();
-              struct.success.add(_elem274);
+              _elem300 = iprot.readString();
+              struct.success.add(_elem300);
             }
           }
           struct.setSuccessIsSet(true);
@@ -27443,13 +29843,13 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list276 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<java.lang.String>(_list276.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem277;
-                  for (int _i278 = 0; _i278 < _list276.size; ++_i278)
+                  org.apache.thrift.protocol.TList _list302 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<java.lang.String>(_list302.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem303;
+                  for (int _i304 = 0; _i304 < _list302.size; ++_i304)
                   {
-                    _elem277 = iprot.readString();
-                    struct.success.add(_elem277);
+                    _elem303 = iprot.readString();
+                    struct.success.add(_elem303);
                   }
                   iprot.readListEnd();
                 }
@@ -27487,9 +29887,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter279 : struct.success)
+            for (java.lang.String _iter305 : struct.success)
             {
-              oprot.writeString(_iter279);
+              oprot.writeString(_iter305);
             }
             oprot.writeListEnd();
           }
@@ -27529,9 +29929,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter280 : struct.success)
+            for (java.lang.String _iter306 : struct.success)
             {
-              oprot.writeString(_iter280);
+              oprot.writeString(_iter306);
             }
           }
         }
@@ -27546,13 +29946,927 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list281 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.success = new java.util.ArrayList<java.lang.String>(_list281.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem282;
-            for (int _i283 = 0; _i283 < _list281.size; ++_i283)
+            org.apache.thrift.protocol.TList _list307 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.success = new java.util.ArrayList<java.lang.String>(_list307.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem308;
+            for (int _i309 = 0; _i309 < _list307.size; ++_i309)
             {
-              _elem282 = iprot.readString();
-              struct.success.add(_elem282);
+              _elem308 = iprot.readString();
+              struct.success.add(_elem308);
+            }
+          }
+          struct.setSuccessIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphListPropertyKeys_args implements org.apache.thrift.TBase<graphListPropertyKeys_args, graphListPropertyKeys_args._Fields>, java.io.Serializable, Cloneable, Comparable<graphListPropertyKeys_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphListPropertyKeys_args");
+
+    private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphListPropertyKeys_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphListPropertyKeys_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      CONNECTION_ID((short)1, "connectionId");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // CONNECTION_ID
+            return CONNECTION_ID;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphListPropertyKeys_args.class, metaDataMap);
+    }
+
+    public graphListPropertyKeys_args() {
+    }
+
+    public graphListPropertyKeys_args(
+      java.lang.String connectionId)
+    {
+      this();
+      this.connectionId = connectionId;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphListPropertyKeys_args(graphListPropertyKeys_args other) {
+      if (other.isSetConnectionId()) {
+        this.connectionId = other.connectionId;
+      }
+    }
+
+    @Override
+    public graphListPropertyKeys_args deepCopy() {
+      return new graphListPropertyKeys_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.connectionId = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getConnectionId() {
+      return this.connectionId;
+    }
+
+    public graphListPropertyKeys_args setConnectionId(@org.apache.thrift.annotation.Nullable java.lang.String connectionId) {
+      this.connectionId = connectionId;
+      return this;
+    }
+
+    public void unsetConnectionId() {
+      this.connectionId = null;
+    }
+
+    /** Returns true if field connectionId is set (has been assigned a value) and false otherwise */
+    public boolean isSetConnectionId() {
+      return this.connectionId != null;
+    }
+
+    public void setConnectionIdIsSet(boolean value) {
+      if (!value) {
+        this.connectionId = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case CONNECTION_ID:
+        if (value == null) {
+          unsetConnectionId();
+        } else {
+          setConnectionId((java.lang.String)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case CONNECTION_ID:
+        return getConnectionId();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case CONNECTION_ID:
+        return isSetConnectionId();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphListPropertyKeys_args)
+        return this.equals((graphListPropertyKeys_args)that);
+      return false;
+    }
+
+    public boolean equals(graphListPropertyKeys_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_connectionId = true && this.isSetConnectionId();
+      boolean that_present_connectionId = true && that.isSetConnectionId();
+      if (this_present_connectionId || that_present_connectionId) {
+        if (!(this_present_connectionId && that_present_connectionId))
+          return false;
+        if (!this.connectionId.equals(that.connectionId))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetConnectionId()) ? 131071 : 524287);
+      if (isSetConnectionId())
+        hashCode = hashCode * 8191 + connectionId.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphListPropertyKeys_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetConnectionId(), other.isSetConnectionId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetConnectionId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectionId, other.connectionId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphListPropertyKeys_args(");
+      boolean first = true;
+
+      sb.append("connectionId:");
+      if (this.connectionId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.connectionId);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphListPropertyKeys_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphListPropertyKeys_argsStandardScheme getScheme() {
+        return new graphListPropertyKeys_argsStandardScheme();
+      }
+    }
+
+    private static class graphListPropertyKeys_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphListPropertyKeys_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphListPropertyKeys_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // CONNECTION_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.connectionId = iprot.readString();
+                struct.setConnectionIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphListPropertyKeys_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.connectionId != null) {
+          oprot.writeFieldBegin(CONNECTION_ID_FIELD_DESC);
+          oprot.writeString(struct.connectionId);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphListPropertyKeys_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphListPropertyKeys_argsTupleScheme getScheme() {
+        return new graphListPropertyKeys_argsTupleScheme();
+      }
+    }
+
+    private static class graphListPropertyKeys_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphListPropertyKeys_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphListPropertyKeys_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetConnectionId()) {
+          optionals.set(0);
+        }
+        oprot.writeBitSet(optionals, 1);
+        if (struct.isSetConnectionId()) {
+          oprot.writeString(struct.connectionId);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphListPropertyKeys_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(1);
+        if (incoming.get(0)) {
+          struct.connectionId = iprot.readString();
+          struct.setConnectionIdIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphListPropertyKeys_result implements org.apache.thrift.TBase<graphListPropertyKeys_result, graphListPropertyKeys_result._Fields>, java.io.Serializable, Cloneable, Comparable<graphListPropertyKeys_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphListPropertyKeys_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.LIST, (short)0);
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphListPropertyKeys_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphListPropertyKeys_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> success; // required
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success"),
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.ListMetaData(org.apache.thrift.protocol.TType.LIST, 
+              new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING))));
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphListPropertyKeys_result.class, metaDataMap);
+    }
+
+    public graphListPropertyKeys_result() {
+    }
+
+    public graphListPropertyKeys_result(
+      java.util.List<java.lang.String> success,
+      DBearException error)
+    {
+      this();
+      this.success = success;
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphListPropertyKeys_result(graphListPropertyKeys_result other) {
+      if (other.isSetSuccess()) {
+        java.util.List<java.lang.String> __this__success = new java.util.ArrayList<java.lang.String>(other.success);
+        this.success = __this__success;
+      }
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public graphListPropertyKeys_result deepCopy() {
+      return new graphListPropertyKeys_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.success = null;
+      this.error = null;
+    }
+
+    public int getSuccessSize() {
+      return (this.success == null) ? 0 : this.success.size();
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.util.Iterator<java.lang.String> getSuccessIterator() {
+      return (this.success == null) ? null : this.success.iterator();
+    }
+
+    public void addToSuccess(java.lang.String elem) {
+      if (this.success == null) {
+        this.success = new java.util.ArrayList<java.lang.String>();
+      }
+      this.success.add(elem);
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.util.List<java.lang.String> getSuccess() {
+      return this.success;
+    }
+
+    public graphListPropertyKeys_result setSuccess(@org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> success) {
+      this.success = success;
+      return this;
+    }
+
+    public void unsetSuccess() {
+      this.success = null;
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return this.success != null;
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      if (!value) {
+        this.success = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public graphListPropertyKeys_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((java.util.List<java.lang.String>)value);
+        }
+        break;
+
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphListPropertyKeys_result)
+        return this.equals((graphListPropertyKeys_result)that);
+      return false;
+    }
+
+    public boolean equals(graphListPropertyKeys_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true && this.isSetSuccess();
+      boolean that_present_success = true && that.isSetSuccess();
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (!this.success.equals(that.success))
+          return false;
+      }
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetSuccess()) ? 131071 : 524287);
+      if (isSetSuccess())
+        hashCode = hashCode * 8191 + success.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphListPropertyKeys_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphListPropertyKeys_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      if (this.success == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.success);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphListPropertyKeys_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphListPropertyKeys_resultStandardScheme getScheme() {
+        return new graphListPropertyKeys_resultStandardScheme();
+      }
+    }
+
+    private static class graphListPropertyKeys_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphListPropertyKeys_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphListPropertyKeys_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 0: // SUCCESS
+              if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
+                {
+                  org.apache.thrift.protocol.TList _list310 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<java.lang.String>(_list310.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem311;
+                  for (int _i312 = 0; _i312 < _list310.size; ++_i312)
+                  {
+                    _elem311 = iprot.readString();
+                    struct.success.add(_elem311);
+                  }
+                  iprot.readListEnd();
+                }
+                struct.setSuccessIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphListPropertyKeys_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.success != null) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          {
+            oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
+            for (java.lang.String _iter313 : struct.success)
+            {
+              oprot.writeString(_iter313);
+            }
+            oprot.writeListEnd();
+          }
+          oprot.writeFieldEnd();
+        }
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphListPropertyKeys_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphListPropertyKeys_resultTupleScheme getScheme() {
+        return new graphListPropertyKeys_resultTupleScheme();
+      }
+    }
+
+    private static class graphListPropertyKeys_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphListPropertyKeys_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphListPropertyKeys_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        if (struct.isSetError()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetSuccess()) {
+          {
+            oprot.writeI32(struct.success.size());
+            for (java.lang.String _iter314 : struct.success)
+            {
+              oprot.writeString(_iter314);
+            }
+          }
+        }
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphListPropertyKeys_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          {
+            org.apache.thrift.protocol.TList _list315 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.success = new java.util.ArrayList<java.lang.String>(_list315.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem316;
+            for (int _i317 = 0; _i317 < _list315.size; ++_i317)
+            {
+              _elem316 = iprot.readString();
+              struct.success.add(_elem316);
             }
           }
           struct.setSuccessIsSet(true);
@@ -28943,13 +32257,13 @@ public class NoSqlService {
             case 2: // LABELS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list284 = iprot.readListBegin();
-                  struct.labels = new java.util.ArrayList<java.lang.String>(_list284.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem285;
-                  for (int _i286 = 0; _i286 < _list284.size; ++_i286)
+                  org.apache.thrift.protocol.TList _list318 = iprot.readListBegin();
+                  struct.labels = new java.util.ArrayList<java.lang.String>(_list318.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem319;
+                  for (int _i320 = 0; _i320 < _list318.size; ++_i320)
                   {
-                    _elem285 = iprot.readString();
-                    struct.labels.add(_elem285);
+                    _elem319 = iprot.readString();
+                    struct.labels.add(_elem319);
                   }
                   iprot.readListEnd();
                 }
@@ -28991,9 +32305,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(LABELS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.labels.size()));
-            for (java.lang.String _iter287 : struct.labels)
+            for (java.lang.String _iter321 : struct.labels)
             {
-              oprot.writeString(_iter287);
+              oprot.writeString(_iter321);
             }
             oprot.writeListEnd();
           }
@@ -29039,9 +32353,9 @@ public class NoSqlService {
         if (struct.isSetLabels()) {
           {
             oprot.writeI32(struct.labels.size());
-            for (java.lang.String _iter288 : struct.labels)
+            for (java.lang.String _iter322 : struct.labels)
             {
-              oprot.writeString(_iter288);
+              oprot.writeString(_iter322);
             }
           }
         }
@@ -29060,13 +32374,13 @@ public class NoSqlService {
         }
         if (incoming.get(1)) {
           {
-            org.apache.thrift.protocol.TList _list289 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.labels = new java.util.ArrayList<java.lang.String>(_list289.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem290;
-            for (int _i291 = 0; _i291 < _list289.size; ++_i291)
+            org.apache.thrift.protocol.TList _list323 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.labels = new java.util.ArrayList<java.lang.String>(_list323.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem324;
+            for (int _i325 = 0; _i325 < _list323.size; ++_i325)
             {
-              _elem290 = iprot.readString();
-              struct.labels.add(_elem290);
+              _elem324 = iprot.readString();
+              struct.labels.add(_elem324);
             }
           }
           struct.setLabelsIsSet(true);
@@ -30863,6 +34177,4112 @@ public class NoSqlService {
   }
 
   @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphGetNode_args implements org.apache.thrift.TBase<graphGetNode_args, graphGetNode_args._Fields>, java.io.Serializable, Cloneable, Comparable<graphGetNode_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphGetNode_args");
+
+    private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
+    private static final org.apache.thrift.protocol.TField NODE_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("nodeId", org.apache.thrift.protocol.TType.STRING, (short)2);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphGetNode_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphGetNode_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String nodeId; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      CONNECTION_ID((short)1, "connectionId"),
+      NODE_ID((short)2, "nodeId");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // CONNECTION_ID
+            return CONNECTION_ID;
+          case 2: // NODE_ID
+            return NODE_ID;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.NODE_ID, new org.apache.thrift.meta_data.FieldMetaData("nodeId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphGetNode_args.class, metaDataMap);
+    }
+
+    public graphGetNode_args() {
+    }
+
+    public graphGetNode_args(
+      java.lang.String connectionId,
+      java.lang.String nodeId)
+    {
+      this();
+      this.connectionId = connectionId;
+      this.nodeId = nodeId;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphGetNode_args(graphGetNode_args other) {
+      if (other.isSetConnectionId()) {
+        this.connectionId = other.connectionId;
+      }
+      if (other.isSetNodeId()) {
+        this.nodeId = other.nodeId;
+      }
+    }
+
+    @Override
+    public graphGetNode_args deepCopy() {
+      return new graphGetNode_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.connectionId = null;
+      this.nodeId = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getConnectionId() {
+      return this.connectionId;
+    }
+
+    public graphGetNode_args setConnectionId(@org.apache.thrift.annotation.Nullable java.lang.String connectionId) {
+      this.connectionId = connectionId;
+      return this;
+    }
+
+    public void unsetConnectionId() {
+      this.connectionId = null;
+    }
+
+    /** Returns true if field connectionId is set (has been assigned a value) and false otherwise */
+    public boolean isSetConnectionId() {
+      return this.connectionId != null;
+    }
+
+    public void setConnectionIdIsSet(boolean value) {
+      if (!value) {
+        this.connectionId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getNodeId() {
+      return this.nodeId;
+    }
+
+    public graphGetNode_args setNodeId(@org.apache.thrift.annotation.Nullable java.lang.String nodeId) {
+      this.nodeId = nodeId;
+      return this;
+    }
+
+    public void unsetNodeId() {
+      this.nodeId = null;
+    }
+
+    /** Returns true if field nodeId is set (has been assigned a value) and false otherwise */
+    public boolean isSetNodeId() {
+      return this.nodeId != null;
+    }
+
+    public void setNodeIdIsSet(boolean value) {
+      if (!value) {
+        this.nodeId = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case CONNECTION_ID:
+        if (value == null) {
+          unsetConnectionId();
+        } else {
+          setConnectionId((java.lang.String)value);
+        }
+        break;
+
+      case NODE_ID:
+        if (value == null) {
+          unsetNodeId();
+        } else {
+          setNodeId((java.lang.String)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case CONNECTION_ID:
+        return getConnectionId();
+
+      case NODE_ID:
+        return getNodeId();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case CONNECTION_ID:
+        return isSetConnectionId();
+      case NODE_ID:
+        return isSetNodeId();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphGetNode_args)
+        return this.equals((graphGetNode_args)that);
+      return false;
+    }
+
+    public boolean equals(graphGetNode_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_connectionId = true && this.isSetConnectionId();
+      boolean that_present_connectionId = true && that.isSetConnectionId();
+      if (this_present_connectionId || that_present_connectionId) {
+        if (!(this_present_connectionId && that_present_connectionId))
+          return false;
+        if (!this.connectionId.equals(that.connectionId))
+          return false;
+      }
+
+      boolean this_present_nodeId = true && this.isSetNodeId();
+      boolean that_present_nodeId = true && that.isSetNodeId();
+      if (this_present_nodeId || that_present_nodeId) {
+        if (!(this_present_nodeId && that_present_nodeId))
+          return false;
+        if (!this.nodeId.equals(that.nodeId))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetConnectionId()) ? 131071 : 524287);
+      if (isSetConnectionId())
+        hashCode = hashCode * 8191 + connectionId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetNodeId()) ? 131071 : 524287);
+      if (isSetNodeId())
+        hashCode = hashCode * 8191 + nodeId.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphGetNode_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetConnectionId(), other.isSetConnectionId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetConnectionId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectionId, other.connectionId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetNodeId(), other.isSetNodeId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetNodeId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.nodeId, other.nodeId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphGetNode_args(");
+      boolean first = true;
+
+      sb.append("connectionId:");
+      if (this.connectionId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.connectionId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("nodeId:");
+      if (this.nodeId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.nodeId);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphGetNode_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphGetNode_argsStandardScheme getScheme() {
+        return new graphGetNode_argsStandardScheme();
+      }
+    }
+
+    private static class graphGetNode_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphGetNode_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphGetNode_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // CONNECTION_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.connectionId = iprot.readString();
+                struct.setConnectionIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 2: // NODE_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.nodeId = iprot.readString();
+                struct.setNodeIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphGetNode_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.connectionId != null) {
+          oprot.writeFieldBegin(CONNECTION_ID_FIELD_DESC);
+          oprot.writeString(struct.connectionId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.nodeId != null) {
+          oprot.writeFieldBegin(NODE_ID_FIELD_DESC);
+          oprot.writeString(struct.nodeId);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphGetNode_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphGetNode_argsTupleScheme getScheme() {
+        return new graphGetNode_argsTupleScheme();
+      }
+    }
+
+    private static class graphGetNode_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphGetNode_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphGetNode_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetConnectionId()) {
+          optionals.set(0);
+        }
+        if (struct.isSetNodeId()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetConnectionId()) {
+          oprot.writeString(struct.connectionId);
+        }
+        if (struct.isSetNodeId()) {
+          oprot.writeString(struct.nodeId);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphGetNode_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.connectionId = iprot.readString();
+          struct.setConnectionIdIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.nodeId = iprot.readString();
+          struct.setNodeIdIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphGetNode_result implements org.apache.thrift.TBase<graphGetNode_result, graphGetNode_result._Fields>, java.io.Serializable, Cloneable, Comparable<graphGetNode_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphGetNode_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.STRUCT, (short)0);
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphGetNode_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphGetNode_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable GraphNode success; // required
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success"),
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, GraphNode.class)));
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphGetNode_result.class, metaDataMap);
+    }
+
+    public graphGetNode_result() {
+    }
+
+    public graphGetNode_result(
+      GraphNode success,
+      DBearException error)
+    {
+      this();
+      this.success = success;
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphGetNode_result(graphGetNode_result other) {
+      if (other.isSetSuccess()) {
+        this.success = new GraphNode(other.success);
+      }
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public graphGetNode_result deepCopy() {
+      return new graphGetNode_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.success = null;
+      this.error = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public GraphNode getSuccess() {
+      return this.success;
+    }
+
+    public graphGetNode_result setSuccess(@org.apache.thrift.annotation.Nullable GraphNode success) {
+      this.success = success;
+      return this;
+    }
+
+    public void unsetSuccess() {
+      this.success = null;
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return this.success != null;
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      if (!value) {
+        this.success = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public graphGetNode_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((GraphNode)value);
+        }
+        break;
+
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphGetNode_result)
+        return this.equals((graphGetNode_result)that);
+      return false;
+    }
+
+    public boolean equals(graphGetNode_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true && this.isSetSuccess();
+      boolean that_present_success = true && that.isSetSuccess();
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (!this.success.equals(that.success))
+          return false;
+      }
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetSuccess()) ? 131071 : 524287);
+      if (isSetSuccess())
+        hashCode = hashCode * 8191 + success.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphGetNode_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphGetNode_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      if (this.success == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.success);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (success != null) {
+        success.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphGetNode_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphGetNode_resultStandardScheme getScheme() {
+        return new graphGetNode_resultStandardScheme();
+      }
+    }
+
+    private static class graphGetNode_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphGetNode_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphGetNode_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 0: // SUCCESS
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.success = new GraphNode();
+                struct.success.read(iprot);
+                struct.setSuccessIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphGetNode_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.success != null) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          struct.success.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphGetNode_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphGetNode_resultTupleScheme getScheme() {
+        return new graphGetNode_resultTupleScheme();
+      }
+    }
+
+    private static class graphGetNode_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphGetNode_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphGetNode_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        if (struct.isSetError()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetSuccess()) {
+          struct.success.write(oprot);
+        }
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphGetNode_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.success = new GraphNode();
+          struct.success.read(iprot);
+          struct.setSuccessIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphGetRelationship_args implements org.apache.thrift.TBase<graphGetRelationship_args, graphGetRelationship_args._Fields>, java.io.Serializable, Cloneable, Comparable<graphGetRelationship_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphGetRelationship_args");
+
+    private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
+    private static final org.apache.thrift.protocol.TField RELATIONSHIP_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("relationshipId", org.apache.thrift.protocol.TType.STRING, (short)2);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphGetRelationship_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphGetRelationship_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String relationshipId; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      CONNECTION_ID((short)1, "connectionId"),
+      RELATIONSHIP_ID((short)2, "relationshipId");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // CONNECTION_ID
+            return CONNECTION_ID;
+          case 2: // RELATIONSHIP_ID
+            return RELATIONSHIP_ID;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.RELATIONSHIP_ID, new org.apache.thrift.meta_data.FieldMetaData("relationshipId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphGetRelationship_args.class, metaDataMap);
+    }
+
+    public graphGetRelationship_args() {
+    }
+
+    public graphGetRelationship_args(
+      java.lang.String connectionId,
+      java.lang.String relationshipId)
+    {
+      this();
+      this.connectionId = connectionId;
+      this.relationshipId = relationshipId;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphGetRelationship_args(graphGetRelationship_args other) {
+      if (other.isSetConnectionId()) {
+        this.connectionId = other.connectionId;
+      }
+      if (other.isSetRelationshipId()) {
+        this.relationshipId = other.relationshipId;
+      }
+    }
+
+    @Override
+    public graphGetRelationship_args deepCopy() {
+      return new graphGetRelationship_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.connectionId = null;
+      this.relationshipId = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getConnectionId() {
+      return this.connectionId;
+    }
+
+    public graphGetRelationship_args setConnectionId(@org.apache.thrift.annotation.Nullable java.lang.String connectionId) {
+      this.connectionId = connectionId;
+      return this;
+    }
+
+    public void unsetConnectionId() {
+      this.connectionId = null;
+    }
+
+    /** Returns true if field connectionId is set (has been assigned a value) and false otherwise */
+    public boolean isSetConnectionId() {
+      return this.connectionId != null;
+    }
+
+    public void setConnectionIdIsSet(boolean value) {
+      if (!value) {
+        this.connectionId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getRelationshipId() {
+      return this.relationshipId;
+    }
+
+    public graphGetRelationship_args setRelationshipId(@org.apache.thrift.annotation.Nullable java.lang.String relationshipId) {
+      this.relationshipId = relationshipId;
+      return this;
+    }
+
+    public void unsetRelationshipId() {
+      this.relationshipId = null;
+    }
+
+    /** Returns true if field relationshipId is set (has been assigned a value) and false otherwise */
+    public boolean isSetRelationshipId() {
+      return this.relationshipId != null;
+    }
+
+    public void setRelationshipIdIsSet(boolean value) {
+      if (!value) {
+        this.relationshipId = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case CONNECTION_ID:
+        if (value == null) {
+          unsetConnectionId();
+        } else {
+          setConnectionId((java.lang.String)value);
+        }
+        break;
+
+      case RELATIONSHIP_ID:
+        if (value == null) {
+          unsetRelationshipId();
+        } else {
+          setRelationshipId((java.lang.String)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case CONNECTION_ID:
+        return getConnectionId();
+
+      case RELATIONSHIP_ID:
+        return getRelationshipId();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case CONNECTION_ID:
+        return isSetConnectionId();
+      case RELATIONSHIP_ID:
+        return isSetRelationshipId();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphGetRelationship_args)
+        return this.equals((graphGetRelationship_args)that);
+      return false;
+    }
+
+    public boolean equals(graphGetRelationship_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_connectionId = true && this.isSetConnectionId();
+      boolean that_present_connectionId = true && that.isSetConnectionId();
+      if (this_present_connectionId || that_present_connectionId) {
+        if (!(this_present_connectionId && that_present_connectionId))
+          return false;
+        if (!this.connectionId.equals(that.connectionId))
+          return false;
+      }
+
+      boolean this_present_relationshipId = true && this.isSetRelationshipId();
+      boolean that_present_relationshipId = true && that.isSetRelationshipId();
+      if (this_present_relationshipId || that_present_relationshipId) {
+        if (!(this_present_relationshipId && that_present_relationshipId))
+          return false;
+        if (!this.relationshipId.equals(that.relationshipId))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetConnectionId()) ? 131071 : 524287);
+      if (isSetConnectionId())
+        hashCode = hashCode * 8191 + connectionId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetRelationshipId()) ? 131071 : 524287);
+      if (isSetRelationshipId())
+        hashCode = hashCode * 8191 + relationshipId.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphGetRelationship_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetConnectionId(), other.isSetConnectionId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetConnectionId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectionId, other.connectionId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetRelationshipId(), other.isSetRelationshipId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetRelationshipId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.relationshipId, other.relationshipId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphGetRelationship_args(");
+      boolean first = true;
+
+      sb.append("connectionId:");
+      if (this.connectionId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.connectionId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("relationshipId:");
+      if (this.relationshipId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.relationshipId);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphGetRelationship_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphGetRelationship_argsStandardScheme getScheme() {
+        return new graphGetRelationship_argsStandardScheme();
+      }
+    }
+
+    private static class graphGetRelationship_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphGetRelationship_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphGetRelationship_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // CONNECTION_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.connectionId = iprot.readString();
+                struct.setConnectionIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 2: // RELATIONSHIP_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.relationshipId = iprot.readString();
+                struct.setRelationshipIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphGetRelationship_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.connectionId != null) {
+          oprot.writeFieldBegin(CONNECTION_ID_FIELD_DESC);
+          oprot.writeString(struct.connectionId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.relationshipId != null) {
+          oprot.writeFieldBegin(RELATIONSHIP_ID_FIELD_DESC);
+          oprot.writeString(struct.relationshipId);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphGetRelationship_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphGetRelationship_argsTupleScheme getScheme() {
+        return new graphGetRelationship_argsTupleScheme();
+      }
+    }
+
+    private static class graphGetRelationship_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphGetRelationship_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphGetRelationship_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetConnectionId()) {
+          optionals.set(0);
+        }
+        if (struct.isSetRelationshipId()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetConnectionId()) {
+          oprot.writeString(struct.connectionId);
+        }
+        if (struct.isSetRelationshipId()) {
+          oprot.writeString(struct.relationshipId);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphGetRelationship_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.connectionId = iprot.readString();
+          struct.setConnectionIdIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.relationshipId = iprot.readString();
+          struct.setRelationshipIdIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphGetRelationship_result implements org.apache.thrift.TBase<graphGetRelationship_result, graphGetRelationship_result._Fields>, java.io.Serializable, Cloneable, Comparable<graphGetRelationship_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphGetRelationship_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.STRUCT, (short)0);
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphGetRelationship_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphGetRelationship_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable GraphRelationship success; // required
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success"),
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, GraphRelationship.class)));
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphGetRelationship_result.class, metaDataMap);
+    }
+
+    public graphGetRelationship_result() {
+    }
+
+    public graphGetRelationship_result(
+      GraphRelationship success,
+      DBearException error)
+    {
+      this();
+      this.success = success;
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphGetRelationship_result(graphGetRelationship_result other) {
+      if (other.isSetSuccess()) {
+        this.success = new GraphRelationship(other.success);
+      }
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public graphGetRelationship_result deepCopy() {
+      return new graphGetRelationship_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.success = null;
+      this.error = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public GraphRelationship getSuccess() {
+      return this.success;
+    }
+
+    public graphGetRelationship_result setSuccess(@org.apache.thrift.annotation.Nullable GraphRelationship success) {
+      this.success = success;
+      return this;
+    }
+
+    public void unsetSuccess() {
+      this.success = null;
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return this.success != null;
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      if (!value) {
+        this.success = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public graphGetRelationship_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((GraphRelationship)value);
+        }
+        break;
+
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphGetRelationship_result)
+        return this.equals((graphGetRelationship_result)that);
+      return false;
+    }
+
+    public boolean equals(graphGetRelationship_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true && this.isSetSuccess();
+      boolean that_present_success = true && that.isSetSuccess();
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (!this.success.equals(that.success))
+          return false;
+      }
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetSuccess()) ? 131071 : 524287);
+      if (isSetSuccess())
+        hashCode = hashCode * 8191 + success.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphGetRelationship_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphGetRelationship_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      if (this.success == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.success);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (success != null) {
+        success.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphGetRelationship_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphGetRelationship_resultStandardScheme getScheme() {
+        return new graphGetRelationship_resultStandardScheme();
+      }
+    }
+
+    private static class graphGetRelationship_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphGetRelationship_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphGetRelationship_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 0: // SUCCESS
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.success = new GraphRelationship();
+                struct.success.read(iprot);
+                struct.setSuccessIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphGetRelationship_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.success != null) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          struct.success.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphGetRelationship_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphGetRelationship_resultTupleScheme getScheme() {
+        return new graphGetRelationship_resultTupleScheme();
+      }
+    }
+
+    private static class graphGetRelationship_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphGetRelationship_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphGetRelationship_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        if (struct.isSetError()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetSuccess()) {
+          struct.success.write(oprot);
+        }
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphGetRelationship_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.success = new GraphRelationship();
+          struct.success.read(iprot);
+          struct.setSuccessIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphUpdateNode_args implements org.apache.thrift.TBase<graphUpdateNode_args, graphUpdateNode_args._Fields>, java.io.Serializable, Cloneable, Comparable<graphUpdateNode_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphUpdateNode_args");
+
+    private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
+    private static final org.apache.thrift.protocol.TField NODE_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("nodeId", org.apache.thrift.protocol.TType.STRING, (short)2);
+    private static final org.apache.thrift.protocol.TField PROPERTIES_FIELD_DESC = new org.apache.thrift.protocol.TField("properties", org.apache.thrift.protocol.TType.STRING, (short)3);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphUpdateNode_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphUpdateNode_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String nodeId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String properties; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      CONNECTION_ID((short)1, "connectionId"),
+      NODE_ID((short)2, "nodeId"),
+      PROPERTIES((short)3, "properties");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // CONNECTION_ID
+            return CONNECTION_ID;
+          case 2: // NODE_ID
+            return NODE_ID;
+          case 3: // PROPERTIES
+            return PROPERTIES;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.NODE_ID, new org.apache.thrift.meta_data.FieldMetaData("nodeId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.PROPERTIES, new org.apache.thrift.meta_data.FieldMetaData("properties", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING          , "JsonString")));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphUpdateNode_args.class, metaDataMap);
+    }
+
+    public graphUpdateNode_args() {
+    }
+
+    public graphUpdateNode_args(
+      java.lang.String connectionId,
+      java.lang.String nodeId,
+      java.lang.String properties)
+    {
+      this();
+      this.connectionId = connectionId;
+      this.nodeId = nodeId;
+      this.properties = properties;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphUpdateNode_args(graphUpdateNode_args other) {
+      if (other.isSetConnectionId()) {
+        this.connectionId = other.connectionId;
+      }
+      if (other.isSetNodeId()) {
+        this.nodeId = other.nodeId;
+      }
+      if (other.isSetProperties()) {
+        this.properties = other.properties;
+      }
+    }
+
+    @Override
+    public graphUpdateNode_args deepCopy() {
+      return new graphUpdateNode_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.connectionId = null;
+      this.nodeId = null;
+      this.properties = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getConnectionId() {
+      return this.connectionId;
+    }
+
+    public graphUpdateNode_args setConnectionId(@org.apache.thrift.annotation.Nullable java.lang.String connectionId) {
+      this.connectionId = connectionId;
+      return this;
+    }
+
+    public void unsetConnectionId() {
+      this.connectionId = null;
+    }
+
+    /** Returns true if field connectionId is set (has been assigned a value) and false otherwise */
+    public boolean isSetConnectionId() {
+      return this.connectionId != null;
+    }
+
+    public void setConnectionIdIsSet(boolean value) {
+      if (!value) {
+        this.connectionId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getNodeId() {
+      return this.nodeId;
+    }
+
+    public graphUpdateNode_args setNodeId(@org.apache.thrift.annotation.Nullable java.lang.String nodeId) {
+      this.nodeId = nodeId;
+      return this;
+    }
+
+    public void unsetNodeId() {
+      this.nodeId = null;
+    }
+
+    /** Returns true if field nodeId is set (has been assigned a value) and false otherwise */
+    public boolean isSetNodeId() {
+      return this.nodeId != null;
+    }
+
+    public void setNodeIdIsSet(boolean value) {
+      if (!value) {
+        this.nodeId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getProperties() {
+      return this.properties;
+    }
+
+    public graphUpdateNode_args setProperties(@org.apache.thrift.annotation.Nullable java.lang.String properties) {
+      this.properties = properties;
+      return this;
+    }
+
+    public void unsetProperties() {
+      this.properties = null;
+    }
+
+    /** Returns true if field properties is set (has been assigned a value) and false otherwise */
+    public boolean isSetProperties() {
+      return this.properties != null;
+    }
+
+    public void setPropertiesIsSet(boolean value) {
+      if (!value) {
+        this.properties = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case CONNECTION_ID:
+        if (value == null) {
+          unsetConnectionId();
+        } else {
+          setConnectionId((java.lang.String)value);
+        }
+        break;
+
+      case NODE_ID:
+        if (value == null) {
+          unsetNodeId();
+        } else {
+          setNodeId((java.lang.String)value);
+        }
+        break;
+
+      case PROPERTIES:
+        if (value == null) {
+          unsetProperties();
+        } else {
+          setProperties((java.lang.String)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case CONNECTION_ID:
+        return getConnectionId();
+
+      case NODE_ID:
+        return getNodeId();
+
+      case PROPERTIES:
+        return getProperties();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case CONNECTION_ID:
+        return isSetConnectionId();
+      case NODE_ID:
+        return isSetNodeId();
+      case PROPERTIES:
+        return isSetProperties();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphUpdateNode_args)
+        return this.equals((graphUpdateNode_args)that);
+      return false;
+    }
+
+    public boolean equals(graphUpdateNode_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_connectionId = true && this.isSetConnectionId();
+      boolean that_present_connectionId = true && that.isSetConnectionId();
+      if (this_present_connectionId || that_present_connectionId) {
+        if (!(this_present_connectionId && that_present_connectionId))
+          return false;
+        if (!this.connectionId.equals(that.connectionId))
+          return false;
+      }
+
+      boolean this_present_nodeId = true && this.isSetNodeId();
+      boolean that_present_nodeId = true && that.isSetNodeId();
+      if (this_present_nodeId || that_present_nodeId) {
+        if (!(this_present_nodeId && that_present_nodeId))
+          return false;
+        if (!this.nodeId.equals(that.nodeId))
+          return false;
+      }
+
+      boolean this_present_properties = true && this.isSetProperties();
+      boolean that_present_properties = true && that.isSetProperties();
+      if (this_present_properties || that_present_properties) {
+        if (!(this_present_properties && that_present_properties))
+          return false;
+        if (!this.properties.equals(that.properties))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetConnectionId()) ? 131071 : 524287);
+      if (isSetConnectionId())
+        hashCode = hashCode * 8191 + connectionId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetNodeId()) ? 131071 : 524287);
+      if (isSetNodeId())
+        hashCode = hashCode * 8191 + nodeId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetProperties()) ? 131071 : 524287);
+      if (isSetProperties())
+        hashCode = hashCode * 8191 + properties.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphUpdateNode_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetConnectionId(), other.isSetConnectionId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetConnectionId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectionId, other.connectionId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetNodeId(), other.isSetNodeId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetNodeId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.nodeId, other.nodeId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetProperties(), other.isSetProperties());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetProperties()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.properties, other.properties);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphUpdateNode_args(");
+      boolean first = true;
+
+      sb.append("connectionId:");
+      if (this.connectionId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.connectionId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("nodeId:");
+      if (this.nodeId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.nodeId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("properties:");
+      if (this.properties == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.properties);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphUpdateNode_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphUpdateNode_argsStandardScheme getScheme() {
+        return new graphUpdateNode_argsStandardScheme();
+      }
+    }
+
+    private static class graphUpdateNode_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphUpdateNode_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphUpdateNode_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // CONNECTION_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.connectionId = iprot.readString();
+                struct.setConnectionIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 2: // NODE_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.nodeId = iprot.readString();
+                struct.setNodeIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 3: // PROPERTIES
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.properties = iprot.readString();
+                struct.setPropertiesIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphUpdateNode_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.connectionId != null) {
+          oprot.writeFieldBegin(CONNECTION_ID_FIELD_DESC);
+          oprot.writeString(struct.connectionId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.nodeId != null) {
+          oprot.writeFieldBegin(NODE_ID_FIELD_DESC);
+          oprot.writeString(struct.nodeId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.properties != null) {
+          oprot.writeFieldBegin(PROPERTIES_FIELD_DESC);
+          oprot.writeString(struct.properties);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphUpdateNode_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphUpdateNode_argsTupleScheme getScheme() {
+        return new graphUpdateNode_argsTupleScheme();
+      }
+    }
+
+    private static class graphUpdateNode_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphUpdateNode_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphUpdateNode_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetConnectionId()) {
+          optionals.set(0);
+        }
+        if (struct.isSetNodeId()) {
+          optionals.set(1);
+        }
+        if (struct.isSetProperties()) {
+          optionals.set(2);
+        }
+        oprot.writeBitSet(optionals, 3);
+        if (struct.isSetConnectionId()) {
+          oprot.writeString(struct.connectionId);
+        }
+        if (struct.isSetNodeId()) {
+          oprot.writeString(struct.nodeId);
+        }
+        if (struct.isSetProperties()) {
+          oprot.writeString(struct.properties);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphUpdateNode_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(3);
+        if (incoming.get(0)) {
+          struct.connectionId = iprot.readString();
+          struct.setConnectionIdIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.nodeId = iprot.readString();
+          struct.setNodeIdIsSet(true);
+        }
+        if (incoming.get(2)) {
+          struct.properties = iprot.readString();
+          struct.setPropertiesIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphUpdateNode_result implements org.apache.thrift.TBase<graphUpdateNode_result, graphUpdateNode_result._Fields>, java.io.Serializable, Cloneable, Comparable<graphUpdateNode_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphUpdateNode_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.STRUCT, (short)0);
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphUpdateNode_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphUpdateNode_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable GraphNode success; // required
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success"),
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, GraphNode.class)));
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphUpdateNode_result.class, metaDataMap);
+    }
+
+    public graphUpdateNode_result() {
+    }
+
+    public graphUpdateNode_result(
+      GraphNode success,
+      DBearException error)
+    {
+      this();
+      this.success = success;
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphUpdateNode_result(graphUpdateNode_result other) {
+      if (other.isSetSuccess()) {
+        this.success = new GraphNode(other.success);
+      }
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public graphUpdateNode_result deepCopy() {
+      return new graphUpdateNode_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.success = null;
+      this.error = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public GraphNode getSuccess() {
+      return this.success;
+    }
+
+    public graphUpdateNode_result setSuccess(@org.apache.thrift.annotation.Nullable GraphNode success) {
+      this.success = success;
+      return this;
+    }
+
+    public void unsetSuccess() {
+      this.success = null;
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return this.success != null;
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      if (!value) {
+        this.success = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public graphUpdateNode_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((GraphNode)value);
+        }
+        break;
+
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphUpdateNode_result)
+        return this.equals((graphUpdateNode_result)that);
+      return false;
+    }
+
+    public boolean equals(graphUpdateNode_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true && this.isSetSuccess();
+      boolean that_present_success = true && that.isSetSuccess();
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (!this.success.equals(that.success))
+          return false;
+      }
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetSuccess()) ? 131071 : 524287);
+      if (isSetSuccess())
+        hashCode = hashCode * 8191 + success.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphUpdateNode_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphUpdateNode_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      if (this.success == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.success);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (success != null) {
+        success.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphUpdateNode_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphUpdateNode_resultStandardScheme getScheme() {
+        return new graphUpdateNode_resultStandardScheme();
+      }
+    }
+
+    private static class graphUpdateNode_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphUpdateNode_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphUpdateNode_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 0: // SUCCESS
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.success = new GraphNode();
+                struct.success.read(iprot);
+                struct.setSuccessIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphUpdateNode_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.success != null) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          struct.success.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphUpdateNode_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphUpdateNode_resultTupleScheme getScheme() {
+        return new graphUpdateNode_resultTupleScheme();
+      }
+    }
+
+    private static class graphUpdateNode_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphUpdateNode_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphUpdateNode_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        if (struct.isSetError()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetSuccess()) {
+          struct.success.write(oprot);
+        }
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphUpdateNode_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.success = new GraphNode();
+          struct.success.read(iprot);
+          struct.setSuccessIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphUpdateRelationship_args implements org.apache.thrift.TBase<graphUpdateRelationship_args, graphUpdateRelationship_args._Fields>, java.io.Serializable, Cloneable, Comparable<graphUpdateRelationship_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphUpdateRelationship_args");
+
+    private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
+    private static final org.apache.thrift.protocol.TField RELATIONSHIP_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("relationshipId", org.apache.thrift.protocol.TType.STRING, (short)2);
+    private static final org.apache.thrift.protocol.TField PROPERTIES_FIELD_DESC = new org.apache.thrift.protocol.TField("properties", org.apache.thrift.protocol.TType.STRING, (short)3);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphUpdateRelationship_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphUpdateRelationship_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String relationshipId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String properties; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      CONNECTION_ID((short)1, "connectionId"),
+      RELATIONSHIP_ID((short)2, "relationshipId"),
+      PROPERTIES((short)3, "properties");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // CONNECTION_ID
+            return CONNECTION_ID;
+          case 2: // RELATIONSHIP_ID
+            return RELATIONSHIP_ID;
+          case 3: // PROPERTIES
+            return PROPERTIES;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.RELATIONSHIP_ID, new org.apache.thrift.meta_data.FieldMetaData("relationshipId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.PROPERTIES, new org.apache.thrift.meta_data.FieldMetaData("properties", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING          , "JsonString")));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphUpdateRelationship_args.class, metaDataMap);
+    }
+
+    public graphUpdateRelationship_args() {
+    }
+
+    public graphUpdateRelationship_args(
+      java.lang.String connectionId,
+      java.lang.String relationshipId,
+      java.lang.String properties)
+    {
+      this();
+      this.connectionId = connectionId;
+      this.relationshipId = relationshipId;
+      this.properties = properties;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphUpdateRelationship_args(graphUpdateRelationship_args other) {
+      if (other.isSetConnectionId()) {
+        this.connectionId = other.connectionId;
+      }
+      if (other.isSetRelationshipId()) {
+        this.relationshipId = other.relationshipId;
+      }
+      if (other.isSetProperties()) {
+        this.properties = other.properties;
+      }
+    }
+
+    @Override
+    public graphUpdateRelationship_args deepCopy() {
+      return new graphUpdateRelationship_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.connectionId = null;
+      this.relationshipId = null;
+      this.properties = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getConnectionId() {
+      return this.connectionId;
+    }
+
+    public graphUpdateRelationship_args setConnectionId(@org.apache.thrift.annotation.Nullable java.lang.String connectionId) {
+      this.connectionId = connectionId;
+      return this;
+    }
+
+    public void unsetConnectionId() {
+      this.connectionId = null;
+    }
+
+    /** Returns true if field connectionId is set (has been assigned a value) and false otherwise */
+    public boolean isSetConnectionId() {
+      return this.connectionId != null;
+    }
+
+    public void setConnectionIdIsSet(boolean value) {
+      if (!value) {
+        this.connectionId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getRelationshipId() {
+      return this.relationshipId;
+    }
+
+    public graphUpdateRelationship_args setRelationshipId(@org.apache.thrift.annotation.Nullable java.lang.String relationshipId) {
+      this.relationshipId = relationshipId;
+      return this;
+    }
+
+    public void unsetRelationshipId() {
+      this.relationshipId = null;
+    }
+
+    /** Returns true if field relationshipId is set (has been assigned a value) and false otherwise */
+    public boolean isSetRelationshipId() {
+      return this.relationshipId != null;
+    }
+
+    public void setRelationshipIdIsSet(boolean value) {
+      if (!value) {
+        this.relationshipId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getProperties() {
+      return this.properties;
+    }
+
+    public graphUpdateRelationship_args setProperties(@org.apache.thrift.annotation.Nullable java.lang.String properties) {
+      this.properties = properties;
+      return this;
+    }
+
+    public void unsetProperties() {
+      this.properties = null;
+    }
+
+    /** Returns true if field properties is set (has been assigned a value) and false otherwise */
+    public boolean isSetProperties() {
+      return this.properties != null;
+    }
+
+    public void setPropertiesIsSet(boolean value) {
+      if (!value) {
+        this.properties = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case CONNECTION_ID:
+        if (value == null) {
+          unsetConnectionId();
+        } else {
+          setConnectionId((java.lang.String)value);
+        }
+        break;
+
+      case RELATIONSHIP_ID:
+        if (value == null) {
+          unsetRelationshipId();
+        } else {
+          setRelationshipId((java.lang.String)value);
+        }
+        break;
+
+      case PROPERTIES:
+        if (value == null) {
+          unsetProperties();
+        } else {
+          setProperties((java.lang.String)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case CONNECTION_ID:
+        return getConnectionId();
+
+      case RELATIONSHIP_ID:
+        return getRelationshipId();
+
+      case PROPERTIES:
+        return getProperties();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case CONNECTION_ID:
+        return isSetConnectionId();
+      case RELATIONSHIP_ID:
+        return isSetRelationshipId();
+      case PROPERTIES:
+        return isSetProperties();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphUpdateRelationship_args)
+        return this.equals((graphUpdateRelationship_args)that);
+      return false;
+    }
+
+    public boolean equals(graphUpdateRelationship_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_connectionId = true && this.isSetConnectionId();
+      boolean that_present_connectionId = true && that.isSetConnectionId();
+      if (this_present_connectionId || that_present_connectionId) {
+        if (!(this_present_connectionId && that_present_connectionId))
+          return false;
+        if (!this.connectionId.equals(that.connectionId))
+          return false;
+      }
+
+      boolean this_present_relationshipId = true && this.isSetRelationshipId();
+      boolean that_present_relationshipId = true && that.isSetRelationshipId();
+      if (this_present_relationshipId || that_present_relationshipId) {
+        if (!(this_present_relationshipId && that_present_relationshipId))
+          return false;
+        if (!this.relationshipId.equals(that.relationshipId))
+          return false;
+      }
+
+      boolean this_present_properties = true && this.isSetProperties();
+      boolean that_present_properties = true && that.isSetProperties();
+      if (this_present_properties || that_present_properties) {
+        if (!(this_present_properties && that_present_properties))
+          return false;
+        if (!this.properties.equals(that.properties))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetConnectionId()) ? 131071 : 524287);
+      if (isSetConnectionId())
+        hashCode = hashCode * 8191 + connectionId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetRelationshipId()) ? 131071 : 524287);
+      if (isSetRelationshipId())
+        hashCode = hashCode * 8191 + relationshipId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetProperties()) ? 131071 : 524287);
+      if (isSetProperties())
+        hashCode = hashCode * 8191 + properties.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphUpdateRelationship_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetConnectionId(), other.isSetConnectionId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetConnectionId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectionId, other.connectionId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetRelationshipId(), other.isSetRelationshipId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetRelationshipId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.relationshipId, other.relationshipId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetProperties(), other.isSetProperties());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetProperties()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.properties, other.properties);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphUpdateRelationship_args(");
+      boolean first = true;
+
+      sb.append("connectionId:");
+      if (this.connectionId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.connectionId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("relationshipId:");
+      if (this.relationshipId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.relationshipId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("properties:");
+      if (this.properties == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.properties);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphUpdateRelationship_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphUpdateRelationship_argsStandardScheme getScheme() {
+        return new graphUpdateRelationship_argsStandardScheme();
+      }
+    }
+
+    private static class graphUpdateRelationship_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphUpdateRelationship_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphUpdateRelationship_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // CONNECTION_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.connectionId = iprot.readString();
+                struct.setConnectionIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 2: // RELATIONSHIP_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.relationshipId = iprot.readString();
+                struct.setRelationshipIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 3: // PROPERTIES
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.properties = iprot.readString();
+                struct.setPropertiesIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphUpdateRelationship_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.connectionId != null) {
+          oprot.writeFieldBegin(CONNECTION_ID_FIELD_DESC);
+          oprot.writeString(struct.connectionId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.relationshipId != null) {
+          oprot.writeFieldBegin(RELATIONSHIP_ID_FIELD_DESC);
+          oprot.writeString(struct.relationshipId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.properties != null) {
+          oprot.writeFieldBegin(PROPERTIES_FIELD_DESC);
+          oprot.writeString(struct.properties);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphUpdateRelationship_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphUpdateRelationship_argsTupleScheme getScheme() {
+        return new graphUpdateRelationship_argsTupleScheme();
+      }
+    }
+
+    private static class graphUpdateRelationship_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphUpdateRelationship_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphUpdateRelationship_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetConnectionId()) {
+          optionals.set(0);
+        }
+        if (struct.isSetRelationshipId()) {
+          optionals.set(1);
+        }
+        if (struct.isSetProperties()) {
+          optionals.set(2);
+        }
+        oprot.writeBitSet(optionals, 3);
+        if (struct.isSetConnectionId()) {
+          oprot.writeString(struct.connectionId);
+        }
+        if (struct.isSetRelationshipId()) {
+          oprot.writeString(struct.relationshipId);
+        }
+        if (struct.isSetProperties()) {
+          oprot.writeString(struct.properties);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphUpdateRelationship_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(3);
+        if (incoming.get(0)) {
+          struct.connectionId = iprot.readString();
+          struct.setConnectionIdIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.relationshipId = iprot.readString();
+          struct.setRelationshipIdIsSet(true);
+        }
+        if (incoming.get(2)) {
+          struct.properties = iprot.readString();
+          struct.setPropertiesIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphUpdateRelationship_result implements org.apache.thrift.TBase<graphUpdateRelationship_result, graphUpdateRelationship_result._Fields>, java.io.Serializable, Cloneable, Comparable<graphUpdateRelationship_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphUpdateRelationship_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.STRUCT, (short)0);
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphUpdateRelationship_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphUpdateRelationship_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable GraphRelationship success; // required
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success"),
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, GraphRelationship.class)));
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphUpdateRelationship_result.class, metaDataMap);
+    }
+
+    public graphUpdateRelationship_result() {
+    }
+
+    public graphUpdateRelationship_result(
+      GraphRelationship success,
+      DBearException error)
+    {
+      this();
+      this.success = success;
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphUpdateRelationship_result(graphUpdateRelationship_result other) {
+      if (other.isSetSuccess()) {
+        this.success = new GraphRelationship(other.success);
+      }
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public graphUpdateRelationship_result deepCopy() {
+      return new graphUpdateRelationship_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.success = null;
+      this.error = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public GraphRelationship getSuccess() {
+      return this.success;
+    }
+
+    public graphUpdateRelationship_result setSuccess(@org.apache.thrift.annotation.Nullable GraphRelationship success) {
+      this.success = success;
+      return this;
+    }
+
+    public void unsetSuccess() {
+      this.success = null;
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return this.success != null;
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      if (!value) {
+        this.success = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public graphUpdateRelationship_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((GraphRelationship)value);
+        }
+        break;
+
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphUpdateRelationship_result)
+        return this.equals((graphUpdateRelationship_result)that);
+      return false;
+    }
+
+    public boolean equals(graphUpdateRelationship_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true && this.isSetSuccess();
+      boolean that_present_success = true && that.isSetSuccess();
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (!this.success.equals(that.success))
+          return false;
+      }
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetSuccess()) ? 131071 : 524287);
+      if (isSetSuccess())
+        hashCode = hashCode * 8191 + success.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphUpdateRelationship_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphUpdateRelationship_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      if (this.success == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.success);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (success != null) {
+        success.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphUpdateRelationship_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphUpdateRelationship_resultStandardScheme getScheme() {
+        return new graphUpdateRelationship_resultStandardScheme();
+      }
+    }
+
+    private static class graphUpdateRelationship_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphUpdateRelationship_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphUpdateRelationship_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 0: // SUCCESS
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.success = new GraphRelationship();
+                struct.success.read(iprot);
+                struct.setSuccessIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphUpdateRelationship_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.success != null) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          struct.success.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphUpdateRelationship_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphUpdateRelationship_resultTupleScheme getScheme() {
+        return new graphUpdateRelationship_resultTupleScheme();
+      }
+    }
+
+    private static class graphUpdateRelationship_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphUpdateRelationship_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphUpdateRelationship_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        if (struct.isSetError()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetSuccess()) {
+          struct.success.write(oprot);
+        }
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphUpdateRelationship_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.success = new GraphRelationship();
+          struct.success.read(iprot);
+          struct.setSuccessIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
   public static class graphDeleteNode_args implements org.apache.thrift.TBase<graphDeleteNode_args, graphDeleteNode_args._Fields>, java.io.Serializable, Cloneable, Comparable<graphDeleteNode_args>   {
     private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphDeleteNode_args");
 
@@ -32591,6 +40011,1938 @@ public class NoSqlService {
   }
 
   @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphCountNodes_args implements org.apache.thrift.TBase<graphCountNodes_args, graphCountNodes_args._Fields>, java.io.Serializable, Cloneable, Comparable<graphCountNodes_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphCountNodes_args");
+
+    private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
+    private static final org.apache.thrift.protocol.TField LABEL_FIELD_DESC = new org.apache.thrift.protocol.TField("label", org.apache.thrift.protocol.TType.STRING, (short)2);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphCountNodes_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphCountNodes_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String label; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      CONNECTION_ID((short)1, "connectionId"),
+      LABEL((short)2, "label");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // CONNECTION_ID
+            return CONNECTION_ID;
+          case 2: // LABEL
+            return LABEL;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.LABEL, new org.apache.thrift.meta_data.FieldMetaData("label", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphCountNodes_args.class, metaDataMap);
+    }
+
+    public graphCountNodes_args() {
+    }
+
+    public graphCountNodes_args(
+      java.lang.String connectionId,
+      java.lang.String label)
+    {
+      this();
+      this.connectionId = connectionId;
+      this.label = label;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphCountNodes_args(graphCountNodes_args other) {
+      if (other.isSetConnectionId()) {
+        this.connectionId = other.connectionId;
+      }
+      if (other.isSetLabel()) {
+        this.label = other.label;
+      }
+    }
+
+    @Override
+    public graphCountNodes_args deepCopy() {
+      return new graphCountNodes_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.connectionId = null;
+      this.label = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getConnectionId() {
+      return this.connectionId;
+    }
+
+    public graphCountNodes_args setConnectionId(@org.apache.thrift.annotation.Nullable java.lang.String connectionId) {
+      this.connectionId = connectionId;
+      return this;
+    }
+
+    public void unsetConnectionId() {
+      this.connectionId = null;
+    }
+
+    /** Returns true if field connectionId is set (has been assigned a value) and false otherwise */
+    public boolean isSetConnectionId() {
+      return this.connectionId != null;
+    }
+
+    public void setConnectionIdIsSet(boolean value) {
+      if (!value) {
+        this.connectionId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getLabel() {
+      return this.label;
+    }
+
+    public graphCountNodes_args setLabel(@org.apache.thrift.annotation.Nullable java.lang.String label) {
+      this.label = label;
+      return this;
+    }
+
+    public void unsetLabel() {
+      this.label = null;
+    }
+
+    /** Returns true if field label is set (has been assigned a value) and false otherwise */
+    public boolean isSetLabel() {
+      return this.label != null;
+    }
+
+    public void setLabelIsSet(boolean value) {
+      if (!value) {
+        this.label = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case CONNECTION_ID:
+        if (value == null) {
+          unsetConnectionId();
+        } else {
+          setConnectionId((java.lang.String)value);
+        }
+        break;
+
+      case LABEL:
+        if (value == null) {
+          unsetLabel();
+        } else {
+          setLabel((java.lang.String)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case CONNECTION_ID:
+        return getConnectionId();
+
+      case LABEL:
+        return getLabel();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case CONNECTION_ID:
+        return isSetConnectionId();
+      case LABEL:
+        return isSetLabel();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphCountNodes_args)
+        return this.equals((graphCountNodes_args)that);
+      return false;
+    }
+
+    public boolean equals(graphCountNodes_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_connectionId = true && this.isSetConnectionId();
+      boolean that_present_connectionId = true && that.isSetConnectionId();
+      if (this_present_connectionId || that_present_connectionId) {
+        if (!(this_present_connectionId && that_present_connectionId))
+          return false;
+        if (!this.connectionId.equals(that.connectionId))
+          return false;
+      }
+
+      boolean this_present_label = true && this.isSetLabel();
+      boolean that_present_label = true && that.isSetLabel();
+      if (this_present_label || that_present_label) {
+        if (!(this_present_label && that_present_label))
+          return false;
+        if (!this.label.equals(that.label))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetConnectionId()) ? 131071 : 524287);
+      if (isSetConnectionId())
+        hashCode = hashCode * 8191 + connectionId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetLabel()) ? 131071 : 524287);
+      if (isSetLabel())
+        hashCode = hashCode * 8191 + label.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphCountNodes_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetConnectionId(), other.isSetConnectionId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetConnectionId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectionId, other.connectionId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetLabel(), other.isSetLabel());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetLabel()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.label, other.label);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphCountNodes_args(");
+      boolean first = true;
+
+      sb.append("connectionId:");
+      if (this.connectionId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.connectionId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("label:");
+      if (this.label == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.label);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphCountNodes_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphCountNodes_argsStandardScheme getScheme() {
+        return new graphCountNodes_argsStandardScheme();
+      }
+    }
+
+    private static class graphCountNodes_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphCountNodes_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphCountNodes_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // CONNECTION_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.connectionId = iprot.readString();
+                struct.setConnectionIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 2: // LABEL
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.label = iprot.readString();
+                struct.setLabelIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphCountNodes_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.connectionId != null) {
+          oprot.writeFieldBegin(CONNECTION_ID_FIELD_DESC);
+          oprot.writeString(struct.connectionId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.label != null) {
+          oprot.writeFieldBegin(LABEL_FIELD_DESC);
+          oprot.writeString(struct.label);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphCountNodes_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphCountNodes_argsTupleScheme getScheme() {
+        return new graphCountNodes_argsTupleScheme();
+      }
+    }
+
+    private static class graphCountNodes_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphCountNodes_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphCountNodes_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetConnectionId()) {
+          optionals.set(0);
+        }
+        if (struct.isSetLabel()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetConnectionId()) {
+          oprot.writeString(struct.connectionId);
+        }
+        if (struct.isSetLabel()) {
+          oprot.writeString(struct.label);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphCountNodes_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.connectionId = iprot.readString();
+          struct.setConnectionIdIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.label = iprot.readString();
+          struct.setLabelIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphCountNodes_result implements org.apache.thrift.TBase<graphCountNodes_result, graphCountNodes_result._Fields>, java.io.Serializable, Cloneable, Comparable<graphCountNodes_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphCountNodes_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.I64, (short)0);
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphCountNodes_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphCountNodes_resultTupleSchemeFactory();
+
+    public long success; // required
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success"),
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    private static final int __SUCCESS_ISSET_ID = 0;
+    private byte __isset_bitfield = 0;
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.I64)));
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphCountNodes_result.class, metaDataMap);
+    }
+
+    public graphCountNodes_result() {
+    }
+
+    public graphCountNodes_result(
+      long success,
+      DBearException error)
+    {
+      this();
+      this.success = success;
+      setSuccessIsSet(true);
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphCountNodes_result(graphCountNodes_result other) {
+      __isset_bitfield = other.__isset_bitfield;
+      this.success = other.success;
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public graphCountNodes_result deepCopy() {
+      return new graphCountNodes_result(this);
+    }
+
+    @Override
+    public void clear() {
+      setSuccessIsSet(false);
+      this.success = 0;
+      this.error = null;
+    }
+
+    public long getSuccess() {
+      return this.success;
+    }
+
+    public graphCountNodes_result setSuccess(long success) {
+      this.success = success;
+      setSuccessIsSet(true);
+      return this;
+    }
+
+    public void unsetSuccess() {
+      __isset_bitfield = org.apache.thrift.EncodingUtils.clearBit(__isset_bitfield, __SUCCESS_ISSET_ID);
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return org.apache.thrift.EncodingUtils.testBit(__isset_bitfield, __SUCCESS_ISSET_ID);
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      __isset_bitfield = org.apache.thrift.EncodingUtils.setBit(__isset_bitfield, __SUCCESS_ISSET_ID, value);
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public graphCountNodes_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((java.lang.Long)value);
+        }
+        break;
+
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphCountNodes_result)
+        return this.equals((graphCountNodes_result)that);
+      return false;
+    }
+
+    public boolean equals(graphCountNodes_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true;
+      boolean that_present_success = true;
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (this.success != that.success)
+          return false;
+      }
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + org.apache.thrift.TBaseHelper.hashCode(success);
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphCountNodes_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphCountNodes_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      sb.append(this.success);
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        // it doesn't seem like you should have to do this, but java serialization is wacky, and doesn't call the default constructor.
+        __isset_bitfield = 0;
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphCountNodes_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphCountNodes_resultStandardScheme getScheme() {
+        return new graphCountNodes_resultStandardScheme();
+      }
+    }
+
+    private static class graphCountNodes_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphCountNodes_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphCountNodes_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 0: // SUCCESS
+              if (schemeField.type == org.apache.thrift.protocol.TType.I64) {
+                struct.success = iprot.readI64();
+                struct.setSuccessIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphCountNodes_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.isSetSuccess()) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          oprot.writeI64(struct.success);
+          oprot.writeFieldEnd();
+        }
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphCountNodes_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphCountNodes_resultTupleScheme getScheme() {
+        return new graphCountNodes_resultTupleScheme();
+      }
+    }
+
+    private static class graphCountNodes_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphCountNodes_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphCountNodes_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        if (struct.isSetError()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetSuccess()) {
+          oprot.writeI64(struct.success);
+        }
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphCountNodes_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.success = iprot.readI64();
+          struct.setSuccessIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphCountRelationships_args implements org.apache.thrift.TBase<graphCountRelationships_args, graphCountRelationships_args._Fields>, java.io.Serializable, Cloneable, Comparable<graphCountRelationships_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphCountRelationships_args");
+
+    private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
+    private static final org.apache.thrift.protocol.TField TYPE_FIELD_DESC = new org.apache.thrift.protocol.TField("type", org.apache.thrift.protocol.TType.STRING, (short)2);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphCountRelationships_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphCountRelationships_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String type; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      CONNECTION_ID((short)1, "connectionId"),
+      TYPE((short)2, "type");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // CONNECTION_ID
+            return CONNECTION_ID;
+          case 2: // TYPE
+            return TYPE;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.TYPE, new org.apache.thrift.meta_data.FieldMetaData("type", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphCountRelationships_args.class, metaDataMap);
+    }
+
+    public graphCountRelationships_args() {
+    }
+
+    public graphCountRelationships_args(
+      java.lang.String connectionId,
+      java.lang.String type)
+    {
+      this();
+      this.connectionId = connectionId;
+      this.type = type;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphCountRelationships_args(graphCountRelationships_args other) {
+      if (other.isSetConnectionId()) {
+        this.connectionId = other.connectionId;
+      }
+      if (other.isSetType()) {
+        this.type = other.type;
+      }
+    }
+
+    @Override
+    public graphCountRelationships_args deepCopy() {
+      return new graphCountRelationships_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.connectionId = null;
+      this.type = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getConnectionId() {
+      return this.connectionId;
+    }
+
+    public graphCountRelationships_args setConnectionId(@org.apache.thrift.annotation.Nullable java.lang.String connectionId) {
+      this.connectionId = connectionId;
+      return this;
+    }
+
+    public void unsetConnectionId() {
+      this.connectionId = null;
+    }
+
+    /** Returns true if field connectionId is set (has been assigned a value) and false otherwise */
+    public boolean isSetConnectionId() {
+      return this.connectionId != null;
+    }
+
+    public void setConnectionIdIsSet(boolean value) {
+      if (!value) {
+        this.connectionId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getType() {
+      return this.type;
+    }
+
+    public graphCountRelationships_args setType(@org.apache.thrift.annotation.Nullable java.lang.String type) {
+      this.type = type;
+      return this;
+    }
+
+    public void unsetType() {
+      this.type = null;
+    }
+
+    /** Returns true if field type is set (has been assigned a value) and false otherwise */
+    public boolean isSetType() {
+      return this.type != null;
+    }
+
+    public void setTypeIsSet(boolean value) {
+      if (!value) {
+        this.type = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case CONNECTION_ID:
+        if (value == null) {
+          unsetConnectionId();
+        } else {
+          setConnectionId((java.lang.String)value);
+        }
+        break;
+
+      case TYPE:
+        if (value == null) {
+          unsetType();
+        } else {
+          setType((java.lang.String)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case CONNECTION_ID:
+        return getConnectionId();
+
+      case TYPE:
+        return getType();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case CONNECTION_ID:
+        return isSetConnectionId();
+      case TYPE:
+        return isSetType();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphCountRelationships_args)
+        return this.equals((graphCountRelationships_args)that);
+      return false;
+    }
+
+    public boolean equals(graphCountRelationships_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_connectionId = true && this.isSetConnectionId();
+      boolean that_present_connectionId = true && that.isSetConnectionId();
+      if (this_present_connectionId || that_present_connectionId) {
+        if (!(this_present_connectionId && that_present_connectionId))
+          return false;
+        if (!this.connectionId.equals(that.connectionId))
+          return false;
+      }
+
+      boolean this_present_type = true && this.isSetType();
+      boolean that_present_type = true && that.isSetType();
+      if (this_present_type || that_present_type) {
+        if (!(this_present_type && that_present_type))
+          return false;
+        if (!this.type.equals(that.type))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetConnectionId()) ? 131071 : 524287);
+      if (isSetConnectionId())
+        hashCode = hashCode * 8191 + connectionId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetType()) ? 131071 : 524287);
+      if (isSetType())
+        hashCode = hashCode * 8191 + type.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphCountRelationships_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetConnectionId(), other.isSetConnectionId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetConnectionId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectionId, other.connectionId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetType(), other.isSetType());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetType()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.type, other.type);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphCountRelationships_args(");
+      boolean first = true;
+
+      sb.append("connectionId:");
+      if (this.connectionId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.connectionId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("type:");
+      if (this.type == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.type);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphCountRelationships_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphCountRelationships_argsStandardScheme getScheme() {
+        return new graphCountRelationships_argsStandardScheme();
+      }
+    }
+
+    private static class graphCountRelationships_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphCountRelationships_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphCountRelationships_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // CONNECTION_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.connectionId = iprot.readString();
+                struct.setConnectionIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 2: // TYPE
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.type = iprot.readString();
+                struct.setTypeIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphCountRelationships_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.connectionId != null) {
+          oprot.writeFieldBegin(CONNECTION_ID_FIELD_DESC);
+          oprot.writeString(struct.connectionId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.type != null) {
+          oprot.writeFieldBegin(TYPE_FIELD_DESC);
+          oprot.writeString(struct.type);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphCountRelationships_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphCountRelationships_argsTupleScheme getScheme() {
+        return new graphCountRelationships_argsTupleScheme();
+      }
+    }
+
+    private static class graphCountRelationships_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphCountRelationships_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphCountRelationships_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetConnectionId()) {
+          optionals.set(0);
+        }
+        if (struct.isSetType()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetConnectionId()) {
+          oprot.writeString(struct.connectionId);
+        }
+        if (struct.isSetType()) {
+          oprot.writeString(struct.type);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphCountRelationships_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.connectionId = iprot.readString();
+          struct.setConnectionIdIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.type = iprot.readString();
+          struct.setTypeIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class graphCountRelationships_result implements org.apache.thrift.TBase<graphCountRelationships_result, graphCountRelationships_result._Fields>, java.io.Serializable, Cloneable, Comparable<graphCountRelationships_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("graphCountRelationships_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.I64, (short)0);
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new graphCountRelationships_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new graphCountRelationships_resultTupleSchemeFactory();
+
+    public long success; // required
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success"),
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    private static final int __SUCCESS_ISSET_ID = 0;
+    private byte __isset_bitfield = 0;
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.I64)));
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(graphCountRelationships_result.class, metaDataMap);
+    }
+
+    public graphCountRelationships_result() {
+    }
+
+    public graphCountRelationships_result(
+      long success,
+      DBearException error)
+    {
+      this();
+      this.success = success;
+      setSuccessIsSet(true);
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public graphCountRelationships_result(graphCountRelationships_result other) {
+      __isset_bitfield = other.__isset_bitfield;
+      this.success = other.success;
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public graphCountRelationships_result deepCopy() {
+      return new graphCountRelationships_result(this);
+    }
+
+    @Override
+    public void clear() {
+      setSuccessIsSet(false);
+      this.success = 0;
+      this.error = null;
+    }
+
+    public long getSuccess() {
+      return this.success;
+    }
+
+    public graphCountRelationships_result setSuccess(long success) {
+      this.success = success;
+      setSuccessIsSet(true);
+      return this;
+    }
+
+    public void unsetSuccess() {
+      __isset_bitfield = org.apache.thrift.EncodingUtils.clearBit(__isset_bitfield, __SUCCESS_ISSET_ID);
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return org.apache.thrift.EncodingUtils.testBit(__isset_bitfield, __SUCCESS_ISSET_ID);
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      __isset_bitfield = org.apache.thrift.EncodingUtils.setBit(__isset_bitfield, __SUCCESS_ISSET_ID, value);
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public graphCountRelationships_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((java.lang.Long)value);
+        }
+        break;
+
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof graphCountRelationships_result)
+        return this.equals((graphCountRelationships_result)that);
+      return false;
+    }
+
+    public boolean equals(graphCountRelationships_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true;
+      boolean that_present_success = true;
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (this.success != that.success)
+          return false;
+      }
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + org.apache.thrift.TBaseHelper.hashCode(success);
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(graphCountRelationships_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("graphCountRelationships_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      sb.append(this.success);
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        // it doesn't seem like you should have to do this, but java serialization is wacky, and doesn't call the default constructor.
+        __isset_bitfield = 0;
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class graphCountRelationships_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphCountRelationships_resultStandardScheme getScheme() {
+        return new graphCountRelationships_resultStandardScheme();
+      }
+    }
+
+    private static class graphCountRelationships_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<graphCountRelationships_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, graphCountRelationships_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 0: // SUCCESS
+              if (schemeField.type == org.apache.thrift.protocol.TType.I64) {
+                struct.success = iprot.readI64();
+                struct.setSuccessIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, graphCountRelationships_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.isSetSuccess()) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          oprot.writeI64(struct.success);
+          oprot.writeFieldEnd();
+        }
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class graphCountRelationships_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public graphCountRelationships_resultTupleScheme getScheme() {
+        return new graphCountRelationships_resultTupleScheme();
+      }
+    }
+
+    private static class graphCountRelationships_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<graphCountRelationships_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, graphCountRelationships_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        if (struct.isSetError()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetSuccess()) {
+          oprot.writeI64(struct.success);
+        }
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, graphCountRelationships_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.success = iprot.readI64();
+          struct.setSuccessIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
   public static class vectorListCollections_args implements org.apache.thrift.TBase<vectorListCollections_args, vectorListCollections_args._Fields>, java.io.Serializable, Cloneable, Comparable<vectorListCollections_args>   {
     private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorListCollections_args");
 
@@ -33380,14 +42732,14 @@ public class NoSqlService {
             case 0: // SUCCESS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list292 = iprot.readListBegin();
-                  struct.success = new java.util.ArrayList<VectorCollectionInfo>(_list292.size);
-                  @org.apache.thrift.annotation.Nullable VectorCollectionInfo _elem293;
-                  for (int _i294 = 0; _i294 < _list292.size; ++_i294)
+                  org.apache.thrift.protocol.TList _list326 = iprot.readListBegin();
+                  struct.success = new java.util.ArrayList<VectorCollectionInfo>(_list326.size);
+                  @org.apache.thrift.annotation.Nullable VectorCollectionInfo _elem327;
+                  for (int _i328 = 0; _i328 < _list326.size; ++_i328)
                   {
-                    _elem293 = new VectorCollectionInfo();
-                    _elem293.read(iprot);
-                    struct.success.add(_elem293);
+                    _elem327 = new VectorCollectionInfo();
+                    _elem327.read(iprot);
+                    struct.success.add(_elem327);
                   }
                   iprot.readListEnd();
                 }
@@ -33425,9 +42777,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (VectorCollectionInfo _iter295 : struct.success)
+            for (VectorCollectionInfo _iter329 : struct.success)
             {
-              _iter295.write(oprot);
+              _iter329.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -33467,9 +42819,9 @@ public class NoSqlService {
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (VectorCollectionInfo _iter296 : struct.success)
+            for (VectorCollectionInfo _iter330 : struct.success)
             {
-              _iter296.write(oprot);
+              _iter330.write(oprot);
             }
           }
         }
@@ -33484,16 +42836,990 @@ public class NoSqlService {
         java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           {
-            org.apache.thrift.protocol.TList _list297 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-            struct.success = new java.util.ArrayList<VectorCollectionInfo>(_list297.size);
-            @org.apache.thrift.annotation.Nullable VectorCollectionInfo _elem298;
-            for (int _i299 = 0; _i299 < _list297.size; ++_i299)
+            org.apache.thrift.protocol.TList _list331 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+            struct.success = new java.util.ArrayList<VectorCollectionInfo>(_list331.size);
+            @org.apache.thrift.annotation.Nullable VectorCollectionInfo _elem332;
+            for (int _i333 = 0; _i333 < _list331.size; ++_i333)
             {
-              _elem298 = new VectorCollectionInfo();
-              _elem298.read(iprot);
-              struct.success.add(_elem298);
+              _elem332 = new VectorCollectionInfo();
+              _elem332.read(iprot);
+              struct.success.add(_elem332);
             }
           }
+          struct.setSuccessIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class vectorGetCollectionInfo_args implements org.apache.thrift.TBase<vectorGetCollectionInfo_args, vectorGetCollectionInfo_args._Fields>, java.io.Serializable, Cloneable, Comparable<vectorGetCollectionInfo_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorGetCollectionInfo_args");
+
+    private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
+    private static final org.apache.thrift.protocol.TField NAME_FIELD_DESC = new org.apache.thrift.protocol.TField("name", org.apache.thrift.protocol.TType.STRING, (short)2);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new vectorGetCollectionInfo_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new vectorGetCollectionInfo_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String name; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      CONNECTION_ID((short)1, "connectionId"),
+      NAME((short)2, "name");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // CONNECTION_ID
+            return CONNECTION_ID;
+          case 2: // NAME
+            return NAME;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.NAME, new org.apache.thrift.meta_data.FieldMetaData("name", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(vectorGetCollectionInfo_args.class, metaDataMap);
+    }
+
+    public vectorGetCollectionInfo_args() {
+    }
+
+    public vectorGetCollectionInfo_args(
+      java.lang.String connectionId,
+      java.lang.String name)
+    {
+      this();
+      this.connectionId = connectionId;
+      this.name = name;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public vectorGetCollectionInfo_args(vectorGetCollectionInfo_args other) {
+      if (other.isSetConnectionId()) {
+        this.connectionId = other.connectionId;
+      }
+      if (other.isSetName()) {
+        this.name = other.name;
+      }
+    }
+
+    @Override
+    public vectorGetCollectionInfo_args deepCopy() {
+      return new vectorGetCollectionInfo_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.connectionId = null;
+      this.name = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getConnectionId() {
+      return this.connectionId;
+    }
+
+    public vectorGetCollectionInfo_args setConnectionId(@org.apache.thrift.annotation.Nullable java.lang.String connectionId) {
+      this.connectionId = connectionId;
+      return this;
+    }
+
+    public void unsetConnectionId() {
+      this.connectionId = null;
+    }
+
+    /** Returns true if field connectionId is set (has been assigned a value) and false otherwise */
+    public boolean isSetConnectionId() {
+      return this.connectionId != null;
+    }
+
+    public void setConnectionIdIsSet(boolean value) {
+      if (!value) {
+        this.connectionId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getName() {
+      return this.name;
+    }
+
+    public vectorGetCollectionInfo_args setName(@org.apache.thrift.annotation.Nullable java.lang.String name) {
+      this.name = name;
+      return this;
+    }
+
+    public void unsetName() {
+      this.name = null;
+    }
+
+    /** Returns true if field name is set (has been assigned a value) and false otherwise */
+    public boolean isSetName() {
+      return this.name != null;
+    }
+
+    public void setNameIsSet(boolean value) {
+      if (!value) {
+        this.name = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case CONNECTION_ID:
+        if (value == null) {
+          unsetConnectionId();
+        } else {
+          setConnectionId((java.lang.String)value);
+        }
+        break;
+
+      case NAME:
+        if (value == null) {
+          unsetName();
+        } else {
+          setName((java.lang.String)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case CONNECTION_ID:
+        return getConnectionId();
+
+      case NAME:
+        return getName();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case CONNECTION_ID:
+        return isSetConnectionId();
+      case NAME:
+        return isSetName();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof vectorGetCollectionInfo_args)
+        return this.equals((vectorGetCollectionInfo_args)that);
+      return false;
+    }
+
+    public boolean equals(vectorGetCollectionInfo_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_connectionId = true && this.isSetConnectionId();
+      boolean that_present_connectionId = true && that.isSetConnectionId();
+      if (this_present_connectionId || that_present_connectionId) {
+        if (!(this_present_connectionId && that_present_connectionId))
+          return false;
+        if (!this.connectionId.equals(that.connectionId))
+          return false;
+      }
+
+      boolean this_present_name = true && this.isSetName();
+      boolean that_present_name = true && that.isSetName();
+      if (this_present_name || that_present_name) {
+        if (!(this_present_name && that_present_name))
+          return false;
+        if (!this.name.equals(that.name))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetConnectionId()) ? 131071 : 524287);
+      if (isSetConnectionId())
+        hashCode = hashCode * 8191 + connectionId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetName()) ? 131071 : 524287);
+      if (isSetName())
+        hashCode = hashCode * 8191 + name.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(vectorGetCollectionInfo_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetConnectionId(), other.isSetConnectionId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetConnectionId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectionId, other.connectionId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetName(), other.isSetName());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetName()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.name, other.name);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("vectorGetCollectionInfo_args(");
+      boolean first = true;
+
+      sb.append("connectionId:");
+      if (this.connectionId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.connectionId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("name:");
+      if (this.name == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.name);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class vectorGetCollectionInfo_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorGetCollectionInfo_argsStandardScheme getScheme() {
+        return new vectorGetCollectionInfo_argsStandardScheme();
+      }
+    }
+
+    private static class vectorGetCollectionInfo_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<vectorGetCollectionInfo_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, vectorGetCollectionInfo_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // CONNECTION_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.connectionId = iprot.readString();
+                struct.setConnectionIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 2: // NAME
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.name = iprot.readString();
+                struct.setNameIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, vectorGetCollectionInfo_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.connectionId != null) {
+          oprot.writeFieldBegin(CONNECTION_ID_FIELD_DESC);
+          oprot.writeString(struct.connectionId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.name != null) {
+          oprot.writeFieldBegin(NAME_FIELD_DESC);
+          oprot.writeString(struct.name);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class vectorGetCollectionInfo_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorGetCollectionInfo_argsTupleScheme getScheme() {
+        return new vectorGetCollectionInfo_argsTupleScheme();
+      }
+    }
+
+    private static class vectorGetCollectionInfo_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<vectorGetCollectionInfo_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, vectorGetCollectionInfo_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetConnectionId()) {
+          optionals.set(0);
+        }
+        if (struct.isSetName()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetConnectionId()) {
+          oprot.writeString(struct.connectionId);
+        }
+        if (struct.isSetName()) {
+          oprot.writeString(struct.name);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, vectorGetCollectionInfo_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.connectionId = iprot.readString();
+          struct.setConnectionIdIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.name = iprot.readString();
+          struct.setNameIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class vectorGetCollectionInfo_result implements org.apache.thrift.TBase<vectorGetCollectionInfo_result, vectorGetCollectionInfo_result._Fields>, java.io.Serializable, Cloneable, Comparable<vectorGetCollectionInfo_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorGetCollectionInfo_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.STRUCT, (short)0);
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new vectorGetCollectionInfo_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new vectorGetCollectionInfo_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable VectorCollectionInfo success; // required
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success"),
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, VectorCollectionInfo.class)));
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(vectorGetCollectionInfo_result.class, metaDataMap);
+    }
+
+    public vectorGetCollectionInfo_result() {
+    }
+
+    public vectorGetCollectionInfo_result(
+      VectorCollectionInfo success,
+      DBearException error)
+    {
+      this();
+      this.success = success;
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public vectorGetCollectionInfo_result(vectorGetCollectionInfo_result other) {
+      if (other.isSetSuccess()) {
+        this.success = new VectorCollectionInfo(other.success);
+      }
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public vectorGetCollectionInfo_result deepCopy() {
+      return new vectorGetCollectionInfo_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.success = null;
+      this.error = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public VectorCollectionInfo getSuccess() {
+      return this.success;
+    }
+
+    public vectorGetCollectionInfo_result setSuccess(@org.apache.thrift.annotation.Nullable VectorCollectionInfo success) {
+      this.success = success;
+      return this;
+    }
+
+    public void unsetSuccess() {
+      this.success = null;
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return this.success != null;
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      if (!value) {
+        this.success = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public vectorGetCollectionInfo_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((VectorCollectionInfo)value);
+        }
+        break;
+
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof vectorGetCollectionInfo_result)
+        return this.equals((vectorGetCollectionInfo_result)that);
+      return false;
+    }
+
+    public boolean equals(vectorGetCollectionInfo_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true && this.isSetSuccess();
+      boolean that_present_success = true && that.isSetSuccess();
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (!this.success.equals(that.success))
+          return false;
+      }
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetSuccess()) ? 131071 : 524287);
+      if (isSetSuccess())
+        hashCode = hashCode * 8191 + success.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(vectorGetCollectionInfo_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("vectorGetCollectionInfo_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      if (this.success == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.success);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (success != null) {
+        success.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class vectorGetCollectionInfo_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorGetCollectionInfo_resultStandardScheme getScheme() {
+        return new vectorGetCollectionInfo_resultStandardScheme();
+      }
+    }
+
+    private static class vectorGetCollectionInfo_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<vectorGetCollectionInfo_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, vectorGetCollectionInfo_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 0: // SUCCESS
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.success = new VectorCollectionInfo();
+                struct.success.read(iprot);
+                struct.setSuccessIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, vectorGetCollectionInfo_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.success != null) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          struct.success.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class vectorGetCollectionInfo_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorGetCollectionInfo_resultTupleScheme getScheme() {
+        return new vectorGetCollectionInfo_resultTupleScheme();
+      }
+    }
+
+    private static class vectorGetCollectionInfo_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<vectorGetCollectionInfo_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, vectorGetCollectionInfo_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        if (struct.isSetError()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetSuccess()) {
+          struct.success.write(oprot);
+        }
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, vectorGetCollectionInfo_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.success = new VectorCollectionInfo();
+          struct.success.read(iprot);
           struct.setSuccessIsSet(true);
         }
         if (incoming.get(1)) {
@@ -35443,6 +45769,1944 @@ public class NoSqlService {
   }
 
   @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class vectorCreateIndex_args implements org.apache.thrift.TBase<vectorCreateIndex_args, vectorCreateIndex_args._Fields>, java.io.Serializable, Cloneable, Comparable<vectorCreateIndex_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorCreateIndex_args");
+
+    private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
+    private static final org.apache.thrift.protocol.TField COLLECTION_FIELD_DESC = new org.apache.thrift.protocol.TField("collection", org.apache.thrift.protocol.TType.STRING, (short)2);
+    private static final org.apache.thrift.protocol.TField INDEX_TYPE_FIELD_DESC = new org.apache.thrift.protocol.TField("indexType", org.apache.thrift.protocol.TType.STRING, (short)3);
+    private static final org.apache.thrift.protocol.TField PARAMS_FIELD_DESC = new org.apache.thrift.protocol.TField("params", org.apache.thrift.protocol.TType.STRING, (short)4);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new vectorCreateIndex_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new vectorCreateIndex_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String collection; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String indexType; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String params; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      CONNECTION_ID((short)1, "connectionId"),
+      COLLECTION((short)2, "collection"),
+      INDEX_TYPE((short)3, "indexType"),
+      PARAMS((short)4, "params");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // CONNECTION_ID
+            return CONNECTION_ID;
+          case 2: // COLLECTION
+            return COLLECTION;
+          case 3: // INDEX_TYPE
+            return INDEX_TYPE;
+          case 4: // PARAMS
+            return PARAMS;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.COLLECTION, new org.apache.thrift.meta_data.FieldMetaData("collection", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.INDEX_TYPE, new org.apache.thrift.meta_data.FieldMetaData("indexType", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.PARAMS, new org.apache.thrift.meta_data.FieldMetaData("params", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING          , "JsonString")));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(vectorCreateIndex_args.class, metaDataMap);
+    }
+
+    public vectorCreateIndex_args() {
+    }
+
+    public vectorCreateIndex_args(
+      java.lang.String connectionId,
+      java.lang.String collection,
+      java.lang.String indexType,
+      java.lang.String params)
+    {
+      this();
+      this.connectionId = connectionId;
+      this.collection = collection;
+      this.indexType = indexType;
+      this.params = params;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public vectorCreateIndex_args(vectorCreateIndex_args other) {
+      if (other.isSetConnectionId()) {
+        this.connectionId = other.connectionId;
+      }
+      if (other.isSetCollection()) {
+        this.collection = other.collection;
+      }
+      if (other.isSetIndexType()) {
+        this.indexType = other.indexType;
+      }
+      if (other.isSetParams()) {
+        this.params = other.params;
+      }
+    }
+
+    @Override
+    public vectorCreateIndex_args deepCopy() {
+      return new vectorCreateIndex_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.connectionId = null;
+      this.collection = null;
+      this.indexType = null;
+      this.params = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getConnectionId() {
+      return this.connectionId;
+    }
+
+    public vectorCreateIndex_args setConnectionId(@org.apache.thrift.annotation.Nullable java.lang.String connectionId) {
+      this.connectionId = connectionId;
+      return this;
+    }
+
+    public void unsetConnectionId() {
+      this.connectionId = null;
+    }
+
+    /** Returns true if field connectionId is set (has been assigned a value) and false otherwise */
+    public boolean isSetConnectionId() {
+      return this.connectionId != null;
+    }
+
+    public void setConnectionIdIsSet(boolean value) {
+      if (!value) {
+        this.connectionId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getCollection() {
+      return this.collection;
+    }
+
+    public vectorCreateIndex_args setCollection(@org.apache.thrift.annotation.Nullable java.lang.String collection) {
+      this.collection = collection;
+      return this;
+    }
+
+    public void unsetCollection() {
+      this.collection = null;
+    }
+
+    /** Returns true if field collection is set (has been assigned a value) and false otherwise */
+    public boolean isSetCollection() {
+      return this.collection != null;
+    }
+
+    public void setCollectionIsSet(boolean value) {
+      if (!value) {
+        this.collection = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getIndexType() {
+      return this.indexType;
+    }
+
+    public vectorCreateIndex_args setIndexType(@org.apache.thrift.annotation.Nullable java.lang.String indexType) {
+      this.indexType = indexType;
+      return this;
+    }
+
+    public void unsetIndexType() {
+      this.indexType = null;
+    }
+
+    /** Returns true if field indexType is set (has been assigned a value) and false otherwise */
+    public boolean isSetIndexType() {
+      return this.indexType != null;
+    }
+
+    public void setIndexTypeIsSet(boolean value) {
+      if (!value) {
+        this.indexType = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getParams() {
+      return this.params;
+    }
+
+    public vectorCreateIndex_args setParams(@org.apache.thrift.annotation.Nullable java.lang.String params) {
+      this.params = params;
+      return this;
+    }
+
+    public void unsetParams() {
+      this.params = null;
+    }
+
+    /** Returns true if field params is set (has been assigned a value) and false otherwise */
+    public boolean isSetParams() {
+      return this.params != null;
+    }
+
+    public void setParamsIsSet(boolean value) {
+      if (!value) {
+        this.params = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case CONNECTION_ID:
+        if (value == null) {
+          unsetConnectionId();
+        } else {
+          setConnectionId((java.lang.String)value);
+        }
+        break;
+
+      case COLLECTION:
+        if (value == null) {
+          unsetCollection();
+        } else {
+          setCollection((java.lang.String)value);
+        }
+        break;
+
+      case INDEX_TYPE:
+        if (value == null) {
+          unsetIndexType();
+        } else {
+          setIndexType((java.lang.String)value);
+        }
+        break;
+
+      case PARAMS:
+        if (value == null) {
+          unsetParams();
+        } else {
+          setParams((java.lang.String)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case CONNECTION_ID:
+        return getConnectionId();
+
+      case COLLECTION:
+        return getCollection();
+
+      case INDEX_TYPE:
+        return getIndexType();
+
+      case PARAMS:
+        return getParams();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case CONNECTION_ID:
+        return isSetConnectionId();
+      case COLLECTION:
+        return isSetCollection();
+      case INDEX_TYPE:
+        return isSetIndexType();
+      case PARAMS:
+        return isSetParams();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof vectorCreateIndex_args)
+        return this.equals((vectorCreateIndex_args)that);
+      return false;
+    }
+
+    public boolean equals(vectorCreateIndex_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_connectionId = true && this.isSetConnectionId();
+      boolean that_present_connectionId = true && that.isSetConnectionId();
+      if (this_present_connectionId || that_present_connectionId) {
+        if (!(this_present_connectionId && that_present_connectionId))
+          return false;
+        if (!this.connectionId.equals(that.connectionId))
+          return false;
+      }
+
+      boolean this_present_collection = true && this.isSetCollection();
+      boolean that_present_collection = true && that.isSetCollection();
+      if (this_present_collection || that_present_collection) {
+        if (!(this_present_collection && that_present_collection))
+          return false;
+        if (!this.collection.equals(that.collection))
+          return false;
+      }
+
+      boolean this_present_indexType = true && this.isSetIndexType();
+      boolean that_present_indexType = true && that.isSetIndexType();
+      if (this_present_indexType || that_present_indexType) {
+        if (!(this_present_indexType && that_present_indexType))
+          return false;
+        if (!this.indexType.equals(that.indexType))
+          return false;
+      }
+
+      boolean this_present_params = true && this.isSetParams();
+      boolean that_present_params = true && that.isSetParams();
+      if (this_present_params || that_present_params) {
+        if (!(this_present_params && that_present_params))
+          return false;
+        if (!this.params.equals(that.params))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetConnectionId()) ? 131071 : 524287);
+      if (isSetConnectionId())
+        hashCode = hashCode * 8191 + connectionId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetCollection()) ? 131071 : 524287);
+      if (isSetCollection())
+        hashCode = hashCode * 8191 + collection.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetIndexType()) ? 131071 : 524287);
+      if (isSetIndexType())
+        hashCode = hashCode * 8191 + indexType.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetParams()) ? 131071 : 524287);
+      if (isSetParams())
+        hashCode = hashCode * 8191 + params.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(vectorCreateIndex_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetConnectionId(), other.isSetConnectionId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetConnectionId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectionId, other.connectionId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetCollection(), other.isSetCollection());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetCollection()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.collection, other.collection);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetIndexType(), other.isSetIndexType());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetIndexType()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.indexType, other.indexType);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetParams(), other.isSetParams());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetParams()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.params, other.params);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("vectorCreateIndex_args(");
+      boolean first = true;
+
+      sb.append("connectionId:");
+      if (this.connectionId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.connectionId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("collection:");
+      if (this.collection == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.collection);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("indexType:");
+      if (this.indexType == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.indexType);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("params:");
+      if (this.params == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.params);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class vectorCreateIndex_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorCreateIndex_argsStandardScheme getScheme() {
+        return new vectorCreateIndex_argsStandardScheme();
+      }
+    }
+
+    private static class vectorCreateIndex_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<vectorCreateIndex_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, vectorCreateIndex_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // CONNECTION_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.connectionId = iprot.readString();
+                struct.setConnectionIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 2: // COLLECTION
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.collection = iprot.readString();
+                struct.setCollectionIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 3: // INDEX_TYPE
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.indexType = iprot.readString();
+                struct.setIndexTypeIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 4: // PARAMS
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.params = iprot.readString();
+                struct.setParamsIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, vectorCreateIndex_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.connectionId != null) {
+          oprot.writeFieldBegin(CONNECTION_ID_FIELD_DESC);
+          oprot.writeString(struct.connectionId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.collection != null) {
+          oprot.writeFieldBegin(COLLECTION_FIELD_DESC);
+          oprot.writeString(struct.collection);
+          oprot.writeFieldEnd();
+        }
+        if (struct.indexType != null) {
+          oprot.writeFieldBegin(INDEX_TYPE_FIELD_DESC);
+          oprot.writeString(struct.indexType);
+          oprot.writeFieldEnd();
+        }
+        if (struct.params != null) {
+          oprot.writeFieldBegin(PARAMS_FIELD_DESC);
+          oprot.writeString(struct.params);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class vectorCreateIndex_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorCreateIndex_argsTupleScheme getScheme() {
+        return new vectorCreateIndex_argsTupleScheme();
+      }
+    }
+
+    private static class vectorCreateIndex_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<vectorCreateIndex_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, vectorCreateIndex_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetConnectionId()) {
+          optionals.set(0);
+        }
+        if (struct.isSetCollection()) {
+          optionals.set(1);
+        }
+        if (struct.isSetIndexType()) {
+          optionals.set(2);
+        }
+        if (struct.isSetParams()) {
+          optionals.set(3);
+        }
+        oprot.writeBitSet(optionals, 4);
+        if (struct.isSetConnectionId()) {
+          oprot.writeString(struct.connectionId);
+        }
+        if (struct.isSetCollection()) {
+          oprot.writeString(struct.collection);
+        }
+        if (struct.isSetIndexType()) {
+          oprot.writeString(struct.indexType);
+        }
+        if (struct.isSetParams()) {
+          oprot.writeString(struct.params);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, vectorCreateIndex_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(4);
+        if (incoming.get(0)) {
+          struct.connectionId = iprot.readString();
+          struct.setConnectionIdIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.collection = iprot.readString();
+          struct.setCollectionIsSet(true);
+        }
+        if (incoming.get(2)) {
+          struct.indexType = iprot.readString();
+          struct.setIndexTypeIsSet(true);
+        }
+        if (incoming.get(3)) {
+          struct.params = iprot.readString();
+          struct.setParamsIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class vectorCreateIndex_result implements org.apache.thrift.TBase<vectorCreateIndex_result, vectorCreateIndex_result._Fields>, java.io.Serializable, Cloneable, Comparable<vectorCreateIndex_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorCreateIndex_result");
+
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new vectorCreateIndex_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new vectorCreateIndex_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(vectorCreateIndex_result.class, metaDataMap);
+    }
+
+    public vectorCreateIndex_result() {
+    }
+
+    public vectorCreateIndex_result(
+      DBearException error)
+    {
+      this();
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public vectorCreateIndex_result(vectorCreateIndex_result other) {
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public vectorCreateIndex_result deepCopy() {
+      return new vectorCreateIndex_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.error = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public vectorCreateIndex_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof vectorCreateIndex_result)
+        return this.equals((vectorCreateIndex_result)that);
+      return false;
+    }
+
+    public boolean equals(vectorCreateIndex_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(vectorCreateIndex_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("vectorCreateIndex_result(");
+      boolean first = true;
+
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class vectorCreateIndex_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorCreateIndex_resultStandardScheme getScheme() {
+        return new vectorCreateIndex_resultStandardScheme();
+      }
+    }
+
+    private static class vectorCreateIndex_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<vectorCreateIndex_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, vectorCreateIndex_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, vectorCreateIndex_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class vectorCreateIndex_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorCreateIndex_resultTupleScheme getScheme() {
+        return new vectorCreateIndex_resultTupleScheme();
+      }
+    }
+
+    private static class vectorCreateIndex_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<vectorCreateIndex_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, vectorCreateIndex_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetError()) {
+          optionals.set(0);
+        }
+        oprot.writeBitSet(optionals, 1);
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, vectorCreateIndex_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(1);
+        if (incoming.get(0)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class vectorDropIndex_args implements org.apache.thrift.TBase<vectorDropIndex_args, vectorDropIndex_args._Fields>, java.io.Serializable, Cloneable, Comparable<vectorDropIndex_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorDropIndex_args");
+
+    private static final org.apache.thrift.protocol.TField CONNECTION_ID_FIELD_DESC = new org.apache.thrift.protocol.TField("connectionId", org.apache.thrift.protocol.TType.STRING, (short)1);
+    private static final org.apache.thrift.protocol.TField COLLECTION_FIELD_DESC = new org.apache.thrift.protocol.TField("collection", org.apache.thrift.protocol.TType.STRING, (short)2);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new vectorDropIndex_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new vectorDropIndex_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String connectionId; // required
+    public @org.apache.thrift.annotation.Nullable java.lang.String collection; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      CONNECTION_ID((short)1, "connectionId"),
+      COLLECTION((short)2, "collection");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // CONNECTION_ID
+            return CONNECTION_ID;
+          case 2: // COLLECTION
+            return COLLECTION;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.CONNECTION_ID, new org.apache.thrift.meta_data.FieldMetaData("connectionId", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      tmpMap.put(_Fields.COLLECTION, new org.apache.thrift.meta_data.FieldMetaData("collection", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(vectorDropIndex_args.class, metaDataMap);
+    }
+
+    public vectorDropIndex_args() {
+    }
+
+    public vectorDropIndex_args(
+      java.lang.String connectionId,
+      java.lang.String collection)
+    {
+      this();
+      this.connectionId = connectionId;
+      this.collection = collection;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public vectorDropIndex_args(vectorDropIndex_args other) {
+      if (other.isSetConnectionId()) {
+        this.connectionId = other.connectionId;
+      }
+      if (other.isSetCollection()) {
+        this.collection = other.collection;
+      }
+    }
+
+    @Override
+    public vectorDropIndex_args deepCopy() {
+      return new vectorDropIndex_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.connectionId = null;
+      this.collection = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getConnectionId() {
+      return this.connectionId;
+    }
+
+    public vectorDropIndex_args setConnectionId(@org.apache.thrift.annotation.Nullable java.lang.String connectionId) {
+      this.connectionId = connectionId;
+      return this;
+    }
+
+    public void unsetConnectionId() {
+      this.connectionId = null;
+    }
+
+    /** Returns true if field connectionId is set (has been assigned a value) and false otherwise */
+    public boolean isSetConnectionId() {
+      return this.connectionId != null;
+    }
+
+    public void setConnectionIdIsSet(boolean value) {
+      if (!value) {
+        this.connectionId = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getCollection() {
+      return this.collection;
+    }
+
+    public vectorDropIndex_args setCollection(@org.apache.thrift.annotation.Nullable java.lang.String collection) {
+      this.collection = collection;
+      return this;
+    }
+
+    public void unsetCollection() {
+      this.collection = null;
+    }
+
+    /** Returns true if field collection is set (has been assigned a value) and false otherwise */
+    public boolean isSetCollection() {
+      return this.collection != null;
+    }
+
+    public void setCollectionIsSet(boolean value) {
+      if (!value) {
+        this.collection = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case CONNECTION_ID:
+        if (value == null) {
+          unsetConnectionId();
+        } else {
+          setConnectionId((java.lang.String)value);
+        }
+        break;
+
+      case COLLECTION:
+        if (value == null) {
+          unsetCollection();
+        } else {
+          setCollection((java.lang.String)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case CONNECTION_ID:
+        return getConnectionId();
+
+      case COLLECTION:
+        return getCollection();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case CONNECTION_ID:
+        return isSetConnectionId();
+      case COLLECTION:
+        return isSetCollection();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof vectorDropIndex_args)
+        return this.equals((vectorDropIndex_args)that);
+      return false;
+    }
+
+    public boolean equals(vectorDropIndex_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_connectionId = true && this.isSetConnectionId();
+      boolean that_present_connectionId = true && that.isSetConnectionId();
+      if (this_present_connectionId || that_present_connectionId) {
+        if (!(this_present_connectionId && that_present_connectionId))
+          return false;
+        if (!this.connectionId.equals(that.connectionId))
+          return false;
+      }
+
+      boolean this_present_collection = true && this.isSetCollection();
+      boolean that_present_collection = true && that.isSetCollection();
+      if (this_present_collection || that_present_collection) {
+        if (!(this_present_collection && that_present_collection))
+          return false;
+        if (!this.collection.equals(that.collection))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetConnectionId()) ? 131071 : 524287);
+      if (isSetConnectionId())
+        hashCode = hashCode * 8191 + connectionId.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetCollection()) ? 131071 : 524287);
+      if (isSetCollection())
+        hashCode = hashCode * 8191 + collection.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(vectorDropIndex_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetConnectionId(), other.isSetConnectionId());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetConnectionId()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectionId, other.connectionId);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetCollection(), other.isSetCollection());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetCollection()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.collection, other.collection);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("vectorDropIndex_args(");
+      boolean first = true;
+
+      sb.append("connectionId:");
+      if (this.connectionId == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.connectionId);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("collection:");
+      if (this.collection == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.collection);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class vectorDropIndex_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorDropIndex_argsStandardScheme getScheme() {
+        return new vectorDropIndex_argsStandardScheme();
+      }
+    }
+
+    private static class vectorDropIndex_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<vectorDropIndex_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, vectorDropIndex_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // CONNECTION_ID
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.connectionId = iprot.readString();
+                struct.setConnectionIdIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 2: // COLLECTION
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.collection = iprot.readString();
+                struct.setCollectionIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, vectorDropIndex_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.connectionId != null) {
+          oprot.writeFieldBegin(CONNECTION_ID_FIELD_DESC);
+          oprot.writeString(struct.connectionId);
+          oprot.writeFieldEnd();
+        }
+        if (struct.collection != null) {
+          oprot.writeFieldBegin(COLLECTION_FIELD_DESC);
+          oprot.writeString(struct.collection);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class vectorDropIndex_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorDropIndex_argsTupleScheme getScheme() {
+        return new vectorDropIndex_argsTupleScheme();
+      }
+    }
+
+    private static class vectorDropIndex_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<vectorDropIndex_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, vectorDropIndex_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetConnectionId()) {
+          optionals.set(0);
+        }
+        if (struct.isSetCollection()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetConnectionId()) {
+          oprot.writeString(struct.connectionId);
+        }
+        if (struct.isSetCollection()) {
+          oprot.writeString(struct.collection);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, vectorDropIndex_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.connectionId = iprot.readString();
+          struct.setConnectionIdIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.collection = iprot.readString();
+          struct.setCollectionIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class vectorDropIndex_result implements org.apache.thrift.TBase<vectorDropIndex_result, vectorDropIndex_result._Fields>, java.io.Serializable, Cloneable, Comparable<vectorDropIndex_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorDropIndex_result");
+
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new vectorDropIndex_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new vectorDropIndex_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(vectorDropIndex_result.class, metaDataMap);
+    }
+
+    public vectorDropIndex_result() {
+    }
+
+    public vectorDropIndex_result(
+      DBearException error)
+    {
+      this();
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public vectorDropIndex_result(vectorDropIndex_result other) {
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public vectorDropIndex_result deepCopy() {
+      return new vectorDropIndex_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.error = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public vectorDropIndex_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof vectorDropIndex_result)
+        return this.equals((vectorDropIndex_result)that);
+      return false;
+    }
+
+    public boolean equals(vectorDropIndex_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(vectorDropIndex_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("vectorDropIndex_result(");
+      boolean first = true;
+
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class vectorDropIndex_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorDropIndex_resultStandardScheme getScheme() {
+        return new vectorDropIndex_resultStandardScheme();
+      }
+    }
+
+    private static class vectorDropIndex_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<vectorDropIndex_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, vectorDropIndex_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, vectorDropIndex_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class vectorDropIndex_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorDropIndex_resultTupleScheme getScheme() {
+        return new vectorDropIndex_resultTupleScheme();
+      }
+    }
+
+    private static class vectorDropIndex_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<vectorDropIndex_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, vectorDropIndex_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetError()) {
+          optionals.set(0);
+        }
+        oprot.writeBitSet(optionals, 1);
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, vectorDropIndex_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(1);
+        if (incoming.get(0)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
   public static class vectorInsert_args implements org.apache.thrift.TBase<vectorInsert_args, vectorInsert_args._Fields>, java.io.Serializable, Cloneable, Comparable<vectorInsert_args>   {
     private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorInsert_args");
 
@@ -36191,6 +48455,770 @@ public class NoSqlService {
 
       @Override
       public void read(org.apache.thrift.protocol.TProtocol prot, vectorInsert_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(1);
+        if (incoming.get(0)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class vectorUpsert_args implements org.apache.thrift.TBase<vectorUpsert_args, vectorUpsert_args._Fields>, java.io.Serializable, Cloneable, Comparable<vectorUpsert_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorUpsert_args");
+
+    private static final org.apache.thrift.protocol.TField REQUEST_FIELD_DESC = new org.apache.thrift.protocol.TField("request", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new vectorUpsert_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new vectorUpsert_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable VectorInsertRequest request; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      REQUEST((short)1, "request");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // REQUEST
+            return REQUEST;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.REQUEST, new org.apache.thrift.meta_data.FieldMetaData("request", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, VectorInsertRequest.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(vectorUpsert_args.class, metaDataMap);
+    }
+
+    public vectorUpsert_args() {
+    }
+
+    public vectorUpsert_args(
+      VectorInsertRequest request)
+    {
+      this();
+      this.request = request;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public vectorUpsert_args(vectorUpsert_args other) {
+      if (other.isSetRequest()) {
+        this.request = new VectorInsertRequest(other.request);
+      }
+    }
+
+    @Override
+    public vectorUpsert_args deepCopy() {
+      return new vectorUpsert_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.request = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public VectorInsertRequest getRequest() {
+      return this.request;
+    }
+
+    public vectorUpsert_args setRequest(@org.apache.thrift.annotation.Nullable VectorInsertRequest request) {
+      this.request = request;
+      return this;
+    }
+
+    public void unsetRequest() {
+      this.request = null;
+    }
+
+    /** Returns true if field request is set (has been assigned a value) and false otherwise */
+    public boolean isSetRequest() {
+      return this.request != null;
+    }
+
+    public void setRequestIsSet(boolean value) {
+      if (!value) {
+        this.request = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case REQUEST:
+        if (value == null) {
+          unsetRequest();
+        } else {
+          setRequest((VectorInsertRequest)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case REQUEST:
+        return getRequest();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case REQUEST:
+        return isSetRequest();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof vectorUpsert_args)
+        return this.equals((vectorUpsert_args)that);
+      return false;
+    }
+
+    public boolean equals(vectorUpsert_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_request = true && this.isSetRequest();
+      boolean that_present_request = true && that.isSetRequest();
+      if (this_present_request || that_present_request) {
+        if (!(this_present_request && that_present_request))
+          return false;
+        if (!this.request.equals(that.request))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetRequest()) ? 131071 : 524287);
+      if (isSetRequest())
+        hashCode = hashCode * 8191 + request.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(vectorUpsert_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetRequest(), other.isSetRequest());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetRequest()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.request, other.request);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("vectorUpsert_args(");
+      boolean first = true;
+
+      sb.append("request:");
+      if (this.request == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.request);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (request != null) {
+        request.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class vectorUpsert_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorUpsert_argsStandardScheme getScheme() {
+        return new vectorUpsert_argsStandardScheme();
+      }
+    }
+
+    private static class vectorUpsert_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<vectorUpsert_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, vectorUpsert_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // REQUEST
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.request = new VectorInsertRequest();
+                struct.request.read(iprot);
+                struct.setRequestIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, vectorUpsert_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.request != null) {
+          oprot.writeFieldBegin(REQUEST_FIELD_DESC);
+          struct.request.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class vectorUpsert_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorUpsert_argsTupleScheme getScheme() {
+        return new vectorUpsert_argsTupleScheme();
+      }
+    }
+
+    private static class vectorUpsert_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<vectorUpsert_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, vectorUpsert_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetRequest()) {
+          optionals.set(0);
+        }
+        oprot.writeBitSet(optionals, 1);
+        if (struct.isSetRequest()) {
+          struct.request.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, vectorUpsert_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(1);
+        if (incoming.get(0)) {
+          struct.request = new VectorInsertRequest();
+          struct.request.read(iprot);
+          struct.setRequestIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class vectorUpsert_result implements org.apache.thrift.TBase<vectorUpsert_result, vectorUpsert_result._Fields>, java.io.Serializable, Cloneable, Comparable<vectorUpsert_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorUpsert_result");
+
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new vectorUpsert_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new vectorUpsert_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(vectorUpsert_result.class, metaDataMap);
+    }
+
+    public vectorUpsert_result() {
+    }
+
+    public vectorUpsert_result(
+      DBearException error)
+    {
+      this();
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public vectorUpsert_result(vectorUpsert_result other) {
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public vectorUpsert_result deepCopy() {
+      return new vectorUpsert_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.error = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public vectorUpsert_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof vectorUpsert_result)
+        return this.equals((vectorUpsert_result)that);
+      return false;
+    }
+
+    public boolean equals(vectorUpsert_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(vectorUpsert_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("vectorUpsert_result(");
+      boolean first = true;
+
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class vectorUpsert_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorUpsert_resultStandardScheme getScheme() {
+        return new vectorUpsert_resultStandardScheme();
+      }
+    }
+
+    private static class vectorUpsert_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<vectorUpsert_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, vectorUpsert_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, vectorUpsert_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class vectorUpsert_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorUpsert_resultTupleScheme getScheme() {
+        return new vectorUpsert_resultTupleScheme();
+      }
+    }
+
+    private static class vectorUpsert_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<vectorUpsert_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, vectorUpsert_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetError()) {
+          optionals.set(0);
+        }
+        oprot.writeBitSet(optionals, 1);
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, vectorUpsert_result struct) throws org.apache.thrift.TException {
         org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
         java.util.BitSet incoming = iprot.readBitSet(1);
         if (incoming.get(0)) {
@@ -37081,6 +50109,880 @@ public class NoSqlService {
   }
 
   @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class vectorHybridSearch_args implements org.apache.thrift.TBase<vectorHybridSearch_args, vectorHybridSearch_args._Fields>, java.io.Serializable, Cloneable, Comparable<vectorHybridSearch_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorHybridSearch_args");
+
+    private static final org.apache.thrift.protocol.TField REQUEST_FIELD_DESC = new org.apache.thrift.protocol.TField("request", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new vectorHybridSearch_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new vectorHybridSearch_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable VectorHybridSearchRequest request; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      REQUEST((short)1, "request");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // REQUEST
+            return REQUEST;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.REQUEST, new org.apache.thrift.meta_data.FieldMetaData("request", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, VectorHybridSearchRequest.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(vectorHybridSearch_args.class, metaDataMap);
+    }
+
+    public vectorHybridSearch_args() {
+    }
+
+    public vectorHybridSearch_args(
+      VectorHybridSearchRequest request)
+    {
+      this();
+      this.request = request;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public vectorHybridSearch_args(vectorHybridSearch_args other) {
+      if (other.isSetRequest()) {
+        this.request = new VectorHybridSearchRequest(other.request);
+      }
+    }
+
+    @Override
+    public vectorHybridSearch_args deepCopy() {
+      return new vectorHybridSearch_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.request = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public VectorHybridSearchRequest getRequest() {
+      return this.request;
+    }
+
+    public vectorHybridSearch_args setRequest(@org.apache.thrift.annotation.Nullable VectorHybridSearchRequest request) {
+      this.request = request;
+      return this;
+    }
+
+    public void unsetRequest() {
+      this.request = null;
+    }
+
+    /** Returns true if field request is set (has been assigned a value) and false otherwise */
+    public boolean isSetRequest() {
+      return this.request != null;
+    }
+
+    public void setRequestIsSet(boolean value) {
+      if (!value) {
+        this.request = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case REQUEST:
+        if (value == null) {
+          unsetRequest();
+        } else {
+          setRequest((VectorHybridSearchRequest)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case REQUEST:
+        return getRequest();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case REQUEST:
+        return isSetRequest();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof vectorHybridSearch_args)
+        return this.equals((vectorHybridSearch_args)that);
+      return false;
+    }
+
+    public boolean equals(vectorHybridSearch_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_request = true && this.isSetRequest();
+      boolean that_present_request = true && that.isSetRequest();
+      if (this_present_request || that_present_request) {
+        if (!(this_present_request && that_present_request))
+          return false;
+        if (!this.request.equals(that.request))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetRequest()) ? 131071 : 524287);
+      if (isSetRequest())
+        hashCode = hashCode * 8191 + request.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(vectorHybridSearch_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetRequest(), other.isSetRequest());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetRequest()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.request, other.request);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("vectorHybridSearch_args(");
+      boolean first = true;
+
+      sb.append("request:");
+      if (this.request == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.request);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (request != null) {
+        request.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class vectorHybridSearch_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorHybridSearch_argsStandardScheme getScheme() {
+        return new vectorHybridSearch_argsStandardScheme();
+      }
+    }
+
+    private static class vectorHybridSearch_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<vectorHybridSearch_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, vectorHybridSearch_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // REQUEST
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.request = new VectorHybridSearchRequest();
+                struct.request.read(iprot);
+                struct.setRequestIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, vectorHybridSearch_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.request != null) {
+          oprot.writeFieldBegin(REQUEST_FIELD_DESC);
+          struct.request.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class vectorHybridSearch_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorHybridSearch_argsTupleScheme getScheme() {
+        return new vectorHybridSearch_argsTupleScheme();
+      }
+    }
+
+    private static class vectorHybridSearch_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<vectorHybridSearch_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, vectorHybridSearch_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetRequest()) {
+          optionals.set(0);
+        }
+        oprot.writeBitSet(optionals, 1);
+        if (struct.isSetRequest()) {
+          struct.request.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, vectorHybridSearch_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(1);
+        if (incoming.get(0)) {
+          struct.request = new VectorHybridSearchRequest();
+          struct.request.read(iprot);
+          struct.setRequestIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class vectorHybridSearch_result implements org.apache.thrift.TBase<vectorHybridSearch_result, vectorHybridSearch_result._Fields>, java.io.Serializable, Cloneable, Comparable<vectorHybridSearch_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorHybridSearch_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.STRUCT, (short)0);
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new vectorHybridSearch_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new vectorHybridSearch_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable VectorSearchResult success; // required
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success"),
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, VectorSearchResult.class)));
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(vectorHybridSearch_result.class, metaDataMap);
+    }
+
+    public vectorHybridSearch_result() {
+    }
+
+    public vectorHybridSearch_result(
+      VectorSearchResult success,
+      DBearException error)
+    {
+      this();
+      this.success = success;
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public vectorHybridSearch_result(vectorHybridSearch_result other) {
+      if (other.isSetSuccess()) {
+        this.success = new VectorSearchResult(other.success);
+      }
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public vectorHybridSearch_result deepCopy() {
+      return new vectorHybridSearch_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.success = null;
+      this.error = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public VectorSearchResult getSuccess() {
+      return this.success;
+    }
+
+    public vectorHybridSearch_result setSuccess(@org.apache.thrift.annotation.Nullable VectorSearchResult success) {
+      this.success = success;
+      return this;
+    }
+
+    public void unsetSuccess() {
+      this.success = null;
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return this.success != null;
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      if (!value) {
+        this.success = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public vectorHybridSearch_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((VectorSearchResult)value);
+        }
+        break;
+
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof vectorHybridSearch_result)
+        return this.equals((vectorHybridSearch_result)that);
+      return false;
+    }
+
+    public boolean equals(vectorHybridSearch_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true && this.isSetSuccess();
+      boolean that_present_success = true && that.isSetSuccess();
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (!this.success.equals(that.success))
+          return false;
+      }
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetSuccess()) ? 131071 : 524287);
+      if (isSetSuccess())
+        hashCode = hashCode * 8191 + success.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(vectorHybridSearch_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("vectorHybridSearch_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      if (this.success == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.success);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (success != null) {
+        success.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class vectorHybridSearch_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorHybridSearch_resultStandardScheme getScheme() {
+        return new vectorHybridSearch_resultStandardScheme();
+      }
+    }
+
+    private static class vectorHybridSearch_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<vectorHybridSearch_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, vectorHybridSearch_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 0: // SUCCESS
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.success = new VectorSearchResult();
+                struct.success.read(iprot);
+                struct.setSuccessIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, vectorHybridSearch_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.success != null) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          struct.success.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class vectorHybridSearch_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public vectorHybridSearch_resultTupleScheme getScheme() {
+        return new vectorHybridSearch_resultTupleScheme();
+      }
+    }
+
+    private static class vectorHybridSearch_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<vectorHybridSearch_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, vectorHybridSearch_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        if (struct.isSetError()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetSuccess()) {
+          struct.success.write(oprot);
+        }
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, vectorHybridSearch_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.success = new VectorSearchResult();
+          struct.success.read(iprot);
+          struct.setSuccessIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
   public static class vectorDelete_args implements org.apache.thrift.TBase<vectorDelete_args, vectorDelete_args._Fields>, java.io.Serializable, Cloneable, Comparable<vectorDelete_args>   {
     private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("vectorDelete_args");
 
@@ -37587,13 +51489,13 @@ public class NoSqlService {
             case 3: // IDS
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list300 = iprot.readListBegin();
-                  struct.ids = new java.util.ArrayList<java.lang.String>(_list300.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem301;
-                  for (int _i302 = 0; _i302 < _list300.size; ++_i302)
+                  org.apache.thrift.protocol.TList _list334 = iprot.readListBegin();
+                  struct.ids = new java.util.ArrayList<java.lang.String>(_list334.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem335;
+                  for (int _i336 = 0; _i336 < _list334.size; ++_i336)
                   {
-                    _elem301 = iprot.readString();
-                    struct.ids.add(_elem301);
+                    _elem335 = iprot.readString();
+                    struct.ids.add(_elem335);
                   }
                   iprot.readListEnd();
                 }
@@ -37632,9 +51534,9 @@ public class NoSqlService {
           oprot.writeFieldBegin(IDS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.ids.size()));
-            for (java.lang.String _iter303 : struct.ids)
+            for (java.lang.String _iter337 : struct.ids)
             {
-              oprot.writeString(_iter303);
+              oprot.writeString(_iter337);
             }
             oprot.writeListEnd();
           }
@@ -37678,9 +51580,9 @@ public class NoSqlService {
         if (struct.isSetIds()) {
           {
             oprot.writeI32(struct.ids.size());
-            for (java.lang.String _iter304 : struct.ids)
+            for (java.lang.String _iter338 : struct.ids)
             {
-              oprot.writeString(_iter304);
+              oprot.writeString(_iter338);
             }
           }
         }
@@ -37700,13 +51602,13 @@ public class NoSqlService {
         }
         if (incoming.get(2)) {
           {
-            org.apache.thrift.protocol.TList _list305 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.ids = new java.util.ArrayList<java.lang.String>(_list305.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem306;
-            for (int _i307 = 0; _i307 < _list305.size; ++_i307)
+            org.apache.thrift.protocol.TList _list339 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.ids = new java.util.ArrayList<java.lang.String>(_list339.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem340;
+            for (int _i341 = 0; _i341 < _list339.size; ++_i341)
             {
-              _elem306 = iprot.readString();
-              struct.ids.add(_elem306);
+              _elem340 = iprot.readString();
+              struct.ids.add(_elem340);
             }
           }
           struct.setIdsIsSet(true);
@@ -38087,6 +51989,875 @@ public class NoSqlService {
         org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
         java.util.BitSet incoming = iprot.readBitSet(1);
         if (incoming.get(0)) {
+          struct.error = new DBearException();
+          struct.error.read(iprot);
+          struct.setErrorIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class documentAggregate_args implements org.apache.thrift.TBase<documentAggregate_args, documentAggregate_args._Fields>, java.io.Serializable, Cloneable, Comparable<documentAggregate_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("documentAggregate_args");
+
+    private static final org.apache.thrift.protocol.TField REQUEST_FIELD_DESC = new org.apache.thrift.protocol.TField("request", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new documentAggregate_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new documentAggregate_argsTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable DocumentAggregateRequest request; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      REQUEST((short)1, "request");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // REQUEST
+            return REQUEST;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.REQUEST, new org.apache.thrift.meta_data.FieldMetaData("request", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DocumentAggregateRequest.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(documentAggregate_args.class, metaDataMap);
+    }
+
+    public documentAggregate_args() {
+    }
+
+    public documentAggregate_args(
+      DocumentAggregateRequest request)
+    {
+      this();
+      this.request = request;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public documentAggregate_args(documentAggregate_args other) {
+      if (other.isSetRequest()) {
+        this.request = new DocumentAggregateRequest(other.request);
+      }
+    }
+
+    @Override
+    public documentAggregate_args deepCopy() {
+      return new documentAggregate_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.request = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DocumentAggregateRequest getRequest() {
+      return this.request;
+    }
+
+    public documentAggregate_args setRequest(@org.apache.thrift.annotation.Nullable DocumentAggregateRequest request) {
+      this.request = request;
+      return this;
+    }
+
+    public void unsetRequest() {
+      this.request = null;
+    }
+
+    /** Returns true if field request is set (has been assigned a value) and false otherwise */
+    public boolean isSetRequest() {
+      return this.request != null;
+    }
+
+    public void setRequestIsSet(boolean value) {
+      if (!value) {
+        this.request = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case REQUEST:
+        if (value == null) {
+          unsetRequest();
+        } else {
+          setRequest((DocumentAggregateRequest)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case REQUEST:
+        return getRequest();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case REQUEST:
+        return isSetRequest();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof documentAggregate_args)
+        return this.equals((documentAggregate_args)that);
+      return false;
+    }
+
+    public boolean equals(documentAggregate_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_request = true && this.isSetRequest();
+      boolean that_present_request = true && that.isSetRequest();
+      if (this_present_request || that_present_request) {
+        if (!(this_present_request && that_present_request))
+          return false;
+        if (!this.request.equals(that.request))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetRequest()) ? 131071 : 524287);
+      if (isSetRequest())
+        hashCode = hashCode * 8191 + request.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(documentAggregate_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetRequest(), other.isSetRequest());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetRequest()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.request, other.request);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("documentAggregate_args(");
+      boolean first = true;
+
+      sb.append("request:");
+      if (this.request == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.request);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (request != null) {
+        request.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class documentAggregate_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public documentAggregate_argsStandardScheme getScheme() {
+        return new documentAggregate_argsStandardScheme();
+      }
+    }
+
+    private static class documentAggregate_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<documentAggregate_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, documentAggregate_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 1: // REQUEST
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.request = new DocumentAggregateRequest();
+                struct.request.read(iprot);
+                struct.setRequestIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, documentAggregate_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.request != null) {
+          oprot.writeFieldBegin(REQUEST_FIELD_DESC);
+          struct.request.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class documentAggregate_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public documentAggregate_argsTupleScheme getScheme() {
+        return new documentAggregate_argsTupleScheme();
+      }
+    }
+
+    private static class documentAggregate_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<documentAggregate_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, documentAggregate_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetRequest()) {
+          optionals.set(0);
+        }
+        oprot.writeBitSet(optionals, 1);
+        if (struct.isSetRequest()) {
+          struct.request.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, documentAggregate_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(1);
+        if (incoming.get(0)) {
+          struct.request = new DocumentAggregateRequest();
+          struct.request.read(iprot);
+          struct.setRequestIsSet(true);
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class documentAggregate_result implements org.apache.thrift.TBase<documentAggregate_result, documentAggregate_result._Fields>, java.io.Serializable, Cloneable, Comparable<documentAggregate_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("documentAggregate_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.STRING, (short)0);
+    private static final org.apache.thrift.protocol.TField ERROR_FIELD_DESC = new org.apache.thrift.protocol.TField("error", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new documentAggregate_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new documentAggregate_resultTupleSchemeFactory();
+
+    public @org.apache.thrift.annotation.Nullable java.lang.String success; // required
+    public @org.apache.thrift.annotation.Nullable DBearException error; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success"),
+      ERROR((short)1, "error");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          case 1: // ERROR
+            return ERROR;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING          , "JsonString")));
+      tmpMap.put(_Fields.ERROR, new org.apache.thrift.meta_data.FieldMetaData("error", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, DBearException.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(documentAggregate_result.class, metaDataMap);
+    }
+
+    public documentAggregate_result() {
+    }
+
+    public documentAggregate_result(
+      java.lang.String success,
+      DBearException error)
+    {
+      this();
+      this.success = success;
+      this.error = error;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public documentAggregate_result(documentAggregate_result other) {
+      if (other.isSetSuccess()) {
+        this.success = other.success;
+      }
+      if (other.isSetError()) {
+        this.error = new DBearException(other.error);
+      }
+    }
+
+    @Override
+    public documentAggregate_result deepCopy() {
+      return new documentAggregate_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.success = null;
+      this.error = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public java.lang.String getSuccess() {
+      return this.success;
+    }
+
+    public documentAggregate_result setSuccess(@org.apache.thrift.annotation.Nullable java.lang.String success) {
+      this.success = success;
+      return this;
+    }
+
+    public void unsetSuccess() {
+      this.success = null;
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return this.success != null;
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      if (!value) {
+        this.success = null;
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public DBearException getError() {
+      return this.error;
+    }
+
+    public documentAggregate_result setError(@org.apache.thrift.annotation.Nullable DBearException error) {
+      this.error = error;
+      return this;
+    }
+
+    public void unsetError() {
+      this.error = null;
+    }
+
+    /** Returns true if field error is set (has been assigned a value) and false otherwise */
+    public boolean isSetError() {
+      return this.error != null;
+    }
+
+    public void setErrorIsSet(boolean value) {
+      if (!value) {
+        this.error = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((java.lang.String)value);
+        }
+        break;
+
+      case ERROR:
+        if (value == null) {
+          unsetError();
+        } else {
+          setError((DBearException)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      case ERROR:
+        return getError();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      case ERROR:
+        return isSetError();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof documentAggregate_result)
+        return this.equals((documentAggregate_result)that);
+      return false;
+    }
+
+    public boolean equals(documentAggregate_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true && this.isSetSuccess();
+      boolean that_present_success = true && that.isSetSuccess();
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (!this.success.equals(that.success))
+          return false;
+      }
+
+      boolean this_present_error = true && this.isSetError();
+      boolean that_present_error = true && that.isSetError();
+      if (this_present_error || that_present_error) {
+        if (!(this_present_error && that_present_error))
+          return false;
+        if (!this.error.equals(that.error))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetSuccess()) ? 131071 : 524287);
+      if (isSetSuccess())
+        hashCode = hashCode * 8191 + success.hashCode();
+
+      hashCode = hashCode * 8191 + ((isSetError()) ? 131071 : 524287);
+      if (isSetError())
+        hashCode = hashCode * 8191 + error.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(documentAggregate_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      lastComparison = java.lang.Boolean.compare(isSetError(), other.isSetError());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetError()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.error, other.error);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("documentAggregate_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      if (this.success == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.success);
+      }
+      first = false;
+      if (!first) sb.append(", ");
+      sb.append("error:");
+      if (this.error == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.error);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class documentAggregate_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public documentAggregate_resultStandardScheme getScheme() {
+        return new documentAggregate_resultStandardScheme();
+      }
+    }
+
+    private static class documentAggregate_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<documentAggregate_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, documentAggregate_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TField schemeField;
+        iprot.readStructBegin();
+        while (true)
+        {
+          schemeField = iprot.readFieldBegin();
+          if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+            break;
+          }
+          switch (schemeField.id) {
+            case 0: // SUCCESS
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+                struct.success = iprot.readString();
+                struct.setSuccessIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            case 1: // ERROR
+              if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                struct.error = new DBearException();
+                struct.error.read(iprot);
+                struct.setErrorIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
+            default:
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+          }
+          iprot.readFieldEnd();
+        }
+        iprot.readStructEnd();
+
+        // check for required fields of primitive type, which can't be checked in the validate method
+        struct.validate();
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, documentAggregate_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.success != null) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          oprot.writeString(struct.success);
+          oprot.writeFieldEnd();
+        }
+        if (struct.error != null) {
+          oprot.writeFieldBegin(ERROR_FIELD_DESC);
+          struct.error.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class documentAggregate_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public documentAggregate_resultTupleScheme getScheme() {
+        return new documentAggregate_resultTupleScheme();
+      }
+    }
+
+    private static class documentAggregate_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<documentAggregate_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, documentAggregate_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        if (struct.isSetError()) {
+          optionals.set(1);
+        }
+        oprot.writeBitSet(optionals, 2);
+        if (struct.isSetSuccess()) {
+          oprot.writeString(struct.success);
+        }
+        if (struct.isSetError()) {
+          struct.error.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, documentAggregate_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet incoming = iprot.readBitSet(2);
+        if (incoming.get(0)) {
+          struct.success = iprot.readString();
+          struct.setSuccessIsSet(true);
+        }
+        if (incoming.get(1)) {
           struct.error = new DBearException();
           struct.error.read(iprot);
           struct.setErrorIsSet(true);

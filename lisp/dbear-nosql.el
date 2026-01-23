@@ -407,6 +407,235 @@ CALLBACK is called with the type string."
      (when callback
        (funcall callback response)))))
 
+;;; Graph Database Operations
+
+(cl-defstruct (dbear-nosql-graph-node
+               (:constructor dbear-nosql-graph-node-create))
+  "Graph node."
+  id labels properties)
+
+(cl-defstruct (dbear-nosql-graph-relationship
+               (:constructor dbear-nosql-graph-relationship-create))
+  "Graph relationship."
+  id type start-node-id end-node-id properties)
+
+(cl-defstruct (dbear-nosql-graph-result
+               (:constructor dbear-nosql-graph-result-create))
+  "Graph query result."
+  records keys total-count)
+
+(defun dbear-nosql-graph-query (connection-id query &optional parameters callback)
+  "Execute a Cypher query on a graph database.
+CONNECTION-ID is the connection identifier.
+QUERY is the Cypher query string.
+PARAMETERS is an optional alist of query parameters.
+CALLBACK is called with the result."
+  (dbear-core-request
+   "nosql_graph_query"
+   `((connectionId . ,connection-id)
+     (query . ,query)
+     (parameters . ,(json-encode (or parameters '()))))
+   (lambda (response)
+     (let ((result (dbear-nosql--parse-graph-result response)))
+       (when callback
+         (funcall callback result))))))
+
+(defun dbear-nosql--parse-graph-result (data)
+  "Parse graph result DATA."
+  (dbear-nosql-graph-result-create
+   :records (mapcar (lambda (r) (json-read-from-string r))
+                    (alist-get 'records data))
+   :keys (alist-get 'keys data)
+   :total-count (alist-get 'totalCount data)))
+
+(defun dbear-nosql-graph-list-labels (connection-id &optional callback)
+  "List all node labels in the graph.
+CONNECTION-ID is the connection identifier.
+CALLBACK is called with the list of labels."
+  (dbear-core-request
+   "nosql_graph_list_labels"
+   `((connectionId . ,connection-id))
+   (lambda (response)
+     (when callback
+       (funcall callback response)))))
+
+(defun dbear-nosql-graph-list-relationship-types (connection-id &optional callback)
+  "List all relationship types in the graph.
+CONNECTION-ID is the connection identifier.
+CALLBACK is called with the list of types."
+  (dbear-core-request
+   "nosql_graph_list_relationship_types"
+   `((connectionId . ,connection-id))
+   (lambda (response)
+     (when callback
+       (funcall callback response)))))
+
+(defun dbear-nosql-graph-list-property-keys (connection-id &optional callback)
+  "List all property keys in the graph.
+CONNECTION-ID is the connection identifier.
+CALLBACK is called with the list of property keys."
+  (dbear-core-request
+   "nosql_graph_list_property_keys"
+   `((connectionId . ,connection-id))
+   (lambda (response)
+     (when callback
+       (funcall callback response)))))
+
+(defun dbear-nosql-graph-create-node (connection-id labels properties &optional callback)
+  "Create a node in the graph.
+CONNECTION-ID is the connection identifier.
+LABELS is a list of label strings.
+PROPERTIES is an alist of properties.
+CALLBACK is called with the created node."
+  (dbear-core-request
+   "nosql_graph_create_node"
+   `((connectionId . ,connection-id)
+     (labels . ,labels)
+     (properties . ,(json-encode properties)))
+   (lambda (response)
+     (let ((node (dbear-nosql--parse-graph-node response)))
+       (when callback
+         (funcall callback node))))))
+
+(defun dbear-nosql--parse-graph-node (data)
+  "Parse graph node DATA."
+  (dbear-nosql-graph-node-create
+   :id (alist-get 'id data)
+   :labels (alist-get 'labels data)
+   :properties (when-let ((props (alist-get 'properties data)))
+                 (json-read-from-string props))))
+
+(defun dbear-nosql-graph-create-relationship (connection-id start-node-id end-node-id
+                                                            type properties &optional callback)
+  "Create a relationship in the graph.
+CONNECTION-ID is the connection identifier.
+START-NODE-ID is the source node ID.
+END-NODE-ID is the target node ID.
+TYPE is the relationship type.
+PROPERTIES is an alist of properties.
+CALLBACK is called with the created relationship."
+  (dbear-core-request
+   "nosql_graph_create_relationship"
+   `((connectionId . ,connection-id)
+     (startNodeId . ,start-node-id)
+     (endNodeId . ,end-node-id)
+     (type . ,type)
+     (properties . ,(json-encode properties)))
+   (lambda (response)
+     (let ((rel (dbear-nosql--parse-graph-relationship response)))
+       (when callback
+         (funcall callback rel))))))
+
+(defun dbear-nosql--parse-graph-relationship (data)
+  "Parse graph relationship DATA."
+  (dbear-nosql-graph-relationship-create
+   :id (alist-get 'id data)
+   :type (alist-get 'type data)
+   :start-node-id (alist-get 'startNodeId data)
+   :end-node-id (alist-get 'endNodeId data)
+   :properties (when-let ((props (alist-get 'properties data)))
+                 (json-read-from-string props))))
+
+(defun dbear-nosql-graph-get-node (connection-id node-id &optional callback)
+  "Get a node by ID.
+CONNECTION-ID is the connection identifier.
+NODE-ID is the node ID.
+CALLBACK is called with the node."
+  (dbear-core-request
+   "nosql_graph_get_node"
+   `((connectionId . ,connection-id)
+     (nodeId . ,node-id))
+   (lambda (response)
+     (when callback
+       (funcall callback (when response (dbear-nosql--parse-graph-node response)))))))
+
+(defun dbear-nosql-graph-update-node (connection-id node-id properties &optional callback)
+  "Update a node's properties.
+CONNECTION-ID is the connection identifier.
+NODE-ID is the node ID.
+PROPERTIES is an alist of properties to update.
+CALLBACK is called with the updated node."
+  (dbear-core-request
+   "nosql_graph_update_node"
+   `((connectionId . ,connection-id)
+     (nodeId . ,node-id)
+     (properties . ,(json-encode properties)))
+   (lambda (response)
+     (let ((node (dbear-nosql--parse-graph-node response)))
+       (when callback
+         (funcall callback node))))))
+
+(defun dbear-nosql-graph-update-relationship (connection-id relationship-id properties
+                                                            &optional callback)
+  "Update a relationship's properties.
+CONNECTION-ID is the connection identifier.
+RELATIONSHIP-ID is the relationship ID.
+PROPERTIES is an alist of properties to update.
+CALLBACK is called with the updated relationship."
+  (dbear-core-request
+   "nosql_graph_update_relationship"
+   `((connectionId . ,connection-id)
+     (relationshipId . ,relationship-id)
+     (properties . ,(json-encode properties)))
+   (lambda (response)
+     (let ((rel (dbear-nosql--parse-graph-relationship response)))
+       (when callback
+         (funcall callback rel))))))
+
+(defun dbear-nosql-graph-delete-node (connection-id node-id &optional callback)
+  "Delete a node.
+CONNECTION-ID is the connection identifier.
+NODE-ID is the node ID.
+CALLBACK is called on success."
+  (dbear-core-request
+   "nosql_graph_delete_node"
+   `((connectionId . ,connection-id)
+     (nodeId . ,node-id))
+   (lambda (_response)
+     (message "Node deleted: %s" node-id)
+     (when callback
+       (funcall callback)))))
+
+(defun dbear-nosql-graph-delete-relationship (connection-id relationship-id &optional callback)
+  "Delete a relationship.
+CONNECTION-ID is the connection identifier.
+RELATIONSHIP-ID is the relationship ID.
+CALLBACK is called on success."
+  (dbear-core-request
+   "nosql_graph_delete_relationship"
+   `((connectionId . ,connection-id)
+     (relationshipId . ,relationship-id))
+   (lambda (_response)
+     (message "Relationship deleted: %s" relationship-id)
+     (when callback
+       (funcall callback)))))
+
+(defun dbear-nosql-graph-count-nodes (connection-id &optional label callback)
+  "Count nodes in the graph.
+CONNECTION-ID is the connection identifier.
+LABEL is an optional label to filter by.
+CALLBACK is called with the count."
+  (dbear-core-request
+   "nosql_graph_count_nodes"
+   `((connectionId . ,connection-id)
+     (label . ,(or label "")))
+   (lambda (response)
+     (when callback
+       (funcall callback response)))))
+
+(defun dbear-nosql-graph-count-relationships (connection-id &optional type callback)
+  "Count relationships in the graph.
+CONNECTION-ID is the connection identifier.
+TYPE is an optional relationship type to filter by.
+CALLBACK is called with the count."
+  (dbear-core-request
+   "nosql_graph_count_relationships"
+   `((connectionId . ,connection-id)
+     (type . ,(or type "")))
+   (lambda (response)
+     (when callback
+       (funcall callback response)))))
+
 ;;; UI Helpers
 
 (defun dbear-nosql-format-json (json-string)

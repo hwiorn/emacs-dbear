@@ -247,14 +247,31 @@ NoSQL databases require native protocol implementations and different query lang
 
 #### Phase 3: Java Bridge Implementation (Complete)
 - [x] NoSqlRequestHandler with all operation handlers
-- [x] Document operations (find, insert, update, delete, listDatabases, listCollections)
+- [x] Document operations (find, insert, update, delete, listDatabases, listCollections, aggregate)
 - [x] Key-Value operations (get, set, delete, scan, ttl, expire, type)
-- [x] Graph operations (listLabels, listRelationshipTypes, query, createNode, createRelationship, deleteNode, deleteRelationship)
-- [x] Vector operations (listCollections, createCollection, dropCollection, insert, search, delete)
+- [x] Graph operations (listLabels, listRelationshipTypes, listPropertyKeys, query, createNode, createRelationship, getNode, getRelationship, updateNode, updateRelationship, deleteNode, deleteRelationship, countNodes, countRelationships)
+- [x] Vector operations (listCollections, getCollectionInfo, createCollection, dropCollection, createIndex, dropIndex, insert, upsert, search, hybridSearch, delete)
 - [x] Helper methods (getDocumentProvider, getKeyValueProvider, getGraphProvider, getVectorProvider)
 - [x] Conversion methods for all result types
 
-**Build Status**: All 9 lightweight NoSQL plugins compile successfully (MongoDB, Redis, Valkey, Neo4j, Cassandra, KeyDB, DragonflyDB, Garnet, Kvrocks)
+#### Phase 4: Advanced Features (Complete)
+- [x] Connection options (SSL, auth mechanisms, timeouts)
+- [x] MongoDB aggregation pipeline support
+- [x] Vector sparse embedding support (hybrid dense+sparse search)
+- [x] Vector index management (create/drop index with params)
+- [x] Graph node/relationship CRUD operations
+- [x] Cypher query execution in Emacs UI
+
+#### Phase 5: Query Language Support (Research Complete)
+- [x] **Cypher (Neo4j)**: Official LSP server available (`@neo4j-cypher/language-server`)
+  - Install: `npm i -g @neo4j-cypher/language-server`
+  - Run: `cypher-language-server --stdio`
+  - Features: Syntax validation, autocompletion, error highlighting
+- [ ] **MongoDB MQL**: No official LSP server (uses MCP for AI-assisted queries)
+  - VS Code extension has built-in autocompletion
+  - Natural language → MQL via LangChain integration
+
+**Build Status**: All 13 NoSQL plugins compile successfully
 
 > 📖 **Details**: See [docs/NOSQL_PLAN.md](docs/NOSQL_PLAN.md)
 

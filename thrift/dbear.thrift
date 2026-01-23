@@ -297,7 +297,13 @@ struct NoSqlConnectRequest {
     3: required string url,
     4: optional string user,
     5: optional string password,
-    6: required map<string, string> properties
+    6: required map<string, string> properties,
+    7: optional bool useSsl,
+    8: optional string sslCertPath,
+    9: optional string authMechanism,
+    10: optional i32 connectTimeoutMs,
+    11: optional i32 socketTimeoutMs,
+    12: optional string database
 }
 
 struct NoSqlConnectionInfo {
@@ -447,7 +453,9 @@ struct VectorCollectionInfo {
     2: required i32 dimension,
     3: required string metricType,
     4: required i64 vectorCount,
-    5: optional string indexType
+    5: optional string indexType,
+    6: optional bool hasSparseIndex,
+    7: optional JsonString indexParams
 }
 
 struct VectorMatch {
@@ -476,6 +484,25 @@ struct VectorSearchRequest {
     3: required list<double> queryVector,
     4: required i32 topK,
     5: optional JsonString filter
+}
+
+struct VectorHybridSearchRequest {
+    1: required string connectionId,
+    2: required string collection,
+    3: required list<double> denseVector,
+    4: optional map<i32, double> sparseVector,
+    5: optional string textQuery,
+    6: required i32 topK,
+    7: optional JsonString filter,
+    8: optional double denseWeight,
+    9: optional double sparseWeight
+}
+
+struct DocumentAggregateRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: required list<JsonString> pipeline
 }
 
 // ============================================================================
@@ -571,17 +598,32 @@ service NoSqlService {
     // Graph operations
     list<string> graphListLabels(1: string connectionId) throws (1: DBearException error),
     list<string> graphListRelationshipTypes(1: string connectionId) throws (1: DBearException error),
+    list<string> graphListPropertyKeys(1: string connectionId) throws (1: DBearException error),
     GraphResult graphQuery(1: GraphQueryRequest request) throws (1: DBearException error),
     GraphNode graphCreateNode(1: string connectionId, 2: list<string> labels, 3: JsonString properties) throws (1: DBearException error),
     GraphRelationship graphCreateRelationship(1: string connectionId, 2: string startNodeId, 3: string endNodeId, 4: string type, 5: JsonString properties) throws (1: DBearException error),
+    GraphNode graphGetNode(1: string connectionId, 2: string nodeId) throws (1: DBearException error),
+    GraphRelationship graphGetRelationship(1: string connectionId, 2: string relationshipId) throws (1: DBearException error),
+    GraphNode graphUpdateNode(1: string connectionId, 2: string nodeId, 3: JsonString properties) throws (1: DBearException error),
+    GraphRelationship graphUpdateRelationship(1: string connectionId, 2: string relationshipId, 3: JsonString properties) throws (1: DBearException error),
     void graphDeleteNode(1: string connectionId, 2: string nodeId) throws (1: DBearException error),
     void graphDeleteRelationship(1: string connectionId, 2: string relationshipId) throws (1: DBearException error),
+    i64 graphCountNodes(1: string connectionId, 2: string label) throws (1: DBearException error),
+    i64 graphCountRelationships(1: string connectionId, 2: string type) throws (1: DBearException error),
     
     // Vector operations
     list<VectorCollectionInfo> vectorListCollections(1: string connectionId) throws (1: DBearException error),
+    VectorCollectionInfo vectorGetCollectionInfo(1: string connectionId, 2: string name) throws (1: DBearException error),
     void vectorCreateCollection(1: string connectionId, 2: string name, 3: i32 dimension, 4: string metricType) throws (1: DBearException error),
     void vectorDropCollection(1: string connectionId, 2: string name) throws (1: DBearException error),
+    void vectorCreateIndex(1: string connectionId, 2: string collection, 3: string indexType, 4: JsonString params) throws (1: DBearException error),
+    void vectorDropIndex(1: string connectionId, 2: string collection) throws (1: DBearException error),
     void vectorInsert(1: VectorInsertRequest request) throws (1: DBearException error),
+    void vectorUpsert(1: VectorInsertRequest request) throws (1: DBearException error),
     VectorSearchResult vectorSearch(1: VectorSearchRequest request) throws (1: DBearException error),
-    void vectorDelete(1: string connectionId, 2: string collection, 3: list<string> ids) throws (1: DBearException error)
+    VectorSearchResult vectorHybridSearch(1: VectorHybridSearchRequest request) throws (1: DBearException error),
+    void vectorDelete(1: string connectionId, 2: string collection, 3: list<string> ids) throws (1: DBearException error),
+    
+    // Document aggregation
+    JsonString documentAggregate(1: DocumentAggregateRequest request) throws (1: DBearException error)
 }

@@ -16,6 +16,8 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
   private static final org.apache.thrift.protocol.TField METRIC_TYPE_FIELD_DESC = new org.apache.thrift.protocol.TField("metricType", org.apache.thrift.protocol.TType.STRING, (short)3);
   private static final org.apache.thrift.protocol.TField VECTOR_COUNT_FIELD_DESC = new org.apache.thrift.protocol.TField("vectorCount", org.apache.thrift.protocol.TType.I64, (short)4);
   private static final org.apache.thrift.protocol.TField INDEX_TYPE_FIELD_DESC = new org.apache.thrift.protocol.TField("indexType", org.apache.thrift.protocol.TType.STRING, (short)5);
+  private static final org.apache.thrift.protocol.TField HAS_SPARSE_INDEX_FIELD_DESC = new org.apache.thrift.protocol.TField("hasSparseIndex", org.apache.thrift.protocol.TType.BOOL, (short)6);
+  private static final org.apache.thrift.protocol.TField INDEX_PARAMS_FIELD_DESC = new org.apache.thrift.protocol.TField("indexParams", org.apache.thrift.protocol.TType.STRING, (short)7);
 
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new VectorCollectionInfoStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new VectorCollectionInfoTupleSchemeFactory();
@@ -25,6 +27,8 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
   public @org.apache.thrift.annotation.Nullable java.lang.String metricType; // required
   public long vectorCount; // required
   public @org.apache.thrift.annotation.Nullable java.lang.String indexType; // optional
+  public boolean hasSparseIndex; // optional
+  public @org.apache.thrift.annotation.Nullable java.lang.String indexParams; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -32,7 +36,9 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
     DIMENSION((short)2, "dimension"),
     METRIC_TYPE((short)3, "metricType"),
     VECTOR_COUNT((short)4, "vectorCount"),
-    INDEX_TYPE((short)5, "indexType");
+    INDEX_TYPE((short)5, "indexType"),
+    HAS_SPARSE_INDEX((short)6, "hasSparseIndex"),
+    INDEX_PARAMS((short)7, "indexParams");
 
     private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
 
@@ -58,6 +64,10 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
           return VECTOR_COUNT;
         case 5: // INDEX_TYPE
           return INDEX_TYPE;
+        case 6: // HAS_SPARSE_INDEX
+          return HAS_SPARSE_INDEX;
+        case 7: // INDEX_PARAMS
+          return INDEX_PARAMS;
         default:
           return null;
       }
@@ -103,8 +113,9 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
   // isset id assignments
   private static final int __DIMENSION_ISSET_ID = 0;
   private static final int __VECTORCOUNT_ISSET_ID = 1;
+  private static final int __HASSPARSEINDEX_ISSET_ID = 2;
   private byte __isset_bitfield = 0;
-  private static final _Fields[] optionals = {_Fields.INDEX_TYPE};
+  private static final _Fields[] optionals = {_Fields.INDEX_TYPE,_Fields.HAS_SPARSE_INDEX,_Fields.INDEX_PARAMS};
   public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
   static {
     java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
@@ -118,6 +129,10 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
         new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.I64)));
     tmpMap.put(_Fields.INDEX_TYPE, new org.apache.thrift.meta_data.FieldMetaData("indexType", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
         new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+    tmpMap.put(_Fields.HAS_SPARSE_INDEX, new org.apache.thrift.meta_data.FieldMetaData("hasSparseIndex", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.BOOL)));
+    tmpMap.put(_Fields.INDEX_PARAMS, new org.apache.thrift.meta_data.FieldMetaData("indexParams", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING        , "JsonString")));
     metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
     org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(VectorCollectionInfo.class, metaDataMap);
   }
@@ -156,6 +171,10 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
     if (other.isSetIndexType()) {
       this.indexType = other.indexType;
     }
+    this.hasSparseIndex = other.hasSparseIndex;
+    if (other.isSetIndexParams()) {
+      this.indexParams = other.indexParams;
+    }
   }
 
   @Override
@@ -172,6 +191,9 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
     setVectorCountIsSet(false);
     this.vectorCount = 0;
     this.indexType = null;
+    setHasSparseIndexIsSet(false);
+    this.hasSparseIndex = false;
+    this.indexParams = null;
   }
 
   @org.apache.thrift.annotation.Nullable
@@ -295,6 +317,54 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
     }
   }
 
+  public boolean isHasSparseIndex() {
+    return this.hasSparseIndex;
+  }
+
+  public VectorCollectionInfo setHasSparseIndex(boolean hasSparseIndex) {
+    this.hasSparseIndex = hasSparseIndex;
+    setHasSparseIndexIsSet(true);
+    return this;
+  }
+
+  public void unsetHasSparseIndex() {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.clearBit(__isset_bitfield, __HASSPARSEINDEX_ISSET_ID);
+  }
+
+  /** Returns true if field hasSparseIndex is set (has been assigned a value) and false otherwise */
+  public boolean isSetHasSparseIndex() {
+    return org.apache.thrift.EncodingUtils.testBit(__isset_bitfield, __HASSPARSEINDEX_ISSET_ID);
+  }
+
+  public void setHasSparseIndexIsSet(boolean value) {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.setBit(__isset_bitfield, __HASSPARSEINDEX_ISSET_ID, value);
+  }
+
+  @org.apache.thrift.annotation.Nullable
+  public java.lang.String getIndexParams() {
+    return this.indexParams;
+  }
+
+  public VectorCollectionInfo setIndexParams(@org.apache.thrift.annotation.Nullable java.lang.String indexParams) {
+    this.indexParams = indexParams;
+    return this;
+  }
+
+  public void unsetIndexParams() {
+    this.indexParams = null;
+  }
+
+  /** Returns true if field indexParams is set (has been assigned a value) and false otherwise */
+  public boolean isSetIndexParams() {
+    return this.indexParams != null;
+  }
+
+  public void setIndexParamsIsSet(boolean value) {
+    if (!value) {
+      this.indexParams = null;
+    }
+  }
+
   @Override
   public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
     switch (field) {
@@ -338,6 +408,22 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
       }
       break;
 
+    case HAS_SPARSE_INDEX:
+      if (value == null) {
+        unsetHasSparseIndex();
+      } else {
+        setHasSparseIndex((java.lang.Boolean)value);
+      }
+      break;
+
+    case INDEX_PARAMS:
+      if (value == null) {
+        unsetIndexParams();
+      } else {
+        setIndexParams((java.lang.String)value);
+      }
+      break;
+
     }
   }
 
@@ -359,6 +445,12 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
 
     case INDEX_TYPE:
       return getIndexType();
+
+    case HAS_SPARSE_INDEX:
+      return isHasSparseIndex();
+
+    case INDEX_PARAMS:
+      return getIndexParams();
 
     }
     throw new java.lang.IllegalStateException();
@@ -382,6 +474,10 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
       return isSetVectorCount();
     case INDEX_TYPE:
       return isSetIndexType();
+    case HAS_SPARSE_INDEX:
+      return isSetHasSparseIndex();
+    case INDEX_PARAMS:
+      return isSetIndexParams();
     }
     throw new java.lang.IllegalStateException();
   }
@@ -444,6 +540,24 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
         return false;
     }
 
+    boolean this_present_hasSparseIndex = true && this.isSetHasSparseIndex();
+    boolean that_present_hasSparseIndex = true && that.isSetHasSparseIndex();
+    if (this_present_hasSparseIndex || that_present_hasSparseIndex) {
+      if (!(this_present_hasSparseIndex && that_present_hasSparseIndex))
+        return false;
+      if (this.hasSparseIndex != that.hasSparseIndex)
+        return false;
+    }
+
+    boolean this_present_indexParams = true && this.isSetIndexParams();
+    boolean that_present_indexParams = true && that.isSetIndexParams();
+    if (this_present_indexParams || that_present_indexParams) {
+      if (!(this_present_indexParams && that_present_indexParams))
+        return false;
+      if (!this.indexParams.equals(that.indexParams))
+        return false;
+    }
+
     return true;
   }
 
@@ -466,6 +580,14 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
     hashCode = hashCode * 8191 + ((isSetIndexType()) ? 131071 : 524287);
     if (isSetIndexType())
       hashCode = hashCode * 8191 + indexType.hashCode();
+
+    hashCode = hashCode * 8191 + ((isSetHasSparseIndex()) ? 131071 : 524287);
+    if (isSetHasSparseIndex())
+      hashCode = hashCode * 8191 + ((hasSparseIndex) ? 131071 : 524287);
+
+    hashCode = hashCode * 8191 + ((isSetIndexParams()) ? 131071 : 524287);
+    if (isSetIndexParams())
+      hashCode = hashCode * 8191 + indexParams.hashCode();
 
     return hashCode;
   }
@@ -528,6 +650,26 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
         return lastComparison;
       }
     }
+    lastComparison = java.lang.Boolean.compare(isSetHasSparseIndex(), other.isSetHasSparseIndex());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetHasSparseIndex()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.hasSparseIndex, other.hasSparseIndex);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
+    lastComparison = java.lang.Boolean.compare(isSetIndexParams(), other.isSetIndexParams());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetIndexParams()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.indexParams, other.indexParams);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
     return 0;
   }
 
@@ -582,6 +724,22 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
         sb.append("null");
       } else {
         sb.append(this.indexType);
+      }
+      first = false;
+    }
+    if (isSetHasSparseIndex()) {
+      if (!first) sb.append(", ");
+      sb.append("hasSparseIndex:");
+      sb.append(this.hasSparseIndex);
+      first = false;
+    }
+    if (isSetIndexParams()) {
+      if (!first) sb.append(", ");
+      sb.append("indexParams:");
+      if (this.indexParams == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.indexParams);
       }
       first = false;
     }
@@ -680,6 +838,22 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
               org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
             }
             break;
+          case 6: // HAS_SPARSE_INDEX
+            if (schemeField.type == org.apache.thrift.protocol.TType.BOOL) {
+              struct.hasSparseIndex = iprot.readBool();
+              struct.setHasSparseIndexIsSet(true);
+            } else { 
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            break;
+          case 7: // INDEX_PARAMS
+            if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+              struct.indexParams = iprot.readString();
+              struct.setIndexParamsIsSet(true);
+            } else { 
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            break;
           default:
             org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
         }
@@ -725,6 +899,18 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
           oprot.writeFieldEnd();
         }
       }
+      if (struct.isSetHasSparseIndex()) {
+        oprot.writeFieldBegin(HAS_SPARSE_INDEX_FIELD_DESC);
+        oprot.writeBool(struct.hasSparseIndex);
+        oprot.writeFieldEnd();
+      }
+      if (struct.indexParams != null) {
+        if (struct.isSetIndexParams()) {
+          oprot.writeFieldBegin(INDEX_PARAMS_FIELD_DESC);
+          oprot.writeString(struct.indexParams);
+          oprot.writeFieldEnd();
+        }
+      }
       oprot.writeFieldStop();
       oprot.writeStructEnd();
     }
@@ -751,9 +937,21 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
       if (struct.isSetIndexType()) {
         optionals.set(0);
       }
-      oprot.writeBitSet(optionals, 1);
+      if (struct.isSetHasSparseIndex()) {
+        optionals.set(1);
+      }
+      if (struct.isSetIndexParams()) {
+        optionals.set(2);
+      }
+      oprot.writeBitSet(optionals, 3);
       if (struct.isSetIndexType()) {
         oprot.writeString(struct.indexType);
+      }
+      if (struct.isSetHasSparseIndex()) {
+        oprot.writeBool(struct.hasSparseIndex);
+      }
+      if (struct.isSetIndexParams()) {
+        oprot.writeString(struct.indexParams);
       }
     }
 
@@ -768,10 +966,18 @@ public class VectorCollectionInfo implements org.apache.thrift.TBase<VectorColle
       struct.setMetricTypeIsSet(true);
       struct.vectorCount = iprot.readI64();
       struct.setVectorCountIsSet(true);
-      java.util.BitSet incoming = iprot.readBitSet(1);
+      java.util.BitSet incoming = iprot.readBitSet(3);
       if (incoming.get(0)) {
         struct.indexType = iprot.readString();
         struct.setIndexTypeIsSet(true);
+      }
+      if (incoming.get(1)) {
+        struct.hasSparseIndex = iprot.readBool();
+        struct.setHasSparseIndexIsSet(true);
+      }
+      if (incoming.get(2)) {
+        struct.indexParams = iprot.readString();
+        struct.setIndexParamsIsSet(true);
       }
     }
   }

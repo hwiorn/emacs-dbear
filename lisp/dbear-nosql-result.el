@@ -373,6 +373,117 @@ CONN-ID, DATABASE, and COLLECTION are for loading more."
   (interactive)
   (quit-window t))
 
+;;; Graph Result Display
+
+(defvar-local dbear-nosql-result--graph-result nil
+  "Graph query result.")
+
+;;;###autoload
+(defun dbear-nosql-result-show-graph (result &optional conn-id)
+  "Show graph query RESULT in a result buffer.
+CONN-ID is the connection ID for further operations."
+  (let* ((buf-name "*DBear Graph Results*")
+         (buf (get-buffer-create buf-name)))
+    (with-current-buffer buf
+      (dbear-nosql-result-mode)
+      (setq dbear-nosql-result--graph-result result)
+      (setq dbear-nosql-result--connection-id conn-id)
+      (setq dbear-nosql-result--current-index 0)
+      (dbear-nosql-result--render-graph))
+    (switch-to-buffer-other-window buf)))
+
+(defun dbear-nosql-result--render-graph ()
+  "Render graph result buffer."
+  (let ((inhibit-read-only t)
+        (result dbear-nosql-result--graph-result))
+    (erase-buffer)
+    (insert (propertize "Cypher Query Results\n" 'face 'bold))
+    (insert (make-string 60 ?─))
+    (insert "\n\n")
+    (if (null result)
+        (insert "No results.\n")
+      (let ((records (dbear-nosql-graph-result-records result))
+            (keys (dbear-nosql-graph-result-keys result))
+            (total (dbear-nosql-graph-result-total-count result)))
+        (insert (format "Columns: %s\n" (string-join keys ", ")))
+        (insert (format "Rows: %d\n\n" total))
+        (if (zerop (length records))
+            (insert "No records returned.\n")
+          (dbear-nosql-result--render-graph-records records keys))))
+    (goto-char (point-min))))
+
+(defun dbear-nosql-result--render-graph-records (records keys)
+  "Render graph RECORDS with KEYS."
+  (let ((index 0))
+    (dolist (record records)
+      (insert (propertize (format "─── Record %d ───\n" (1+ index))
+                          'face 'font-lock-comment-face))
+      (dolist (key keys)
+        (let ((value (cdr (assoc key record))))
+          (insert (propertize (format "%s: " key) 'face 'dbear-nosql-result-key-face))
+          (dbear-nosql-result--insert-graph-value value)
+          (insert "\n")))
+      (insert "\n")
+      (cl-incf index))))
+
+(defun dbear-nosql-result--insert-graph-value (value)
+  "Insert graph VALUE with appropriate formatting."
+  (cond
+   ((null value)
+    (insert (propertize "null" 'face 'dbear-nosql-result-null-face)))
+   ((and (listp value) (assoc '_type value))
+    (let ((type (cdr (assoc '_type value))))
+      (cond
+       ((string= type "node")
+        (dbear-nosql-result--insert-graph-node value))
+       ((string= type "relationship")
+        (dbear-nosql-result--insert-graph-relationship value))
+       (t
+        (dbear-nosql-result--insert-json-value value 0)))))
+   ((listp value)
+    (dbear-nosql-result--insert-json-value value 0))
+   ((vectorp value)
+    (dbear-nosql-result--insert-json-value value 0))
+   ((stringp value)
+    (insert (propertize (format "\"%s\"" value) 'face 'dbear-nosql-result-string-face)))
+   ((numberp value)
+    (insert (propertize (number-to-string value) 'face 'dbear-nosql-result-number-face)))
+   (t
+    (insert (format "%S" value)))))
+
+(defun dbear-nosql-result--insert-graph-node (node)
+  "Insert formatted graph NODE."
+  (let ((id (cdr (assoc 'id node)))
+        (labels (cdr (assoc 'labels node)))
+        (props (cdr (assoc 'properties node))))
+    (insert (propertize "(Node" 'face 'font-lock-type-face))
+    (insert (format " id=%s" id))
+    (when labels
+      (insert " ")
+      (insert (propertize (mapconcat (lambda (l) (format ":%s" l)) labels "")
+                          'face 'font-lock-constant-face)))
+    (when props
+      (insert " ")
+      (insert (propertize (json-encode props) 'face 'font-lock-string-face)))
+    (insert (propertize ")" 'face 'font-lock-type-face))))
+
+(defun dbear-nosql-result--insert-graph-relationship (rel)
+  "Insert formatted graph RELATIONSHIP."
+  (let ((id (cdr (assoc 'id rel)))
+        (type (cdr (assoc 'type rel)))
+        (start (cdr (assoc 'startNodeId rel)))
+        (end (cdr (assoc 'endNodeId rel)))
+        (props (cdr (assoc 'properties rel))))
+    (insert (propertize "[Relationship" 'face 'font-lock-type-face))
+    (insert (format " id=%s" id))
+    (insert " ")
+    (insert (propertize (format ":%s" type) 'face 'font-lock-constant-face))
+    (insert (format " (%s)->(%s)" start end))
+    (when props
+      (insert " ")
+      (insert (propertize (json-encode props) 'face 'font-lock-string-face)))
+    (insert (propertize "]" 'face 'font-lock-type-face))))
+
 (provide 'dbear-nosql-result)
 
 ;;; dbear-nosql-result.el ends here

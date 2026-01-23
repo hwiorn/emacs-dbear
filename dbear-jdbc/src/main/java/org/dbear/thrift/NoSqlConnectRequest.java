@@ -17,6 +17,12 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
   private static final org.apache.thrift.protocol.TField USER_FIELD_DESC = new org.apache.thrift.protocol.TField("user", org.apache.thrift.protocol.TType.STRING, (short)4);
   private static final org.apache.thrift.protocol.TField PASSWORD_FIELD_DESC = new org.apache.thrift.protocol.TField("password", org.apache.thrift.protocol.TType.STRING, (short)5);
   private static final org.apache.thrift.protocol.TField PROPERTIES_FIELD_DESC = new org.apache.thrift.protocol.TField("properties", org.apache.thrift.protocol.TType.MAP, (short)6);
+  private static final org.apache.thrift.protocol.TField USE_SSL_FIELD_DESC = new org.apache.thrift.protocol.TField("useSsl", org.apache.thrift.protocol.TType.BOOL, (short)7);
+  private static final org.apache.thrift.protocol.TField SSL_CERT_PATH_FIELD_DESC = new org.apache.thrift.protocol.TField("sslCertPath", org.apache.thrift.protocol.TType.STRING, (short)8);
+  private static final org.apache.thrift.protocol.TField AUTH_MECHANISM_FIELD_DESC = new org.apache.thrift.protocol.TField("authMechanism", org.apache.thrift.protocol.TType.STRING, (short)9);
+  private static final org.apache.thrift.protocol.TField CONNECT_TIMEOUT_MS_FIELD_DESC = new org.apache.thrift.protocol.TField("connectTimeoutMs", org.apache.thrift.protocol.TType.I32, (short)10);
+  private static final org.apache.thrift.protocol.TField SOCKET_TIMEOUT_MS_FIELD_DESC = new org.apache.thrift.protocol.TField("socketTimeoutMs", org.apache.thrift.protocol.TType.I32, (short)11);
+  private static final org.apache.thrift.protocol.TField DATABASE_FIELD_DESC = new org.apache.thrift.protocol.TField("database", org.apache.thrift.protocol.TType.STRING, (short)12);
 
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new NoSqlConnectRequestStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new NoSqlConnectRequestTupleSchemeFactory();
@@ -27,6 +33,12 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
   public @org.apache.thrift.annotation.Nullable java.lang.String user; // optional
   public @org.apache.thrift.annotation.Nullable java.lang.String password; // optional
   public @org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,java.lang.String> properties; // required
+  public boolean useSsl; // optional
+  public @org.apache.thrift.annotation.Nullable java.lang.String sslCertPath; // optional
+  public @org.apache.thrift.annotation.Nullable java.lang.String authMechanism; // optional
+  public int connectTimeoutMs; // optional
+  public int socketTimeoutMs; // optional
+  public @org.apache.thrift.annotation.Nullable java.lang.String database; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -35,7 +47,13 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
     URL((short)3, "url"),
     USER((short)4, "user"),
     PASSWORD((short)5, "password"),
-    PROPERTIES((short)6, "properties");
+    PROPERTIES((short)6, "properties"),
+    USE_SSL((short)7, "useSsl"),
+    SSL_CERT_PATH((short)8, "sslCertPath"),
+    AUTH_MECHANISM((short)9, "authMechanism"),
+    CONNECT_TIMEOUT_MS((short)10, "connectTimeoutMs"),
+    SOCKET_TIMEOUT_MS((short)11, "socketTimeoutMs"),
+    DATABASE((short)12, "database");
 
     private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
 
@@ -63,6 +81,18 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
           return PASSWORD;
         case 6: // PROPERTIES
           return PROPERTIES;
+        case 7: // USE_SSL
+          return USE_SSL;
+        case 8: // SSL_CERT_PATH
+          return SSL_CERT_PATH;
+        case 9: // AUTH_MECHANISM
+          return AUTH_MECHANISM;
+        case 10: // CONNECT_TIMEOUT_MS
+          return CONNECT_TIMEOUT_MS;
+        case 11: // SOCKET_TIMEOUT_MS
+          return SOCKET_TIMEOUT_MS;
+        case 12: // DATABASE
+          return DATABASE;
         default:
           return null;
       }
@@ -106,7 +136,11 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
   }
 
   // isset id assignments
-  private static final _Fields[] optionals = {_Fields.USER,_Fields.PASSWORD};
+  private static final int __USESSL_ISSET_ID = 0;
+  private static final int __CONNECTTIMEOUTMS_ISSET_ID = 1;
+  private static final int __SOCKETTIMEOUTMS_ISSET_ID = 2;
+  private byte __isset_bitfield = 0;
+  private static final _Fields[] optionals = {_Fields.USER,_Fields.PASSWORD,_Fields.USE_SSL,_Fields.SSL_CERT_PATH,_Fields.AUTH_MECHANISM,_Fields.CONNECT_TIMEOUT_MS,_Fields.SOCKET_TIMEOUT_MS,_Fields.DATABASE};
   public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
   static {
     java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
@@ -124,6 +158,18 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
         new org.apache.thrift.meta_data.MapMetaData(org.apache.thrift.protocol.TType.MAP, 
             new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING), 
             new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING))));
+    tmpMap.put(_Fields.USE_SSL, new org.apache.thrift.meta_data.FieldMetaData("useSsl", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.BOOL)));
+    tmpMap.put(_Fields.SSL_CERT_PATH, new org.apache.thrift.meta_data.FieldMetaData("sslCertPath", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+    tmpMap.put(_Fields.AUTH_MECHANISM, new org.apache.thrift.meta_data.FieldMetaData("authMechanism", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+    tmpMap.put(_Fields.CONNECT_TIMEOUT_MS, new org.apache.thrift.meta_data.FieldMetaData("connectTimeoutMs", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.I32)));
+    tmpMap.put(_Fields.SOCKET_TIMEOUT_MS, new org.apache.thrift.meta_data.FieldMetaData("socketTimeoutMs", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.I32)));
+    tmpMap.put(_Fields.DATABASE, new org.apache.thrift.meta_data.FieldMetaData("database", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
     metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
     org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(NoSqlConnectRequest.class, metaDataMap);
   }
@@ -148,6 +194,7 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
    * Performs a deep copy on <i>other</i>.
    */
   public NoSqlConnectRequest(NoSqlConnectRequest other) {
+    __isset_bitfield = other.__isset_bitfield;
     if (other.isSetConnectionId()) {
       this.connectionId = other.connectionId;
     }
@@ -167,6 +214,18 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
       java.util.Map<java.lang.String,java.lang.String> __this__properties = new java.util.HashMap<java.lang.String,java.lang.String>(other.properties);
       this.properties = __this__properties;
     }
+    this.useSsl = other.useSsl;
+    if (other.isSetSslCertPath()) {
+      this.sslCertPath = other.sslCertPath;
+    }
+    if (other.isSetAuthMechanism()) {
+      this.authMechanism = other.authMechanism;
+    }
+    this.connectTimeoutMs = other.connectTimeoutMs;
+    this.socketTimeoutMs = other.socketTimeoutMs;
+    if (other.isSetDatabase()) {
+      this.database = other.database;
+    }
   }
 
   @Override
@@ -182,6 +241,15 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
     this.user = null;
     this.password = null;
     this.properties = null;
+    setUseSslIsSet(false);
+    this.useSsl = false;
+    this.sslCertPath = null;
+    this.authMechanism = null;
+    setConnectTimeoutMsIsSet(false);
+    this.connectTimeoutMs = 0;
+    setSocketTimeoutMsIsSet(false);
+    this.socketTimeoutMs = 0;
+    this.database = null;
   }
 
   @org.apache.thrift.annotation.Nullable
@@ -345,6 +413,150 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
     }
   }
 
+  public boolean isUseSsl() {
+    return this.useSsl;
+  }
+
+  public NoSqlConnectRequest setUseSsl(boolean useSsl) {
+    this.useSsl = useSsl;
+    setUseSslIsSet(true);
+    return this;
+  }
+
+  public void unsetUseSsl() {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.clearBit(__isset_bitfield, __USESSL_ISSET_ID);
+  }
+
+  /** Returns true if field useSsl is set (has been assigned a value) and false otherwise */
+  public boolean isSetUseSsl() {
+    return org.apache.thrift.EncodingUtils.testBit(__isset_bitfield, __USESSL_ISSET_ID);
+  }
+
+  public void setUseSslIsSet(boolean value) {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.setBit(__isset_bitfield, __USESSL_ISSET_ID, value);
+  }
+
+  @org.apache.thrift.annotation.Nullable
+  public java.lang.String getSslCertPath() {
+    return this.sslCertPath;
+  }
+
+  public NoSqlConnectRequest setSslCertPath(@org.apache.thrift.annotation.Nullable java.lang.String sslCertPath) {
+    this.sslCertPath = sslCertPath;
+    return this;
+  }
+
+  public void unsetSslCertPath() {
+    this.sslCertPath = null;
+  }
+
+  /** Returns true if field sslCertPath is set (has been assigned a value) and false otherwise */
+  public boolean isSetSslCertPath() {
+    return this.sslCertPath != null;
+  }
+
+  public void setSslCertPathIsSet(boolean value) {
+    if (!value) {
+      this.sslCertPath = null;
+    }
+  }
+
+  @org.apache.thrift.annotation.Nullable
+  public java.lang.String getAuthMechanism() {
+    return this.authMechanism;
+  }
+
+  public NoSqlConnectRequest setAuthMechanism(@org.apache.thrift.annotation.Nullable java.lang.String authMechanism) {
+    this.authMechanism = authMechanism;
+    return this;
+  }
+
+  public void unsetAuthMechanism() {
+    this.authMechanism = null;
+  }
+
+  /** Returns true if field authMechanism is set (has been assigned a value) and false otherwise */
+  public boolean isSetAuthMechanism() {
+    return this.authMechanism != null;
+  }
+
+  public void setAuthMechanismIsSet(boolean value) {
+    if (!value) {
+      this.authMechanism = null;
+    }
+  }
+
+  public int getConnectTimeoutMs() {
+    return this.connectTimeoutMs;
+  }
+
+  public NoSqlConnectRequest setConnectTimeoutMs(int connectTimeoutMs) {
+    this.connectTimeoutMs = connectTimeoutMs;
+    setConnectTimeoutMsIsSet(true);
+    return this;
+  }
+
+  public void unsetConnectTimeoutMs() {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.clearBit(__isset_bitfield, __CONNECTTIMEOUTMS_ISSET_ID);
+  }
+
+  /** Returns true if field connectTimeoutMs is set (has been assigned a value) and false otherwise */
+  public boolean isSetConnectTimeoutMs() {
+    return org.apache.thrift.EncodingUtils.testBit(__isset_bitfield, __CONNECTTIMEOUTMS_ISSET_ID);
+  }
+
+  public void setConnectTimeoutMsIsSet(boolean value) {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.setBit(__isset_bitfield, __CONNECTTIMEOUTMS_ISSET_ID, value);
+  }
+
+  public int getSocketTimeoutMs() {
+    return this.socketTimeoutMs;
+  }
+
+  public NoSqlConnectRequest setSocketTimeoutMs(int socketTimeoutMs) {
+    this.socketTimeoutMs = socketTimeoutMs;
+    setSocketTimeoutMsIsSet(true);
+    return this;
+  }
+
+  public void unsetSocketTimeoutMs() {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.clearBit(__isset_bitfield, __SOCKETTIMEOUTMS_ISSET_ID);
+  }
+
+  /** Returns true if field socketTimeoutMs is set (has been assigned a value) and false otherwise */
+  public boolean isSetSocketTimeoutMs() {
+    return org.apache.thrift.EncodingUtils.testBit(__isset_bitfield, __SOCKETTIMEOUTMS_ISSET_ID);
+  }
+
+  public void setSocketTimeoutMsIsSet(boolean value) {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.setBit(__isset_bitfield, __SOCKETTIMEOUTMS_ISSET_ID, value);
+  }
+
+  @org.apache.thrift.annotation.Nullable
+  public java.lang.String getDatabase() {
+    return this.database;
+  }
+
+  public NoSqlConnectRequest setDatabase(@org.apache.thrift.annotation.Nullable java.lang.String database) {
+    this.database = database;
+    return this;
+  }
+
+  public void unsetDatabase() {
+    this.database = null;
+  }
+
+  /** Returns true if field database is set (has been assigned a value) and false otherwise */
+  public boolean isSetDatabase() {
+    return this.database != null;
+  }
+
+  public void setDatabaseIsSet(boolean value) {
+    if (!value) {
+      this.database = null;
+    }
+  }
+
   @Override
   public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
     switch (field) {
@@ -396,6 +608,54 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
       }
       break;
 
+    case USE_SSL:
+      if (value == null) {
+        unsetUseSsl();
+      } else {
+        setUseSsl((java.lang.Boolean)value);
+      }
+      break;
+
+    case SSL_CERT_PATH:
+      if (value == null) {
+        unsetSslCertPath();
+      } else {
+        setSslCertPath((java.lang.String)value);
+      }
+      break;
+
+    case AUTH_MECHANISM:
+      if (value == null) {
+        unsetAuthMechanism();
+      } else {
+        setAuthMechanism((java.lang.String)value);
+      }
+      break;
+
+    case CONNECT_TIMEOUT_MS:
+      if (value == null) {
+        unsetConnectTimeoutMs();
+      } else {
+        setConnectTimeoutMs((java.lang.Integer)value);
+      }
+      break;
+
+    case SOCKET_TIMEOUT_MS:
+      if (value == null) {
+        unsetSocketTimeoutMs();
+      } else {
+        setSocketTimeoutMs((java.lang.Integer)value);
+      }
+      break;
+
+    case DATABASE:
+      if (value == null) {
+        unsetDatabase();
+      } else {
+        setDatabase((java.lang.String)value);
+      }
+      break;
+
     }
   }
 
@@ -421,6 +681,24 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
     case PROPERTIES:
       return getProperties();
 
+    case USE_SSL:
+      return isUseSsl();
+
+    case SSL_CERT_PATH:
+      return getSslCertPath();
+
+    case AUTH_MECHANISM:
+      return getAuthMechanism();
+
+    case CONNECT_TIMEOUT_MS:
+      return getConnectTimeoutMs();
+
+    case SOCKET_TIMEOUT_MS:
+      return getSocketTimeoutMs();
+
+    case DATABASE:
+      return getDatabase();
+
     }
     throw new java.lang.IllegalStateException();
   }
@@ -445,6 +723,18 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
       return isSetPassword();
     case PROPERTIES:
       return isSetProperties();
+    case USE_SSL:
+      return isSetUseSsl();
+    case SSL_CERT_PATH:
+      return isSetSslCertPath();
+    case AUTH_MECHANISM:
+      return isSetAuthMechanism();
+    case CONNECT_TIMEOUT_MS:
+      return isSetConnectTimeoutMs();
+    case SOCKET_TIMEOUT_MS:
+      return isSetSocketTimeoutMs();
+    case DATABASE:
+      return isSetDatabase();
     }
     throw new java.lang.IllegalStateException();
   }
@@ -516,6 +806,60 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
         return false;
     }
 
+    boolean this_present_useSsl = true && this.isSetUseSsl();
+    boolean that_present_useSsl = true && that.isSetUseSsl();
+    if (this_present_useSsl || that_present_useSsl) {
+      if (!(this_present_useSsl && that_present_useSsl))
+        return false;
+      if (this.useSsl != that.useSsl)
+        return false;
+    }
+
+    boolean this_present_sslCertPath = true && this.isSetSslCertPath();
+    boolean that_present_sslCertPath = true && that.isSetSslCertPath();
+    if (this_present_sslCertPath || that_present_sslCertPath) {
+      if (!(this_present_sslCertPath && that_present_sslCertPath))
+        return false;
+      if (!this.sslCertPath.equals(that.sslCertPath))
+        return false;
+    }
+
+    boolean this_present_authMechanism = true && this.isSetAuthMechanism();
+    boolean that_present_authMechanism = true && that.isSetAuthMechanism();
+    if (this_present_authMechanism || that_present_authMechanism) {
+      if (!(this_present_authMechanism && that_present_authMechanism))
+        return false;
+      if (!this.authMechanism.equals(that.authMechanism))
+        return false;
+    }
+
+    boolean this_present_connectTimeoutMs = true && this.isSetConnectTimeoutMs();
+    boolean that_present_connectTimeoutMs = true && that.isSetConnectTimeoutMs();
+    if (this_present_connectTimeoutMs || that_present_connectTimeoutMs) {
+      if (!(this_present_connectTimeoutMs && that_present_connectTimeoutMs))
+        return false;
+      if (this.connectTimeoutMs != that.connectTimeoutMs)
+        return false;
+    }
+
+    boolean this_present_socketTimeoutMs = true && this.isSetSocketTimeoutMs();
+    boolean that_present_socketTimeoutMs = true && that.isSetSocketTimeoutMs();
+    if (this_present_socketTimeoutMs || that_present_socketTimeoutMs) {
+      if (!(this_present_socketTimeoutMs && that_present_socketTimeoutMs))
+        return false;
+      if (this.socketTimeoutMs != that.socketTimeoutMs)
+        return false;
+    }
+
+    boolean this_present_database = true && this.isSetDatabase();
+    boolean that_present_database = true && that.isSetDatabase();
+    if (this_present_database || that_present_database) {
+      if (!(this_present_database && that_present_database))
+        return false;
+      if (!this.database.equals(that.database))
+        return false;
+    }
+
     return true;
   }
 
@@ -546,6 +890,30 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
     hashCode = hashCode * 8191 + ((isSetProperties()) ? 131071 : 524287);
     if (isSetProperties())
       hashCode = hashCode * 8191 + properties.hashCode();
+
+    hashCode = hashCode * 8191 + ((isSetUseSsl()) ? 131071 : 524287);
+    if (isSetUseSsl())
+      hashCode = hashCode * 8191 + ((useSsl) ? 131071 : 524287);
+
+    hashCode = hashCode * 8191 + ((isSetSslCertPath()) ? 131071 : 524287);
+    if (isSetSslCertPath())
+      hashCode = hashCode * 8191 + sslCertPath.hashCode();
+
+    hashCode = hashCode * 8191 + ((isSetAuthMechanism()) ? 131071 : 524287);
+    if (isSetAuthMechanism())
+      hashCode = hashCode * 8191 + authMechanism.hashCode();
+
+    hashCode = hashCode * 8191 + ((isSetConnectTimeoutMs()) ? 131071 : 524287);
+    if (isSetConnectTimeoutMs())
+      hashCode = hashCode * 8191 + connectTimeoutMs;
+
+    hashCode = hashCode * 8191 + ((isSetSocketTimeoutMs()) ? 131071 : 524287);
+    if (isSetSocketTimeoutMs())
+      hashCode = hashCode * 8191 + socketTimeoutMs;
+
+    hashCode = hashCode * 8191 + ((isSetDatabase()) ? 131071 : 524287);
+    if (isSetDatabase())
+      hashCode = hashCode * 8191 + database.hashCode();
 
     return hashCode;
   }
@@ -614,6 +982,66 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
     }
     if (isSetProperties()) {
       lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.properties, other.properties);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
+    lastComparison = java.lang.Boolean.compare(isSetUseSsl(), other.isSetUseSsl());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetUseSsl()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.useSsl, other.useSsl);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
+    lastComparison = java.lang.Boolean.compare(isSetSslCertPath(), other.isSetSslCertPath());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetSslCertPath()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.sslCertPath, other.sslCertPath);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
+    lastComparison = java.lang.Boolean.compare(isSetAuthMechanism(), other.isSetAuthMechanism());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetAuthMechanism()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.authMechanism, other.authMechanism);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
+    lastComparison = java.lang.Boolean.compare(isSetConnectTimeoutMs(), other.isSetConnectTimeoutMs());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetConnectTimeoutMs()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.connectTimeoutMs, other.connectTimeoutMs);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
+    lastComparison = java.lang.Boolean.compare(isSetSocketTimeoutMs(), other.isSetSocketTimeoutMs());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetSocketTimeoutMs()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.socketTimeoutMs, other.socketTimeoutMs);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
+    lastComparison = java.lang.Boolean.compare(isSetDatabase(), other.isSetDatabase());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetDatabase()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.database, other.database);
       if (lastComparison != 0) {
         return lastComparison;
       }
@@ -693,6 +1121,54 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
       sb.append(this.properties);
     }
     first = false;
+    if (isSetUseSsl()) {
+      if (!first) sb.append(", ");
+      sb.append("useSsl:");
+      sb.append(this.useSsl);
+      first = false;
+    }
+    if (isSetSslCertPath()) {
+      if (!first) sb.append(", ");
+      sb.append("sslCertPath:");
+      if (this.sslCertPath == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.sslCertPath);
+      }
+      first = false;
+    }
+    if (isSetAuthMechanism()) {
+      if (!first) sb.append(", ");
+      sb.append("authMechanism:");
+      if (this.authMechanism == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.authMechanism);
+      }
+      first = false;
+    }
+    if (isSetConnectTimeoutMs()) {
+      if (!first) sb.append(", ");
+      sb.append("connectTimeoutMs:");
+      sb.append(this.connectTimeoutMs);
+      first = false;
+    }
+    if (isSetSocketTimeoutMs()) {
+      if (!first) sb.append(", ");
+      sb.append("socketTimeoutMs:");
+      sb.append(this.socketTimeoutMs);
+      first = false;
+    }
+    if (isSetDatabase()) {
+      if (!first) sb.append(", ");
+      sb.append("database:");
+      if (this.database == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.database);
+      }
+      first = false;
+    }
     sb.append(")");
     return sb.toString();
   }
@@ -724,6 +1200,8 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
 
   private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
     try {
+      // it doesn't seem like you should have to do this, but java serialization is wacky, and doesn't call the default constructor.
+      __isset_bitfield = 0;
       read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
     } catch (org.apache.thrift.TException te) {
       throw new java.io.IOException(te);
@@ -810,6 +1288,54 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
               org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
             }
             break;
+          case 7: // USE_SSL
+            if (schemeField.type == org.apache.thrift.protocol.TType.BOOL) {
+              struct.useSsl = iprot.readBool();
+              struct.setUseSslIsSet(true);
+            } else { 
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            break;
+          case 8: // SSL_CERT_PATH
+            if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+              struct.sslCertPath = iprot.readString();
+              struct.setSslCertPathIsSet(true);
+            } else { 
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            break;
+          case 9: // AUTH_MECHANISM
+            if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+              struct.authMechanism = iprot.readString();
+              struct.setAuthMechanismIsSet(true);
+            } else { 
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            break;
+          case 10: // CONNECT_TIMEOUT_MS
+            if (schemeField.type == org.apache.thrift.protocol.TType.I32) {
+              struct.connectTimeoutMs = iprot.readI32();
+              struct.setConnectTimeoutMsIsSet(true);
+            } else { 
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            break;
+          case 11: // SOCKET_TIMEOUT_MS
+            if (schemeField.type == org.apache.thrift.protocol.TType.I32) {
+              struct.socketTimeoutMs = iprot.readI32();
+              struct.setSocketTimeoutMsIsSet(true);
+            } else { 
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            break;
+          case 12: // DATABASE
+            if (schemeField.type == org.apache.thrift.protocol.TType.STRING) {
+              struct.database = iprot.readString();
+              struct.setDatabaseIsSet(true);
+            } else { 
+              org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            break;
           default:
             org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
         }
@@ -868,6 +1394,42 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
         }
         oprot.writeFieldEnd();
       }
+      if (struct.isSetUseSsl()) {
+        oprot.writeFieldBegin(USE_SSL_FIELD_DESC);
+        oprot.writeBool(struct.useSsl);
+        oprot.writeFieldEnd();
+      }
+      if (struct.sslCertPath != null) {
+        if (struct.isSetSslCertPath()) {
+          oprot.writeFieldBegin(SSL_CERT_PATH_FIELD_DESC);
+          oprot.writeString(struct.sslCertPath);
+          oprot.writeFieldEnd();
+        }
+      }
+      if (struct.authMechanism != null) {
+        if (struct.isSetAuthMechanism()) {
+          oprot.writeFieldBegin(AUTH_MECHANISM_FIELD_DESC);
+          oprot.writeString(struct.authMechanism);
+          oprot.writeFieldEnd();
+        }
+      }
+      if (struct.isSetConnectTimeoutMs()) {
+        oprot.writeFieldBegin(CONNECT_TIMEOUT_MS_FIELD_DESC);
+        oprot.writeI32(struct.connectTimeoutMs);
+        oprot.writeFieldEnd();
+      }
+      if (struct.isSetSocketTimeoutMs()) {
+        oprot.writeFieldBegin(SOCKET_TIMEOUT_MS_FIELD_DESC);
+        oprot.writeI32(struct.socketTimeoutMs);
+        oprot.writeFieldEnd();
+      }
+      if (struct.database != null) {
+        if (struct.isSetDatabase()) {
+          oprot.writeFieldBegin(DATABASE_FIELD_DESC);
+          oprot.writeString(struct.database);
+          oprot.writeFieldEnd();
+        }
+      }
       oprot.writeFieldStop();
       oprot.writeStructEnd();
     }
@@ -904,12 +1466,48 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
       if (struct.isSetPassword()) {
         optionals.set(1);
       }
-      oprot.writeBitSet(optionals, 2);
+      if (struct.isSetUseSsl()) {
+        optionals.set(2);
+      }
+      if (struct.isSetSslCertPath()) {
+        optionals.set(3);
+      }
+      if (struct.isSetAuthMechanism()) {
+        optionals.set(4);
+      }
+      if (struct.isSetConnectTimeoutMs()) {
+        optionals.set(5);
+      }
+      if (struct.isSetSocketTimeoutMs()) {
+        optionals.set(6);
+      }
+      if (struct.isSetDatabase()) {
+        optionals.set(7);
+      }
+      oprot.writeBitSet(optionals, 8);
       if (struct.isSetUser()) {
         oprot.writeString(struct.user);
       }
       if (struct.isSetPassword()) {
         oprot.writeString(struct.password);
+      }
+      if (struct.isSetUseSsl()) {
+        oprot.writeBool(struct.useSsl);
+      }
+      if (struct.isSetSslCertPath()) {
+        oprot.writeString(struct.sslCertPath);
+      }
+      if (struct.isSetAuthMechanism()) {
+        oprot.writeString(struct.authMechanism);
+      }
+      if (struct.isSetConnectTimeoutMs()) {
+        oprot.writeI32(struct.connectTimeoutMs);
+      }
+      if (struct.isSetSocketTimeoutMs()) {
+        oprot.writeI32(struct.socketTimeoutMs);
+      }
+      if (struct.isSetDatabase()) {
+        oprot.writeString(struct.database);
       }
     }
 
@@ -935,7 +1533,7 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
         }
       }
       struct.setPropertiesIsSet(true);
-      java.util.BitSet incoming = iprot.readBitSet(2);
+      java.util.BitSet incoming = iprot.readBitSet(8);
       if (incoming.get(0)) {
         struct.user = iprot.readString();
         struct.setUserIsSet(true);
@@ -943,6 +1541,30 @@ public class NoSqlConnectRequest implements org.apache.thrift.TBase<NoSqlConnect
       if (incoming.get(1)) {
         struct.password = iprot.readString();
         struct.setPasswordIsSet(true);
+      }
+      if (incoming.get(2)) {
+        struct.useSsl = iprot.readBool();
+        struct.setUseSslIsSet(true);
+      }
+      if (incoming.get(3)) {
+        struct.sslCertPath = iprot.readString();
+        struct.setSslCertPathIsSet(true);
+      }
+      if (incoming.get(4)) {
+        struct.authMechanism = iprot.readString();
+        struct.setAuthMechanismIsSet(true);
+      }
+      if (incoming.get(5)) {
+        struct.connectTimeoutMs = iprot.readI32();
+        struct.setConnectTimeoutMsIsSet(true);
+      }
+      if (incoming.get(6)) {
+        struct.socketTimeoutMs = iprot.readI32();
+        struct.setSocketTimeoutMsIsSet(true);
+      }
+      if (incoming.get(7)) {
+        struct.database = iprot.readString();
+        struct.setDatabaseIsSet(true);
       }
     }
   }

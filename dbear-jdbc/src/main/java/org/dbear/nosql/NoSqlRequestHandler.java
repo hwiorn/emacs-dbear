@@ -500,6 +500,115 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     }
     
     @Override
+    public List<String> graphListPropertyKeys(String connectionId) throws DBearException, TException {
+        NoSqlConnection connection = getConnection(connectionId);
+        GraphProvider provider = getGraphProvider(connectionId);
+        
+        try {
+            return provider.listPropertyKeys(connection);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.GraphNode graphGetNode(String connectionId, String nodeId) 
+            throws DBearException, TException {
+        NoSqlConnection connection = getConnection(connectionId);
+        GraphProvider provider = getGraphProvider(connectionId);
+        
+        try {
+            org.dbear.plugin.api.nosql.model.GraphNode node = provider.getNodeById(connection, nodeId);
+            return node != null ? convertGraphNode(node) : null;
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.GraphRelationship graphGetRelationship(String connectionId, String relationshipId) 
+            throws DBearException, TException {
+        NoSqlConnection connection = getConnection(connectionId);
+        GraphProvider provider = getGraphProvider(connectionId);
+        
+        try {
+            org.dbear.plugin.api.nosql.model.GraphRelationship rel = 
+                provider.getRelationshipById(connection, relationshipId);
+            return rel != null ? convertGraphRelationship(rel) : null;
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.GraphNode graphUpdateNode(String connectionId, String nodeId, String properties) 
+            throws DBearException, TException {
+        NoSqlConnection connection = getConnection(connectionId);
+        GraphProvider provider = getGraphProvider(connectionId);
+        
+        try {
+            Map<String, Object> props = properties != null 
+                ? objectMapper.readValue(properties, Map.class) 
+                : Map.of();
+            
+            org.dbear.plugin.api.nosql.model.GraphNode node = 
+                provider.updateNode(connection, nodeId, props);
+            
+            return convertGraphNode(node);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("UPDATE_ERROR", e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.GraphRelationship graphUpdateRelationship(String connectionId, String relationshipId, 
+            String properties) throws DBearException, TException {
+        NoSqlConnection connection = getConnection(connectionId);
+        GraphProvider provider = getGraphProvider(connectionId);
+        
+        try {
+            Map<String, Object> props = properties != null 
+                ? objectMapper.readValue(properties, Map.class) 
+                : Map.of();
+            
+            org.dbear.plugin.api.nosql.model.GraphRelationship rel = 
+                provider.updateRelationship(connection, relationshipId, props);
+            
+            return convertGraphRelationship(rel);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("UPDATE_ERROR", e.getMessage());
+        }
+    }
+    
+    @Override
+    public long graphCountNodes(String connectionId, String label) throws DBearException, TException {
+        NoSqlConnection connection = getConnection(connectionId);
+        GraphProvider provider = getGraphProvider(connectionId);
+        
+        try {
+            return provider.countNodes(connection, label);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public long graphCountRelationships(String connectionId, String type) throws DBearException, TException {
+        NoSqlConnection connection = getConnection(connectionId);
+        GraphProvider provider = getGraphProvider(connectionId);
+        
+        try {
+            return provider.countRelationships(connection, type);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
     public List<org.dbear.thrift.VectorCollectionInfo> vectorListCollections(String connectionId) 
             throws DBearException, TException {
         NoSqlConnection connection = getConnection(connectionId);
@@ -614,6 +723,133 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             provider.delete(connection, collection, ids);
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.VectorCollectionInfo vectorGetCollectionInfo(String connectionId, String name) 
+            throws DBearException, TException {
+        NoSqlConnection connection = getConnection(connectionId);
+        VectorProvider provider = getVectorProvider(connectionId);
+        
+        try {
+            org.dbear.plugin.api.nosql.model.VectorCollectionInfo info = 
+                provider.getCollectionInfo(connection, name);
+            return convertVectorCollectionInfo(info);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void vectorCreateIndex(String connectionId, String collection, String indexType, String params) 
+            throws DBearException, TException {
+        NoSqlConnection connection = getConnection(connectionId);
+        VectorProvider provider = getVectorProvider(connectionId);
+        
+        try {
+            VectorProvider.IndexType type = VectorProvider.IndexType.valueOf(indexType.toUpperCase());
+            Map<String, Object> indexParams = params != null 
+                ? objectMapper.readValue(params, Map.class) 
+                : Map.of();
+            provider.createIndex(connection, collection, type, indexParams);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (IllegalArgumentException e) {
+            throw createException("INVALID_INDEX_TYPE", "Invalid index type: " + indexType);
+        } catch (Exception e) {
+            throw createException("INDEX_ERROR", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void vectorDropIndex(String connectionId, String collection) throws DBearException, TException {
+        NoSqlConnection connection = getConnection(connectionId);
+        VectorProvider provider = getVectorProvider(connectionId);
+        
+        try {
+            provider.dropIndex(connection, collection);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void vectorUpsert(VectorInsertRequest request) throws DBearException, TException {
+        NoSqlConnection connection = getConnection(request.getConnectionId());
+        VectorProvider provider = getVectorProvider(request.getConnectionId());
+        
+        try {
+            List<String> ids = request.getIds();
+            List<List<Double>> vectors = request.getVectors();
+            List<String> metadataList = request.getMetadata();
+            
+            for (int i = 0; i < ids.size(); i++) {
+                String id = ids.get(i);
+                List<Double> vectorList = vectors.get(i);
+                
+                float[] vector = new float[vectorList.size()];
+                for (int j = 0; j < vectorList.size(); j++) {
+                    vector[j] = vectorList.get(j).floatValue();
+                }
+                
+                Map<String, Object> metadata = null;
+                if (metadataList != null && i < metadataList.size() && metadataList.get(i) != null) {
+                    metadata = objectMapper.readValue(metadataList.get(i), Map.class);
+                }
+                
+                provider.upsert(connection, request.getCollection(), id, vector, metadata);
+            }
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("UPSERT_ERROR", e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.VectorSearchResult vectorHybridSearch(VectorHybridSearchRequest request) 
+            throws DBearException, TException {
+        NoSqlConnection connection = getConnection(request.getConnectionId());
+        VectorProvider provider = getVectorProvider(request.getConnectionId());
+        
+        try {
+            List<Double> denseList = request.getDenseVector();
+            float[] denseVector = new float[denseList.size()];
+            for (int i = 0; i < denseList.size(); i++) {
+                denseVector[i] = denseList.get(i).floatValue();
+            }
+            
+            org.dbear.plugin.api.nosql.model.VectorSearchResult result = 
+                provider.hybridSearch(connection, request.getCollection(), denseVector, 
+                    request.getTextQuery(), request.getTopK());
+            
+            return convertVectorSearchResult(result);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String documentAggregate(DocumentAggregateRequest request) throws DBearException, TException {
+        NoSqlConnection connection = getConnection(request.getConnectionId());
+        DocumentProvider provider = getDocumentProvider(request.getConnectionId());
+        
+        try {
+            List<String> pipeline = request.getPipeline();
+            List<Map<String, Object>> pipelineStages = new ArrayList<>();
+            for (String stage : pipeline) {
+                pipelineStages.add(objectMapper.readValue(stage, Map.class));
+            }
+            
+            List<Map<String, Object>> results = provider.aggregate(connection, 
+                request.getDatabase(), request.getCollection(), pipelineStages);
+            
+            return objectMapper.writeValueAsString(results);
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("AGGREGATE_ERROR", e.getMessage());
         }
     }
     
@@ -813,6 +1049,17 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         thrift.setDimension(info.dimension());
         thrift.setMetricType(info.metricType());
         thrift.setVectorCount(info.vectorCount());
+        if (info.indexType() != null) {
+            thrift.setIndexType(info.indexType());
+        }
+        thrift.setHasSparseIndex(info.hasSparseIndex());
+        if (info.indexParams() != null) {
+            try {
+                thrift.setIndexParams(objectMapper.writeValueAsString(info.indexParams()));
+            } catch (Exception e) {
+                log.warn("Failed to serialize index params", e);
+            }
+        }
         return thrift;
     }
     

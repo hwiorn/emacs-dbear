@@ -134,6 +134,12 @@ impl NoSqlClient {
             user.map(|s| s.to_string()),
             password.map(|s| s.to_string()),
             properties,
+            None::<bool>,
+            None::<String>,
+            None::<String>,
+            None::<i32>,
+            None::<i32>,
+            None::<String>,
         );
 
         let request_bytes = serialize_thrift_with_type(rt::CONNECT, &request)?;

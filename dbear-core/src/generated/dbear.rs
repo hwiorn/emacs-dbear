@@ -3184,10 +3184,16 @@ pub struct NoSqlConnectRequest {
   pub user: Option<String>,
   pub password: Option<String>,
   pub properties: BTreeMap<String, String>,
+  pub use_ssl: Option<bool>,
+  pub ssl_cert_path: Option<String>,
+  pub auth_mechanism: Option<String>,
+  pub connect_timeout_ms: Option<i32>,
+  pub socket_timeout_ms: Option<i32>,
+  pub database: Option<String>,
 }
 
 impl NoSqlConnectRequest {
-  pub fn new<F4, F5>(connection_id: String, driver: String, url: String, user: F4, password: F5, properties: BTreeMap<String, String>) -> NoSqlConnectRequest where F4: Into<Option<String>>, F5: Into<Option<String>> {
+  pub fn new<F4, F5, F7, F8, F9, F10, F11, F12>(connection_id: String, driver: String, url: String, user: F4, password: F5, properties: BTreeMap<String, String>, use_ssl: F7, ssl_cert_path: F8, auth_mechanism: F9, connect_timeout_ms: F10, socket_timeout_ms: F11, database: F12) -> NoSqlConnectRequest where F4: Into<Option<String>>, F5: Into<Option<String>>, F7: Into<Option<bool>>, F8: Into<Option<String>>, F9: Into<Option<String>>, F10: Into<Option<i32>>, F11: Into<Option<i32>>, F12: Into<Option<String>> {
     NoSqlConnectRequest {
       connection_id,
       driver,
@@ -3195,6 +3201,12 @@ impl NoSqlConnectRequest {
       user: user.into(),
       password: password.into(),
       properties,
+      use_ssl: use_ssl.into(),
+      ssl_cert_path: ssl_cert_path.into(),
+      auth_mechanism: auth_mechanism.into(),
+      connect_timeout_ms: connect_timeout_ms.into(),
+      socket_timeout_ms: socket_timeout_ms.into(),
+      database: database.into(),
     }
   }
 }
@@ -3208,6 +3220,12 @@ impl TSerializable for NoSqlConnectRequest {
     let mut f_4: Option<String> = None;
     let mut f_5: Option<String> = None;
     let mut f_6: Option<BTreeMap<String, String>> = None;
+    let mut f_7: Option<bool> = None;
+    let mut f_8: Option<String> = None;
+    let mut f_9: Option<String> = None;
+    let mut f_10: Option<i32> = None;
+    let mut f_11: Option<i32> = None;
+    let mut f_12: Option<String> = None;
     loop {
       let field_ident = i_prot.read_field_begin()?;
       if field_ident.field_type == TType::Stop {
@@ -3246,6 +3264,30 @@ impl TSerializable for NoSqlConnectRequest {
           i_prot.read_map_end()?;
           f_6 = Some(val);
         },
+        7 => {
+          let val = i_prot.read_bool()?;
+          f_7 = Some(val);
+        },
+        8 => {
+          let val = i_prot.read_string()?;
+          f_8 = Some(val);
+        },
+        9 => {
+          let val = i_prot.read_string()?;
+          f_9 = Some(val);
+        },
+        10 => {
+          let val = i_prot.read_i32()?;
+          f_10 = Some(val);
+        },
+        11 => {
+          let val = i_prot.read_i32()?;
+          f_11 = Some(val);
+        },
+        12 => {
+          let val = i_prot.read_string()?;
+          f_12 = Some(val);
+        },
         _ => {
           i_prot.skip(field_ident.field_type)?;
         },
@@ -3264,6 +3306,12 @@ impl TSerializable for NoSqlConnectRequest {
       user: f_4,
       password: f_5,
       properties: f_6.expect("auto-generated code should have checked for presence of required fields"),
+      use_ssl: f_7,
+      ssl_cert_path: f_8,
+      auth_mechanism: f_9,
+      connect_timeout_ms: f_10,
+      socket_timeout_ms: f_11,
+      database: f_12,
     };
     Ok(ret)
   }
@@ -3297,6 +3345,36 @@ impl TSerializable for NoSqlConnectRequest {
     }
     o_prot.write_map_end()?;
     o_prot.write_field_end()?;
+    if let Some(fld_var) = self.use_ssl {
+      o_prot.write_field_begin(&TFieldIdentifier::new("useSsl", TType::Bool, 7))?;
+      o_prot.write_bool(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.ssl_cert_path {
+      o_prot.write_field_begin(&TFieldIdentifier::new("sslCertPath", TType::String, 8))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.auth_mechanism {
+      o_prot.write_field_begin(&TFieldIdentifier::new("authMechanism", TType::String, 9))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.connect_timeout_ms {
+      o_prot.write_field_begin(&TFieldIdentifier::new("connectTimeoutMs", TType::I32, 10))?;
+      o_prot.write_i32(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.socket_timeout_ms {
+      o_prot.write_field_begin(&TFieldIdentifier::new("socketTimeoutMs", TType::I32, 11))?;
+      o_prot.write_i32(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.database {
+      o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 12))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
     o_prot.write_field_stop()?;
     o_prot.write_struct_end()
   }
@@ -5271,16 +5349,20 @@ pub struct VectorCollectionInfo {
   pub metric_type: String,
   pub vector_count: i64,
   pub index_type: Option<String>,
+  pub has_sparse_index: Option<bool>,
+  pub index_params: Option<JsonString>,
 }
 
 impl VectorCollectionInfo {
-  pub fn new<F5>(name: String, dimension: i32, metric_type: String, vector_count: i64, index_type: F5) -> VectorCollectionInfo where F5: Into<Option<String>> {
+  pub fn new<F5, F6, F7>(name: String, dimension: i32, metric_type: String, vector_count: i64, index_type: F5, has_sparse_index: F6, index_params: F7) -> VectorCollectionInfo where F5: Into<Option<String>>, F6: Into<Option<bool>>, F7: Into<Option<JsonString>> {
     VectorCollectionInfo {
       name,
       dimension,
       metric_type,
       vector_count,
       index_type: index_type.into(),
+      has_sparse_index: has_sparse_index.into(),
+      index_params: index_params.into(),
     }
   }
 }
@@ -5293,6 +5375,8 @@ impl TSerializable for VectorCollectionInfo {
     let mut f_3: Option<String> = None;
     let mut f_4: Option<i64> = None;
     let mut f_5: Option<String> = None;
+    let mut f_6: Option<bool> = None;
+    let mut f_7: Option<JsonString> = None;
     loop {
       let field_ident = i_prot.read_field_begin()?;
       if field_ident.field_type == TType::Stop {
@@ -5320,6 +5404,14 @@ impl TSerializable for VectorCollectionInfo {
           let val = i_prot.read_string()?;
           f_5 = Some(val);
         },
+        6 => {
+          let val = i_prot.read_bool()?;
+          f_6 = Some(val);
+        },
+        7 => {
+          let val = i_prot.read_string()?;
+          f_7 = Some(val);
+        },
         _ => {
           i_prot.skip(field_ident.field_type)?;
         },
@@ -5337,6 +5429,8 @@ impl TSerializable for VectorCollectionInfo {
       metric_type: f_3.expect("auto-generated code should have checked for presence of required fields"),
       vector_count: f_4.expect("auto-generated code should have checked for presence of required fields"),
       index_type: f_5,
+      has_sparse_index: f_6,
+      index_params: f_7,
     };
     Ok(ret)
   }
@@ -5357,6 +5451,16 @@ impl TSerializable for VectorCollectionInfo {
     o_prot.write_field_end()?;
     if let Some(ref fld_var) = self.index_type {
       o_prot.write_field_begin(&TFieldIdentifier::new("indexType", TType::String, 5))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.has_sparse_index {
+      o_prot.write_field_begin(&TFieldIdentifier::new("hasSparseIndex", TType::Bool, 6))?;
+      o_prot.write_bool(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.index_params {
+      o_prot.write_field_begin(&TFieldIdentifier::new("indexParams", TType::String, 7))?;
       o_prot.write_string(fld_var)?;
       o_prot.write_field_end()?
     }
@@ -5800,6 +5904,287 @@ impl TSerializable for VectorSearchRequest {
       o_prot.write_string(fld_var)?;
       o_prot.write_field_end()?
     }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// VectorHybridSearchRequest
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct VectorHybridSearchRequest {
+  pub connection_id: String,
+  pub collection: String,
+  pub dense_vector: Vec<OrderedFloat<f64>>,
+  pub sparse_vector: Option<BTreeMap<i32, OrderedFloat<f64>>>,
+  pub text_query: Option<String>,
+  pub top_k: i32,
+  pub filter: Option<JsonString>,
+  pub dense_weight: Option<OrderedFloat<f64>>,
+  pub sparse_weight: Option<OrderedFloat<f64>>,
+}
+
+impl VectorHybridSearchRequest {
+  pub fn new<F4, F5, F7, F8, F9>(connection_id: String, collection: String, dense_vector: Vec<OrderedFloat<f64>>, sparse_vector: F4, text_query: F5, top_k: i32, filter: F7, dense_weight: F8, sparse_weight: F9) -> VectorHybridSearchRequest where F4: Into<Option<BTreeMap<i32, OrderedFloat<f64>>>>, F5: Into<Option<String>>, F7: Into<Option<JsonString>>, F8: Into<Option<OrderedFloat<f64>>>, F9: Into<Option<OrderedFloat<f64>>> {
+    VectorHybridSearchRequest {
+      connection_id,
+      collection,
+      dense_vector,
+      sparse_vector: sparse_vector.into(),
+      text_query: text_query.into(),
+      top_k,
+      filter: filter.into(),
+      dense_weight: dense_weight.into(),
+      sparse_weight: sparse_weight.into(),
+    }
+  }
+}
+
+impl TSerializable for VectorHybridSearchRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<VectorHybridSearchRequest> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<Vec<OrderedFloat<f64>>> = None;
+    let mut f_4: Option<BTreeMap<i32, OrderedFloat<f64>>> = None;
+    let mut f_5: Option<String> = None;
+    let mut f_6: Option<i32> = None;
+    let mut f_7: Option<JsonString> = None;
+    let mut f_8: Option<OrderedFloat<f64>> = None;
+    let mut f_9: Option<OrderedFloat<f64>> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<OrderedFloat<f64>> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_30 = OrderedFloat::from(i_prot.read_double()?);
+            val.push(list_elem_30);
+          }
+          i_prot.read_list_end()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let map_ident = i_prot.read_map_begin()?;
+          let mut val: BTreeMap<i32, OrderedFloat<f64>> = BTreeMap::new();
+          for _ in 0..map_ident.size {
+            let map_key_31 = i_prot.read_i32()?;
+            let map_val_32 = OrderedFloat::from(i_prot.read_double()?);
+            val.insert(map_key_31, map_val_32);
+          }
+          i_prot.read_map_end()?;
+          f_4 = Some(val);
+        },
+        5 => {
+          let val = i_prot.read_string()?;
+          f_5 = Some(val);
+        },
+        6 => {
+          let val = i_prot.read_i32()?;
+          f_6 = Some(val);
+        },
+        7 => {
+          let val = i_prot.read_string()?;
+          f_7 = Some(val);
+        },
+        8 => {
+          let val = OrderedFloat::from(i_prot.read_double()?);
+          f_8 = Some(val);
+        },
+        9 => {
+          let val = OrderedFloat::from(i_prot.read_double()?);
+          f_9 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("VectorHybridSearchRequest.connection_id", &f_1)?;
+    verify_required_field_exists("VectorHybridSearchRequest.collection", &f_2)?;
+    verify_required_field_exists("VectorHybridSearchRequest.dense_vector", &f_3)?;
+    verify_required_field_exists("VectorHybridSearchRequest.top_k", &f_6)?;
+    let ret = VectorHybridSearchRequest {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      dense_vector: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      sparse_vector: f_4,
+      text_query: f_5,
+      top_k: f_6.expect("auto-generated code should have checked for presence of required fields"),
+      filter: f_7,
+      dense_weight: f_8,
+      sparse_weight: f_9,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("VectorHybridSearchRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 2))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("denseVector", TType::List, 3))?;
+    o_prot.write_list_begin(&TListIdentifier::new(TType::Double, self.dense_vector.len() as i32))?;
+    for e in &self.dense_vector {
+      o_prot.write_double((*e).into())?;
+    }
+    o_prot.write_list_end()?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.sparse_vector {
+      o_prot.write_field_begin(&TFieldIdentifier::new("sparseVector", TType::Map, 4))?;
+      o_prot.write_map_begin(&TMapIdentifier::new(TType::I32, TType::Double, fld_var.len() as i32))?;
+      for (k, v) in fld_var {
+        o_prot.write_i32(*k)?;
+        o_prot.write_double((*v).into())?;
+      }
+      o_prot.write_map_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.text_query {
+      o_prot.write_field_begin(&TFieldIdentifier::new("textQuery", TType::String, 5))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_begin(&TFieldIdentifier::new("topK", TType::I32, 6))?;
+    o_prot.write_i32(self.top_k)?;
+    o_prot.write_field_end()?;
+    if let Some(ref fld_var) = self.filter {
+      o_prot.write_field_begin(&TFieldIdentifier::new("filter", TType::String, 7))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.dense_weight {
+      o_prot.write_field_begin(&TFieldIdentifier::new("denseWeight", TType::Double, 8))?;
+      o_prot.write_double(fld_var.into())?;
+      o_prot.write_field_end()?
+    }
+    if let Some(fld_var) = self.sparse_weight {
+      o_prot.write_field_begin(&TFieldIdentifier::new("sparseWeight", TType::Double, 9))?;
+      o_prot.write_double(fld_var.into())?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// DocumentAggregateRequest
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DocumentAggregateRequest {
+  pub connection_id: String,
+  pub database: String,
+  pub collection: String,
+  pub pipeline: Vec<JsonString>,
+}
+
+impl DocumentAggregateRequest {
+  pub fn new(connection_id: String, database: String, collection: String, pipeline: Vec<JsonString>) -> DocumentAggregateRequest {
+    DocumentAggregateRequest {
+      connection_id,
+      database,
+      collection,
+      pipeline,
+    }
+  }
+}
+
+impl TSerializable for DocumentAggregateRequest {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<DocumentAggregateRequest> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<Vec<JsonString>> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<JsonString> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_33 = i_prot.read_string()?;
+            val.push(list_elem_33);
+          }
+          i_prot.read_list_end()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("DocumentAggregateRequest.connection_id", &f_1)?;
+    verify_required_field_exists("DocumentAggregateRequest.database", &f_2)?;
+    verify_required_field_exists("DocumentAggregateRequest.collection", &f_3)?;
+    verify_required_field_exists("DocumentAggregateRequest.pipeline", &f_4)?;
+    let ret = DocumentAggregateRequest {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      database: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      pipeline: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("DocumentAggregateRequest");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("database", TType::String, 2))?;
+    o_prot.write_string(&self.database)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 3))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("pipeline", TType::List, 4))?;
+    o_prot.write_list_begin(&TListIdentifier::new(TType::String, self.pipeline.len() as i32))?;
+    for e in &self.pipeline {
+      o_prot.write_string(e)?;
+    }
+    o_prot.write_list_end()?;
+    o_prot.write_field_end()?;
     o_prot.write_field_stop()?;
     o_prot.write_struct_end()
   }
@@ -6508,8 +6893,8 @@ impl ControlServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_30 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_30);
+            let list_elem_34 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_34);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -9827,8 +10212,8 @@ impl DatabaseServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<DriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_31 = DriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_31);
+            let list_elem_35 = DriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_35);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -10255,17 +10640,30 @@ pub trait TNoSqlServiceSyncClient {
   fn kv_type(&mut self, connection_id: String, key: String) -> thrift::Result<String>;
   fn graph_list_labels(&mut self, connection_id: String) -> thrift::Result<Vec<String>>;
   fn graph_list_relationship_types(&mut self, connection_id: String) -> thrift::Result<Vec<String>>;
+  fn graph_list_property_keys(&mut self, connection_id: String) -> thrift::Result<Vec<String>>;
   fn graph_query(&mut self, request: GraphQueryRequest) -> thrift::Result<GraphResult>;
   fn graph_create_node(&mut self, connection_id: String, labels: Vec<String>, properties: JsonString) -> thrift::Result<GraphNode>;
   fn graph_create_relationship(&mut self, connection_id: String, start_node_id: String, end_node_id: String, type_: String, properties: JsonString) -> thrift::Result<GraphRelationship>;
+  fn graph_get_node(&mut self, connection_id: String, node_id: String) -> thrift::Result<GraphNode>;
+  fn graph_get_relationship(&mut self, connection_id: String, relationship_id: String) -> thrift::Result<GraphRelationship>;
+  fn graph_update_node(&mut self, connection_id: String, node_id: String, properties: JsonString) -> thrift::Result<GraphNode>;
+  fn graph_update_relationship(&mut self, connection_id: String, relationship_id: String, properties: JsonString) -> thrift::Result<GraphRelationship>;
   fn graph_delete_node(&mut self, connection_id: String, node_id: String) -> thrift::Result<()>;
   fn graph_delete_relationship(&mut self, connection_id: String, relationship_id: String) -> thrift::Result<()>;
+  fn graph_count_nodes(&mut self, connection_id: String, label: String) -> thrift::Result<i64>;
+  fn graph_count_relationships(&mut self, connection_id: String, type_: String) -> thrift::Result<i64>;
   fn vector_list_collections(&mut self, connection_id: String) -> thrift::Result<Vec<VectorCollectionInfo>>;
+  fn vector_get_collection_info(&mut self, connection_id: String, name: String) -> thrift::Result<VectorCollectionInfo>;
   fn vector_create_collection(&mut self, connection_id: String, name: String, dimension: i32, metric_type: String) -> thrift::Result<()>;
   fn vector_drop_collection(&mut self, connection_id: String, name: String) -> thrift::Result<()>;
+  fn vector_create_index(&mut self, connection_id: String, collection: String, index_type: String, params: JsonString) -> thrift::Result<()>;
+  fn vector_drop_index(&mut self, connection_id: String, collection: String) -> thrift::Result<()>;
   fn vector_insert(&mut self, request: VectorInsertRequest) -> thrift::Result<()>;
+  fn vector_upsert(&mut self, request: VectorInsertRequest) -> thrift::Result<()>;
   fn vector_search(&mut self, request: VectorSearchRequest) -> thrift::Result<VectorSearchResult>;
+  fn vector_hybrid_search(&mut self, request: VectorHybridSearchRequest) -> thrift::Result<VectorSearchResult>;
   fn vector_delete(&mut self, connection_id: String, collection: String, ids: Vec<String>) -> thrift::Result<()>;
+  fn document_aggregate(&mut self, request: DocumentAggregateRequest) -> thrift::Result<JsonString>;
 }
 
 pub trait TNoSqlServiceSyncClientMarker {}
@@ -10940,6 +11338,33 @@ impl <C: TThriftClient + TNoSqlServiceSyncClientMarker> TNoSqlServiceSyncClient 
       result.ok_or()
     }
   }
+  fn graph_list_property_keys(&mut self, connection_id: String) -> thrift::Result<Vec<String>> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("graphListPropertyKeys", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceGraphListPropertyKeysArgs { connection_id };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("graphListPropertyKeys", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceGraphListPropertyKeysResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
   fn graph_query(&mut self, request: GraphQueryRequest) -> thrift::Result<GraphResult> {
     (
       {
@@ -11021,6 +11446,114 @@ impl <C: TThriftClient + TNoSqlServiceSyncClientMarker> TNoSqlServiceSyncClient 
       result.ok_or()
     }
   }
+  fn graph_get_node(&mut self, connection_id: String, node_id: String) -> thrift::Result<GraphNode> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("graphGetNode", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceGraphGetNodeArgs { connection_id, node_id };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("graphGetNode", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceGraphGetNodeResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn graph_get_relationship(&mut self, connection_id: String, relationship_id: String) -> thrift::Result<GraphRelationship> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("graphGetRelationship", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceGraphGetRelationshipArgs { connection_id, relationship_id };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("graphGetRelationship", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceGraphGetRelationshipResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn graph_update_node(&mut self, connection_id: String, node_id: String, properties: JsonString) -> thrift::Result<GraphNode> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("graphUpdateNode", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceGraphUpdateNodeArgs { connection_id, node_id, properties };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("graphUpdateNode", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceGraphUpdateNodeResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn graph_update_relationship(&mut self, connection_id: String, relationship_id: String, properties: JsonString) -> thrift::Result<GraphRelationship> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("graphUpdateRelationship", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceGraphUpdateRelationshipArgs { connection_id, relationship_id, properties };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("graphUpdateRelationship", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceGraphUpdateRelationshipResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
   fn graph_delete_node(&mut self, connection_id: String, node_id: String) -> thrift::Result<()> {
     (
       {
@@ -11075,6 +11608,60 @@ impl <C: TThriftClient + TNoSqlServiceSyncClientMarker> TNoSqlServiceSyncClient 
       result.ok_or()
     }
   }
+  fn graph_count_nodes(&mut self, connection_id: String, label: String) -> thrift::Result<i64> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("graphCountNodes", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceGraphCountNodesArgs { connection_id, label };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("graphCountNodes", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceGraphCountNodesResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn graph_count_relationships(&mut self, connection_id: String, type_: String) -> thrift::Result<i64> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("graphCountRelationships", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceGraphCountRelationshipsArgs { connection_id, type_ };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("graphCountRelationships", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceGraphCountRelationshipsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
   fn vector_list_collections(&mut self, connection_id: String) -> thrift::Result<Vec<VectorCollectionInfo>> {
     (
       {
@@ -11098,6 +11685,33 @@ impl <C: TThriftClient + TNoSqlServiceSyncClientMarker> TNoSqlServiceSyncClient 
       }
       verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
       let result = NoSqlServiceVectorListCollectionsResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn vector_get_collection_info(&mut self, connection_id: String, name: String) -> thrift::Result<VectorCollectionInfo> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("vectorGetCollectionInfo", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceVectorGetCollectionInfoArgs { connection_id, name };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("vectorGetCollectionInfo", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceVectorGetCollectionInfoResult::read_from_in_protocol(self.i_prot_mut())?;
       self.i_prot_mut().read_message_end()?;
       result.ok_or()
     }
@@ -11156,6 +11770,60 @@ impl <C: TThriftClient + TNoSqlServiceSyncClientMarker> TNoSqlServiceSyncClient 
       result.ok_or()
     }
   }
+  fn vector_create_index(&mut self, connection_id: String, collection: String, index_type: String, params: JsonString) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("vectorCreateIndex", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceVectorCreateIndexArgs { connection_id, collection, index_type, params };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("vectorCreateIndex", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceVectorCreateIndexResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn vector_drop_index(&mut self, connection_id: String, collection: String) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("vectorDropIndex", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceVectorDropIndexArgs { connection_id, collection };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("vectorDropIndex", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceVectorDropIndexResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
   fn vector_insert(&mut self, request: VectorInsertRequest) -> thrift::Result<()> {
     (
       {
@@ -11179,6 +11847,33 @@ impl <C: TThriftClient + TNoSqlServiceSyncClientMarker> TNoSqlServiceSyncClient 
       }
       verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
       let result = NoSqlServiceVectorInsertResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn vector_upsert(&mut self, request: VectorInsertRequest) -> thrift::Result<()> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("vectorUpsert", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceVectorUpsertArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("vectorUpsert", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceVectorUpsertResult::read_from_in_protocol(self.i_prot_mut())?;
       self.i_prot_mut().read_message_end()?;
       result.ok_or()
     }
@@ -11210,6 +11905,33 @@ impl <C: TThriftClient + TNoSqlServiceSyncClientMarker> TNoSqlServiceSyncClient 
       result.ok_or()
     }
   }
+  fn vector_hybrid_search(&mut self, request: VectorHybridSearchRequest) -> thrift::Result<VectorSearchResult> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("vectorHybridSearch", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceVectorHybridSearchArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("vectorHybridSearch", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceVectorHybridSearchResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
   fn vector_delete(&mut self, connection_id: String, collection: String, ids: Vec<String>) -> thrift::Result<()> {
     (
       {
@@ -11233,6 +11955,33 @@ impl <C: TThriftClient + TNoSqlServiceSyncClientMarker> TNoSqlServiceSyncClient 
       }
       verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
       let result = NoSqlServiceVectorDeleteResult::read_from_in_protocol(self.i_prot_mut())?;
+      self.i_prot_mut().read_message_end()?;
+      result.ok_or()
+    }
+  }
+  fn document_aggregate(&mut self, request: DocumentAggregateRequest) -> thrift::Result<JsonString> {
+    (
+      {
+        self.increment_sequence_number();
+        let message_ident = TMessageIdentifier::new("documentAggregate", TMessageType::Call, self.sequence_number());
+        let call_args = NoSqlServiceDocumentAggregateArgs { request };
+        self.o_prot_mut().write_message_begin(&message_ident)?;
+        call_args.write_to_out_protocol(self.o_prot_mut())?;
+        self.o_prot_mut().write_message_end()?;
+        self.o_prot_mut().flush()
+      }
+    )?;
+    {
+      let message_ident = self.i_prot_mut().read_message_begin()?;
+      verify_expected_sequence_number(self.sequence_number(), message_ident.sequence_number)?;
+      verify_expected_service_call("documentAggregate", &message_ident.name)?;
+      if message_ident.message_type == TMessageType::Exception {
+        let remote_error = thrift::Error::read_application_error_from_in_protocol(self.i_prot_mut())?;
+        self.i_prot_mut().read_message_end()?;
+        return Err(thrift::Error::Application(remote_error))
+      }
+      verify_expected_message_type(TMessageType::Reply, message_ident.message_type)?;
+      let result = NoSqlServiceDocumentAggregateResult::read_from_in_protocol(self.i_prot_mut())?;
       self.i_prot_mut().read_message_end()?;
       result.ok_or()
     }
@@ -11268,17 +12017,30 @@ pub trait NoSqlServiceSyncHandler {
   fn handle_kv_type(&self, connection_id: String, key: String) -> thrift::Result<String>;
   fn handle_graph_list_labels(&self, connection_id: String) -> thrift::Result<Vec<String>>;
   fn handle_graph_list_relationship_types(&self, connection_id: String) -> thrift::Result<Vec<String>>;
+  fn handle_graph_list_property_keys(&self, connection_id: String) -> thrift::Result<Vec<String>>;
   fn handle_graph_query(&self, request: GraphQueryRequest) -> thrift::Result<GraphResult>;
   fn handle_graph_create_node(&self, connection_id: String, labels: Vec<String>, properties: JsonString) -> thrift::Result<GraphNode>;
   fn handle_graph_create_relationship(&self, connection_id: String, start_node_id: String, end_node_id: String, type_: String, properties: JsonString) -> thrift::Result<GraphRelationship>;
+  fn handle_graph_get_node(&self, connection_id: String, node_id: String) -> thrift::Result<GraphNode>;
+  fn handle_graph_get_relationship(&self, connection_id: String, relationship_id: String) -> thrift::Result<GraphRelationship>;
+  fn handle_graph_update_node(&self, connection_id: String, node_id: String, properties: JsonString) -> thrift::Result<GraphNode>;
+  fn handle_graph_update_relationship(&self, connection_id: String, relationship_id: String, properties: JsonString) -> thrift::Result<GraphRelationship>;
   fn handle_graph_delete_node(&self, connection_id: String, node_id: String) -> thrift::Result<()>;
   fn handle_graph_delete_relationship(&self, connection_id: String, relationship_id: String) -> thrift::Result<()>;
+  fn handle_graph_count_nodes(&self, connection_id: String, label: String) -> thrift::Result<i64>;
+  fn handle_graph_count_relationships(&self, connection_id: String, type_: String) -> thrift::Result<i64>;
   fn handle_vector_list_collections(&self, connection_id: String) -> thrift::Result<Vec<VectorCollectionInfo>>;
+  fn handle_vector_get_collection_info(&self, connection_id: String, name: String) -> thrift::Result<VectorCollectionInfo>;
   fn handle_vector_create_collection(&self, connection_id: String, name: String, dimension: i32, metric_type: String) -> thrift::Result<()>;
   fn handle_vector_drop_collection(&self, connection_id: String, name: String) -> thrift::Result<()>;
+  fn handle_vector_create_index(&self, connection_id: String, collection: String, index_type: String, params: JsonString) -> thrift::Result<()>;
+  fn handle_vector_drop_index(&self, connection_id: String, collection: String) -> thrift::Result<()>;
   fn handle_vector_insert(&self, request: VectorInsertRequest) -> thrift::Result<()>;
+  fn handle_vector_upsert(&self, request: VectorInsertRequest) -> thrift::Result<()>;
   fn handle_vector_search(&self, request: VectorSearchRequest) -> thrift::Result<VectorSearchResult>;
+  fn handle_vector_hybrid_search(&self, request: VectorHybridSearchRequest) -> thrift::Result<VectorSearchResult>;
   fn handle_vector_delete(&self, connection_id: String, collection: String, ids: Vec<String>) -> thrift::Result<()>;
+  fn handle_document_aggregate(&self, request: DocumentAggregateRequest) -> thrift::Result<JsonString>;
 }
 
 pub struct NoSqlServiceSyncProcessor<H: NoSqlServiceSyncHandler> {
@@ -11363,6 +12125,9 @@ impl <H: NoSqlServiceSyncHandler> NoSqlServiceSyncProcessor<H> {
   fn process_graph_list_relationship_types(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_graph_list_relationship_types(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
+  fn process_graph_list_property_keys(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_graph_list_property_keys(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
   fn process_graph_query(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_graph_query(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
@@ -11372,14 +12137,35 @@ impl <H: NoSqlServiceSyncHandler> NoSqlServiceSyncProcessor<H> {
   fn process_graph_create_relationship(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_graph_create_relationship(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
+  fn process_graph_get_node(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_graph_get_node(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_graph_get_relationship(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_graph_get_relationship(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_graph_update_node(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_graph_update_node(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_graph_update_relationship(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_graph_update_relationship(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
   fn process_graph_delete_node(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_graph_delete_node(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
   fn process_graph_delete_relationship(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_graph_delete_relationship(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
+  fn process_graph_count_nodes(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_graph_count_nodes(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_graph_count_relationships(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_graph_count_relationships(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
   fn process_vector_list_collections(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_vector_list_collections(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_vector_get_collection_info(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_vector_get_collection_info(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
   fn process_vector_create_collection(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_vector_create_collection(&self.handler, incoming_sequence_number, i_prot, o_prot)
@@ -11387,14 +12173,29 @@ impl <H: NoSqlServiceSyncHandler> NoSqlServiceSyncProcessor<H> {
   fn process_vector_drop_collection(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_vector_drop_collection(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
+  fn process_vector_create_index(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_vector_create_index(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_vector_drop_index(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_vector_drop_index(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
   fn process_vector_insert(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_vector_insert(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_vector_upsert(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_vector_upsert(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
   fn process_vector_search(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_vector_search(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
+  fn process_vector_hybrid_search(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_vector_hybrid_search(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
   fn process_vector_delete(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     TNoSqlServiceProcessFunctions::process_vector_delete(&self.handler, incoming_sequence_number, i_prot, o_prot)
+  }
+  fn process_document_aggregate(&self, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    TNoSqlServiceProcessFunctions::process_document_aggregate(&self.handler, incoming_sequence_number, i_prot, o_prot)
   }
 }
 
@@ -12841,6 +13642,66 @@ impl TNoSqlServiceProcessFunctions {
       },
     }
   }
+  pub fn process_graph_list_property_keys<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceGraphListPropertyKeysArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_graph_list_property_keys(args.connection_id) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("graphListPropertyKeys", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceGraphListPropertyKeysResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceGraphListPropertyKeysResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("graphListPropertyKeys", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("graphListPropertyKeys", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("graphListPropertyKeys", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("graphListPropertyKeys", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
   pub fn process_graph_query<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     let args = NoSqlServiceGraphQueryArgs::read_from_in_protocol(i_prot)?;
     match handler.handle_graph_query(args.request) {
@@ -13021,6 +13882,246 @@ impl TNoSqlServiceProcessFunctions {
       },
     }
   }
+  pub fn process_graph_get_node<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceGraphGetNodeArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_graph_get_node(args.connection_id, args.node_id) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("graphGetNode", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceGraphGetNodeResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceGraphGetNodeResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("graphGetNode", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("graphGetNode", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("graphGetNode", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("graphGetNode", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_graph_get_relationship<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceGraphGetRelationshipArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_graph_get_relationship(args.connection_id, args.relationship_id) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("graphGetRelationship", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceGraphGetRelationshipResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceGraphGetRelationshipResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("graphGetRelationship", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("graphGetRelationship", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("graphGetRelationship", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("graphGetRelationship", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_graph_update_node<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceGraphUpdateNodeArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_graph_update_node(args.connection_id, args.node_id, args.properties) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("graphUpdateNode", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceGraphUpdateNodeResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceGraphUpdateNodeResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("graphUpdateNode", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("graphUpdateNode", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("graphUpdateNode", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("graphUpdateNode", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_graph_update_relationship<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceGraphUpdateRelationshipArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_graph_update_relationship(args.connection_id, args.relationship_id, args.properties) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("graphUpdateRelationship", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceGraphUpdateRelationshipResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceGraphUpdateRelationshipResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("graphUpdateRelationship", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("graphUpdateRelationship", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("graphUpdateRelationship", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("graphUpdateRelationship", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
   pub fn process_graph_delete_node<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     let args = NoSqlServiceGraphDeleteNodeArgs::read_from_in_protocol(i_prot)?;
     match handler.handle_graph_delete_node(args.connection_id, args.node_id) {
@@ -13141,6 +14242,126 @@ impl TNoSqlServiceProcessFunctions {
       },
     }
   }
+  pub fn process_graph_count_nodes<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceGraphCountNodesArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_graph_count_nodes(args.connection_id, args.label) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("graphCountNodes", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceGraphCountNodesResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceGraphCountNodesResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("graphCountNodes", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("graphCountNodes", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("graphCountNodes", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("graphCountNodes", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_graph_count_relationships<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceGraphCountRelationshipsArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_graph_count_relationships(args.connection_id, args.type_) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("graphCountRelationships", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceGraphCountRelationshipsResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceGraphCountRelationshipsResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("graphCountRelationships", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("graphCountRelationships", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("graphCountRelationships", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("graphCountRelationships", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
   pub fn process_vector_list_collections<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     let args = NoSqlServiceVectorListCollectionsArgs::read_from_in_protocol(i_prot)?;
     match handler.handle_vector_list_collections(args.connection_id) {
@@ -13192,6 +14413,66 @@ impl TNoSqlServiceProcessFunctions {
               )
             };
             let message_ident = TMessageIdentifier::new("vectorListCollections", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_vector_get_collection_info<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceVectorGetCollectionInfoArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_vector_get_collection_info(args.connection_id, args.name) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("vectorGetCollectionInfo", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceVectorGetCollectionInfoResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceVectorGetCollectionInfoResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("vectorGetCollectionInfo", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("vectorGetCollectionInfo", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("vectorGetCollectionInfo", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("vectorGetCollectionInfo", TMessageType::Exception, incoming_sequence_number);
             o_prot.write_message_begin(&message_ident)?;
             thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
             o_prot.write_message_end()?;
@@ -13321,6 +14602,126 @@ impl TNoSqlServiceProcessFunctions {
       },
     }
   }
+  pub fn process_vector_create_index<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceVectorCreateIndexArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_vector_create_index(args.connection_id, args.collection, args.index_type, args.params) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("vectorCreateIndex", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceVectorCreateIndexResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceVectorCreateIndexResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("vectorCreateIndex", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("vectorCreateIndex", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("vectorCreateIndex", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("vectorCreateIndex", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_vector_drop_index<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceVectorDropIndexArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_vector_drop_index(args.connection_id, args.collection) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("vectorDropIndex", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceVectorDropIndexResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceVectorDropIndexResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("vectorDropIndex", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("vectorDropIndex", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("vectorDropIndex", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("vectorDropIndex", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
   pub fn process_vector_insert<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     let args = NoSqlServiceVectorInsertArgs::read_from_in_protocol(i_prot)?;
     match handler.handle_vector_insert(args.request) {
@@ -13372,6 +14773,66 @@ impl TNoSqlServiceProcessFunctions {
               )
             };
             let message_ident = TMessageIdentifier::new("vectorInsert", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_vector_upsert<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceVectorUpsertArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_vector_upsert(args.request) {
+      Ok(_) => {
+        let message_ident = TMessageIdentifier::new("vectorUpsert", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceVectorUpsertResult { error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceVectorUpsertResult{ error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("vectorUpsert", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("vectorUpsert", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("vectorUpsert", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("vectorUpsert", TMessageType::Exception, incoming_sequence_number);
             o_prot.write_message_begin(&message_ident)?;
             thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
             o_prot.write_message_end()?;
@@ -13441,6 +14902,66 @@ impl TNoSqlServiceProcessFunctions {
       },
     }
   }
+  pub fn process_vector_hybrid_search<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceVectorHybridSearchArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_vector_hybrid_search(args.request) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("vectorHybridSearch", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceVectorHybridSearchResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceVectorHybridSearchResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("vectorHybridSearch", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("vectorHybridSearch", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("vectorHybridSearch", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("vectorHybridSearch", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
   pub fn process_vector_delete<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     let args = NoSqlServiceVectorDeleteArgs::read_from_in_protocol(i_prot)?;
     match handler.handle_vector_delete(args.connection_id, args.collection, args.ids) {
@@ -13492,6 +15013,66 @@ impl TNoSqlServiceProcessFunctions {
               )
             };
             let message_ident = TMessageIdentifier::new("vectorDelete", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+        }
+      },
+    }
+  }
+  pub fn process_document_aggregate<H: NoSqlServiceSyncHandler>(handler: &H, incoming_sequence_number: i32, i_prot: &mut dyn TInputProtocol, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let args = NoSqlServiceDocumentAggregateArgs::read_from_in_protocol(i_prot)?;
+    match handler.handle_document_aggregate(args.request) {
+      Ok(handler_return) => {
+        let message_ident = TMessageIdentifier::new("documentAggregate", TMessageType::Reply, incoming_sequence_number);
+        o_prot.write_message_begin(&message_ident)?;
+        let ret = NoSqlServiceDocumentAggregateResult { result_value: Some(handler_return), error: None };
+        ret.write_to_out_protocol(o_prot)?;
+        o_prot.write_message_end()?;
+        o_prot.flush()
+      },
+      Err(e) => {
+        match e {
+          thrift::Error::User(usr_err) => {
+            if usr_err.downcast_ref::<DBearException>().is_some() {
+              let err = usr_err.downcast::<DBearException>().expect("downcast already checked");
+              let ret_err = NoSqlServiceDocumentAggregateResult{ result_value: None, error: Some(*err) };
+              let message_ident = TMessageIdentifier::new("documentAggregate", TMessageType::Reply, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              ret_err.write_to_out_protocol(o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            } else {
+              let ret_err = {
+                ApplicationError::new(
+                  ApplicationErrorKind::Unknown,
+                  usr_err.to_string()
+                )
+              };
+              let message_ident = TMessageIdentifier::new("documentAggregate", TMessageType::Exception, incoming_sequence_number);
+              o_prot.write_message_begin(&message_ident)?;
+              thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
+              o_prot.write_message_end()?;
+              o_prot.flush()
+            }
+          },
+          thrift::Error::Application(app_err) => {
+            let message_ident = TMessageIdentifier::new("documentAggregate", TMessageType::Exception, incoming_sequence_number);
+            o_prot.write_message_begin(&message_ident)?;
+            thrift::Error::write_application_error_to_out_protocol(&app_err, o_prot)?;
+            o_prot.write_message_end()?;
+            o_prot.flush()
+          },
+          _ => {
+            let ret_err = {
+              ApplicationError::new(
+                ApplicationErrorKind::Unknown,
+                e.to_string()
+              )
+            };
+            let message_ident = TMessageIdentifier::new("documentAggregate", TMessageType::Exception, incoming_sequence_number);
             o_prot.write_message_begin(&message_ident)?;
             thrift::Error::write_application_error_to_out_protocol(&ret_err, o_prot)?;
             o_prot.write_message_end()?;
@@ -13579,6 +15160,9 @@ impl <H: NoSqlServiceSyncHandler> TProcessor for NoSqlServiceSyncProcessor<H> {
       "graphListRelationshipTypes" => {
         self.process_graph_list_relationship_types(message_ident.sequence_number, i_prot, o_prot)
       },
+      "graphListPropertyKeys" => {
+        self.process_graph_list_property_keys(message_ident.sequence_number, i_prot, o_prot)
+      },
       "graphQuery" => {
         self.process_graph_query(message_ident.sequence_number, i_prot, o_prot)
       },
@@ -13588,14 +15172,35 @@ impl <H: NoSqlServiceSyncHandler> TProcessor for NoSqlServiceSyncProcessor<H> {
       "graphCreateRelationship" => {
         self.process_graph_create_relationship(message_ident.sequence_number, i_prot, o_prot)
       },
+      "graphGetNode" => {
+        self.process_graph_get_node(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "graphGetRelationship" => {
+        self.process_graph_get_relationship(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "graphUpdateNode" => {
+        self.process_graph_update_node(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "graphUpdateRelationship" => {
+        self.process_graph_update_relationship(message_ident.sequence_number, i_prot, o_prot)
+      },
       "graphDeleteNode" => {
         self.process_graph_delete_node(message_ident.sequence_number, i_prot, o_prot)
       },
       "graphDeleteRelationship" => {
         self.process_graph_delete_relationship(message_ident.sequence_number, i_prot, o_prot)
       },
+      "graphCountNodes" => {
+        self.process_graph_count_nodes(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "graphCountRelationships" => {
+        self.process_graph_count_relationships(message_ident.sequence_number, i_prot, o_prot)
+      },
       "vectorListCollections" => {
         self.process_vector_list_collections(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "vectorGetCollectionInfo" => {
+        self.process_vector_get_collection_info(message_ident.sequence_number, i_prot, o_prot)
       },
       "vectorCreateCollection" => {
         self.process_vector_create_collection(message_ident.sequence_number, i_prot, o_prot)
@@ -13603,14 +15208,29 @@ impl <H: NoSqlServiceSyncHandler> TProcessor for NoSqlServiceSyncProcessor<H> {
       "vectorDropCollection" => {
         self.process_vector_drop_collection(message_ident.sequence_number, i_prot, o_prot)
       },
+      "vectorCreateIndex" => {
+        self.process_vector_create_index(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "vectorDropIndex" => {
+        self.process_vector_drop_index(message_ident.sequence_number, i_prot, o_prot)
+      },
       "vectorInsert" => {
         self.process_vector_insert(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "vectorUpsert" => {
+        self.process_vector_upsert(message_ident.sequence_number, i_prot, o_prot)
       },
       "vectorSearch" => {
         self.process_vector_search(message_ident.sequence_number, i_prot, o_prot)
       },
+      "vectorHybridSearch" => {
+        self.process_vector_hybrid_search(message_ident.sequence_number, i_prot, o_prot)
+      },
       "vectorDelete" => {
         self.process_vector_delete(message_ident.sequence_number, i_prot, o_prot)
+      },
+      "documentAggregate" => {
+        self.process_document_aggregate(message_ident.sequence_number, i_prot, o_prot)
       },
       method => {
         Err(
@@ -14033,8 +15653,8 @@ impl NoSqlServiceListDriversResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<NoSqlDriverInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_32 = NoSqlDriverInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_32);
+            let list_elem_36 = NoSqlDriverInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_36);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -14772,8 +16392,8 @@ impl NoSqlServiceListDatabasesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_33 = i_prot.read_string()?;
-            val.push(list_elem_33);
+            let list_elem_37 = i_prot.read_string()?;
+            val.push(list_elem_37);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -14918,8 +16538,8 @@ impl NoSqlServiceListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<CollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_34 = CollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_34);
+            let list_elem_38 = CollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_38);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -16451,8 +18071,8 @@ impl NoSqlServiceGraphListLabelsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_35 = i_prot.read_string()?;
-            val.push(list_elem_35);
+            let list_elem_39 = i_prot.read_string()?;
+            val.push(list_elem_39);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -16586,8 +18206,8 @@ impl NoSqlServiceGraphListRelationshipTypesResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_36 = i_prot.read_string()?;
-            val.push(list_elem_36);
+            let list_elem_40 = i_prot.read_string()?;
+            val.push(list_elem_40);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -16611,6 +18231,141 @@ impl NoSqlServiceGraphListRelationshipTypesResult {
   }
   fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     let struct_ident = TStructIdentifier::new("NoSqlServiceGraphListRelationshipTypesResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::List, 0))?;
+      o_prot.write_list_begin(&TListIdentifier::new(TType::String, fld_var.len() as i32))?;
+      for e in fld_var {
+        o_prot.write_string(e)?;
+      }
+      o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphListPropertyKeysArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphListPropertyKeysArgs {
+  connection_id: String,
+}
+
+impl NoSqlServiceGraphListPropertyKeysArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphListPropertyKeysArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceGraphListPropertyKeysArgs.connection_id", &f_1)?;
+    let ret = NoSqlServiceGraphListPropertyKeysArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("graphListPropertyKeys_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphListPropertyKeysResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphListPropertyKeysResult {
+  result_value: Option<Vec<String>>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceGraphListPropertyKeysResult {
+  fn ok_or(self) -> thrift::Result<Vec<String>> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceGraphListPropertyKeys"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphListPropertyKeysResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<Vec<String>> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let list_ident = i_prot.read_list_begin()?;
+          let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
+          for _ in 0..list_ident.size {
+            let list_elem_41 = i_prot.read_string()?;
+            val.push(list_elem_41);
+          }
+          i_prot.read_list_end()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceGraphListPropertyKeysResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceGraphListPropertyKeysResult");
     o_prot.write_struct_begin(&struct_ident)?;
     if let Some(ref fld_var) = self.result_value {
       o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::List, 0))?;
@@ -16788,8 +18543,8 @@ impl NoSqlServiceGraphCreateNodeArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_37 = i_prot.read_string()?;
-            val.push(list_elem_37);
+            let list_elem_42 = i_prot.read_string()?;
+            val.push(list_elem_42);
           }
           i_prot.read_list_end()?;
           f_2 = Some(val);
@@ -17083,6 +18838,572 @@ impl NoSqlServiceGraphCreateRelationshipResult {
 }
 
 //
+// NoSqlServiceGraphGetNodeArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphGetNodeArgs {
+  connection_id: String,
+  node_id: String,
+}
+
+impl NoSqlServiceGraphGetNodeArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphGetNodeArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceGraphGetNodeArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceGraphGetNodeArgs.node_id", &f_2)?;
+    let ret = NoSqlServiceGraphGetNodeArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      node_id: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("graphGetNode_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("nodeId", TType::String, 2))?;
+    o_prot.write_string(&self.node_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphGetNodeResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphGetNodeResult {
+  result_value: Option<GraphNode>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceGraphGetNodeResult {
+  fn ok_or(self) -> thrift::Result<GraphNode> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceGraphGetNode"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphGetNodeResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<GraphNode> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = GraphNode::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceGraphGetNodeResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceGraphGetNodeResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphGetRelationshipArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphGetRelationshipArgs {
+  connection_id: String,
+  relationship_id: String,
+}
+
+impl NoSqlServiceGraphGetRelationshipArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphGetRelationshipArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceGraphGetRelationshipArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceGraphGetRelationshipArgs.relationship_id", &f_2)?;
+    let ret = NoSqlServiceGraphGetRelationshipArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      relationship_id: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("graphGetRelationship_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("relationshipId", TType::String, 2))?;
+    o_prot.write_string(&self.relationship_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphGetRelationshipResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphGetRelationshipResult {
+  result_value: Option<GraphRelationship>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceGraphGetRelationshipResult {
+  fn ok_or(self) -> thrift::Result<GraphRelationship> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceGraphGetRelationship"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphGetRelationshipResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<GraphRelationship> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = GraphRelationship::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceGraphGetRelationshipResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceGraphGetRelationshipResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphUpdateNodeArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphUpdateNodeArgs {
+  connection_id: String,
+  node_id: String,
+  properties: JsonString,
+}
+
+impl NoSqlServiceGraphUpdateNodeArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphUpdateNodeArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceGraphUpdateNodeArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceGraphUpdateNodeArgs.node_id", &f_2)?;
+    verify_required_field_exists("NoSqlServiceGraphUpdateNodeArgs.properties", &f_3)?;
+    let ret = NoSqlServiceGraphUpdateNodeArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      node_id: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      properties: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("graphUpdateNode_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("nodeId", TType::String, 2))?;
+    o_prot.write_string(&self.node_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("properties", TType::String, 3))?;
+    o_prot.write_string(&self.properties)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphUpdateNodeResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphUpdateNodeResult {
+  result_value: Option<GraphNode>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceGraphUpdateNodeResult {
+  fn ok_or(self) -> thrift::Result<GraphNode> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceGraphUpdateNode"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphUpdateNodeResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<GraphNode> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = GraphNode::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceGraphUpdateNodeResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceGraphUpdateNodeResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphUpdateRelationshipArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphUpdateRelationshipArgs {
+  connection_id: String,
+  relationship_id: String,
+  properties: JsonString,
+}
+
+impl NoSqlServiceGraphUpdateRelationshipArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphUpdateRelationshipArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceGraphUpdateRelationshipArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceGraphUpdateRelationshipArgs.relationship_id", &f_2)?;
+    verify_required_field_exists("NoSqlServiceGraphUpdateRelationshipArgs.properties", &f_3)?;
+    let ret = NoSqlServiceGraphUpdateRelationshipArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      relationship_id: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      properties: f_3.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("graphUpdateRelationship_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("relationshipId", TType::String, 2))?;
+    o_prot.write_string(&self.relationship_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("properties", TType::String, 3))?;
+    o_prot.write_string(&self.properties)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphUpdateRelationshipResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphUpdateRelationshipResult {
+  result_value: Option<GraphRelationship>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceGraphUpdateRelationshipResult {
+  fn ok_or(self) -> thrift::Result<GraphRelationship> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceGraphUpdateRelationship"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphUpdateRelationshipResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<GraphRelationship> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = GraphRelationship::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceGraphUpdateRelationshipResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceGraphUpdateRelationshipResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
 // NoSqlServiceGraphDeleteNodeArgs
 //
 
@@ -17313,6 +19634,278 @@ impl NoSqlServiceGraphDeleteRelationshipResult {
 }
 
 //
+// NoSqlServiceGraphCountNodesArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphCountNodesArgs {
+  connection_id: String,
+  label: String,
+}
+
+impl NoSqlServiceGraphCountNodesArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphCountNodesArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceGraphCountNodesArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceGraphCountNodesArgs.label", &f_2)?;
+    let ret = NoSqlServiceGraphCountNodesArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      label: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("graphCountNodes_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("label", TType::String, 2))?;
+    o_prot.write_string(&self.label)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphCountNodesResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphCountNodesResult {
+  result_value: Option<i64>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceGraphCountNodesResult {
+  fn ok_or(self) -> thrift::Result<i64> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceGraphCountNodes"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphCountNodesResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<i64> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = i_prot.read_i64()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceGraphCountNodesResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceGraphCountNodesResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::I64, 0))?;
+      o_prot.write_i64(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphCountRelationshipsArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphCountRelationshipsArgs {
+  connection_id: String,
+  type_: String,
+}
+
+impl NoSqlServiceGraphCountRelationshipsArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphCountRelationshipsArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceGraphCountRelationshipsArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceGraphCountRelationshipsArgs.type_", &f_2)?;
+    let ret = NoSqlServiceGraphCountRelationshipsArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      type_: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("graphCountRelationships_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("type", TType::String, 2))?;
+    o_prot.write_string(&self.type_)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceGraphCountRelationshipsResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceGraphCountRelationshipsResult {
+  result_value: Option<i64>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceGraphCountRelationshipsResult {
+  fn ok_or(self) -> thrift::Result<i64> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceGraphCountRelationships"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceGraphCountRelationshipsResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<i64> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = i_prot.read_i64()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceGraphCountRelationshipsResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceGraphCountRelationshipsResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::I64, 0))?;
+      o_prot.write_i64(fld_var)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
 // NoSqlServiceVectorListCollectionsArgs
 //
 
@@ -17402,8 +19995,8 @@ impl NoSqlServiceVectorListCollectionsResult {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<VectorCollectionInfo> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_38 = VectorCollectionInfo::read_from_in_protocol(i_prot)?;
-            val.push(list_elem_38);
+            let list_elem_43 = VectorCollectionInfo::read_from_in_protocol(i_prot)?;
+            val.push(list_elem_43);
           }
           i_prot.read_list_end()?;
           f_0 = Some(val);
@@ -17435,6 +20028,142 @@ impl NoSqlServiceVectorListCollectionsResult {
         e.write_to_out_protocol(o_prot)?;
       }
       o_prot.write_list_end()?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceVectorGetCollectionInfoArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceVectorGetCollectionInfoArgs {
+  connection_id: String,
+  name: String,
+}
+
+impl NoSqlServiceVectorGetCollectionInfoArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceVectorGetCollectionInfoArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceVectorGetCollectionInfoArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceVectorGetCollectionInfoArgs.name", &f_2)?;
+    let ret = NoSqlServiceVectorGetCollectionInfoArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      name: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("vectorGetCollectionInfo_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("name", TType::String, 2))?;
+    o_prot.write_string(&self.name)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceVectorGetCollectionInfoResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceVectorGetCollectionInfoResult {
+  result_value: Option<VectorCollectionInfo>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceVectorGetCollectionInfoResult {
+  fn ok_or(self) -> thrift::Result<VectorCollectionInfo> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceVectorGetCollectionInfo"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceVectorGetCollectionInfoResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<VectorCollectionInfo> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = VectorCollectionInfo::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceVectorGetCollectionInfoResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceVectorGetCollectionInfoResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
       o_prot.write_field_end()?
     }
     if let Some(ref fld_var) = self.error {
@@ -17700,6 +20429,258 @@ impl NoSqlServiceVectorDropCollectionResult {
 }
 
 //
+// NoSqlServiceVectorCreateIndexArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceVectorCreateIndexArgs {
+  connection_id: String,
+  collection: String,
+  index_type: String,
+  params: JsonString,
+}
+
+impl NoSqlServiceVectorCreateIndexArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceVectorCreateIndexArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    let mut f_3: Option<String> = None;
+    let mut f_4: Option<JsonString> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        3 => {
+          let val = i_prot.read_string()?;
+          f_3 = Some(val);
+        },
+        4 => {
+          let val = i_prot.read_string()?;
+          f_4 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceVectorCreateIndexArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceVectorCreateIndexArgs.collection", &f_2)?;
+    verify_required_field_exists("NoSqlServiceVectorCreateIndexArgs.index_type", &f_3)?;
+    verify_required_field_exists("NoSqlServiceVectorCreateIndexArgs.params", &f_4)?;
+    let ret = NoSqlServiceVectorCreateIndexArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_2.expect("auto-generated code should have checked for presence of required fields"),
+      index_type: f_3.expect("auto-generated code should have checked for presence of required fields"),
+      params: f_4.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("vectorCreateIndex_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 2))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("indexType", TType::String, 3))?;
+    o_prot.write_string(&self.index_type)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("params", TType::String, 4))?;
+    o_prot.write_string(&self.params)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceVectorCreateIndexResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceVectorCreateIndexResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceVectorCreateIndexResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceVectorCreateIndexResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceVectorCreateIndexResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceVectorCreateIndexResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceVectorDropIndexArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceVectorDropIndexArgs {
+  connection_id: String,
+  collection: String,
+}
+
+impl NoSqlServiceVectorDropIndexArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceVectorDropIndexArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<String> = None;
+    let mut f_2: Option<String> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = i_prot.read_string()?;
+          f_1 = Some(val);
+        },
+        2 => {
+          let val = i_prot.read_string()?;
+          f_2 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceVectorDropIndexArgs.connection_id", &f_1)?;
+    verify_required_field_exists("NoSqlServiceVectorDropIndexArgs.collection", &f_2)?;
+    let ret = NoSqlServiceVectorDropIndexArgs {
+      connection_id: f_1.expect("auto-generated code should have checked for presence of required fields"),
+      collection: f_2.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("vectorDropIndex_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+    o_prot.write_string(&self.connection_id)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 2))?;
+    o_prot.write_string(&self.collection)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceVectorDropIndexResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceVectorDropIndexResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceVectorDropIndexResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceVectorDropIndexResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceVectorDropIndexResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceVectorDropIndexResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
 // NoSqlServiceVectorInsertArgs
 //
 
@@ -17792,6 +20773,110 @@ impl NoSqlServiceVectorInsertResult {
   }
   fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     let struct_ident = TStructIdentifier::new("NoSqlServiceVectorInsertResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceVectorUpsertArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceVectorUpsertArgs {
+  request: VectorInsertRequest,
+}
+
+impl NoSqlServiceVectorUpsertArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceVectorUpsertArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<VectorInsertRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = VectorInsertRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceVectorUpsertArgs.request", &f_1)?;
+    let ret = NoSqlServiceVectorUpsertArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("vectorUpsert_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceVectorUpsertResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceVectorUpsertResult {
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceVectorUpsertResult {
+  fn ok_or(self) -> thrift::Result<()> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else {
+      Ok(())
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceVectorUpsertResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceVectorUpsertResult {
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceVectorUpsertResult");
     o_prot.write_struct_begin(&struct_ident)?;
     if let Some(ref fld_var) = self.error {
       o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
@@ -17929,6 +21014,131 @@ impl NoSqlServiceVectorSearchResult {
 }
 
 //
+// NoSqlServiceVectorHybridSearchArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceVectorHybridSearchArgs {
+  request: VectorHybridSearchRequest,
+}
+
+impl NoSqlServiceVectorHybridSearchArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceVectorHybridSearchArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<VectorHybridSearchRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = VectorHybridSearchRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceVectorHybridSearchArgs.request", &f_1)?;
+    let ret = NoSqlServiceVectorHybridSearchArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("vectorHybridSearch_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceVectorHybridSearchResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceVectorHybridSearchResult {
+  result_value: Option<VectorSearchResult>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceVectorHybridSearchResult {
+  fn ok_or(self) -> thrift::Result<VectorSearchResult> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceVectorHybridSearch"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceVectorHybridSearchResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<VectorSearchResult> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = VectorSearchResult::read_from_in_protocol(i_prot)?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceVectorHybridSearchResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceVectorHybridSearchResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::Struct, 0))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
 // NoSqlServiceVectorDeleteArgs
 //
 
@@ -17964,8 +21174,8 @@ impl NoSqlServiceVectorDeleteArgs {
           let list_ident = i_prot.read_list_begin()?;
           let mut val: Vec<String> = Vec::with_capacity(list_ident.size as usize);
           for _ in 0..list_ident.size {
-            let list_elem_39 = i_prot.read_string()?;
-            val.push(list_elem_39);
+            let list_elem_44 = i_prot.read_string()?;
+            val.push(list_elem_44);
           }
           i_prot.read_list_end()?;
           f_3 = Some(val);
@@ -18054,6 +21264,131 @@ impl NoSqlServiceVectorDeleteResult {
   fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
     let struct_ident = TStructIdentifier::new("NoSqlServiceVectorDeleteResult");
     o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.error {
+      o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
+      fld_var.write_to_out_protocol(o_prot)?;
+      o_prot.write_field_end()?
+    }
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDocumentAggregateArgs
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDocumentAggregateArgs {
+  request: DocumentAggregateRequest,
+}
+
+impl NoSqlServiceDocumentAggregateArgs {
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDocumentAggregateArgs> {
+    i_prot.read_struct_begin()?;
+    let mut f_1: Option<DocumentAggregateRequest> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        1 => {
+          let val = DocumentAggregateRequest::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    verify_required_field_exists("NoSqlServiceDocumentAggregateArgs.request", &f_1)?;
+    let ret = NoSqlServiceDocumentAggregateArgs {
+      request: f_1.expect("auto-generated code should have checked for presence of required fields"),
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("documentAggregate_args");
+    o_prot.write_struct_begin(&struct_ident)?;
+    o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+    self.request.write_to_out_protocol(o_prot)?;
+    o_prot.write_field_end()?;
+    o_prot.write_field_stop()?;
+    o_prot.write_struct_end()
+  }
+}
+
+//
+// NoSqlServiceDocumentAggregateResult
+//
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NoSqlServiceDocumentAggregateResult {
+  result_value: Option<JsonString>,
+  error: Option<DBearException>,
+}
+
+impl NoSqlServiceDocumentAggregateResult {
+  fn ok_or(self) -> thrift::Result<JsonString> {
+    if self.error.is_some() {
+      Err(thrift::Error::User(Box::new(self.error.unwrap())))
+    } else if self.result_value.is_some() {
+      Ok(self.result_value.unwrap())
+    } else {
+      Err(
+        thrift::Error::Application(
+          ApplicationError::new(
+            ApplicationErrorKind::MissingResult,
+            "no result received for NoSqlServiceDocumentAggregate"
+          )
+        )
+      )
+    }
+  }
+  fn read_from_in_protocol(i_prot: &mut dyn TInputProtocol) -> thrift::Result<NoSqlServiceDocumentAggregateResult> {
+    i_prot.read_struct_begin()?;
+    let mut f_0: Option<JsonString> = None;
+    let mut f_1: Option<DBearException> = None;
+    loop {
+      let field_ident = i_prot.read_field_begin()?;
+      if field_ident.field_type == TType::Stop {
+        break;
+      }
+      let field_id = field_id(&field_ident)?;
+      match field_id {
+        0 => {
+          let val = i_prot.read_string()?;
+          f_0 = Some(val);
+        },
+        1 => {
+          let val = DBearException::read_from_in_protocol(i_prot)?;
+          f_1 = Some(val);
+        },
+        _ => {
+          i_prot.skip(field_ident.field_type)?;
+        },
+      };
+      i_prot.read_field_end()?;
+    }
+    i_prot.read_struct_end()?;
+    let ret = NoSqlServiceDocumentAggregateResult {
+      result_value: f_0,
+      error: f_1,
+    };
+    Ok(ret)
+  }
+  fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+    let struct_ident = TStructIdentifier::new("NoSqlServiceDocumentAggregateResult");
+    o_prot.write_struct_begin(&struct_ident)?;
+    if let Some(ref fld_var) = self.result_value {
+      o_prot.write_field_begin(&TFieldIdentifier::new("result_value", TType::String, 0))?;
+      o_prot.write_string(fld_var)?;
+      o_prot.write_field_end()?
+    }
     if let Some(ref fld_var) = self.error {
       o_prot.write_field_begin(&TFieldIdentifier::new("error", TType::Struct, 1))?;
       fld_var.write_to_out_protocol(o_prot)?;

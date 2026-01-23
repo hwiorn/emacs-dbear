@@ -242,7 +242,13 @@ Optional DATABASE and COLLECTION for document stores."
 
 (defun dbear-nosql-query--execute-graph-query (query)
   "Execute Cypher QUERY."
-  (message "Graph query execution not yet implemented"))
+  (message "Executing Cypher query...")
+  (dbear-nosql-graph-query
+   dbear-nosql-query--connection-id
+   query
+   nil
+   (lambda (result)
+     (dbear-nosql-result-show-graph result dbear-nosql-query--connection-id))))
 
 ;;; Database/Collection Selection
 

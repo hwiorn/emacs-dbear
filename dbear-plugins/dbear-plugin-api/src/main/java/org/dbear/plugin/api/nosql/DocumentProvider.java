@@ -3,6 +3,7 @@ package org.dbear.plugin.api.nosql;
 import org.dbear.plugin.api.nosql.model.*;
 
 import java.util.List;
+import java.util.Map;
 
 public interface DocumentProvider extends NoSqlDriverProvider {
     
@@ -40,8 +41,13 @@ public interface DocumentProvider extends NoSqlDriverProvider {
     DeleteResult deleteMany(NoSqlConnection conn, String database, String collection,
                            String filterJson) throws NoSqlException;
     
-    default DocumentResult aggregate(NoSqlConnection conn, String database, String collection,
+    default DocumentResult aggregateJson(NoSqlConnection conn, String database, String collection,
                                     String pipelineJson) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED", "Aggregation not supported by this driver");
+    }
+    
+    default List<Map<String, Object>> aggregate(NoSqlConnection conn, String database, String collection,
+                                               List<Map<String, Object>> pipeline) throws NoSqlException {
         throw new NoSqlException("UNSUPPORTED", "Aggregation not supported by this driver");
     }
     
