@@ -237,11 +237,11 @@ pub struct MavenArtifact {
 }
 ```
 
-Emacs sends requests with a unique `request_id` over `stdin/stdout` using `msgpack`. Rust processes these requests concurrently in separate tasks and correlates asynchronous responses using the `request_id`, serializing them back to `stdout`. This allows Emacs to make multiple requests without blocking, and process responses out of order.
+Emacs sends requests with a unique `request_id` over `stdin/stdout` using `msgpack`. Rust processes these requests concurrently in separate tasks and correlates asynchronous responses using the `request_id`, serializing them back to `stdout`. Requests for a single connection are serialized in Rust with an async lock to avoid concurrent JDBC operations on the same connection.
 
 ### 3.2 Rust ↔ Java (Thrift over Unix socket)
 
-Rust communicates with the Java Bridge via Apache Thrift, using a dedicated Unix socket for each request to ensure isolation and enable concurrent processing. JDBC operations within the Java Bridge are synchronous, but Rust can initiate multiple concurrent requests to the Java Bridge, up to a configurable concurrency cap. This design allows for parallel execution of database operations while preventing the Java process from being overwhelmed.
+Rust communicates with the Java Bridge via Apache Thrift, using a dedicated Unix socket per request and a bounded socket pool to allow concurrent processing. JDBC operations within the Java Bridge are synchronous, but Rust can initiate multiple concurrent requests up to a configurable concurrency cap. This design enables parallel operations across connections while preventing the Java process from being overwhelmed.
 
 ```
 // Example: Thrift service definition (IDL)

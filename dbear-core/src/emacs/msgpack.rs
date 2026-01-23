@@ -257,7 +257,7 @@ pub async fn run_message_loop() -> Result<()> {
     }
 
     let (response_tx, mut response_rx) = tokio::sync::mpsc::channel::<Response>(64);
-    let writer_handle = tokio::spawn(async move {
+    let writer_handle = tokio::task::spawn_local(async move {
         let mut writer = writer;
         while let Some(response) = response_rx.recv().await {
             if let Err(e) = send_response(&mut writer, &response).await {
@@ -316,7 +316,7 @@ pub async fn run_message_loop() -> Result<()> {
 
         let state = Arc::clone(&state);
         let response_tx = response_tx.clone();
-        tokio::spawn(async move {
+        tokio::task::spawn_local(async move {
             let response = attach_response_id(process_request(&state, request).await, request_id);
             let _ = response_tx.send(response).await;
         });
@@ -1678,6 +1678,34 @@ mod tests {
         let bytes = rmp_serde::to_vec(&request).unwrap();
         let decoded: Request = rmp_serde::from_slice(&bytes).unwrap();
         assert!(matches!(decoded, Request::Connect { .. }));
+    }
+
+    #[test]
+    fn test_request_envelope_deserialization() {
+        let payload = serde_json::json!({
+            "request_id": 42,
+            "type": "ping"
+        });
+        let bytes = rmp_serde::to_vec_named(&payload).unwrap();
+        let decoded: RequestEnvelope = rmp_serde::from_slice(&bytes).unwrap();
+        assert_eq!(decoded.request_id, Some(42));
+        assert!(matches!(decoded.request, Request::Ping));
+    }
+
+    #[test]
+    fn test_attach_response_id() {
+        let response = Response::Success {
+            id: None,
+            data: serde_json::json!({"ok": true}),
+        };
+        let with_id = attach_response_id(response, Some(9));
+        match with_id {
+            Response::Success { id, data } => {
+                assert_eq!(id, Some(9));
+                assert_eq!(data, serde_json::json!({"ok": true}));
+            }
+            _ => panic!("unexpected response type"),
+        }
     }
 }
 

@@ -9,6 +9,7 @@ mod schema;
 use anyhow::Result;
 use tracing::Level;
 use tracing_subscriber::FmtSubscriber;
+use tokio::task::LocalSet;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -39,11 +40,16 @@ async fn main() -> Result<()> {
         .map(|s| s.to_string())
         .unwrap_or_else(|| lsp::DEFAULT_LSP_HOST.to_string());
 
-    tokio::spawn(async move {
-        if let Err(e) = lsp::run_lsp_server_tcp(&lsp_host, lsp_port).await {
-            tracing::error!("LSP server error: {}", e);
-        }
-    });
+    let local = LocalSet::new();
+    local
+        .run_until(async move {
+            tokio::spawn(async move {
+                if let Err(e) = lsp::run_lsp_server_tcp(&lsp_host, lsp_port).await {
+                    tracing::error!("LSP server error: {}", e);
+                }
+            });
 
-    emacs::msgpack::run_message_loop().await
+            emacs::msgpack::run_message_loop().await
+        })
+        .await
 }

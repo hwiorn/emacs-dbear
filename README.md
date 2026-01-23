@@ -28,6 +28,8 @@ Emacs (dbear.el) <--msgpack--> dbear-core (Rust) <--Thrift--> Java Bridge (JDBC)
        └── Arrow Flight (large datasets) ─────────────────────────┘
 ```
 
+Notes: Emacs requests include `request_id` for async correlation; Rust handles requests concurrently with per-connection serialization and uses a bounded socket pool for Thrift IPC.
+
 ### Key Features
 
 - **Modern Emacs UI**: Uses vtable.el, magit-section, and transient.el

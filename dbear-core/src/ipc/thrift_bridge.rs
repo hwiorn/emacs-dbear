@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use thrift::protocol::TSerializable;
-use tokio::sync::{RwLock, Semaphore};
+use tokio::sync::{Mutex, RwLock, Semaphore};
 
 use super::process::JavaBridge;
 use super::socket::SocketClient;
@@ -27,9 +27,12 @@ pub struct ThriftBridgeManager {
     plugin_path: Option<String>,
     socket_path: PathBuf,
     socket_semaphore: Arc<Semaphore>,
+    socket_pool: Arc<Mutex<Vec<SocketClient>>>,
 }
 
 impl ThriftBridgeManager {
+    const SOCKET_POOL_SIZE: usize = 8;
+
     pub fn new(jar_path: String, driver_path: String) -> Self {
         let socket_path = std::env::temp_dir().join(format!("dbear-{}.sock", std::process::id()));
 
@@ -41,6 +44,7 @@ impl ThriftBridgeManager {
             plugin_path: None,
             socket_path,
             socket_semaphore: Arc::new(Semaphore::new(8)),
+            socket_pool: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -349,11 +353,32 @@ impl ThriftBridgeManager {
 
     async fn send_database_request(&self, request_bytes: &[u8]) -> Result<Vec<u8>> {
         let _permit = self.socket_semaphore.acquire().await?;
-        let mut client = SocketClient::new();
-        client.connect(&self.socket_path).await?;
-        client.send_raw(request_bytes).await?;
-        let response_bytes = client.receive_raw().await?;
-        Ok(response_bytes)
+        let mut client = {
+            let mut pool = self.socket_pool.lock().await;
+            pool.pop()
+        }
+        .unwrap_or_else(SocketClient::new);
+
+        if client.ensure_connected(&self.socket_path).await.is_err() {
+            client = SocketClient::new();
+            client.ensure_connected(&self.socket_path).await?;
+        }
+
+        let response = match client.send_raw(request_bytes).await {
+            Ok(_) => client.receive_raw().await,
+            Err(e) => Err(e),
+        };
+
+        match response {
+            Ok(response_bytes) => {
+                let mut pool = self.socket_pool.lock().await;
+                if pool.len() < Self::SOCKET_POOL_SIZE {
+                    pool.push(client);
+                }
+                Ok(response_bytes)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     pub async fn shutdown(&self) -> Result<()> {
@@ -365,6 +390,8 @@ impl ThriftBridgeManager {
         if self.socket_path.exists() {
             let _ = std::fs::remove_file(&self.socket_path);
         }
+
+        self.socket_pool.lock().await.clear();
 
         Ok(())
     }
@@ -383,6 +410,8 @@ impl ThriftBridgeManager {
         if self.socket_path.exists() {
             let _ = std::fs::remove_file(&self.socket_path);
         }
+
+        self.socket_pool.lock().await.clear();
 
         tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 

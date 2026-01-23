@@ -14,6 +14,13 @@ impl SocketClient {
         Self { stream: None }
     }
 
+    pub async fn ensure_connected(&mut self, socket_path: &PathBuf) -> Result<()> {
+        if self.stream.is_none() {
+            self.connect(socket_path).await?;
+        }
+        Ok(())
+    }
+
     pub async fn connect(&mut self, socket_path: &PathBuf) -> Result<()> {
         let stream = UnixStream::connect(socket_path).await?;
         self.stream = Some(stream);
