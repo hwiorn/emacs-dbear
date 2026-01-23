@@ -655,42 +655,72 @@ EDGE-INDEX is used to offset the routing path to avoid overlaps."
                            ((< end-x mid-x) ?◀)
                            (t ?▶))))
               (dbear-erd--ascii-set-char grid end-x end-y arrow)
-              ;; Draw cardinality labels near source and target
-              (dbear-erd--ascii-draw-cardinality grid start-x start-y end-x end-y
-                                                  source-card target-card mid-x))))
+              ;; Draw cardinality and FK labels near source and target
+              (dbear-erd--ascii-draw-edge-labels grid start-x start-y end-x end-y
+                                                  cardinality edge mid-x))))
         ;; Store edge points for click detection
         (push (cons edge (nreverse edge-points)) dbear-erd--ascii-edge-regions)))))
 
-(defun dbear-erd--ascii-draw-cardinality (grid start-x start-y end-x end-y source-card target-card mid-x)
-  "Draw cardinality labels on the edge.
-SOURCE-CARD is placed near (START-X, START-Y), TARGET-CARD near (END-X, END-Y).
+(defun dbear-erd--ascii-draw-edge-labels (grid start-x start-y end-x end-y cardinality edge mid-x)
+  "Draw cardinality and FK labels on the edge.
+CARDINALITY is the full string like \"1:N\".
+EDGE is the edge object containing the FK label.
 MID-X is the middle X coordinate for Z-shaped paths."
-  ;; Determine edge direction and place labels accordingly
-  (let ((is-horizontal (< (abs (- start-y end-y)) 2))
-        (is-vertical (< (abs (- start-x end-x)) 2)))
+  (let* ((card-parts (split-string cardinality ":"))
+         (source-card (or (car card-parts) "1"))
+         (target-card (or (cadr card-parts) "N"))
+         ;; Get FK label and shorten it
+         (fk-label (dbear-erd-edge-label edge))
+         (short-fk (dbear-erd--ascii-shorten-fk-label fk-label))
+         ;; Determine edge direction
+         (is-horizontal (< (abs (- start-y end-y)) 2))
+         (is-vertical (< (abs (- start-x end-x)) 2)))
     (cond
-     ;; Horizontal edge: labels above/below the line
+     ;; Horizontal edge: labels above the line
      (is-horizontal
-      (let ((label-y (1- start-y)))  ; Place above the line
+      (let ((label-y (1- start-y)))
         ;; Source cardinality (near start)
         (dbear-erd--ascii-draw-label grid (1+ start-x) label-y source-card)
+        ;; FK label in the middle
+        (when short-fk
+          (let ((fk-x (+ start-x (/ (- end-x start-x (length short-fk)) 2))))
+            (dbear-erd--ascii-draw-label grid fk-x label-y short-fk)))
         ;; Target cardinality (near end)
         (dbear-erd--ascii-draw-label grid (- end-x (length target-card) 1) label-y target-card)))
      ;; Vertical edge: labels to the side
      (is-vertical
-      (let ((label-x (1+ start-x)))  ; Place to the right
+      (let ((label-x (1+ start-x))
+            (mid-y (/ (+ start-y end-y) 2)))
         ;; Source cardinality (near start)
         (dbear-erd--ascii-draw-label grid label-x (1+ start-y) source-card)
+        ;; FK label in the middle
+        (when short-fk
+          (dbear-erd--ascii-draw-label grid label-x mid-y short-fk))
         ;; Target cardinality (near end)
         (dbear-erd--ascii-draw-label grid label-x (1- end-y) target-card)))
-     ;; Z-shaped path: source near first segment, target near last segment
+     ;; Z-shaped path
      (t
       ;; Source cardinality: above/below the first horizontal segment
       (let ((src-label-y (if (> end-y start-y) (1- start-y) (1+ start-y))))
         (dbear-erd--ascii-draw-label grid (1+ start-x) src-label-y source-card))
+      ;; FK label near the vertical segment
+      (when short-fk
+        (let ((fk-y (/ (+ start-y end-y) 2)))
+          (dbear-erd--ascii-draw-label grid (1+ mid-x) fk-y short-fk)))
       ;; Target cardinality: above/below the last horizontal segment
       (let ((tgt-label-y (if (> end-y start-y) (1+ end-y) (1- end-y))))
         (dbear-erd--ascii-draw-label grid (- end-x (length target-card) 1) tgt-label-y target-card))))))
+
+(defun dbear-erd--ascii-shorten-fk-label (label)
+  "Shorten FK LABEL for ASCII display.
+Removes common prefixes like 'fk_' and truncates if too long."
+  (when label
+    (let* ((short (replace-regexp-in-string "^\\(fk_\\|FK_\\)" "" label))
+           ;; Truncate to max 15 chars
+           (max-len 15))
+      (if (> (length short) max-len)
+          (concat (substring short 0 (- max-len 2)) "..")
+        short))))
 
 (defun dbear-erd--ascii-draw-label (grid x y label)
   "Draw LABEL string at position (X, Y) on GRID.
@@ -1870,20 +1900,157 @@ This recalculates all node positions from scratch."
   (message "Shadow: %s" (if dbear-erd-render-shadow-enabled "on" "off")))
 
 (defun dbear-erd-export (format)
-  "Export ERD diagram to FORMAT (svg or png)."
+  "Export ERD diagram to FORMAT.
+Supported formats: svg, plantuml, mermaid, dbml, ascii."
   (interactive
-   (list (completing-read "Export format: " '("svg" "png") nil t)))
-  (let* ((default-name (format "%s-erd.%s" 
+   (list (completing-read "Export format: " 
+                          '("svg" "plantuml" "mermaid" "dbml" "ascii") nil t)))
+  (let* ((ext (pcase format
+                ("plantuml" "puml")
+                ("mermaid" "mmd")
+                ("dbml" "dbml")
+                (_ format)))
+         (default-name (format "%s-erd.%s" 
                                (or dbear-erd--schema-name "diagram")
-                               format))
+                               ext))
          (filename (read-file-name "Export to: " nil nil nil default-name)))
     (pcase format
       ("svg"
-       (let ((svg (dbear-erd-render-graph dbear-erd--graph)))
+       (let ((svg (dbear-erd-render-graph dbear-erd--graph
+                                          :selected-entity dbear-erd--selected-entity
+                                          :selected-edge dbear-erd--selected-edge)))
          (dbear-erd-render-to-file svg filename)
          (message "Exported to %s" filename)))
-      ("png"
-       (message "PNG export not yet implemented")))))
+      ("plantuml"
+       (dbear-erd--export-plantuml filename)
+       (message "Exported to %s" filename))
+      ("mermaid"
+       (dbear-erd--export-mermaid filename)
+       (message "Exported to %s" filename))
+      ("dbml"
+       (dbear-erd--export-dbml filename)
+       (message "Exported to %s" filename))
+      ("ascii"
+       (dbear-erd--export-ascii filename)
+       (message "Exported to %s" filename)))))
+
+(defun dbear-erd--export-plantuml (filename)
+  "Export ERD to PlantUML format."
+  (let ((graph dbear-erd--graph))
+    (with-temp-file filename
+      (insert "@startuml\n")
+      (insert "!theme plain\n")
+      (insert "hide circle\n")
+      (insert "skinparam linetype ortho\n\n")
+      ;; Export entities
+      (dolist (node (dbear-erd-graph-nodes graph))
+      (let* ((name (dbear-erd-node-name node))
+             (data (dbear-erd-node-data node))
+             (attrs (plist-get data :attributes)))
+        (insert (format "entity \"%s\" {\n" name))
+        (dolist (attr attrs)
+          (let ((attr-name (plist-get attr :name))
+                (attr-type (or (plist-get attr :dataType) ""))
+                (is-pk (plist-get attr :isPrimaryKey))
+                (is-fk (plist-get attr :isForeignKey)))
+            (insert (format "  %s%s : %s%s\n"
+                            (if is-pk "*" (if is-fk "#" ""))
+                            attr-name
+                            attr-type
+                            (if is-pk " <<PK>>" (if is-fk " <<FK>>" ""))))))
+        (insert "}\n\n")))
+      ;; Export relationships
+      (dolist (edge (dbear-erd-graph-edges graph))
+        (let* ((source (dbear-erd-node-name (dbear-erd-edge-source edge)))
+               (target (dbear-erd-node-name (dbear-erd-edge-target edge)))
+               (label (or (dbear-erd-edge-label edge) ""))
+               (data (dbear-erd-edge-data edge))
+               (card (or (plist-get data :cardinality) "1:N")))
+          (insert (format "%s ||--o{ %s : \"%s\"\n" target source label))))
+      (insert "\n@enduml\n"))))
+
+(defun dbear-erd--export-mermaid (filename)
+  "Export ERD to Mermaid format."
+  (let ((graph dbear-erd--graph))
+    (with-temp-file filename
+      (insert "erDiagram\n")
+      ;; Export entities with attributes
+      (dolist (node (dbear-erd-graph-nodes graph))
+      (let* ((name (dbear-erd-node-name node))
+             (data (dbear-erd-node-data node))
+             (attrs (plist-get data :attributes)))
+        (insert (format "    %s {\n" name))
+        (dolist (attr attrs)
+          (let ((attr-name (plist-get attr :name))
+                (attr-type (or (plist-get attr :dataType) "string"))
+                (is-pk (plist-get attr :isPrimaryKey))
+                (is-fk (plist-get attr :isForeignKey)))
+            ;; Mermaid format: type name PK/FK "comment"
+            (insert (format "        %s %s%s\n"
+                            (replace-regexp-in-string "[^a-zA-Z0-9]" "_" attr-type)
+                            attr-name
+                            (cond (is-pk " PK")
+                                  (is-fk " FK")
+                                  (t ""))))))
+        (insert "    }\n")))
+      ;; Export relationships
+      (dolist (edge (dbear-erd-graph-edges graph))
+        (let* ((source (dbear-erd-node-name (dbear-erd-edge-source edge)))
+               (target (dbear-erd-node-name (dbear-erd-edge-target edge)))
+               (label (or (dbear-erd-edge-label edge) "has"))
+               (data (dbear-erd-edge-data edge))
+               (card (or (plist-get data :cardinality) "1:N"))
+               ;; Convert cardinality to Mermaid notation
+               (mermaid-rel (pcase card
+                              ("1:1" "||--||")
+                              ("1:N" "||--o{")
+                              ("N:1" "}o--||")
+                              ("N:N" "}o--o{")
+                              (_ "||--o{"))))
+          (insert (format "    %s %s %s : \"%s\"\n" 
+                          target mermaid-rel source label)))))))
+
+(defun dbear-erd--export-dbml (filename)
+  "Export ERD to DBML (Database Markup Language) format."
+  (let ((graph dbear-erd--graph))
+    (with-temp-file filename
+      ;; Export tables
+      (dolist (node (dbear-erd-graph-nodes graph))
+      (let* ((name (dbear-erd-node-name node))
+             (data (dbear-erd-node-data node))
+             (attrs (plist-get data :attributes)))
+        (insert (format "Table %s {\n" name))
+        (dolist (attr attrs)
+          (let ((attr-name (plist-get attr :name))
+                (attr-type (or (plist-get attr :dataType) "varchar"))
+                (is-pk (plist-get attr :isPrimaryKey))
+                (is-fk (plist-get attr :isForeignKey))
+                (is-nullable (plist-get attr :isNullable)))
+            (insert (format "  %s %s" attr-name attr-type))
+            (when is-pk (insert " [pk]"))
+            (when (not is-nullable) (insert " [not null]"))
+            (insert "\n")))
+        (insert "}\n\n")))
+      ;; Export references
+      (dolist (edge (dbear-erd-graph-edges graph))
+        (let* ((source (dbear-erd-node-name (dbear-erd-edge-source edge)))
+               (target (dbear-erd-node-name (dbear-erd-edge-target edge)))
+               (label (or (dbear-erd-edge-label edge) ""))
+               (data (dbear-erd-edge-data edge))
+               (card (or (plist-get data :cardinality) "1:N"))
+               ;; Find FK column
+               (source-node (dbear-erd-edge-source edge))
+               (source-attrs (plist-get (dbear-erd-node-data source-node) :attributes))
+               (fk-attr (cl-find-if (lambda (a) (plist-get a :isForeignKey)) source-attrs))
+               (fk-col (if fk-attr (plist-get fk-attr :name) "id")))
+          (insert (format "Ref: %s.%s > %s.id // %s\n" source fk-col target label)))))))
+
+(defun dbear-erd--export-ascii (filename)
+  "Export current ASCII ERD to file."
+  (with-temp-file filename
+    (let ((content (with-current-buffer (current-buffer)
+                     (buffer-substring-no-properties (point-min) (point-max)))))
+      (insert content))))
 
 (defun dbear-erd-help ()
   "Show help for ERD mode."
