@@ -506,6 +506,295 @@ struct DocumentAggregateRequest {
 }
 
 // ============================================================================
+// MongoDB-Specific Types
+// ============================================================================
+
+struct MongoChangeStreamRequest {
+    1: required string connectionId,
+    2: optional string database,
+    3: optional string collection,
+    4: optional list<JsonString> pipeline,
+    5: optional i64 maxAwaitTimeMs,
+    6: optional string resumeToken
+}
+
+struct MongoChangeEvent {
+    1: required string operationType,
+    2: required JsonString documentKey,
+    3: optional JsonString fullDocument,
+    4: optional JsonString updateDescription,
+    5: required string resumeToken,
+    6: required i64 clusterTime
+}
+
+struct MongoChangeStreamResult {
+    1: required list<MongoChangeEvent> events,
+    2: required string resumeToken,
+    3: required bool hasMore
+}
+
+struct MongoGridFsUploadRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string filename,
+    4: required binary data,
+    5: optional JsonString metadata
+}
+
+struct MongoGridFsDownloadRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string fileId
+}
+
+struct MongoGridFsListRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: optional JsonString filter,
+    4: required i32 skip,
+    5: required i32 limit
+}
+
+struct MongoGridFsFileInfo {
+    1: required string id,
+    2: required string filename,
+    3: required i64 length,
+    4: required i64 chunkSize,
+    5: required i64 uploadDate,
+    6: optional JsonString metadata
+}
+
+struct MongoStartTransactionRequest {
+    1: required string connectionId,
+    2: optional string readConcern,
+    3: optional string writeConcern,
+    4: optional i64 maxCommitTimeMs
+}
+
+struct MongoTextSearchRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: required string searchText,
+    5: optional string language,
+    6: optional bool caseSensitive,
+    7: optional bool diacriticSensitive,
+    8: required i32 skip,
+    9: required i32 limit
+}
+
+struct MongoGeoPoint {
+    1: required double longitude,
+    2: required double latitude
+}
+
+struct MongoGeoNearRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: required string field,
+    5: required MongoGeoPoint point,
+    6: optional double maxDistanceMeters,
+    7: optional double minDistanceMeters,
+    8: required i32 limit
+}
+
+struct MongoGeoWithinRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: required string field,
+    5: required list<MongoGeoPoint> polygon
+}
+
+struct MongoIndexInfo {
+    1: required string name,
+    2: required JsonString keys,
+    3: required bool unique,
+    4: required bool sparse,
+    5: optional i64 expireAfterSeconds,
+    6: optional JsonString partialFilterExpression
+}
+
+struct MongoCreateIndexRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: required JsonString keys,
+    5: optional string name,
+    6: optional bool unique,
+    7: optional bool sparse,
+    8: optional i64 expireAfterSeconds,
+    9: optional JsonString partialFilterExpression
+}
+
+struct MongoCreateCollectionRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: optional bool capped,
+    5: optional i64 sizeInBytes,
+    6: optional i64 maxDocuments
+}
+
+enum MongoTimeSeriesGranularity {
+    SECONDS = 1,
+    MINUTES = 2,
+    HOURS = 3
+}
+
+struct MongoCreateTimeSeriesCollectionRequest {
+    1: required string connectionId,
+    2: required string database,
+    3: required string collection,
+    4: required string timeField,
+    5: optional string metaField,
+    6: optional MongoTimeSeriesGranularity granularity
+}
+
+// ============================================================================
+// Redis-Specific Types
+// ============================================================================
+
+struct RedisStreamEntry {
+    1: required string stream,
+    2: required string id,
+    3: required map<string, string> fields
+}
+
+struct RedisScoredValue {
+    1: required string member,
+    2: required double score
+}
+
+struct RedisGeoResult {
+    1: required string member,
+    2: required double distance,
+    3: optional double longitude,
+    4: optional double latitude,
+    5: optional string geohash
+}
+
+struct RedisStreamReadRequest {
+    1: required string connectionId,
+    2: required i32 count,
+    3: required i64 blockMs,
+    4: required map<string, string> streams
+}
+
+struct RedisStreamGroupReadRequest {
+    1: required string connectionId,
+    2: required string group,
+    3: required string consumer,
+    4: required i32 count,
+    5: required i64 blockMs,
+    6: required map<string, string> streams
+}
+
+struct RedisEvalRequest {
+    1: required string connectionId,
+    2: required string script,
+    3: required list<string> keys,
+    4: required list<string> arguments
+}
+
+struct RedisGeoSearchRequest {
+    1: required string connectionId,
+    2: required string key,
+    3: required double longitude,
+    4: required double latitude,
+    5: required double radius,
+    6: required string unit,
+    7: required i32 count
+}
+
+// Neo4j-specific types
+struct Neo4jBatchQuery {
+    1: required string query,
+    2: optional JsonString parameters
+}
+
+struct Neo4jBatchResult {
+    1: required list<JsonString> results,
+    2: required i32 successCount,
+    3: required i32 failureCount
+}
+
+struct Neo4jIndexInfo {
+    1: required string name,
+    2: required string state,
+    3: required string type,
+    4: required string entityType,
+    5: required list<string> labelsOrTypes,
+    6: required list<string> properties,
+    7: optional string indexProvider
+}
+
+struct Neo4jConstraintInfo {
+    1: required string name,
+    2: required string type,
+    3: required string entityType,
+    4: required list<string> labelsOrTypes,
+    5: required list<string> properties
+}
+
+struct Neo4jServerInfo {
+    1: required string name,
+    2: required list<string> versions,
+    3: required string edition,
+    4: optional JsonString config
+}
+
+struct Neo4jQueryPlan {
+    1: required string operatorType,
+    2: required JsonString arguments,
+    3: required list<string> identifiers,
+    4: optional list<Neo4jQueryPlan> children,
+    5: optional i64 dbHits,
+    6: optional i64 rows
+}
+
+// Milvus-specific types
+struct MilvusCollectionStats {
+    1: required i64 numOfEntities,
+    2: optional JsonString additionalStats
+}
+
+// Qdrant-specific types
+struct QdrantScrollResult {
+    1: required JsonString points,
+    2: optional string nextCursor
+}
+
+struct QdrantSnapshotInfo {
+    1: required string name,
+    2: required i64 createdAt,
+    3: required i64 size
+}
+
+struct CassandraPagedResult {
+    1: required JsonString rows,
+    2: optional string nextPagingState,
+    3: required bool hasMore
+}
+
+struct CassandraNodeInfo {
+    1: required string hostId,
+    2: required string address,
+    3: required string datacenter,
+    4: required string rack,
+    5: required string state,
+    6: optional string cassandraVersion
+}
+
+struct CassandraTraceResult {
+    1: required JsonString results,
+    2: required JsonString traceEvents,
+    3: optional i64 durationMicros,
+    4: optional string coordinator
+}
+
+// ============================================================================
 // Control Service (stdin/stdout)
 // ============================================================================
 
@@ -625,5 +914,109 @@ service NoSqlService {
     void vectorDelete(1: string connectionId, 2: string collection, 3: list<string> ids) throws (1: DBearException error),
     
     // Document aggregation
-    JsonString documentAggregate(1: DocumentAggregateRequest request) throws (1: DBearException error)
+    JsonString documentAggregate(1: DocumentAggregateRequest request) throws (1: DBearException error),
+    
+    // MongoDB-specific operations
+    MongoChangeStreamResult mongoWatchChanges(1: MongoChangeStreamRequest request) throws (1: DBearException error),
+    string mongoGridFsUpload(1: MongoGridFsUploadRequest request) throws (1: DBearException error),
+    binary mongoGridFsDownload(1: MongoGridFsDownloadRequest request) throws (1: DBearException error),
+    list<MongoGridFsFileInfo> mongoGridFsList(1: MongoGridFsListRequest request) throws (1: DBearException error),
+    void mongoGridFsDelete(1: string connectionId, 2: string database, 3: string fileId) throws (1: DBearException error),
+    string mongoStartTransaction(1: MongoStartTransactionRequest request) throws (1: DBearException error),
+    void mongoCommitTransaction(1: string connectionId, 2: string sessionId) throws (1: DBearException error),
+    void mongoAbortTransaction(1: string connectionId, 2: string sessionId) throws (1: DBearException error),
+    DocumentResult mongoTextSearch(1: MongoTextSearchRequest request) throws (1: DBearException error),
+    DocumentResult mongoGeoNear(1: MongoGeoNearRequest request) throws (1: DBearException error),
+    DocumentResult mongoGeoWithin(1: MongoGeoWithinRequest request) throws (1: DBearException error),
+    void mongoCreateIndex(1: MongoCreateIndexRequest request) throws (1: DBearException error),
+    list<MongoIndexInfo> mongoListIndexes(1: string connectionId, 2: string database, 3: string collection) throws (1: DBearException error),
+    void mongoDropIndex(1: string connectionId, 2: string database, 3: string collection, 4: string indexName) throws (1: DBearException error),
+    void mongoCreateCollection(1: MongoCreateCollectionRequest request) throws (1: DBearException error),
+    void mongoCreateTimeSeriesCollection(1: MongoCreateTimeSeriesCollectionRequest request) throws (1: DBearException error),
+    void mongoDropCollection(1: string connectionId, 2: string database, 3: string collection) throws (1: DBearException error),
+    JsonString mongoGetCollectionStats(1: string connectionId, 2: string database, 3: string collection) throws (1: DBearException error),
+    JsonString mongoGetDatabaseStats(1: string connectionId, 2: string database) throws (1: DBearException error),
+    
+    // Redis-specific operations
+    i64 redisPublish(1: string connectionId, 2: string channel, 3: string message) throws (1: DBearException error),
+    string redisXadd(1: string connectionId, 2: string stream, 3: map<string, string> fields) throws (1: DBearException error),
+    list<RedisStreamEntry> redisXrange(1: string connectionId, 2: string stream, 3: string start, 4: string end, 5: i32 count) throws (1: DBearException error),
+    list<RedisStreamEntry> redisXread(1: RedisStreamReadRequest request) throws (1: DBearException error),
+    void redisXgroupCreate(1: string connectionId, 2: string stream, 3: string group, 4: string id, 5: bool mkstream) throws (1: DBearException error),
+    list<RedisStreamEntry> redisXreadGroup(1: RedisStreamGroupReadRequest request) throws (1: DBearException error),
+    i64 redisXack(1: string connectionId, 2: string stream, 3: string group, 4: list<string> ids) throws (1: DBearException error),
+    i64 redisXlen(1: string connectionId, 2: string stream) throws (1: DBearException error),
+    JsonString redisEval(1: RedisEvalRequest request) throws (1: DBearException error),
+    string redisScriptLoad(1: string connectionId, 2: string script) throws (1: DBearException error),
+    JsonString redisEvalsha(1: string connectionId, 2: string sha, 3: list<string> keys, 4: list<string> arguments) throws (1: DBearException error),
+    list<RedisScoredValue> redisZrangeWithScores(1: string connectionId, 2: string key, 3: i64 start, 4: i64 stop) throws (1: DBearException error),
+    list<RedisScoredValue> redisZrangeByScore(1: string connectionId, 2: string key, 3: double min, 4: double max, 5: i32 offset, 6: i32 count) throws (1: DBearException error),
+    i64 redisPfadd(1: string connectionId, 2: string key, 3: list<string> elements) throws (1: DBearException error),
+    i64 redisPfcount(1: string connectionId, 2: list<string> keys) throws (1: DBearException error),
+    i64 redisGeoadd(1: string connectionId, 2: string key, 3: double longitude, 4: double latitude, 5: string member) throws (1: DBearException error),
+    list<RedisGeoResult> redisGeosearch(1: RedisGeoSearchRequest request) throws (1: DBearException error),
+    JsonString redisInfo(1: string connectionId, 2: string section) throws (1: DBearException error),
+    i64 redisDbsize(1: string connectionId) throws (1: DBearException error),
+    
+    // Neo4j-specific operations
+    string neo4jBeginTransaction(1: string connectionId, 2: string database, 3: string accessMode) throws (1: DBearException error),
+    GraphResult neo4jExecuteInTransaction(1: string connectionId, 2: string txId, 3: string query, 4: JsonString parameters) throws (1: DBearException error),
+    void neo4jCommitTransaction(1: string connectionId, 2: string txId) throws (1: DBearException error),
+    void neo4jRollbackTransaction(1: string connectionId, 2: string txId) throws (1: DBearException error),
+    Neo4jBatchResult neo4jExecuteBatch(1: string connectionId, 2: list<Neo4jBatchQuery> queries) throws (1: DBearException error),
+    list<string> neo4jListDatabases(1: string connectionId) throws (1: DBearException error),
+    void neo4jCreateDatabase(1: string connectionId, 2: string database) throws (1: DBearException error),
+    void neo4jDropDatabase(1: string connectionId, 2: string database) throws (1: DBearException error),
+    list<Neo4jIndexInfo> neo4jListIndexes(1: string connectionId) throws (1: DBearException error),
+    void neo4jCreateIndex(1: string connectionId, 2: string name, 3: string label, 4: list<string> properties, 5: string indexType) throws (1: DBearException error),
+    void neo4jDropIndex(1: string connectionId, 2: string name) throws (1: DBearException error),
+    list<Neo4jConstraintInfo> neo4jListConstraints(1: string connectionId) throws (1: DBearException error),
+    void neo4jCreateConstraint(1: string connectionId, 2: string name, 3: string label, 4: list<string> properties, 5: string constraintType) throws (1: DBearException error),
+    void neo4jDropConstraint(1: string connectionId, 2: string name) throws (1: DBearException error),
+    Neo4jServerInfo neo4jGetServerInfo(1: string connectionId) throws (1: DBearException error),
+    Neo4jQueryPlan neo4jExplainQuery(1: string connectionId, 2: string query, 3: JsonString parameters) throws (1: DBearException error),
+    Neo4jQueryPlan neo4jProfileQuery(1: string connectionId, 2: string query, 3: JsonString parameters) throws (1: DBearException error),
+    
+    // Milvus-specific operations
+    list<string> milvusListPartitions(1: string connectionId, 2: string collection) throws (1: DBearException error),
+    void milvusCreatePartition(1: string connectionId, 2: string collection, 3: string partition) throws (1: DBearException error),
+    void milvusDropPartition(1: string connectionId, 2: string collection, 3: string partition) throws (1: DBearException error),
+    void milvusLoadPartitions(1: string connectionId, 2: string collection, 3: list<string> partitions) throws (1: DBearException error),
+    void milvusReleasePartitions(1: string connectionId, 2: string collection, 3: list<string> partitions) throws (1: DBearException error),
+    void milvusLoadCollection(1: string connectionId, 2: string collection) throws (1: DBearException error),
+    void milvusReleaseCollection(1: string connectionId, 2: string collection) throws (1: DBearException error),
+    bool milvusIsCollectionLoaded(1: string connectionId, 2: string collection) throws (1: DBearException error),
+    void milvusFlush(1: string connectionId, 2: list<string> collections) throws (1: DBearException error),
+    JsonString milvusQuery(1: string connectionId, 2: string collection, 3: string expr, 4: list<string> outputFields, 5: i32 limit) throws (1: DBearException error),
+    JsonString milvusGetByIds(1: string connectionId, 2: string collection, 3: list<string> ids, 4: list<string> outputFields) throws (1: DBearException error),
+    i64 milvusGetRowCount(1: string connectionId, 2: string collection) throws (1: DBearException error),
+    MilvusCollectionStats milvusGetCollectionStats(1: string connectionId, 2: string collection) throws (1: DBearException error),
+    list<string> milvusListAliases(1: string connectionId, 2: string collection) throws (1: DBearException error),
+    void milvusCreateAlias(1: string connectionId, 2: string collection, 3: string alias) throws (1: DBearException error),
+    void milvusDropAlias(1: string connectionId, 2: string alias) throws (1: DBearException error),
+    
+    // Qdrant-specific operations
+    void qdrantCreatePayloadIndex(1: string connectionId, 2: string collection, 3: string field, 4: string fieldType) throws (1: DBearException error),
+    void qdrantDeletePayloadIndex(1: string connectionId, 2: string collection, 3: string field) throws (1: DBearException error),
+    QdrantScrollResult qdrantScroll(1: string connectionId, 2: string collection, 3: string cursor, 4: i32 limit, 5: bool withPayload, 6: bool withVectors) throws (1: DBearException error),
+    VectorSearchResult qdrantRecommend(1: string connectionId, 2: string collection, 3: list<string> positiveIds, 4: list<string> negativeIds, 5: i32 limit) throws (1: DBearException error),
+    string qdrantCreateSnapshot(1: string connectionId, 2: string collection) throws (1: DBearException error),
+    list<QdrantSnapshotInfo> qdrantListSnapshots(1: string connectionId, 2: string collection) throws (1: DBearException error),
+    void qdrantDeleteSnapshot(1: string connectionId, 2: string collection, 3: string snapshotName) throws (1: DBearException error),
+    i64 qdrantCountPoints(1: string connectionId, 2: string collection, 3: string filter) throws (1: DBearException error),
+    JsonString qdrantGetPoints(1: string connectionId, 2: string collection, 3: list<string> ids, 4: bool withPayload, 5: bool withVectors) throws (1: DBearException error),
+    
+    // Cassandra-specific operations
+    void cassandraExecuteBatch(1: string connectionId, 2: list<string> statements, 3: string batchType) throws (1: DBearException error),
+    void cassandraInsertWithTtl(1: string connectionId, 2: string keyspace, 3: string table, 4: JsonString values, 5: i32 ttlSeconds) throws (1: DBearException error),
+    void cassandraUpdateWithTtl(1: string connectionId, 2: string keyspace, 3: string table, 4: JsonString values, 5: string whereClause, 6: i32 ttlSeconds) throws (1: DBearException error),
+    bool cassandraInsertIfNotExists(1: string connectionId, 2: string keyspace, 3: string table, 4: JsonString values) throws (1: DBearException error),
+    bool cassandraUpdateIf(1: string connectionId, 2: string keyspace, 3: string table, 4: JsonString values, 5: string whereClause, 6: string condition) throws (1: DBearException error),
+    bool cassandraDeleteIf(1: string connectionId, 2: string keyspace, 3: string table, 4: string whereClause, 5: string condition) throws (1: DBearException error),
+    string cassandraPrepareStatement(1: string connectionId, 2: string cql) throws (1: DBearException error),
+    JsonString cassandraExecutePrepared(1: string connectionId, 2: string preparedId, 3: JsonString values) throws (1: DBearException error),
+    CassandraPagedResult cassandraExecuteQueryPaged(1: string connectionId, 2: string cql, 3: i32 pageSize, 4: string pagingState) throws (1: DBearException error),
+    CassandraTraceResult cassandraExecuteWithTracing(1: string connectionId, 2: string cql) throws (1: DBearException error),
+    JsonString cassandraGetClusterInfo(1: string connectionId) throws (1: DBearException error),
+    list<CassandraNodeInfo> cassandraListNodes(1: string connectionId) throws (1: DBearException error)
 }

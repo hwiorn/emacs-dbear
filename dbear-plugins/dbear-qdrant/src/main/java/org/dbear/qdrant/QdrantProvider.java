@@ -4,9 +4,11 @@ import io.qdrant.client.QdrantClient;
 import io.qdrant.client.QdrantGrpcClient;
 import io.qdrant.client.grpc.Collections;
 import io.qdrant.client.grpc.Points;
+import io.qdrant.client.grpc.SnapshotsService;
 import org.dbear.plugin.api.MavenArtifact;
 import org.dbear.plugin.api.nosql.*;
 import org.dbear.plugin.api.nosql.model.*;
+import org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider;
 import org.pf4j.Extension;
 
 import java.util.*;
@@ -18,7 +20,7 @@ import static io.qdrant.client.VectorsFactory.vectors;
 import static io.qdrant.client.WithPayloadSelectorFactory.enable;
 
 @Extension
-public class QdrantProvider implements VectorProvider {
+public class QdrantProvider implements QdrantExtendedProvider {
     @Override public String getDriverId() { return "qdrant"; }
     @Override public String getDriverName() { return "Qdrant"; }
     @Override public int getDefaultPort() { return 6334; }
@@ -214,5 +216,199 @@ public class QdrantProvider implements VectorProvider {
     @Override
     public void dropIndex(NoSqlConnection conn, String collection) throws NoSqlException {
         throw new NoSqlException("UNSUPPORTED", "Qdrant automatically manages indexes");
+    }
+    
+    @Override
+    public void createPayloadIndex(NoSqlConnection conn, String collection, String field, 
+            String fieldType) throws NoSqlException {
+        try {
+            Collections.PayloadSchemaType schemaType = switch (fieldType.toLowerCase()) {
+                case "keyword", "string" -> Collections.PayloadSchemaType.Keyword;
+                case "integer", "int" -> Collections.PayloadSchemaType.Integer;
+                case "float", "double" -> Collections.PayloadSchemaType.Float;
+                case "bool", "boolean" -> Collections.PayloadSchemaType.Bool;
+                case "geo" -> Collections.PayloadSchemaType.Geo;
+                case "text" -> Collections.PayloadSchemaType.Text;
+                default -> Collections.PayloadSchemaType.Keyword;
+            };
+            
+            getClient(conn).createPayloadIndexAsync(collection, field, schemaType, null, null, null, null).get();
+        } catch (Exception e) {
+            throw new NoSqlException("CREATE_INDEX_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void deletePayloadIndex(NoSqlConnection conn, String collection, String field) 
+            throws NoSqlException {
+        try {
+            getClient(conn).deletePayloadIndexAsync(collection, field, null, null, null).get();
+        } catch (Exception e) {
+            throw new NoSqlException("DELETE_INDEX_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public ScrollResult scroll(NoSqlConnection conn, String collection, String cursor, int limit, 
+            boolean withPayload, boolean withVectors) throws NoSqlException {
+        try {
+            Points.ScrollPoints.Builder builder = Points.ScrollPoints.newBuilder()
+                .setCollectionName(collection)
+                .setLimit(limit)
+                .setWithPayload(enable(withPayload))
+                .setWithVectors(Points.WithVectorsSelector.newBuilder().setEnable(withVectors).build());
+            
+            if (cursor != null && !cursor.isEmpty()) {
+                builder.setOffset(id(UUID.fromString(cursor)));
+            }
+            
+            var response = getClient(conn).scrollAsync(builder.build()).get();
+            
+            List<Map<String, Object>> points = new ArrayList<>();
+            for (var point : response.getResultList()) {
+                Map<String, Object> p = new LinkedHashMap<>();
+                p.put("id", point.getId().getUuid());
+                if (withPayload) {
+                    Map<String, Object> payload = new LinkedHashMap<>();
+                    point.getPayloadMap().forEach((k, v) -> payload.put(k, convertValue(v)));
+                    p.put("payload", payload);
+                }
+                points.add(p);
+            }
+            
+            String nextCursor = response.hasNextPageOffset() 
+                ? response.getNextPageOffset().getUuid() 
+                : null;
+            
+            return new ScrollResult(points, nextCursor);
+        } catch (Exception e) {
+            throw new NoSqlException("SCROLL_FAILED", e.getMessage());
+        }
+    }
+    
+    private Object convertValue(io.qdrant.client.grpc.JsonWithInt.Value value) {
+        return switch (value.getKindCase()) {
+            case STRING_VALUE -> value.getStringValue();
+            case INTEGER_VALUE -> value.getIntegerValue();
+            case DOUBLE_VALUE -> value.getDoubleValue();
+            case BOOL_VALUE -> value.getBoolValue();
+            case LIST_VALUE -> value.getListValue().getValuesList().stream()
+                .map(this::convertValue)
+                .collect(Collectors.toList());
+            case STRUCT_VALUE -> {
+                Map<String, Object> map = new LinkedHashMap<>();
+                value.getStructValue().getFieldsMap().forEach((k, v) -> map.put(k, convertValue(v)));
+                yield map;
+            }
+            default -> null;
+        };
+    }
+    
+    @Override
+    public VectorSearchResult recommend(NoSqlConnection conn, String collection, 
+            List<String> positiveIds, List<String> negativeIds, int limit) throws NoSqlException {
+        try {
+            Points.RecommendPoints.Builder builder = Points.RecommendPoints.newBuilder()
+                .setCollectionName(collection)
+                .setLimit(limit)
+                .setWithPayload(enable(true));
+            
+            for (String pid : positiveIds) {
+                builder.addPositive(id(UUID.fromString(padUuid(pid))));
+            }
+            
+            if (negativeIds != null) {
+                for (String nid : negativeIds) {
+                    builder.addNegative(id(UUID.fromString(padUuid(nid))));
+                }
+            }
+            
+            var results = getClient(conn).recommendAsync(builder.build()).get();
+            
+            List<VectorSearchResult.VectorMatch> matches = results.stream()
+                .map(r -> VectorSearchResult.VectorMatch.of(
+                    r.getId().getUuid(),
+                    r.getScore(),
+                    Map.of()
+                ))
+                .collect(Collectors.toList());
+            
+            return VectorSearchResult.of(matches);
+        } catch (Exception e) {
+            throw new NoSqlException("RECOMMEND_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public String createSnapshot(NoSqlConnection conn, String collection) throws NoSqlException {
+        try {
+            var response = getClient(conn).createSnapshotAsync(collection).get();
+            return response.getName();
+        } catch (Exception e) {
+            throw new NoSqlException("CREATE_SNAPSHOT_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<SnapshotInfo> listSnapshots(NoSqlConnection conn, String collection) throws NoSqlException {
+        try {
+            var snapshots = getClient(conn).listSnapshotAsync(collection).get();
+            return snapshots.stream()
+                .map(s -> new SnapshotInfo(s.getName(), s.getCreationTime().getSeconds(), s.getSize()))
+                .collect(Collectors.toList());
+        } catch (Exception e) {
+            throw new NoSqlException("LIST_SNAPSHOTS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void deleteSnapshot(NoSqlConnection conn, String collection, String snapshotName) 
+            throws NoSqlException {
+        try {
+            getClient(conn).deleteSnapshotAsync(collection, snapshotName).get();
+        } catch (Exception e) {
+            throw new NoSqlException("DELETE_SNAPSHOT_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public long countPoints(NoSqlConnection conn, String collection, String filter) throws NoSqlException {
+        try {
+            var response = getClient(conn).countAsync(collection, null, true, null).get();
+            return response;
+        } catch (Exception e) {
+            throw new NoSqlException("COUNT_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<Map<String, Object>> getPoints(NoSqlConnection conn, String collection, List<String> ids, 
+            boolean withPayload, boolean withVectors) throws NoSqlException {
+        try {
+            List<Points.PointId> pointIds = ids.stream()
+                .map(pid -> id(UUID.fromString(padUuid(pid))))
+                .collect(Collectors.toList());
+            
+            var response = getClient(conn).retrieveAsync(collection, pointIds, 
+                enable(withPayload),
+                Points.WithVectorsSelector.newBuilder().setEnable(withVectors).build(),
+                null).get();
+            
+            List<Map<String, Object>> points = new ArrayList<>();
+            for (var point : response) {
+                Map<String, Object> p = new LinkedHashMap<>();
+                p.put("id", point.getId().getUuid());
+                if (withPayload) {
+                    Map<String, Object> payload = new LinkedHashMap<>();
+                    point.getPayloadMap().forEach((k, v) -> payload.put(k, convertValue(v)));
+                    p.put("payload", payload);
+                }
+                points.add(p);
+            }
+            
+            return points;
+        } catch (Exception e) {
+            throw new NoSqlException("GET_POINTS_FAILED", e.getMessage());
+        }
     }
 }

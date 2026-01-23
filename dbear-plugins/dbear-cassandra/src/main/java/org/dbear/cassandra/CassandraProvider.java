@@ -3,23 +3,28 @@ package org.dbear.cassandra;
 import com.datastax.oss.driver.api.core.CqlSession;
 import com.datastax.oss.driver.api.core.CqlSessionBuilder;
 import com.datastax.oss.driver.api.core.cql.*;
+import com.datastax.oss.driver.api.core.metadata.Node;
 import com.datastax.oss.driver.api.core.metadata.schema.ColumnMetadata;
 import com.datastax.oss.driver.api.core.metadata.schema.KeyspaceMetadata;
 import com.datastax.oss.driver.api.core.metadata.schema.TableMetadata;
 import com.datastax.oss.driver.api.core.type.DataType;
 import org.dbear.plugin.api.MavenArtifact;
 import org.dbear.plugin.api.nosql.*;
+import org.dbear.plugin.api.nosql.cassandra.CassandraExtendedProvider;
 import org.pf4j.Extension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.util.*;
+import java.util.Base64;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Extension
-public class CassandraProvider implements WideColumnProvider {
+public class CassandraProvider implements CassandraExtendedProvider {
     private static final Logger log = LoggerFactory.getLogger(CassandraProvider.class);
     
     @Override
@@ -341,6 +346,295 @@ public class CassandraProvider implements WideColumnProvider {
             cassConn.getSession().execute("TRUNCATE " + keyspace + "." + table);
         } catch (Exception e) {
             throw new NoSqlException("TRUNCATE_FAILED", "Failed to truncate table: " + e.getMessage());
+        }
+    }
+    
+    private final Map<String, Map<String, PreparedStatement>> preparedStatements = new ConcurrentHashMap<>();
+    
+    @Override
+    public void executeBatch(NoSqlConnection conn, List<String> statements, String batchType) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            
+            BatchType type = switch (batchType != null ? batchType.toUpperCase() : "LOGGED") {
+                case "UNLOGGED" -> BatchType.UNLOGGED;
+                case "COUNTER" -> BatchType.COUNTER;
+                default -> BatchType.LOGGED;
+            };
+            
+            BatchStatementBuilder builder = BatchStatement.builder(type);
+            for (String stmt : statements) {
+                builder.addStatement(SimpleStatement.newInstance(stmt));
+            }
+            
+            cassConn.getSession().execute(builder.build());
+        } catch (Exception e) {
+            throw new NoSqlException("BATCH_FAILED", "Failed to execute batch: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public void insertWithTtl(NoSqlConnection conn, String keyspace, String table, 
+            Map<String, Object> values, int ttlSeconds) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            
+            String cols = String.join(", ", values.keySet());
+            String placeholders = values.keySet().stream().map(k -> "?").collect(Collectors.joining(", "));
+            String cql = "INSERT INTO " + keyspace + "." + table + " (" + cols + ") VALUES (" + placeholders + ") USING TTL " + ttlSeconds;
+            
+            PreparedStatement ps = cassConn.getSession().prepare(cql);
+            BoundStatement bs = ps.bind(values.values().toArray());
+            cassConn.getSession().execute(bs);
+        } catch (Exception e) {
+            throw new NoSqlException("INSERT_FAILED", "Failed to insert with TTL: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public void updateWithTtl(NoSqlConnection conn, String keyspace, String table, 
+            Map<String, Object> values, String whereClause, int ttlSeconds) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            
+            String setClause = values.entrySet().stream()
+                .map(e -> e.getKey() + " = ?")
+                .collect(Collectors.joining(", "));
+            String cql = "UPDATE " + keyspace + "." + table + " USING TTL " + ttlSeconds + 
+                         " SET " + setClause + " WHERE " + whereClause;
+            
+            PreparedStatement ps = cassConn.getSession().prepare(cql);
+            BoundStatement bs = ps.bind(values.values().toArray());
+            cassConn.getSession().execute(bs);
+        } catch (Exception e) {
+            throw new NoSqlException("UPDATE_FAILED", "Failed to update with TTL: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public boolean insertIfNotExists(NoSqlConnection conn, String keyspace, String table, 
+            Map<String, Object> values) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            
+            String cols = String.join(", ", values.keySet());
+            String placeholders = values.keySet().stream().map(k -> "?").collect(Collectors.joining(", "));
+            String cql = "INSERT INTO " + keyspace + "." + table + " (" + cols + ") VALUES (" + placeholders + ") IF NOT EXISTS";
+            
+            PreparedStatement ps = cassConn.getSession().prepare(cql);
+            BoundStatement bs = ps.bind(values.values().toArray());
+            ResultSet rs = cassConn.getSession().execute(bs);
+            Row row = rs.one();
+            return row != null && row.getBoolean("[applied]");
+        } catch (Exception e) {
+            throw new NoSqlException("INSERT_FAILED", "Failed to insert if not exists: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public boolean updateIf(NoSqlConnection conn, String keyspace, String table, 
+            Map<String, Object> values, String whereClause, String condition) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            
+            String setClause = values.entrySet().stream()
+                .map(e -> e.getKey() + " = ?")
+                .collect(Collectors.joining(", "));
+            String cql = "UPDATE " + keyspace + "." + table + " SET " + setClause + 
+                         " WHERE " + whereClause + " IF " + condition;
+            
+            PreparedStatement ps = cassConn.getSession().prepare(cql);
+            BoundStatement bs = ps.bind(values.values().toArray());
+            ResultSet rs = cassConn.getSession().execute(bs);
+            Row row = rs.one();
+            return row != null && row.getBoolean("[applied]");
+        } catch (Exception e) {
+            throw new NoSqlException("UPDATE_FAILED", "Failed to conditional update: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public boolean deleteIf(NoSqlConnection conn, String keyspace, String table, 
+            String whereClause, String condition) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            String cql = "DELETE FROM " + keyspace + "." + table + " WHERE " + whereClause + " IF " + condition;
+            ResultSet rs = cassConn.getSession().execute(cql);
+            Row row = rs.one();
+            return row != null && row.getBoolean("[applied]");
+        } catch (Exception e) {
+            throw new NoSqlException("DELETE_FAILED", "Failed to conditional delete: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public String prepareStatement(NoSqlConnection conn, String cql) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            PreparedStatement ps = cassConn.getSession().prepare(cql);
+            
+            String preparedId = UUID.randomUUID().toString();
+            preparedStatements.computeIfAbsent(conn.getConnectionId(), k -> new ConcurrentHashMap<>())
+                .put(preparedId, ps);
+            
+            return preparedId;
+        } catch (Exception e) {
+            throw new NoSqlException("PREPARE_FAILED", "Failed to prepare statement: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<Map<String, Object>> executePrepared(NoSqlConnection conn, String preparedId, 
+            List<Object> values) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            
+            Map<String, PreparedStatement> connStatements = preparedStatements.get(conn.getConnectionId());
+            if (connStatements == null) {
+                throw new NoSqlException("NOT_FOUND", "No prepared statements for this connection");
+            }
+            
+            PreparedStatement ps = connStatements.get(preparedId);
+            if (ps == null) {
+                throw new NoSqlException("NOT_FOUND", "Prepared statement not found: " + preparedId);
+            }
+            
+            BoundStatement bs = ps.bind(values.toArray());
+            ResultSet rs = cassConn.getSession().execute(bs);
+            return convertResultSet(rs);
+        } catch (NoSqlException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new NoSqlException("EXECUTE_FAILED", "Failed to execute prepared statement: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public PagedResult executeQueryPaged(NoSqlConnection conn, String cql, int pageSize, 
+            String pagingState) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            
+            SimpleStatementBuilder stmtBuilder = SimpleStatement.builder(cql)
+                .setPageSize(pageSize);
+            
+            if (pagingState != null && !pagingState.isEmpty()) {
+                stmtBuilder.setPagingState(ByteBuffer.wrap(Base64.getDecoder().decode(pagingState)));
+            }
+            
+            ResultSet rs = cassConn.getSession().execute(stmtBuilder.build());
+            List<Map<String, Object>> rows = new ArrayList<>();
+            List<ColumnDefinition> columns = new ArrayList<>();
+            rs.getColumnDefinitions().forEach(columns::add);
+            
+            int count = 0;
+            for (Row row : rs) {
+                if (count >= pageSize) break;
+                Map<String, Object> rowMap = new LinkedHashMap<>();
+                for (ColumnDefinition col : columns) {
+                    String name = col.getName().asInternal();
+                    Object value = row.getObject(name);
+                    rowMap.put(name, value != null ? value.toString() : null);
+                }
+                rows.add(rowMap);
+                count++;
+            }
+            
+            ByteBuffer nextState = rs.getExecutionInfo().getPagingState();
+            String nextPagingState = nextState != null ? Base64.getEncoder().encodeToString(nextState.array()) : null;
+            boolean hasMore = nextState != null && !rs.isFullyFetched();
+            
+            return new PagedResult(rows, nextPagingState, hasMore);
+        } catch (Exception e) {
+            throw new NoSqlException("QUERY_FAILED", "Failed to execute paged query: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<Map<String, Object>> executeWithTracing(NoSqlConnection conn, String cql) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            
+            SimpleStatement stmt = SimpleStatement.builder(cql)
+                .setTracing(true)
+                .build();
+            
+            ResultSet rs = cassConn.getSession().execute(stmt);
+            List<Map<String, Object>> traceEvents = new ArrayList<>();
+            
+            List<Map<String, Object>> results = convertResultSet(rs);
+            var trace = rs.getExecutionInfo().getQueryTrace();
+            if (trace != null) {
+                for (var event : trace.getEvents()) {
+                    Map<String, Object> eventMap = new LinkedHashMap<>();
+                    eventMap.put("activity", event.getActivity());
+                    eventMap.put("source", event.getSource().toString());
+                    eventMap.put("sourceElapsedMicros", event.getSourceElapsedMicros());
+                    eventMap.put("thread", event.getThreadName());
+                    traceEvents.add(eventMap);
+                }
+            }
+            
+            Map<String, Object> combined = new LinkedHashMap<>();
+            combined.put("results", results);
+            combined.put("trace", traceEvents);
+            if (trace != null) {
+                combined.put("duration", trace.getDurationMicros());
+                combined.put("coordinator", trace.getCoordinator().toString());
+            }
+            
+            return List.of(combined);
+        } catch (Exception e) {
+            throw new NoSqlException("QUERY_FAILED", "Failed to execute with tracing: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public Map<String, Object> getClusterInfo(NoSqlConnection conn) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            var metadata = cassConn.getSession().getMetadata();
+            
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("clusterName", metadata.getClusterName().orElse("unknown"));
+            info.put("keyspaceCount", metadata.getKeyspaces().size());
+            info.put("nodeCount", metadata.getNodes().size());
+            
+            ResultSet rs = cassConn.getSession().execute("SELECT release_version, cluster_name, data_center FROM system.local");
+            Row row = rs.one();
+            if (row != null) {
+                info.put("releaseVersion", row.getString("release_version"));
+                info.put("dataCenter", row.getString("data_center"));
+            }
+            
+            return info;
+        } catch (Exception e) {
+            throw new NoSqlException("QUERY_FAILED", "Failed to get cluster info: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<Map<String, Object>> listNodes(NoSqlConnection conn) throws NoSqlException {
+        try {
+            CassandraConnection cassConn = getCassandraConnection(conn);
+            var nodes = cassConn.getSession().getMetadata().getNodes();
+            
+            List<Map<String, Object>> nodeList = new ArrayList<>();
+            for (Node node : nodes.values()) {
+                Map<String, Object> nodeInfo = new LinkedHashMap<>();
+                nodeInfo.put("hostId", node.getHostId().toString());
+                nodeInfo.put("address", node.getEndPoint().toString());
+                nodeInfo.put("datacenter", node.getDatacenter());
+                nodeInfo.put("rack", node.getRack());
+                nodeInfo.put("state", node.getState().name());
+                nodeInfo.put("cassandraVersion", node.getCassandraVersion() != null ? 
+                    node.getCassandraVersion().toString() : "unknown");
+                nodeList.add(nodeInfo);
+            }
+            
+            return nodeList;
+        } catch (Exception e) {
+            throw new NoSqlException("QUERY_FAILED", "Failed to list nodes: " + e.getMessage());
         }
     }
 }

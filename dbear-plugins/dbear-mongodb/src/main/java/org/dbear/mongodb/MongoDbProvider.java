@@ -3,20 +3,34 @@ package org.dbear.mongodb;
 import com.mongodb.ConnectionString;
 import com.mongodb.MongoClientSettings;
 import com.mongodb.client.*;
+import com.mongodb.client.gridfs.GridFSBucket;
+import com.mongodb.client.gridfs.GridFSBuckets;
+import com.mongodb.client.gridfs.GridFSFindIterable;
+import com.mongodb.client.gridfs.model.GridFSFile;
+import com.mongodb.client.model.*;
+import org.bson.BsonDocument;
 import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.bson.types.ObjectId;
 import org.dbear.plugin.api.MavenArtifact;
 import org.dbear.plugin.api.nosql.*;
 import org.dbear.plugin.api.nosql.model.*;
+import org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider;
+import org.dbear.plugin.api.nosql.mongodb.model.*;
 import org.pf4j.Extension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 @Extension
-public class MongoDbProvider implements DocumentProvider {
+public class MongoDbProvider implements MongoDbExtendedProvider {
+    private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
     private static final Logger log = LoggerFactory.getLogger(MongoDbProvider.class);
     
     @Override
@@ -269,8 +283,8 @@ public class MongoDbProvider implements DocumentProvider {
     }
     
     @Override
-    public DocumentResult aggregate(NoSqlConnection conn, String database, String collection,
-                                   String pipelineJson) throws NoSqlException {
+    public DocumentResult aggregateJson(NoSqlConnection conn, String database, String collection,
+                                       String pipelineJson) throws NoSqlException {
         try {
             MongoClient client = ((MongoDbConnection) conn).getClient();
             MongoCollection<Document> coll = client.getDatabase(database).getCollection(collection);
@@ -287,6 +301,434 @@ public class MongoDbProvider implements DocumentProvider {
             
         } catch (Exception e) {
             throw new NoSqlException("AGGREGATE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public String gridFsUpload(NoSqlConnection conn, MongoGridFsUploadRequest request) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            GridFSBucket gridFSBucket = GridFSBuckets.create(client.getDatabase(request.database()));
+            
+            ByteArrayInputStream inputStream = new ByteArrayInputStream(request.data());
+            ObjectId fileId = gridFSBucket.uploadFromStream(request.filename(), inputStream);
+            
+            return fileId.toString();
+            
+        } catch (Exception e) {
+            throw new NoSqlException("GRIDFS_UPLOAD_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public byte[] gridFsDownload(NoSqlConnection conn, MongoGridFsDownloadRequest request) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            GridFSBucket gridFSBucket = GridFSBuckets.create(client.getDatabase(request.database()));
+            
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            gridFSBucket.downloadToStream(new ObjectId(request.fileId()), outputStream);
+            
+            return outputStream.toByteArray();
+            
+        } catch (Exception e) {
+            throw new NoSqlException("GRIDFS_DOWNLOAD_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<MongoGridFsFileInfo> gridFsList(NoSqlConnection conn, MongoGridFsListRequest request) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            GridFSBucket gridFSBucket = GridFSBuckets.create(client.getDatabase(request.database()));
+            
+            GridFSFindIterable files = request.filter() != null && !request.filter().isEmpty()
+                ? gridFSBucket.find(BsonDocument.parse(request.filter()))
+                : gridFSBucket.find();
+            
+            files = files.skip(request.skip()).limit(request.limit());
+            
+            List<MongoGridFsFileInfo> result = new ArrayList<>();
+            for (GridFSFile file : files) {
+                result.add(MongoGridFsFileInfo.of(
+                    file.getObjectId().toString(),
+                    file.getFilename(),
+                    file.getLength(),
+                    file.getChunkSize(),
+                    file.getUploadDate().getTime()
+                ));
+            }
+            
+            return result;
+            
+        } catch (Exception e) {
+            throw new NoSqlException("GRIDFS_LIST_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void gridFsDelete(NoSqlConnection conn, String database, String fileId) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            GridFSBucket gridFSBucket = GridFSBuckets.create(client.getDatabase(database));
+            
+            gridFSBucket.delete(new ObjectId(fileId));
+            
+        } catch (Exception e) {
+            throw new NoSqlException("GRIDFS_DELETE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public String startTransaction(NoSqlConnection conn, MongoStartTransactionRequest request) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            ClientSession session = client.startSession();
+            session.startTransaction();
+            
+            String sessionId = UUID.randomUUID().toString();
+            sessions.put(sessionId, session);
+            
+            return sessionId;
+            
+        } catch (Exception e) {
+            throw new NoSqlException("TRANSACTION_START_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void commitTransaction(NoSqlConnection conn, String sessionId) 
+            throws NoSqlException {
+        try {
+            ClientSession session = sessions.get(sessionId);
+            if (session == null) {
+                throw new NoSqlException("INVALID_SESSION", "Session not found: " + sessionId);
+            }
+            
+            session.commitTransaction();
+            session.close();
+            sessions.remove(sessionId);
+            
+        } catch (Exception e) {
+            throw new NoSqlException("TRANSACTION_COMMIT_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void abortTransaction(NoSqlConnection conn, String sessionId) 
+            throws NoSqlException {
+        try {
+            ClientSession session = sessions.get(sessionId);
+            if (session == null) {
+                throw new NoSqlException("INVALID_SESSION", "Session not found: " + sessionId);
+            }
+            
+            session.abortTransaction();
+            session.close();
+            sessions.remove(sessionId);
+            
+        } catch (Exception e) {
+            throw new NoSqlException("TRANSACTION_ABORT_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public DocumentResult textSearch(NoSqlConnection conn, MongoTextSearchRequest request) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoCollection<Document> coll = client.getDatabase(request.database())
+                .getCollection(request.collection());
+            
+            Bson filter = Filters.text(request.searchText());
+            Bson projection = Projections.metaTextScore("score");
+            Bson sort = Sorts.metaTextScore("score");
+            
+            FindIterable<Document> iterable = coll.find(filter)
+                .projection(projection)
+                .sort(sort)
+                .skip(request.skip())
+                .limit(request.limit());
+            
+            List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
+            for (Document doc : iterable) {
+                String id = doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "";
+                documents.add(org.dbear.plugin.api.nosql.model.Document.of(id, doc.toJson()));
+            }
+            
+            long totalCount = coll.countDocuments(filter);
+            boolean hasMore = request.skip() + request.limit() < totalCount;
+            
+            return DocumentResult.of(documents, totalCount, hasMore, null);
+            
+        } catch (Exception e) {
+            throw new NoSqlException("TEXT_SEARCH_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public DocumentResult geoNear(NoSqlConnection conn, MongoGeoNearRequest request) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoCollection<Document> coll = client.getDatabase(request.database())
+                .getCollection(request.collection());
+            
+            Bson filter = Filters.near(
+                request.field(),
+                new com.mongodb.client.model.geojson.Point(
+                    new com.mongodb.client.model.geojson.Position(
+                        request.point().longitude(),
+                        request.point().latitude()
+                    )
+                ),
+                request.maxDistanceMeters(),
+                request.minDistanceMeters()
+            );
+            
+            FindIterable<Document> iterable = coll.find(filter).limit(request.limit());
+            
+            List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
+            for (Document doc : iterable) {
+                String id = doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "";
+                documents.add(org.dbear.plugin.api.nosql.model.Document.of(id, doc.toJson()));
+            }
+            
+            return DocumentResult.of(documents);
+            
+        } catch (Exception e) {
+            throw new NoSqlException("GEO_NEAR_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public DocumentResult geoWithin(NoSqlConnection conn, MongoGeoWithinRequest request) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoCollection<Document> coll = client.getDatabase(request.database())
+                .getCollection(request.collection());
+            
+            List<com.mongodb.client.model.geojson.Position> positions = request.polygon().stream()
+                .map(p -> new com.mongodb.client.model.geojson.Position(p.longitude(), p.latitude()))
+                .collect(Collectors.toList());
+            
+            Bson filter = Filters.geoWithin(
+                request.field(),
+                new com.mongodb.client.model.geojson.Polygon(positions)
+            );
+            
+            FindIterable<Document> iterable = coll.find(filter);
+            
+            List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
+            for (Document doc : iterable) {
+                String id = doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "";
+                documents.add(org.dbear.plugin.api.nosql.model.Document.of(id, doc.toJson()));
+            }
+            
+            return DocumentResult.of(documents);
+            
+        } catch (Exception e) {
+            throw new NoSqlException("GEO_WITHIN_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void createIndex(NoSqlConnection conn, MongoCreateIndexRequest request) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoCollection<Document> coll = client.getDatabase(request.database())
+                .getCollection(request.collection());
+            
+            Bson keys = BsonDocument.parse(request.keys());
+            IndexOptions options = new IndexOptions();
+            
+            if (request.name() != null) {
+                options.name(request.name());
+            }
+            if (request.unique() != null) {
+                options.unique(request.unique());
+            }
+            if (request.sparse() != null) {
+                options.sparse(request.sparse());
+            }
+            if (request.expireAfterSeconds() != null) {
+                options.expireAfter(request.expireAfterSeconds(), java.util.concurrent.TimeUnit.SECONDS);
+            }
+            if (request.partialFilterExpression() != null) {
+                options.partialFilterExpression(BsonDocument.parse(request.partialFilterExpression()));
+            }
+            
+            coll.createIndex(keys, options);
+            
+        } catch (Exception e) {
+            throw new NoSqlException("CREATE_INDEX_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<MongoIndexInfo> listIndexes(NoSqlConnection conn, String database, String collection) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoCollection<Document> coll = client.getDatabase(database).getCollection(collection);
+            
+            List<MongoIndexInfo> indexes = new ArrayList<>();
+            for (Document index : coll.listIndexes()) {
+                String name = index.getString("name");
+                Document keys = (Document) index.get("key");
+                boolean unique = index.getBoolean("unique", false);
+                boolean sparse = index.getBoolean("sparse", false);
+                
+                indexes.add(MongoIndexInfo.of(name, keys.toJson(), unique, sparse));
+            }
+            
+            return indexes;
+            
+        } catch (Exception e) {
+            throw new NoSqlException("LIST_INDEXES_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void dropIndex(NoSqlConnection conn, String database, String collection, String indexName) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoCollection<Document> coll = client.getDatabase(database).getCollection(collection);
+            
+            coll.dropIndex(indexName);
+            
+        } catch (Exception e) {
+            throw new NoSqlException("DROP_INDEX_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void createCollection(NoSqlConnection conn, MongoCreateCollectionRequest request) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoDatabase db = client.getDatabase(request.database());
+            
+            if (request.capped() != null && request.capped()) {
+                com.mongodb.client.model.CreateCollectionOptions options = 
+                    new com.mongodb.client.model.CreateCollectionOptions()
+                        .capped(true);
+                
+                if (request.sizeInBytes() != null) {
+                    options.sizeInBytes(request.sizeInBytes());
+                }
+                if (request.maxDocuments() != null) {
+                    options.maxDocuments(request.maxDocuments());
+                }
+                
+                db.createCollection(request.collection(), options);
+            } else {
+                db.createCollection(request.collection());
+            }
+            
+        } catch (Exception e) {
+            throw new NoSqlException("CREATE_COLLECTION_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void createTimeSeriesCollection(NoSqlConnection conn, MongoCreateTimeSeriesCollectionRequest request) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoDatabase db = client.getDatabase(request.database());
+            
+            com.mongodb.client.model.TimeSeriesOptions tsOptions = 
+                new com.mongodb.client.model.TimeSeriesOptions(request.timeField());
+            
+            if (request.metaField() != null) {
+                tsOptions.metaField(request.metaField());
+            }
+            if (request.granularity() != null) {
+                com.mongodb.client.model.TimeSeriesGranularity granularity = switch (request.granularity()) {
+                    case SECONDS -> com.mongodb.client.model.TimeSeriesGranularity.SECONDS;
+                    case MINUTES -> com.mongodb.client.model.TimeSeriesGranularity.MINUTES;
+                    case HOURS -> com.mongodb.client.model.TimeSeriesGranularity.HOURS;
+                };
+                tsOptions.granularity(granularity);
+            }
+            
+            com.mongodb.client.model.CreateCollectionOptions options = 
+                new com.mongodb.client.model.CreateCollectionOptions()
+                    .timeSeriesOptions(tsOptions);
+            
+            db.createCollection(request.collection(), options);
+            
+        } catch (Exception e) {
+            throw new NoSqlException("CREATE_TIME_SERIES_COLLECTION_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void dropCollection(NoSqlConnection conn, String database, String collection) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoDatabase db = client.getDatabase(database);
+            
+            db.getCollection(collection).drop();
+            
+        } catch (Exception e) {
+            throw new NoSqlException("DROP_COLLECTION_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public Map<String, Object> getCollectionStats(NoSqlConnection conn, String database, String collection) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoDatabase db = client.getDatabase(database);
+            
+            Document stats = db.runCommand(new Document("collStats", collection));
+            
+            Map<String, Object> result = new HashMap<>();
+            result.put("count", stats.getLong("count"));
+            result.put("size", stats.getLong("size"));
+            result.put("storageSize", stats.getLong("storageSize"));
+            result.put("totalIndexSize", stats.getLong("totalIndexSize"));
+            result.put("nindexes", stats.getInteger("nindexes"));
+            
+            return result;
+            
+        } catch (Exception e) {
+            throw new NoSqlException("GET_COLLECTION_STATS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public Map<String, Object> getDatabaseStats(NoSqlConnection conn, String database) 
+            throws NoSqlException {
+        try {
+            MongoClient client = ((MongoDbConnection) conn).getClient();
+            MongoDatabase db = client.getDatabase(database);
+            
+            Document stats = db.runCommand(new Document("dbStats", 1));
+            
+            Map<String, Object> result = new HashMap<>();
+            result.put("collections", stats.getInteger("collections"));
+            result.put("dataSize", stats.getLong("dataSize"));
+            result.put("storageSize", stats.getLong("storageSize"));
+            result.put("indexes", stats.getInteger("indexes"));
+            result.put("indexSize", stats.getLong("indexSize"));
+            
+            return result;
+            
+        } catch (Exception e) {
+            throw new NoSqlException("GET_DATABASE_STATS_FAILED", e.getMessage());
         }
     }
 }

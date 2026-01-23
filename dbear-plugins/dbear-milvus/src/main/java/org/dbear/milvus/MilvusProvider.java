@@ -8,11 +8,15 @@ import io.milvus.v2.service.collection.request.*;
 import io.milvus.v2.service.collection.response.*;
 import io.milvus.v2.service.index.request.CreateIndexReq;
 import io.milvus.v2.service.index.request.DropIndexReq;
+import io.milvus.v2.service.partition.request.*;
+import io.milvus.v2.service.utility.request.*;
+import io.milvus.v2.service.utility.response.*;
 import io.milvus.v2.service.vector.request.*;
 import io.milvus.v2.service.vector.request.data.FloatVec;
 import io.milvus.v2.service.vector.response.*;
 import org.dbear.plugin.api.MavenArtifact;
 import org.dbear.plugin.api.nosql.*;
+import org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider;
 import org.dbear.plugin.api.nosql.model.*;
 import org.pf4j.Extension;
 
@@ -20,7 +24,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Extension
-public class MilvusProvider implements VectorProvider {
+public class MilvusProvider implements MilvusExtendedProvider {
     @Override public String getDriverId() { return "milvus"; }
     @Override public String getDriverName() { return "Milvus"; }
     @Override public int getDefaultPort() { return 19530; }
@@ -284,6 +288,226 @@ public class MilvusProvider implements VectorProvider {
                 .build());
         } catch (Exception e) {
             throw new NoSqlException("DROP_INDEX_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<String> listPartitions(NoSqlConnection conn, String collection) throws NoSqlException {
+        try {
+            return getClient(conn).listPartitions(ListPartitionsReq.builder()
+                .collectionName(collection)
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("LIST_PARTITIONS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void createPartition(NoSqlConnection conn, String collection, String partition) throws NoSqlException {
+        try {
+            getClient(conn).createPartition(CreatePartitionReq.builder()
+                .collectionName(collection)
+                .partitionName(partition)
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("CREATE_PARTITION_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void dropPartition(NoSqlConnection conn, String collection, String partition) throws NoSqlException {
+        try {
+            getClient(conn).dropPartition(DropPartitionReq.builder()
+                .collectionName(collection)
+                .partitionName(partition)
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("DROP_PARTITION_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void loadPartitions(NoSqlConnection conn, String collection, List<String> partitions) throws NoSqlException {
+        try {
+            getClient(conn).loadPartitions(LoadPartitionsReq.builder()
+                .collectionName(collection)
+                .partitionNames(partitions)
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("LOAD_PARTITIONS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void releasePartitions(NoSqlConnection conn, String collection, List<String> partitions) throws NoSqlException {
+        try {
+            getClient(conn).releasePartitions(ReleasePartitionsReq.builder()
+                .collectionName(collection)
+                .partitionNames(partitions)
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("RELEASE_PARTITIONS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void loadCollection(NoSqlConnection conn, String collection) throws NoSqlException {
+        try {
+            getClient(conn).loadCollection(LoadCollectionReq.builder()
+                .collectionName(collection)
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("LOAD_COLLECTION_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void releaseCollection(NoSqlConnection conn, String collection) throws NoSqlException {
+        try {
+            getClient(conn).releaseCollection(ReleaseCollectionReq.builder()
+                .collectionName(collection)
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("RELEASE_COLLECTION_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public boolean isCollectionLoaded(NoSqlConnection conn, String collection) throws NoSqlException {
+        try {
+            GetLoadStateReq req = GetLoadStateReq.builder()
+                .collectionName(collection)
+                .build();
+            return getClient(conn).getLoadState(req);
+        } catch (Exception e) {
+            throw new NoSqlException("GET_LOAD_STATE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void flush(NoSqlConnection conn, List<String> collections) throws NoSqlException {
+        try {
+            for (String collection : collections) {
+                getClient(conn).flush(FlushReq.builder()
+                    .collectionNames(List.of(collection))
+                    .build());
+            }
+        } catch (Exception e) {
+            throw new NoSqlException("FLUSH_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<Map<String, Object>> query(NoSqlConnection conn, String collection, String expr, 
+            List<String> outputFields, int limit) throws NoSqlException {
+        try {
+            QueryReq.QueryReqBuilder builder = QueryReq.builder()
+                .collectionName(collection)
+                .filter(expr)
+                .limit(limit);
+            
+            if (outputFields != null && !outputFields.isEmpty()) {
+                builder.outputFields(outputFields);
+            }
+            
+            QueryResp resp = getClient(conn).query(builder.build());
+            
+            List<Map<String, Object>> results = new ArrayList<>();
+            for (QueryResp.QueryResult result : resp.getQueryResults()) {
+                results.add(result.getEntity());
+            }
+            return results;
+        } catch (Exception e) {
+            throw new NoSqlException("QUERY_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<Map<String, Object>> getByIds(NoSqlConnection conn, String collection, List<String> ids, 
+            List<String> outputFields) throws NoSqlException {
+        try {
+            List<Object> idObjects = new ArrayList<>(ids);
+            GetReq.GetReqBuilder builder = GetReq.builder()
+                .collectionName(collection)
+                .ids(idObjects);
+            
+            if (outputFields != null && !outputFields.isEmpty()) {
+                builder.outputFields(outputFields);
+            }
+            
+            GetResp resp = getClient(conn).get(builder.build());
+            
+            List<Map<String, Object>> results = new ArrayList<>();
+            for (QueryResp.QueryResult result : resp.getGetResults()) {
+                results.add(result.getEntity());
+            }
+            return results;
+        } catch (Exception e) {
+            throw new NoSqlException("GET_BY_IDS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public long getCollectionRowCount(NoSqlConnection conn, String collection) throws NoSqlException {
+        try {
+            GetCollectionStatsResp resp = getClient(conn).getCollectionStats(
+                GetCollectionStatsReq.builder()
+                    .collectionName(collection)
+                    .build());
+            return resp.getNumOfEntities();
+        } catch (Exception e) {
+            throw new NoSqlException("GET_ROW_COUNT_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public Map<String, Object> getCollectionStats(NoSqlConnection conn, String collection) throws NoSqlException {
+        try {
+            GetCollectionStatsResp resp = getClient(conn).getCollectionStats(
+                GetCollectionStatsReq.builder()
+                    .collectionName(collection)
+                    .build());
+            
+            Map<String, Object> stats = new LinkedHashMap<>();
+            stats.put("numOfEntities", resp.getNumOfEntities());
+            return stats;
+        } catch (Exception e) {
+            throw new NoSqlException("GET_STATS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<String> listAliases(NoSqlConnection conn, String collection) throws NoSqlException {
+        try {
+            ListAliasResp resp = getClient(conn).listAliases(ListAliasesReq.builder()
+                .collectionName(collection)
+                .build());
+            return resp.getAlias();
+        } catch (Exception e) {
+            throw new NoSqlException("LIST_ALIASES_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void createAlias(NoSqlConnection conn, String collection, String alias) throws NoSqlException {
+        try {
+            getClient(conn).createAlias(CreateAliasReq.builder()
+                .collectionName(collection)
+                .alias(alias)
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("CREATE_ALIAS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void dropAlias(NoSqlConnection conn, String alias) throws NoSqlException {
+        try {
+            getClient(conn).dropAlias(DropAliasReq.builder()
+                .alias(alias)
+                .build());
+        } catch (Exception e) {
+            throw new NoSqlException("DROP_ALIAS_FAILED", e.getMessage());
         }
     }
 }

@@ -8,6 +8,7 @@ import org.dbear.thrift.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.ByteBuffer;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -1097,6 +1098,566 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         return thrift;
     }
     
+    @Override
+    public org.dbear.thrift.MongoChangeStreamResult mongoWatchChanges(org.dbear.thrift.MongoChangeStreamRequest request) 
+            throws DBearException {
+        throw createException("UNSUPPORTED", "Change streams not yet implemented");
+    }
+    
+    @Override
+    public String mongoGridFsUpload(org.dbear.thrift.MongoGridFsUploadRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.getConnectionId());
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "GridFS only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            org.dbear.plugin.api.nosql.mongodb.model.MongoGridFsUploadRequest uploadRequest = 
+                new org.dbear.plugin.api.nosql.mongodb.model.MongoGridFsUploadRequest(
+                    request.getDatabase(),
+                    request.getFilename(),
+                    request.getData(),
+                    request.isSetMetadata() ? request.getMetadata() : null
+                );
+            
+            return mongoProvider.gridFsUpload(conn, uploadRequest);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public ByteBuffer mongoGridFsDownload(org.dbear.thrift.MongoGridFsDownloadRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.getConnectionId());
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "GridFS only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            org.dbear.plugin.api.nosql.mongodb.model.MongoGridFsDownloadRequest downloadRequest = 
+                org.dbear.plugin.api.nosql.mongodb.model.MongoGridFsDownloadRequest.of(
+                    request.getDatabase(),
+                    request.getFileId()
+                );
+            
+            byte[] data = mongoProvider.gridFsDownload(conn, downloadRequest);
+            return ByteBuffer.wrap(data);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<org.dbear.thrift.MongoGridFsFileInfo> mongoGridFsList(org.dbear.thrift.MongoGridFsListRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.getConnectionId());
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "GridFS only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            org.dbear.plugin.api.nosql.mongodb.model.MongoGridFsListRequest listRequest = 
+                org.dbear.plugin.api.nosql.mongodb.model.MongoGridFsListRequest.of(
+                    request.getDatabase(),
+                    request.getSkip(),
+                    request.getLimit()
+                );
+            
+            List<org.dbear.plugin.api.nosql.mongodb.model.MongoGridFsFileInfo> files = 
+                mongoProvider.gridFsList(conn, listRequest);
+            
+            return files.stream()
+                .map(f -> {
+                    org.dbear.thrift.MongoGridFsFileInfo thrift = new org.dbear.thrift.MongoGridFsFileInfo();
+                    thrift.setId(f.id());
+                    thrift.setFilename(f.filename());
+                    thrift.setLength(f.length());
+                    thrift.setChunkSize(f.chunkSize());
+                    thrift.setUploadDate(f.uploadDate());
+                    if (f.metadata() != null) {
+                        thrift.setMetadata(f.metadata());
+                    }
+                    return thrift;
+                })
+                .collect(Collectors.toList());
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void mongoGridFsDelete(String connectionId, String database, String fileId) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "GridFS only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            mongoProvider.gridFsDelete(conn, database, fileId);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String mongoStartTransaction(org.dbear.thrift.MongoStartTransactionRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.getConnectionId());
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Transactions only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            org.dbear.plugin.api.nosql.mongodb.model.MongoStartTransactionRequest txRequest = 
+                org.dbear.plugin.api.nosql.mongodb.model.MongoStartTransactionRequest.of();
+            
+            return mongoProvider.startTransaction(conn, txRequest);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void mongoCommitTransaction(String connectionId, String sessionId) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Transactions only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            mongoProvider.commitTransaction(conn, sessionId);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void mongoAbortTransaction(String connectionId, String sessionId) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Transactions only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            mongoProvider.abortTransaction(conn, sessionId);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.DocumentResult mongoTextSearch(org.dbear.thrift.MongoTextSearchRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.getConnectionId());
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Text search only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            org.dbear.plugin.api.nosql.mongodb.model.MongoTextSearchRequest searchRequest = 
+                org.dbear.plugin.api.nosql.mongodb.model.MongoTextSearchRequest.of(
+                    request.getDatabase(),
+                    request.getCollection(),
+                    request.getSearchText(),
+                    request.getSkip(),
+                    request.getLimit()
+                );
+            
+            org.dbear.plugin.api.nosql.model.DocumentResult result = mongoProvider.textSearch(conn, searchRequest);
+            return convertDocumentResult(result);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.DocumentResult mongoGeoNear(org.dbear.thrift.MongoGeoNearRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.getConnectionId());
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Geospatial queries only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            org.dbear.plugin.api.nosql.mongodb.model.MongoGeoPoint point = 
+                org.dbear.plugin.api.nosql.mongodb.model.MongoGeoPoint.of(
+                    request.getPoint().getLongitude(),
+                    request.getPoint().getLatitude()
+                );
+            
+            org.dbear.plugin.api.nosql.mongodb.model.MongoGeoNearRequest geoRequest = 
+                org.dbear.plugin.api.nosql.mongodb.model.MongoGeoNearRequest.of(
+                    request.getDatabase(),
+                    request.getCollection(),
+                    request.getField(),
+                    point,
+                    request.getLimit()
+                );
+            
+            org.dbear.plugin.api.nosql.model.DocumentResult result = mongoProvider.geoNear(conn, geoRequest);
+            return convertDocumentResult(result);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.DocumentResult mongoGeoWithin(org.dbear.thrift.MongoGeoWithinRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.getConnectionId());
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Geospatial queries only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            List<org.dbear.plugin.api.nosql.mongodb.model.MongoGeoPoint> polygon = 
+                request.getPolygon().stream()
+                    .map(p -> org.dbear.plugin.api.nosql.mongodb.model.MongoGeoPoint.of(
+                        p.getLongitude(), p.getLatitude()))
+                    .collect(Collectors.toList());
+            
+            org.dbear.plugin.api.nosql.mongodb.model.MongoGeoWithinRequest geoRequest = 
+                org.dbear.plugin.api.nosql.mongodb.model.MongoGeoWithinRequest.of(
+                    request.getDatabase(),
+                    request.getCollection(),
+                    request.getField(),
+                    polygon
+                );
+            
+            org.dbear.plugin.api.nosql.model.DocumentResult result = mongoProvider.geoWithin(conn, geoRequest);
+            return convertDocumentResult(result);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void mongoCreateIndex(org.dbear.thrift.MongoCreateIndexRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.getConnectionId());
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Index management only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            org.dbear.plugin.api.nosql.mongodb.model.MongoCreateIndexRequest indexRequest = 
+                org.dbear.plugin.api.nosql.mongodb.model.MongoCreateIndexRequest.of(
+                    request.getDatabase(),
+                    request.getCollection(),
+                    request.getKeys()
+                );
+            
+            mongoProvider.createIndex(conn, indexRequest);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public List<org.dbear.thrift.MongoIndexInfo> mongoListIndexes(String connectionId, String database, String collection) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Index management only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            List<org.dbear.plugin.api.nosql.mongodb.model.MongoIndexInfo> indexes = 
+                mongoProvider.listIndexes(conn, database, collection);
+            
+            return indexes.stream()
+                .map(idx -> {
+                    org.dbear.thrift.MongoIndexInfo thrift = new org.dbear.thrift.MongoIndexInfo();
+                    thrift.setName(idx.name());
+                    thrift.setKeys(idx.keys());
+                    thrift.setUnique(idx.unique());
+                    thrift.setSparse(idx.sparse());
+                    if (idx.expireAfterSeconds() != null) {
+                        thrift.setExpireAfterSeconds(idx.expireAfterSeconds());
+                    }
+                    if (idx.partialFilterExpression() != null) {
+                        thrift.setPartialFilterExpression(idx.partialFilterExpression());
+                    }
+                    return thrift;
+                })
+                .collect(Collectors.toList());
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void mongoDropIndex(String connectionId, String database, String collection, String indexName) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Index management only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            mongoProvider.dropIndex(conn, database, collection, indexName);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void mongoCreateCollection(org.dbear.thrift.MongoCreateCollectionRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.getConnectionId());
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Collection management only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            org.dbear.plugin.api.nosql.mongodb.model.MongoCreateCollectionRequest collRequest = 
+                org.dbear.plugin.api.nosql.mongodb.model.MongoCreateCollectionRequest.of(
+                    request.getDatabase(),
+                    request.getCollection()
+                );
+            
+            mongoProvider.createCollection(conn, collRequest);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void mongoCreateTimeSeriesCollection(org.dbear.thrift.MongoCreateTimeSeriesCollectionRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.getConnectionId());
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Time series collections only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            org.dbear.plugin.api.nosql.mongodb.model.MongoCreateTimeSeriesCollectionRequest tsRequest = 
+                org.dbear.plugin.api.nosql.mongodb.model.MongoCreateTimeSeriesCollectionRequest.of(
+                    request.getDatabase(),
+                    request.getCollection(),
+                    request.getTimeField()
+                );
+            
+            mongoProvider.createTimeSeriesCollection(conn, tsRequest);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void mongoDropCollection(String connectionId, String database, String collection) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Collection management only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            mongoProvider.dropCollection(conn, database, collection);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String mongoGetCollectionStats(String connectionId, String database, String collection) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Collection stats only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            Map<String, Object> stats = mongoProvider.getCollectionStats(conn, database, collection);
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(stats);
+            
+        } catch (Exception e) {
+            throw createException("GET_STATS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public String mongoGetDatabaseStats(String connectionId, String database) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
+                throw createException("UNSUPPORTED", "Database stats only supported for MongoDB");
+            }
+            
+            org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
+                (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
+            
+            Map<String, Object> stats = mongoProvider.getDatabaseStats(conn, database);
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(stats);
+            
+        } catch (Exception e) {
+            throw createException("GET_STATS_FAILED", e.getMessage());
+        }
+    }
+    
     private DBearException createException(String code, String message) {
         DBearException ex = new DBearException();
         DBearError error = new DBearError();
@@ -1104,5 +1665,1645 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         error.setMessage(message);
         ex.setError(error);
         return ex;
+    }
+    
+    // ==================== Redis Extended Operations ====================
+    
+    private org.dbear.plugin.api.nosql.redis.RedisExtendedProvider getRedisProvider(String connectionId) 
+            throws DBearException {
+        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        if (!(provider instanceof org.dbear.plugin.api.nosql.redis.RedisExtendedProvider)) {
+            throw createException("UNSUPPORTED", "Feature only supported for Redis");
+        }
+        return (org.dbear.plugin.api.nosql.redis.RedisExtendedProvider) provider;
+    }
+    
+    @Override
+    public long redisPublish(String connectionId, String channel, String message) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            return redisProvider.publishCount(conn, channel, message);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String redisXadd(String connectionId, String stream, java.util.Map<String, String> fields) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            return redisProvider.xadd(conn, stream, fields);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<RedisStreamEntry> redisXrange(String connectionId, String stream, 
+            String start, String end, int count) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            java.util.List<org.dbear.plugin.api.nosql.redis.model.RedisStreamEntry> entries = 
+                redisProvider.xrange(conn, stream, start, end, count);
+            
+            return convertStreamEntries(entries);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<RedisStreamEntry> redisXread(RedisStreamReadRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(request.connectionId);
+            java.util.List<org.dbear.plugin.api.nosql.redis.model.RedisStreamEntry> entries = 
+                redisProvider.xread(conn, request.count, request.blockMs, request.streams);
+            
+            return convertStreamEntries(entries);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void redisXgroupCreate(String connectionId, String stream, String group, 
+            String id, boolean mkstream) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            redisProvider.xgroupCreate(conn, stream, group, id, mkstream);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<RedisStreamEntry> redisXreadGroup(RedisStreamGroupReadRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(request.connectionId);
+            java.util.List<org.dbear.plugin.api.nosql.redis.model.RedisStreamEntry> entries = 
+                redisProvider.xreadGroup(conn, request.group, request.consumer, 
+                    request.count, request.blockMs, request.streams);
+            
+            return convertStreamEntries(entries);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public long redisXack(String connectionId, String stream, String group, 
+            java.util.List<String> ids) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            return redisProvider.xack(conn, stream, group, ids.toArray(new String[0]));
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public long redisXlen(String connectionId, String stream) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            return redisProvider.xlen(conn, stream);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String redisEval(RedisEvalRequest request) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(request.connectionId);
+            Object result = redisProvider.eval(conn, request.script, request.keys, request.arguments);
+            return result != null ? result.toString() : null;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String redisScriptLoad(String connectionId, String script) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            return redisProvider.scriptLoad(conn, script);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String redisEvalsha(String connectionId, String sha, java.util.List<String> keys, 
+            java.util.List<String> arguments) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            Object result = redisProvider.evalsha(conn, sha, keys, arguments);
+            return result != null ? result.toString() : null;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<RedisScoredValue> redisZrangeWithScores(String connectionId, String key, 
+            long start, long stop) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            java.util.List<org.dbear.plugin.api.nosql.redis.model.RedisScoredValue> values = 
+                redisProvider.zrangeWithScores(conn, key, start, stop);
+            
+            return convertScoredValues(values);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<RedisScoredValue> redisZrangeByScore(String connectionId, String key, 
+            double min, double max, int offset, int count) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            java.util.List<org.dbear.plugin.api.nosql.redis.model.RedisScoredValue> values = 
+                redisProvider.zrangeByScore(conn, key, min, max, offset, count);
+            
+            return convertScoredValues(values);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public long redisPfadd(String connectionId, String key, java.util.List<String> elements) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            return redisProvider.pfadd(conn, key, elements.toArray(new String[0]));
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public long redisPfcount(String connectionId, java.util.List<String> keys) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            return redisProvider.pfcount(conn, keys.toArray(new String[0]));
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public long redisGeoadd(String connectionId, String key, double longitude, 
+            double latitude, String member) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            return redisProvider.geoadd(conn, key, longitude, latitude, member);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<RedisGeoResult> redisGeosearch(RedisGeoSearchRequest request) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(request.connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(request.connectionId);
+            java.util.List<org.dbear.plugin.api.nosql.redis.model.RedisGeoResult> results = 
+                redisProvider.geosearch(conn, request.key, request.longitude, request.latitude, 
+                    request.radius, request.unit, request.count);
+            
+            return convertGeoResults(results);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String redisInfo(String connectionId, String section) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            java.util.Map<String, String> info;
+            if (section != null && !section.isEmpty()) {
+                info = redisProvider.info(conn, section);
+            } else {
+                info = redisProvider.info(conn);
+            }
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(info);
+            
+        } catch (Exception e) {
+            throw createException("INFO_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public long redisDbsize(String connectionId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.redis.RedisExtendedProvider redisProvider = getRedisProvider(connectionId);
+            return redisProvider.dbsize(conn);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    // ==================== Redis Type Conversion Helpers ====================
+    
+    private java.util.List<RedisStreamEntry> convertStreamEntries(
+            java.util.List<org.dbear.plugin.api.nosql.redis.model.RedisStreamEntry> entries) {
+        if (entries == null) {
+            return new java.util.ArrayList<>();
+        }
+        java.util.List<RedisStreamEntry> result = new java.util.ArrayList<>();
+        for (org.dbear.plugin.api.nosql.redis.model.RedisStreamEntry entry : entries) {
+            RedisStreamEntry thriftEntry = new RedisStreamEntry();
+            thriftEntry.setStream(entry.stream());
+            thriftEntry.setId(entry.id());
+            thriftEntry.setFields(entry.fields());
+            result.add(thriftEntry);
+        }
+        return result;
+    }
+    
+    private java.util.List<RedisScoredValue> convertScoredValues(
+            java.util.List<org.dbear.plugin.api.nosql.redis.model.RedisScoredValue> values) {
+        if (values == null) {
+            return new java.util.ArrayList<>();
+        }
+        java.util.List<RedisScoredValue> result = new java.util.ArrayList<>();
+        for (org.dbear.plugin.api.nosql.redis.model.RedisScoredValue value : values) {
+            RedisScoredValue thriftValue = new RedisScoredValue();
+            thriftValue.setMember(value.member());
+            thriftValue.setScore(value.score());
+            result.add(thriftValue);
+        }
+        return result;
+    }
+    
+    private java.util.List<RedisGeoResult> convertGeoResults(
+            java.util.List<org.dbear.plugin.api.nosql.redis.model.RedisGeoResult> results) {
+        if (results == null) {
+            return new java.util.ArrayList<>();
+        }
+        java.util.List<RedisGeoResult> thriftResults = new java.util.ArrayList<>();
+        for (org.dbear.plugin.api.nosql.redis.model.RedisGeoResult geoResult : results) {
+            RedisGeoResult thriftResult = new RedisGeoResult();
+            thriftResult.setMember(geoResult.member());
+            thriftResult.setDistance(geoResult.distance());
+            if (geoResult.longitude() != null) {
+                thriftResult.setLongitude(geoResult.longitude());
+            }
+            if (geoResult.latitude() != null) {
+                thriftResult.setLatitude(geoResult.latitude());
+            }
+            thriftResult.setGeohash(geoResult.geohash());
+            thriftResults.add(thriftResult);
+        }
+        return thriftResults;
+    }
+    
+    // ==================== Neo4j Extended Operations ====================
+    
+    private org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider getNeo4jProvider(String connectionId) 
+            throws DBearException {
+        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        if (!(provider instanceof org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider)) {
+            throw createException("UNSUPPORTED", "Feature only supported for Neo4j");
+        }
+        return (org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider) provider;
+    }
+    
+    @Override
+    public String neo4jBeginTransaction(String connectionId, String database, String accessMode) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            return neo4jProvider.beginTransaction(conn, database, accessMode);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.GraphResult neo4jExecuteInTransaction(String connectionId, String txId, String query, 
+            String parameters) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            java.util.Map<String, Object> params = null;
+            if (parameters != null && !parameters.isEmpty()) {
+                params = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readValue(parameters, new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+            }
+            
+            org.dbear.plugin.api.nosql.model.GraphResult result = neo4jProvider.executeInTransaction(conn, txId, query, params);
+            return convertGraphResult(result);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("TX_QUERY_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void neo4jCommitTransaction(String connectionId, String txId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            neo4jProvider.commitTransaction(conn, txId);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void neo4jRollbackTransaction(String connectionId, String txId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            neo4jProvider.rollbackTransaction(conn, txId);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public Neo4jBatchResult neo4jExecuteBatch(String connectionId, java.util.List<Neo4jBatchQuery> queries) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            
+            java.util.List<String> queryStrings = new java.util.ArrayList<>();
+            java.util.List<java.util.Map<String, Object>> paramsList = new java.util.ArrayList<>();
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            
+            for (Neo4jBatchQuery bq : queries) {
+                queryStrings.add(bq.getQuery());
+                if (bq.getParameters() != null && !bq.getParameters().isEmpty()) {
+                    paramsList.add(mapper.readValue(bq.getParameters(), 
+                        new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {}));
+                } else {
+                    paramsList.add(java.util.Map.of());
+                }
+            }
+            
+            java.util.List<org.dbear.plugin.api.nosql.model.GraphResult> results = 
+                neo4jProvider.executeBatch(conn, queryStrings, paramsList);
+            
+            Neo4jBatchResult batchResult = new Neo4jBatchResult();
+            java.util.List<String> jsonResults = new java.util.ArrayList<>();
+            for (org.dbear.plugin.api.nosql.model.GraphResult r : results) {
+                jsonResults.add(mapper.writeValueAsString(r.records()));
+            }
+            batchResult.setResults(jsonResults);
+            batchResult.setSuccessCount(results.size());
+            batchResult.setFailureCount(0);
+            
+            return batchResult;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("BATCH_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<String> neo4jListDatabases(String connectionId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            return neo4jProvider.listDatabases(conn);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void neo4jCreateDatabase(String connectionId, String database) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            neo4jProvider.createDatabase(conn, database);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void neo4jDropDatabase(String connectionId, String database) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            neo4jProvider.dropDatabase(conn, database);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<Neo4jIndexInfo> neo4jListIndexes(String connectionId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            java.util.List<java.util.Map<String, Object>> indexes = neo4jProvider.listIndexes(conn);
+            
+            java.util.List<Neo4jIndexInfo> result = new java.util.ArrayList<>();
+            for (java.util.Map<String, Object> idx : indexes) {
+                Neo4jIndexInfo info = new Neo4jIndexInfo();
+                info.setName(String.valueOf(idx.getOrDefault("name", "")));
+                info.setState(String.valueOf(idx.getOrDefault("state", "")));
+                info.setType(String.valueOf(idx.getOrDefault("type", "")));
+                info.setEntityType(String.valueOf(idx.getOrDefault("entityType", "")));
+                info.setLabelsOrTypes(toStringList(idx.get("labelsOrTypes")));
+                info.setProperties(toStringList(idx.get("properties")));
+                if (idx.containsKey("indexProvider")) {
+                    info.setIndexProvider(String.valueOf(idx.get("indexProvider")));
+                }
+                result.add(info);
+            }
+            return result;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void neo4jCreateIndex(String connectionId, String name, String label, 
+            java.util.List<String> properties, String indexType) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            neo4jProvider.createIndex(conn, name, label, properties, indexType);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void neo4jDropIndex(String connectionId, String name) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            neo4jProvider.dropIndex(conn, name);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<Neo4jConstraintInfo> neo4jListConstraints(String connectionId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            java.util.List<java.util.Map<String, Object>> constraints = neo4jProvider.listConstraints(conn);
+            
+            java.util.List<Neo4jConstraintInfo> result = new java.util.ArrayList<>();
+            for (java.util.Map<String, Object> c : constraints) {
+                Neo4jConstraintInfo info = new Neo4jConstraintInfo();
+                info.setName(String.valueOf(c.getOrDefault("name", "")));
+                info.setType(String.valueOf(c.getOrDefault("type", "")));
+                info.setEntityType(String.valueOf(c.getOrDefault("entityType", "")));
+                info.setLabelsOrTypes(toStringList(c.get("labelsOrTypes")));
+                info.setProperties(toStringList(c.get("properties")));
+                result.add(info);
+            }
+            return result;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void neo4jCreateConstraint(String connectionId, String name, String label, 
+            java.util.List<String> properties, String constraintType) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            neo4jProvider.createConstraint(conn, name, label, properties, constraintType);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void neo4jDropConstraint(String connectionId, String name) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            neo4jProvider.dropConstraint(conn, name);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public Neo4jServerInfo neo4jGetServerInfo(String connectionId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            java.util.Map<String, Object> info = neo4jProvider.getServerInfo(conn);
+            
+            Neo4jServerInfo serverInfo = new Neo4jServerInfo();
+            serverInfo.setName(String.valueOf(info.getOrDefault("name", "Neo4j")));
+            serverInfo.setVersions(toStringList(info.get("versions")));
+            serverInfo.setEdition(String.valueOf(info.getOrDefault("edition", "")));
+            if (info.containsKey("config")) {
+                serverInfo.setConfig(new com.fasterxml.jackson.databind.ObjectMapper()
+                    .writeValueAsString(info.get("config")));
+            }
+            
+            return serverInfo;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("SERVER_INFO_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public Neo4jQueryPlan neo4jExplainQuery(String connectionId, String query, String parameters) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            java.util.Map<String, Object> params = null;
+            if (parameters != null && !parameters.isEmpty()) {
+                params = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readValue(parameters, new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+            }
+            
+            org.dbear.plugin.api.nosql.model.GraphResult result = neo4jProvider.explainQuery(conn, query, params);
+            return convertToQueryPlan(result);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("EXPLAIN_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public Neo4jQueryPlan neo4jProfileQuery(String connectionId, String query, String parameters) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider neo4jProvider = getNeo4jProvider(connectionId);
+            java.util.Map<String, Object> params = null;
+            if (parameters != null && !parameters.isEmpty()) {
+                params = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readValue(parameters, new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+            }
+            
+            org.dbear.plugin.api.nosql.model.GraphResult result = neo4jProvider.profileQuery(conn, query, params);
+            return convertToQueryPlan(result);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("PROFILE_FAILED", e.getMessage());
+        }
+    }
+    
+    // ==================== Neo4j Type Conversion Helpers ====================
+    
+    @SuppressWarnings("unchecked")
+    private java.util.List<String> toStringList(Object obj) {
+        if (obj == null) {
+            return new java.util.ArrayList<>();
+        }
+        if (obj instanceof java.util.List) {
+            java.util.List<String> result = new java.util.ArrayList<>();
+            for (Object item : (java.util.List<?>) obj) {
+                result.add(String.valueOf(item));
+            }
+            return result;
+        }
+        return java.util.List.of(String.valueOf(obj));
+    }
+    
+    private Neo4jQueryPlan convertToQueryPlan(org.dbear.plugin.api.nosql.model.GraphResult result) 
+            throws Exception {
+        if (result.records().isEmpty()) {
+            Neo4jQueryPlan plan = new Neo4jQueryPlan();
+            plan.setOperatorType("Unknown");
+            plan.setArguments("{}");
+            plan.setIdentifiers(new java.util.ArrayList<>());
+            return plan;
+        }
+        
+        java.util.Map<String, Object> planData = result.records().get(result.records().size() - 1);
+        return convertPlanMap(planData);
+    }
+    
+    @SuppressWarnings("unchecked")
+    private Neo4jQueryPlan convertPlanMap(java.util.Map<String, Object> planData) throws Exception {
+        Neo4jQueryPlan plan = new Neo4jQueryPlan();
+        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        
+        Object planObj = planData.get("plan");
+        if (planObj == null) {
+            planObj = planData.get("profile");
+        }
+        
+        if (planObj instanceof java.util.Map) {
+            java.util.Map<String, Object> p = (java.util.Map<String, Object>) planObj;
+            plan.setOperatorType(String.valueOf(p.getOrDefault("operatorType", "")));
+            plan.setArguments(mapper.writeValueAsString(p.getOrDefault("arguments", java.util.Map.of())));
+            plan.setIdentifiers(toStringList(p.get("identifiers")));
+            
+            if (p.containsKey("children")) {
+                java.util.List<Neo4jQueryPlan> children = new java.util.ArrayList<>();
+                for (Object child : (java.util.List<?>) p.get("children")) {
+                    if (child instanceof java.util.Map) {
+                        java.util.Map<String, Object> childMap = new java.util.HashMap<>();
+                        childMap.put("plan", child);
+                        children.add(convertPlanMap(childMap));
+                    }
+                }
+                plan.setChildren(children);
+            }
+        } else {
+            plan.setOperatorType("Unknown");
+            plan.setArguments(mapper.writeValueAsString(planData));
+            plan.setIdentifiers(new java.util.ArrayList<>());
+        }
+        
+        if (planData.containsKey("dbHits")) {
+            plan.setDbHits(((Number) planData.get("dbHits")).longValue());
+        }
+        if (planData.containsKey("rows")) {
+            plan.setRows(((Number) planData.get("rows")).longValue());
+        }
+        
+        return plan;
+    }
+    
+    // ==================== Milvus Extended Operations ====================
+    
+    private org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider getMilvusProvider(String connectionId) 
+            throws DBearException {
+        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        if (!(provider instanceof org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider)) {
+            throw createException("UNSUPPORTED", "Feature only supported for Milvus");
+        }
+        return (org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider) provider;
+    }
+    
+    @Override
+    public java.util.List<String> milvusListPartitions(String connectionId, String collection) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            return milvusProvider.listPartitions(conn, collection);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void milvusCreatePartition(String connectionId, String collection, String partition) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            milvusProvider.createPartition(conn, collection, partition);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void milvusDropPartition(String connectionId, String collection, String partition) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            milvusProvider.dropPartition(conn, collection, partition);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void milvusLoadPartitions(String connectionId, String collection, java.util.List<String> partitions) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            milvusProvider.loadPartitions(conn, collection, partitions);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void milvusReleasePartitions(String connectionId, String collection, java.util.List<String> partitions) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            milvusProvider.releasePartitions(conn, collection, partitions);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void milvusLoadCollection(String connectionId, String collection) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            milvusProvider.loadCollection(conn, collection);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void milvusReleaseCollection(String connectionId, String collection) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            milvusProvider.releaseCollection(conn, collection);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public boolean milvusIsCollectionLoaded(String connectionId, String collection) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            return milvusProvider.isCollectionLoaded(conn, collection);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void milvusFlush(String connectionId, java.util.List<String> collections) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            milvusProvider.flush(conn, collections);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String milvusQuery(String connectionId, String collection, String expr, 
+            java.util.List<String> outputFields, int limit) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            java.util.List<java.util.Map<String, Object>> results = 
+                milvusProvider.query(conn, collection, expr, outputFields, limit);
+            
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(results);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("QUERY_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public String milvusGetByIds(String connectionId, String collection, java.util.List<String> ids, 
+            java.util.List<String> outputFields) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            java.util.List<java.util.Map<String, Object>> results = 
+                milvusProvider.getByIds(conn, collection, ids, outputFields);
+            
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(results);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("GET_BY_IDS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public long milvusGetRowCount(String connectionId, String collection) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            return milvusProvider.getCollectionRowCount(conn, collection);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public MilvusCollectionStats milvusGetCollectionStats(String connectionId, String collection) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            java.util.Map<String, Object> stats = milvusProvider.getCollectionStats(conn, collection);
+            
+            MilvusCollectionStats result = new MilvusCollectionStats();
+            result.setNumOfEntities(((Number) stats.getOrDefault("numOfEntities", 0L)).longValue());
+            
+            java.util.Map<String, Object> additional = new java.util.HashMap<>(stats);
+            additional.remove("numOfEntities");
+            if (!additional.isEmpty()) {
+                result.setAdditionalStats(new com.fasterxml.jackson.databind.ObjectMapper()
+                    .writeValueAsString(additional));
+            }
+            
+            return result;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("GET_STATS_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<String> milvusListAliases(String connectionId, String collection) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            return milvusProvider.listAliases(conn, collection);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void milvusCreateAlias(String connectionId, String collection, String alias) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            milvusProvider.createAlias(conn, collection, alias);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void milvusDropAlias(String connectionId, String alias) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider milvusProvider = getMilvusProvider(connectionId);
+            milvusProvider.dropAlias(conn, alias);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    // ==================== Qdrant Extended Operations ====================
+    
+    private org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider getQdrantProvider(String connectionId) 
+            throws DBearException {
+        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        if (!(provider instanceof org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider)) {
+            throw createException("UNSUPPORTED", "Feature only supported for Qdrant");
+        }
+        return (org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider) provider;
+    }
+    
+    @Override
+    public void qdrantCreatePayloadIndex(String connectionId, String collection, String field, 
+            String fieldType) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider qdrantProvider = getQdrantProvider(connectionId);
+            qdrantProvider.createPayloadIndex(conn, collection, field, fieldType);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void qdrantDeletePayloadIndex(String connectionId, String collection, String field) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider qdrantProvider = getQdrantProvider(connectionId);
+            qdrantProvider.deletePayloadIndex(conn, collection, field);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public QdrantScrollResult qdrantScroll(String connectionId, String collection, String cursor, 
+            int limit, boolean withPayload, boolean withVectors) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider qdrantProvider = getQdrantProvider(connectionId);
+            org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider.ScrollResult result = 
+                qdrantProvider.scroll(conn, collection, cursor, limit, withPayload, withVectors);
+            
+            QdrantScrollResult thriftResult = new QdrantScrollResult();
+            thriftResult.setPoints(new com.fasterxml.jackson.databind.ObjectMapper()
+                .writeValueAsString(result.points()));
+            thriftResult.setNextCursor(result.nextCursor());
+            
+            return thriftResult;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("SCROLL_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.VectorSearchResult qdrantRecommend(String connectionId, String collection, 
+            java.util.List<String> positiveIds, java.util.List<String> negativeIds, int limit) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider qdrantProvider = getQdrantProvider(connectionId);
+            org.dbear.plugin.api.nosql.model.VectorSearchResult result = 
+                qdrantProvider.recommend(conn, collection, positiveIds, negativeIds, limit);
+            
+            return convertVectorSearchResult(result);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String qdrantCreateSnapshot(String connectionId, String collection) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider qdrantProvider = getQdrantProvider(connectionId);
+            return qdrantProvider.createSnapshot(conn, collection);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<QdrantSnapshotInfo> qdrantListSnapshots(String connectionId, String collection) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider qdrantProvider = getQdrantProvider(connectionId);
+            java.util.List<org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider.SnapshotInfo> snapshots = 
+                qdrantProvider.listSnapshots(conn, collection);
+            
+            java.util.List<QdrantSnapshotInfo> result = new java.util.ArrayList<>();
+            for (var s : snapshots) {
+                QdrantSnapshotInfo info = new QdrantSnapshotInfo();
+                info.setName(s.name());
+                info.setCreatedAt(s.createdAt());
+                info.setSize(s.size());
+                result.add(info);
+            }
+            return result;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void qdrantDeleteSnapshot(String connectionId, String collection, String snapshotName) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider qdrantProvider = getQdrantProvider(connectionId);
+            qdrantProvider.deleteSnapshot(conn, collection, snapshotName);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public long qdrantCountPoints(String connectionId, String collection, String filter) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider qdrantProvider = getQdrantProvider(connectionId);
+            return qdrantProvider.countPoints(conn, collection, filter);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String qdrantGetPoints(String connectionId, String collection, java.util.List<String> ids, 
+            boolean withPayload, boolean withVectors) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider qdrantProvider = getQdrantProvider(connectionId);
+            java.util.List<java.util.Map<String, Object>> points = 
+                qdrantProvider.getPoints(conn, collection, ids, withPayload, withVectors);
+            
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(points);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("GET_POINTS_FAILED", e.getMessage());
+        }
+    }
+    
+    private org.dbear.plugin.api.nosql.cassandra.CassandraExtendedProvider getCassandraProvider(String connectionId) 
+            throws DBearException {
+        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        if (!(provider instanceof org.dbear.plugin.api.nosql.cassandra.CassandraExtendedProvider)) {
+            throw createException("UNSUPPORTED", "Feature only supported for Cassandra");
+        }
+        return (org.dbear.plugin.api.nosql.cassandra.CassandraExtendedProvider) provider;
+    }
+    
+    @Override
+    public void cassandraExecuteBatch(String connectionId, java.util.List<String> statements, String batchType) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            getCassandraProvider(connectionId).executeBatch(conn, statements, batchType);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public void cassandraInsertWithTtl(String connectionId, String keyspace, String table, 
+            String values, int ttlSeconds) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.Map<String, Object> valuesMap = objectMapper.readValue(values, 
+                new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+            getCassandraProvider(connectionId).insertWithTtl(conn, keyspace, table, valuesMap, ttlSeconds);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("INSERT_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public void cassandraUpdateWithTtl(String connectionId, String keyspace, String table, 
+            String values, String whereClause, int ttlSeconds) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.Map<String, Object> valuesMap = objectMapper.readValue(values, 
+                new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+            getCassandraProvider(connectionId).updateWithTtl(conn, keyspace, table, valuesMap, whereClause, ttlSeconds);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("UPDATE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public boolean cassandraInsertIfNotExists(String connectionId, String keyspace, String table, 
+            String values) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.Map<String, Object> valuesMap = objectMapper.readValue(values, 
+                new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+            return getCassandraProvider(connectionId).insertIfNotExists(conn, keyspace, table, valuesMap);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("INSERT_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public boolean cassandraUpdateIf(String connectionId, String keyspace, String table, 
+            String values, String whereClause, String condition) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.Map<String, Object> valuesMap = objectMapper.readValue(values, 
+                new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+            return getCassandraProvider(connectionId).updateIf(conn, keyspace, table, valuesMap, whereClause, condition);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("UPDATE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public boolean cassandraDeleteIf(String connectionId, String keyspace, String table, 
+            String whereClause, String condition) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            return getCassandraProvider(connectionId).deleteIf(conn, keyspace, table, whereClause, condition);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String cassandraPrepareStatement(String connectionId, String cql) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            return getCassandraProvider(connectionId).prepareStatement(conn, cql);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
+    }
+    
+    @Override
+    public String cassandraExecutePrepared(String connectionId, String preparedId, String values) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.List<Object> valuesList = objectMapper.readValue(values, 
+                new com.fasterxml.jackson.core.type.TypeReference<java.util.List<Object>>() {});
+            java.util.List<java.util.Map<String, Object>> result = 
+                getCassandraProvider(connectionId).executePrepared(conn, preparedId, valuesList);
+            
+            return objectMapper.writeValueAsString(result);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("EXECUTE_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.CassandraPagedResult cassandraExecuteQueryPaged(String connectionId, 
+            String cql, int pageSize, String pagingState) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            var result = getCassandraProvider(connectionId).executeQueryPaged(conn, cql, pageSize, pagingState);
+            
+            org.dbear.thrift.CassandraPagedResult thriftResult = new org.dbear.thrift.CassandraPagedResult();
+            thriftResult.setRows(objectMapper.writeValueAsString(result.rows()));
+            thriftResult.setNextPagingState(result.nextPagingState());
+            thriftResult.setHasMore(result.hasMore());
+            
+            return thriftResult;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("QUERY_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public org.dbear.thrift.CassandraTraceResult cassandraExecuteWithTracing(String connectionId, String cql) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.List<java.util.Map<String, Object>> result = 
+                getCassandraProvider(connectionId).executeWithTracing(conn, cql);
+            
+            org.dbear.thrift.CassandraTraceResult thriftResult = new org.dbear.thrift.CassandraTraceResult();
+            
+            if (!result.isEmpty()) {
+                java.util.Map<String, Object> combined = result.get(0);
+                thriftResult.setResults(objectMapper.writeValueAsString(combined.get("results")));
+                thriftResult.setTraceEvents(objectMapper.writeValueAsString(combined.get("trace")));
+                if (combined.get("duration") != null) {
+                    thriftResult.setDurationMicros(((Number) combined.get("duration")).longValue());
+                }
+                if (combined.get("coordinator") != null) {
+                    thriftResult.setCoordinator((String) combined.get("coordinator"));
+                }
+            } else {
+                thriftResult.setResults("[]");
+                thriftResult.setTraceEvents("[]");
+            }
+            
+            return thriftResult;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("QUERY_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public String cassandraGetClusterInfo(String connectionId) throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.Map<String, Object> info = getCassandraProvider(connectionId).getClusterInfo(conn);
+            return objectMapper.writeValueAsString(info);
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("QUERY_FAILED", e.getMessage());
+        }
+    }
+    
+    @Override
+    public java.util.List<org.dbear.thrift.CassandraNodeInfo> cassandraListNodes(String connectionId) 
+            throws DBearException {
+        try {
+            NoSqlConnection conn = connections.get(connectionId);
+            if (conn == null) {
+                throw createException("INVALID_CONNECTION", "Connection not found");
+            }
+            
+            java.util.List<java.util.Map<String, Object>> nodes = 
+                getCassandraProvider(connectionId).listNodes(conn);
+            
+            java.util.List<org.dbear.thrift.CassandraNodeInfo> result = new java.util.ArrayList<>();
+            for (java.util.Map<String, Object> node : nodes) {
+                org.dbear.thrift.CassandraNodeInfo nodeInfo = new org.dbear.thrift.CassandraNodeInfo();
+                nodeInfo.setHostId((String) node.get("hostId"));
+                nodeInfo.setAddress((String) node.get("address"));
+                nodeInfo.setDatacenter((String) node.get("datacenter"));
+                nodeInfo.setRack((String) node.get("rack"));
+                nodeInfo.setState((String) node.get("state"));
+                if (node.get("cassandraVersion") != null) {
+                    nodeInfo.setCassandraVersion((String) node.get("cassandraVersion"));
+                }
+                result.add(nodeInfo);
+            }
+            
+            return result;
+            
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        }
     }
 }
