@@ -491,7 +491,8 @@ EDGE-INDEX is used to offset the routing path to avoid overlaps."
          (source-bounds (gethash source-name dbear-erd--ascii-node-char-bounds))
          (target-bounds (gethash target-name dbear-erd--ascii-node-char-bounds))
          (is-selected (eq edge dbear-erd--selected-edge))
-         (idx (or edge-index 0)))
+         (idx (or edge-index 0))
+         (is-self-ref (equal source-name target-name)))
     (when (and source-bounds target-bounds)
       (let* ((sx (nth 0 source-bounds))
              (sy (nth 1 source-bounds))
@@ -501,67 +502,89 @@ EDGE-INDEX is used to offset the routing path to avoid overlaps."
              (ty (nth 1 target-bounds))
              (tw (nth 2 target-bounds))
              (th (nth 3 target-bounds))
-             ;; Calculate connection points with offset based on edge index
-             (conn (dbear-erd--ascii-calc-connection sx sy sw sh tx ty tw th idx))
-             (start-x (nth 0 conn))
-             (start-y (nth 1 conn))
-             (end-x (nth 2 conn))
-             (end-y (nth 3 conn))
              (h-char (if is-selected ?━ ?─))
              (v-char (if is-selected ?┃ ?│))
              (edge-points nil))
-        ;; Draw orthogonal path
-        (cond
-         ;; Horizontal connection (same row roughly)
-         ((< (abs (- start-y end-y)) 2)
-          (dbear-erd--ascii-draw-h-line grid start-x end-x start-y h-char is-selected)
-          (push (cons start-x start-y) edge-points)
-          (push (cons end-x start-y) edge-points))
-         ;; Vertical connection (same column roughly)
-         ((< (abs (- start-x end-x)) 2)
-          (dbear-erd--ascii-draw-v-line grid start-y end-y start-x v-char is-selected)
-          (push (cons start-x start-y) edge-points)
-          (push (cons start-x end-y) edge-points))
-          ;; L-shaped or Z-shaped path - draw with corners
-          (t
-           ;; Use edge index to offset mid-x to avoid overlapping paths
-           (let ((mid-x (+ (truncate (+ start-x end-x) 2) (mod idx 3))))
-            ;; Horizontal from source to mid (not including corner)
-            (dbear-erd--ascii-draw-h-line grid start-x (1- mid-x) start-y h-char is-selected)
-            ;; First corner: turning from horizontal to vertical
-            (let* ((corner1 (if (> end-y start-y) ?┐ ?┘))
-                   (existing1 (dbear-erd--ascii-get-char grid mid-x start-y))
-                   (merged1 (dbear-erd--ascii-merge-corner existing1 corner1 is-selected)))
-              (dbear-erd--ascii-set-char grid mid-x start-y merged1))
-            ;; Vertical segment (excluding corners)
-            (let ((vert-start (if (< start-y end-y) (1+ start-y) (1- start-y)))
-                  (vert-end (if (< start-y end-y) (1- end-y) (1+ end-y))))
-              (when (/= vert-start vert-end)
-                (dbear-erd--ascii-draw-v-line grid vert-start vert-end mid-x v-char is-selected)))
-            ;; Second corner: turning from vertical to horizontal
-            (let* ((corner2 (if (> end-y start-y) ?└ ?┌))
-                   (existing2 (dbear-erd--ascii-get-char grid mid-x end-y))
-                   (merged2 (dbear-erd--ascii-merge-corner existing2 corner2 is-selected)))
-              (dbear-erd--ascii-set-char grid mid-x end-y merged2))
-            ;; Horizontal from mid to target
-            (dbear-erd--ascii-draw-h-line grid (1+ mid-x) end-x end-y h-char is-selected)
-            (push (cons start-x start-y) edge-points)
-            (push (cons mid-x start-y) edge-points)
-            (push (cons mid-x end-y) edge-points)
-            (push (cons end-x end-y) edge-points))))
-        ;; Draw arrow at end - determine direction from the last segment
-        (let* ((prev-x (if (< (abs (- start-y end-y)) 2)
-                           start-x  ; horizontal line
-                         (+ (truncate (+ start-x end-x) 2) (mod idx 3))))  ; mid-x
-               (prev-y (if (< (abs (- start-x end-x)) 2)
-                           start-y  ; vertical line
-                         end-y))    ; same as end-y for Z-path
-               (arrow (cond ((> end-x prev-x) ?▶)
-                           ((< end-x prev-x) ?◀)
-                           ((> end-y prev-y) ?▼)
-                           ((< end-y prev-y) ?▲)
-                           (t ?▶))))  ; default right
-          (dbear-erd--ascii-set-char grid end-x end-y arrow))
+        (if is-self-ref
+            ;; Self-reference: draw loop on right side of box
+            (let* ((loop-x (+ sx sw 2))  ; 2 chars to the right of box
+                   (start-y (+ sy 2))     ; near top
+                   (end-y (+ sy sh -3)))  ; near bottom
+              ;; Horizontal out from box
+              (dbear-erd--ascii-draw-h-line grid (+ sx sw) loop-x start-y h-char is-selected)
+              ;; Corner down
+              (dbear-erd--ascii-set-char grid loop-x start-y ?┐)
+              ;; Vertical down
+              (dbear-erd--ascii-draw-v-line grid (1+ start-y) (1- end-y) loop-x v-char is-selected)
+              ;; Corner left
+              (dbear-erd--ascii-set-char grid loop-x end-y ?┘)
+              ;; Horizontal back with arrow
+              (dbear-erd--ascii-draw-h-line grid (+ sx sw 1) (1- loop-x) end-y h-char is-selected)
+              (dbear-erd--ascii-set-char grid (+ sx sw) end-y ?◀)
+              (push (cons (+ sx sw) start-y) edge-points)
+              (push (cons loop-x start-y) edge-points)
+              (push (cons loop-x end-y) edge-points)
+              (push (cons (+ sx sw) end-y) edge-points))
+          ;; Normal edge
+          (let* ((conn (dbear-erd--ascii-calc-connection sx sy sw sh tx ty tw th idx))
+                 (start-x (nth 0 conn))
+                 (start-y (nth 1 conn))
+                 (end-x (nth 2 conn))
+                 (end-y (nth 3 conn)))
+            ;; Draw orthogonal path
+            (cond
+             ;; Horizontal connection (same row roughly)
+             ((< (abs (- start-y end-y)) 2)
+              (dbear-erd--ascii-draw-h-line grid start-x (1- end-x) start-y h-char is-selected)
+              (push (cons start-x start-y) edge-points)
+              (push (cons end-x start-y) edge-points))
+             ;; Vertical connection (same column roughly)
+             ((< (abs (- start-x end-x)) 2)
+              ;; Draw vertical line from start to just before arrow
+              (dbear-erd--ascii-draw-v-line grid start-y end-y start-x v-char is-selected)
+              (push (cons start-x start-y) edge-points)
+              (push (cons start-x end-y) edge-points))
+             ;; L-shaped or Z-shaped path - draw with corners
+             (t
+              ;; Use edge index to offset mid-x to avoid overlapping paths
+              (let ((mid-x (+ (truncate (+ start-x end-x) 2) (mod idx 3))))
+                ;; Horizontal from source to mid (not including corner)
+                (dbear-erd--ascii-draw-h-line grid start-x (1- mid-x) start-y h-char is-selected)
+                ;; First corner: turning from horizontal to vertical
+                (let* ((corner1 (if (> end-y start-y) ?┐ ?┘))
+                       (existing1 (dbear-erd--ascii-get-char grid mid-x start-y))
+                       (merged1 (dbear-erd--ascii-merge-corner existing1 corner1 is-selected)))
+                  (dbear-erd--ascii-set-char grid mid-x start-y merged1))
+                ;; Vertical segment (excluding corners)
+                (let ((vert-start (if (< start-y end-y) (1+ start-y) (1- start-y)))
+                      (vert-end (if (< start-y end-y) (1- end-y) (1+ end-y))))
+                  (when (/= vert-start vert-end)
+                    (dbear-erd--ascii-draw-v-line grid vert-start vert-end mid-x v-char is-selected)))
+                ;; Second corner: turning from vertical to horizontal
+                (let* ((corner2 (if (> end-y start-y) ?└ ?┌))
+                       (existing2 (dbear-erd--ascii-get-char grid mid-x end-y))
+                       (merged2 (dbear-erd--ascii-merge-corner existing2 corner2 is-selected)))
+                  (dbear-erd--ascii-set-char grid mid-x end-y merged2))
+                ;; Horizontal from mid to target (not including arrow position)
+                (dbear-erd--ascii-draw-h-line grid (1+ mid-x) (1- end-x) end-y h-char is-selected)
+                (push (cons start-x start-y) edge-points)
+                (push (cons mid-x start-y) edge-points)
+                (push (cons mid-x end-y) edge-points)
+                (push (cons end-x end-y) edge-points))))
+            ;; Draw arrow at end - determine direction from the last segment
+            (let* ((mid-x (+ (truncate (+ start-x end-x) 2) (mod idx 3)))
+                   (arrow (cond 
+                           ;; Horizontal line
+                           ((< (abs (- start-y end-y)) 2)
+                            (if (> end-x start-x) ?▶ ?◀))
+                           ;; Vertical line
+                           ((< (abs (- start-x end-x)) 2)
+                            (if (> end-y start-y) ?▼ ?▲))
+                           ;; Z-path: arrow direction based on last horizontal segment
+                           ((> end-x mid-x) ?▶)
+                           ((< end-x mid-x) ?◀)
+                           (t ?▶))))
+              (dbear-erd--ascii-set-char grid end-x end-y arrow))))
         ;; Store edge points for click detection
         (push (cons edge (nreverse edge-points)) dbear-erd--ascii-edge-regions)))))
 
@@ -662,18 +685,21 @@ Returns (start-x start-y end-x end-y)."
             start-y (max (1+ sy) (min (+ sy sh -2) (+ s-cy y-offset)))
             end-x (+ tx tw)    ; End at target right edge (arrow position)
             end-y (max (1+ ty) (min (+ ty th -2) (+ t-cy y-offset)))))
-     ;; Target is below
+     ;; Target is below - vertical connection
      ((> ty (+ sy sh))
-      (setq start-x (max (1+ sx) (min (+ sx sw -2) (+ s-cx y-offset)))
-            start-y (+ sy sh)  ; Start at bottom of source
-            end-x (max (1+ tx) (min (+ tx tw -2) (+ t-cx y-offset)))
-            end-y (- ty 1)))   ; End 1 row before target (arrow position)
-     ;; Target is above
+      ;; For vertical, x should be at box edge, not inside
+      (let ((x-pos (+ sx sw)))  ; Right edge of source box
+        (setq start-x x-pos
+              start-y (+ sy sh)  ; Start at bottom of source
+              end-x x-pos
+              end-y (- ty 1))))  ; End 1 row before target (arrow position)
+     ;; Target is above - vertical connection
      ((< (+ ty th) sy)
-      (setq start-x (max (1+ sx) (min (+ sx sw -2) (+ s-cx y-offset)))
-            start-y (1- sy)    ; Start at top of source
-            end-x (max (1+ tx) (min (+ tx tw -2) (+ t-cx y-offset)))
-            end-y (+ ty th)))  ; End at target bottom (arrow position)
+      (let ((x-pos (+ sx sw)))  ; Right edge of source box
+        (setq start-x x-pos
+              start-y (1- sy)    ; Start at top of source
+              end-x x-pos
+              end-y (+ ty th)))) ; End at target bottom (arrow position)
      ;; Overlapping (self-reference) - loop around
      (t
       ;; For self-reference, go right then down then left
