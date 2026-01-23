@@ -231,23 +231,19 @@ public class PluginManagerFactory {
         return currentPluginPath != null ? currentPluginPath : getDefaultPluginPath();
     }
     
-    /**
-     * Extract plugin ID from filename.
-     * Format: dbear-plugin-{id}-{version}.jar
-     */
     private static String extractPluginIdFromFilename(String fileName) {
         if (!fileName.startsWith("dbear-plugin-") || !fileName.endsWith(".jar")) {
             return null;
         }
         
         String name = fileName.substring("dbear-plugin-".length(), fileName.length() - 4);
-        int lastDash = name.lastIndexOf('-');
-        if (lastDash > 0) {
-            // Check if what follows is a version number
-            String possibleVersion = name.substring(lastDash + 1);
-            if (!possibleVersion.isEmpty() && Character.isDigit(possibleVersion.charAt(0))) {
-                return name.substring(0, lastDash);
-            }
+        
+        java.util.regex.Pattern versionPattern = java.util.regex.Pattern.compile(
+            "-\\d+\\.\\d+.*$"
+        );
+        java.util.regex.Matcher matcher = versionPattern.matcher(name);
+        if (matcher.find()) {
+            return name.substring(0, matcher.start());
         }
         return name;
     }
