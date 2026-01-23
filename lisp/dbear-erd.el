@@ -139,6 +139,7 @@
     
     ;; Mouse
     (define-key map [mouse-1] #'dbear-erd-mouse-click)
+    (define-key map [double-mouse-1] #'dbear-erd-mouse-double-click)
     (define-key map [down-mouse-1] #'dbear-erd-mouse-drag-start)
     (define-key map [drag-mouse-1] #'dbear-erd-mouse-drag)
     (define-key map [mouse-4] #'dbear-erd-zoom-in)  ; scroll up
@@ -364,9 +365,78 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
   "Open selected entity (e.g., show table data)."
   (interactive)
   (if dbear-erd--selected-entity
-      (message "Would open entity: %s (not implemented yet)" 
-               dbear-erd--selected-entity)
+      (dbear-erd-open-entity dbear-erd--selected-entity)
     (message "No entity selected. Use n/p to navigate.")))
+
+(defun dbear-erd-open-entity (entity-name)
+  "Open table data for ENTITY-NAME.
+If a database connection is available, execute SELECT query.
+Otherwise, show entity information."
+  (interactive
+   (list (or dbear-erd--selected-entity
+             (completing-read "Entity: "
+                              (mapcar #'dbear-erd-node-name
+                                      (dbear-erd-graph-nodes dbear-erd--graph))
+                              nil t))))
+  (if dbear-erd--connection-id
+      ;; Connected to database - execute query
+      (let* ((full-name (if dbear-erd--schema-name
+                            (format "%s.%s" dbear-erd--schema-name entity-name)
+                          entity-name))
+             (sql (format "SELECT * FROM %s LIMIT 100" full-name)))
+        (require 'dbear-query)
+        (dbear-query-execute-sql dbear-erd--connection-id sql)
+        (message "Opening %s..." entity-name))
+    ;; Demo mode - show entity info
+    (dbear-erd--show-entity-details entity-name)))
+
+(defun dbear-erd--show-entity-details (entity-name)
+  "Show detailed information about ENTITY-NAME in a popup buffer."
+  (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph entity-name)))
+    (let* ((data (dbear-erd-node-data node))
+           (attrs (plist-get data :attributes))
+           (incoming (dbear-erd-node-incoming node))
+           (outgoing (dbear-erd-node-outgoing node))
+           (buf (get-buffer-create (format "*DBear Entity: %s*" entity-name))))
+      (with-current-buffer buf
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (insert (propertize (format "Entity: %s\n" entity-name)
+                              'face '(:weight bold :height 1.2)))
+          (insert (make-string 40 ?─) "\n\n")
+          ;; Columns
+          (insert (propertize "Columns:\n" 'face '(:weight bold)))
+          (dolist (attr attrs)
+            (let ((name (plist-get attr :name))
+                  (type (plist-get attr :dataType))
+                  (pk (plist-get attr :isPrimaryKey))
+                  (fk (plist-get attr :isForeignKey))
+                  (nullable (plist-get attr :isNullable)))
+              (insert (format "  %s%s %s %s%s\n"
+                              (if pk "🔑 " (if fk "🔗 " "   "))
+                              (propertize name 'face 'font-lock-variable-name-face)
+                              (propertize (or type "") 'face 'font-lock-type-face)
+                              (if nullable "" "NOT NULL")
+                              (if fk " (FK)" "")))))
+          (insert "\n")
+          ;; Relationships
+          (when (or incoming outgoing)
+            (insert (propertize "Relationships:\n" 'face '(:weight bold)))
+            (dolist (edge incoming)
+              (insert (format "  ← %s (incoming)\n"
+                              (dbear-erd-node-name (dbear-erd-edge-source edge)))))
+            (dolist (edge outgoing)
+              (insert (format "  → %s (outgoing)\n"
+                              (dbear-erd-node-name (dbear-erd-edge-target edge))))))
+          (insert "\n")
+          ;; Note for demo mode
+          (insert (propertize "Note: " 'face 'font-lock-comment-face))
+          (insert (propertize "Connect to a database to view actual data.\n"
+                              'face 'font-lock-comment-face))
+          (goto-char (point-min)))
+        (special-mode)
+        (local-set-key "q" #'quit-window))
+      (pop-to-buffer buf))))
 
 (defun dbear-erd-show-entity-info ()
   "Show information about selected entity."
@@ -398,6 +468,17 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
       (setq dbear-erd--selected-entity entity)
       (dbear-erd--render)
       (message "Selected: %s" entity))))
+
+(defun dbear-erd-mouse-double-click (event)
+  "Handle mouse double-click EVENT to open entity data."
+  (interactive "e")
+  (let* ((pos (posn-x-y (event-start event)))
+         (x (+ (car pos) dbear-erd--pan-x))
+         (y (+ (cdr pos) dbear-erd--pan-y)))
+    ;; Find entity at click position and open it
+    (when-let ((entity (dbear-erd--entity-at-position x y)))
+      (setq dbear-erd--selected-entity entity)
+      (dbear-erd-open-entity entity))))
 
 (defun dbear-erd--entity-at-position (x y)
   "Find entity at position X, Y."
@@ -440,17 +521,24 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
          (y (+ (cdr pos) dbear-erd--pan-y))
          (entity (dbear-erd--entity-at-position x y)))
     (if entity
-        (popup-menu
-         `("Entity Actions"
-           [,(format "View %s Data" entity) 
-            (lambda () (interactive) (message "View data: %s" ,entity))]
-           [,(format "Edit %s" entity)
-            (lambda () (interactive) (message "Edit: %s" ,entity))]
-           "---"
-           ["Show Related Tables" 
-            (lambda () (interactive) (dbear-erd--show-related ,entity))]
-           ["Copy Name" 
-            (lambda () (interactive) (kill-new ,entity) (message "Copied: %s" ,entity))]))
+        (progn
+          ;; Select the entity first
+          (setq dbear-erd--selected-entity entity)
+          (dbear-erd--render)
+          (popup-menu
+           `("Entity Actions"
+             [,(format "View %s Data" entity) 
+              (lambda () (interactive) (dbear-erd-open-entity ,entity))]
+             [,(format "Show %s Details" entity)
+              (lambda () (interactive) (dbear-erd--show-entity-details ,entity))]
+             "---"
+             ["Show Related Tables" 
+              (lambda () (interactive) (dbear-erd--show-related ,entity))]
+             ["Center on Entity"
+              (lambda () (interactive) (dbear-erd--center-on-entity ,entity))]
+             "---"
+             ["Copy Name" 
+              (lambda () (interactive) (kill-new ,entity) (message "Copied: %s" ,entity))])))
       (popup-menu
        '("ERD Actions"
          ["Zoom In" dbear-erd-zoom-in]

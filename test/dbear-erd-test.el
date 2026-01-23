@@ -387,5 +387,104 @@
     (should-not (dbear-erd--point-in-node-p 50 50 node))
     (should-not (dbear-erd--point-in-node-p 300 200 node))))
 
+;;; Entity Open Tests
+
+(ert-deftest dbear-erd-test-open-entity-function-exists ()
+  "Test that dbear-erd-open-entity function exists."
+  (should (fboundp 'dbear-erd-open-entity)))
+
+(ert-deftest dbear-erd-test-select-entity-calls-open ()
+  "Test that RET on selected entity triggers open."
+  (let* ((mock (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock :entities))
+         (associations (plist-get mock :associations))
+         (opened-entity nil))
+    (unwind-protect
+        (progn
+          (dbear-erd-show entities associations nil "Test")
+          (with-current-buffer "*DBear ERD*"
+            ;; Select an entity first
+            (dbear-erd-next-entity)
+            (should dbear-erd--selected-entity)
+            ;; Mock the open function to track calls
+            (cl-letf (((symbol-function 'dbear-erd-open-entity)
+                       (lambda (entity) (setq opened-entity entity))))
+              (dbear-erd-select-entity)
+              (should (equal opened-entity dbear-erd--selected-entity)))))
+      (when (get-buffer "*DBear ERD*")
+        (kill-buffer "*DBear ERD*")))))
+
+(ert-deftest dbear-erd-test-open-entity-demo-mode ()
+  "Test open entity in demo mode shows details buffer."
+  (let* ((mock (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock :entities))
+         (associations (plist-get mock :associations)))
+    (unwind-protect
+        (progn
+          (dbear-erd-show entities associations nil "Test")
+          (with-current-buffer "*DBear ERD*"
+            ;; No connection-id means demo mode
+            (should (null dbear-erd--connection-id))
+            ;; Open an entity
+            (dbear-erd-open-entity "users")
+            ;; Should create entity details buffer
+            (should (get-buffer "*DBear Entity: users*"))))
+      (when (get-buffer "*DBear ERD*")
+        (kill-buffer "*DBear ERD*"))
+      (when (get-buffer "*DBear Entity: users*")
+        (kill-buffer "*DBear Entity: users*")))))
+
+(ert-deftest dbear-erd-test-entity-details-buffer-content ()
+  "Test entity details buffer has expected content."
+  (let* ((mock (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock :entities))
+         (associations (plist-get mock :associations)))
+    (unwind-protect
+        (progn
+          (dbear-erd-show entities associations nil "Test")
+          (with-current-buffer "*DBear ERD*"
+            (dbear-erd-open-entity "users")
+            (with-current-buffer "*DBear Entity: users*"
+              ;; Check buffer has entity name
+              (goto-char (point-min))
+              (should (search-forward "users" nil t))
+              ;; Check buffer has columns section
+              (goto-char (point-min))
+              (should (search-forward "Columns:" nil t))
+              ;; Check buffer has some column names
+              (goto-char (point-min))
+              (should (search-forward "id" nil t)))))
+      (when (get-buffer "*DBear ERD*")
+        (kill-buffer "*DBear ERD*"))
+      (when (get-buffer "*DBear Entity: users*")
+        (kill-buffer "*DBear Entity: users*")))))
+
+(ert-deftest dbear-erd-test-entity-details-shows-relationships ()
+  "Test entity details shows relationships."
+  (let* ((mock (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock :entities))
+         (associations (plist-get mock :associations)))
+    (unwind-protect
+        (progn
+          (dbear-erd-show entities associations nil "Test")
+          (with-current-buffer "*DBear ERD*"
+            ;; users has incoming relationships from user_profiles, addresses, etc.
+            (dbear-erd-open-entity "users")
+            (with-current-buffer "*DBear Entity: users*"
+              (goto-char (point-min))
+              (should (search-forward "Relationships:" nil t)))))
+      (when (get-buffer "*DBear ERD*")
+        (kill-buffer "*DBear ERD*"))
+      (when (get-buffer "*DBear Entity: users*")
+        (kill-buffer "*DBear Entity: users*")))))
+
+(ert-deftest dbear-erd-test-double-click-keymap ()
+  "Test double-click is bound in keymap."
+  (should (lookup-key dbear-erd-mode-map [double-mouse-1])))
+
+(ert-deftest dbear-erd-test-mouse-double-click-function-exists ()
+  "Test that dbear-erd-mouse-double-click function exists."
+  (should (fboundp 'dbear-erd-mouse-double-click)))
+
 (provide 'dbear-erd-test)
 ;;; dbear-erd-test.el ends here
