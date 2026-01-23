@@ -107,6 +107,15 @@
 (defvar-local dbear-erd--window-size nil
   "Cached window size for resize detection.")
 
+(defvar-local dbear-erd--dragging-node nil
+  "Node being dragged, or nil if panning.")
+
+(defvar-local dbear-erd--drag-node-offset nil
+  "Offset from node origin to drag start point.")
+
+(defvar-local dbear-erd--last-drag-render nil
+  "Time of last drag render for throttling.")
+
 ;;; Mode Definition
 
 (defvar dbear-erd-mode-map
@@ -155,6 +164,7 @@
     (define-key map [double-mouse-1] #'dbear-erd-mouse-double-click)
     (define-key map [down-mouse-1] #'dbear-erd-mouse-drag-start)
     (define-key map [drag-mouse-1] #'dbear-erd-mouse-drag)
+    (define-key map [up-mouse-1] #'dbear-erd-mouse-drag-end)
     ;; Scroll = Pan (up/down)
     (define-key map [mouse-4] #'dbear-erd-scroll-up)
     (define-key map [mouse-5] #'dbear-erd-scroll-down)
@@ -716,23 +726,102 @@ Otherwise, show entity information."
              (dist (sqrt (+ (expt (- px proj-x) 2) (expt (- py proj-y) 2)))))
         (<= dist tolerance)))))
 
+(defcustom dbear-erd-drag-throttle-ms 50
+  "Minimum milliseconds between drag renders."
+  :type 'number
+  :group 'dbear-erd)
+
 (defun dbear-erd-mouse-drag-start (event)
-  "Start mouse drag for panning at EVENT."
+  "Start mouse drag for panning or node moving at EVENT."
   (interactive "e")
-  (setq dbear-erd--drag-start (posn-x-y (event-start event))
-        dbear-erd--drag-pan-start (cons dbear-erd--pan-x dbear-erd--pan-y)))
+  (let* ((pos (posn-x-y (event-start event)))
+         (x (+ (car pos) dbear-erd--pan-x))
+         (y (+ (cdr pos) dbear-erd--pan-y))
+         (node (dbear-erd--node-at-position x y)))
+    (setq dbear-erd--drag-start pos
+          dbear-erd--drag-pan-start (cons dbear-erd--pan-x dbear-erd--pan-y)
+          dbear-erd--last-drag-render nil)
+    (if node
+        ;; Dragging a node
+        (progn
+          (setq dbear-erd--dragging-node node
+                dbear-erd--drag-node-offset (cons (- x (dbear-erd-node-x node))
+                                                   (- y (dbear-erd-node-y node)))
+                dbear-erd--selected-entity (dbear-erd-node-name node)
+                dbear-erd--selected-edge nil))
+      ;; Panning
+      (setq dbear-erd--dragging-node nil
+            dbear-erd--drag-node-offset nil))))
+
+(defun dbear-erd--node-at-position (x y)
+  "Find node at position X, Y. Returns node struct or nil."
+  (when dbear-erd--graph
+    (cl-loop for node in (dbear-erd-graph-nodes dbear-erd--graph)
+             when (dbear-erd--point-in-node-p x y node)
+             return node)))
 
 (defun dbear-erd-mouse-drag (event)
-  "Handle mouse drag EVENT for panning."
+  "Handle mouse drag EVENT for panning or node moving."
   (interactive "e")
-  (when (and dbear-erd--drag-start dbear-erd--drag-pan-start)
+  (when dbear-erd--drag-start
     (let* ((current (posn-x-y (event-end event)))
-           (dx (- (car dbear-erd--drag-start) (car current)))
-           (dy (- (cdr dbear-erd--drag-start) (cdr current))))
+           (now (float-time)))
+      ;; Throttle rendering
+      (when (or (null dbear-erd--last-drag-render)
+                (> (- now dbear-erd--last-drag-render) 
+                   (/ dbear-erd-drag-throttle-ms 1000.0)))
+        (setq dbear-erd--last-drag-render now)
+        (if dbear-erd--dragging-node
+            ;; Moving a node
+            (dbear-erd--drag-node-update current)
+          ;; Panning
+          (dbear-erd--drag-pan-update current))))))
+
+(defun dbear-erd--drag-pan-update (current)
+  "Update pan position during drag to CURRENT mouse position."
+  (when dbear-erd--drag-pan-start
+    (let ((dx (- (car dbear-erd--drag-start) (car current)))
+          (dy (- (cdr dbear-erd--drag-start) (cdr current))))
       (setq dbear-erd--pan-x (+ (car dbear-erd--drag-pan-start) dx)
             dbear-erd--pan-y (+ (cdr dbear-erd--drag-pan-start) dy))
       ;; Real-time update during drag
       (dbear-erd--render-fast))))
+
+(defun dbear-erd--drag-node-update (current)
+  "Update node position during drag to CURRENT mouse position."
+  (when (and dbear-erd--dragging-node dbear-erd--drag-node-offset)
+    (let* ((x (+ (car current) dbear-erd--pan-x))
+           (y (+ (cdr current) dbear-erd--pan-y))
+           (new-x (- x (car dbear-erd--drag-node-offset)))
+           (new-y (- y (cdr dbear-erd--drag-node-offset))))
+      ;; Update node position
+      (setf (dbear-erd-node-x dbear-erd--dragging-node) new-x)
+      (setf (dbear-erd-node-y dbear-erd--dragging-node) new-y)
+      ;; Recalculate edges connected to this node
+      (dbear-erd--recalculate-node-edges dbear-erd--dragging-node)
+      ;; Render with updated positions
+      (dbear-erd--render-fast))))
+
+(defun dbear-erd--recalculate-node-edges (node)
+  "Recalculate edge paths for edges connected to NODE."
+  (dolist (edge (dbear-erd-node-incoming node))
+    (dbear-erd-layout--route-edge edge))
+  (dolist (edge (dbear-erd-node-outgoing node))
+    (dbear-erd-layout--route-edge edge)))
+
+(defun dbear-erd-mouse-drag-end (event)
+  "Handle mouse drag end EVENT."
+  (interactive "e")
+  (when dbear-erd--dragging-node
+    ;; Final render with full quality
+    (dbear-erd--render)
+    (message "Moved: %s" (dbear-erd-node-name dbear-erd--dragging-node)))
+  ;; Clear drag state
+  (setq dbear-erd--dragging-node nil
+        dbear-erd--drag-node-offset nil
+        dbear-erd--drag-start nil
+        dbear-erd--drag-pan-start nil
+        dbear-erd--last-drag-render nil))
 
 (defun dbear-erd-context-menu (event)
   "Show context menu at EVENT position."

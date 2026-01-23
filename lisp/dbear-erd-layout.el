@@ -465,20 +465,84 @@ Returns alist: ((level . nodes-list) ...)."
 (defun dbear-erd-layout--calculate-edge-points (graph)
   "Calculate bend points for all edges in GRAPH."
   (dolist (edge (dbear-erd-graph-edges graph))
-    (let* ((source (dbear-erd-edge-source edge))
-           (target (dbear-erd-edge-target edge))
-           (sx (+ (dbear-erd-node-x source) (dbear-erd-node-width source)))
-           (sy (+ (dbear-erd-node-y source) (/ (dbear-erd-node-height source) 2)))
-           (tx (dbear-erd-node-x target))
-           (ty (+ (dbear-erd-node-y target) (/ (dbear-erd-node-height target) 2))))
-      
-      ;; Orthogonal routing
-      (let ((mid-x (/ (+ sx tx) 2)))
-        (setf (dbear-erd-edge-points edge)
-              (list (cons sx sy)
-                    (cons mid-x sy)
-                    (cons mid-x ty)
-                    (cons tx ty)))))))
+    (dbear-erd-layout--route-edge edge)))
+
+(defun dbear-erd-layout--route-edge (edge)
+  "Calculate orthogonal route for a single EDGE.
+Updates the edge's points slot based on current source/target positions.
+This function can be called to recalculate edge routing after node movement."
+  (let* ((source (dbear-erd-edge-source edge))
+         (target (dbear-erd-edge-target edge))
+         (source-x (dbear-erd-node-x source))
+         (source-y (dbear-erd-node-y source))
+         (source-w (dbear-erd-node-width source))
+         (source-h (dbear-erd-node-height source))
+         (target-x (dbear-erd-node-x target))
+         (target-y (dbear-erd-node-y target))
+         (target-w (dbear-erd-node-width target))
+         (target-h (dbear-erd-node-height target))
+         ;; Calculate center points
+         (source-cx (+ source-x (/ source-w 2)))
+         (source-cy (+ source-y (/ source-h 2)))
+         (target-cx (+ target-x (/ target-w 2)))
+         (target-cy (+ target-y (/ target-h 2))))
+    ;; Determine which sides to connect based on relative positions
+    (let (sx sy tx ty)
+      (cond
+       ;; Target is to the right of source
+       ((> target-x (+ source-x source-w))
+        (setq sx (+ source-x source-w)
+              sy source-cy
+              tx target-x
+              ty target-cy))
+       ;; Target is to the left of source
+       ((< (+ target-x target-w) source-x)
+        (setq sx source-x
+              sy source-cy
+              tx (+ target-x target-w)
+              ty target-cy))
+       ;; Target is below source (overlapping horizontally)
+       ((> target-y (+ source-y source-h))
+        (setq sx source-cx
+              sy (+ source-y source-h)
+              tx target-cx
+              ty target-y))
+       ;; Target is above source (overlapping horizontally)
+       ((< (+ target-y target-h) source-y)
+        (setq sx source-cx
+              sy source-y
+              tx target-cx
+              ty (+ target-y target-h)))
+       ;; Overlapping or same position - default to right-to-left
+       (t
+        (setq sx (+ source-x source-w)
+              sy source-cy
+              tx target-x
+              ty target-cy)))
+      ;; Create orthogonal path with midpoint bend
+      (let ((mid-x (/ (+ sx tx) 2))
+            (mid-y (/ (+ sy ty) 2)))
+        (if (or (= sx tx) (= sy ty))
+            ;; Straight line (horizontal or vertical)
+            (setf (dbear-erd-edge-points edge)
+                  (list (cons sx sy) (cons tx ty)))
+          ;; Orthogonal routing with bend
+          (if (or (> (abs (- tx sx)) (abs (- ty sy)))
+                  ;; Prefer horizontal-first for left/right connections
+                  (and (or (> target-x (+ source-x source-w))
+                           (< (+ target-x target-w) source-x))))
+              ;; Horizontal first, then vertical
+              (setf (dbear-erd-edge-points edge)
+                    (list (cons sx sy)
+                          (cons mid-x sy)
+                          (cons mid-x ty)
+                          (cons tx ty)))
+            ;; Vertical first, then horizontal
+            (setf (dbear-erd-edge-points edge)
+                  (list (cons sx sy)
+                        (cons sx mid-y)
+                        (cons tx mid-y)
+                        (cons tx ty)))))))))
 
 ;;; Helper Functions
 
