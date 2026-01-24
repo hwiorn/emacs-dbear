@@ -76,6 +76,7 @@ impl ThriftBridgeManager {
         self
     }
 
+    #[allow(dead_code)]
     pub fn socket_path(&self) -> &PathBuf {
         &self.socket_path
     }
@@ -128,6 +129,7 @@ impl ThriftBridgeManager {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub async fn connect(
         &self,
         connection_id: &str,
@@ -407,6 +409,7 @@ impl ThriftBridgeManager {
         }
     }
 
+    #[allow(dead_code)]
     pub async fn shutdown(&self) -> Result<()> {
         let mut bridge_guard = self.bridge.write().await;
         if let Some(bridge) = bridge_guard.take() {

@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use sqlformat::{format, FormatOptions, Indent, QueryParams};
 
 pub struct SqlFormatter;

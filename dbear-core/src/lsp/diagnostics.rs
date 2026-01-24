@@ -1,4 +1,6 @@
+#![allow(dead_code)]
 use sqlparser::ast::{Expr, ObjectName, SelectItem, SetExpr, Statement, TableFactor};
+
 use sqlparser::parser::Parser;
 use tower_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
 

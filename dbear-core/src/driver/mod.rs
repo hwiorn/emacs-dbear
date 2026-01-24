@@ -154,6 +154,7 @@ impl DriverRegistry {
         self.drivers.insert(driver.id.clone(), driver);
     }
 
+    #[allow(dead_code)]
     pub fn get(&self, id: &str) -> Option<&DriverDescriptor> {
         self.drivers.get(id)
     }

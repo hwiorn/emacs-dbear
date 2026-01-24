@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use tower_lsp::lsp_types::{
     CompletionItem, CompletionItemKind, CompletionItemLabelDetails, Documentation,
     InsertTextFormat, MarkupContent, MarkupKind,
@@ -376,7 +378,7 @@ impl CompletionProvider {
             return None;
         }
 
-        let mut end = dot_idx;
+        let end;
         let mut start = dot_idx - 1;
 
         while start > 0 && chars[start].is_whitespace() {

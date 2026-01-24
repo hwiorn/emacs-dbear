@@ -1,4 +1,6 @@
+#![allow(dead_code)]
 use dashmap::DashMap;
+
 use ropey::Rope;
 use tower_lsp::lsp_types::Url;
 

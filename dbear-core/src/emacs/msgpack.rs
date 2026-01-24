@@ -172,6 +172,7 @@ pub enum Response {
 }
 
 struct ConnectionState {
+    #[allow(dead_code)]
     info: ThriftConnectionInfo,
     cursor_id: Option<String>,
 }

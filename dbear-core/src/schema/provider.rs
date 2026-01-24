@@ -1,5 +1,7 @@
+#![allow(dead_code)]
 use std::sync::Arc;
 use std::collections::HashMap;
+
 use anyhow::Result;
 
 use super::cache::SchemaCache;
