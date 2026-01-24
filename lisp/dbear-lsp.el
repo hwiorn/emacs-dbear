@@ -148,23 +148,24 @@ URI is the document URI, TABLES is a list of table info."
 (defun dbear-lsp-sync-schema ()
   "Sync current connection's schema to LSP server."
   (interactive)
-  (unless (or (and (featurep 'eglot) (eglot-current-server))
-              (and (featurep 'lsp-mode) (lsp-workspaces)))
-    (user-error "LSP server not running"))
-  (if-let* ((conn-id (and (boundp 'dbear-query--connection-id)
-                          dbear-query--connection-id))
-            (uri (format "file://%s" (or (buffer-file-name (current-buffer))
-                                          (concat "untitled-" (buffer-name))))))
-      (progn
-        (message "Fetching schema for connection %s..." conn-id)
-        (dbear-lsp--fetch-schema
-         conn-id
-         (lambda (tables)
-           (message "Fetched %d tables, syncing to LSP..." (length tables))
-           (dbear-lsp--send-set-schema uri tables)
-           (setq dbear-lsp--schema-synced t)
-           (message "Schema synced successfully"))))
-    (message "No active connection for this buffer")))
+  (let ((server-running (or (and (featurep 'eglot) (eglot-current-server))
+                            (and (featurep 'lsp-mode) (lsp-workspaces)))))
+    (if (not server-running)
+        (message "LSP server not running")
+      (if-let* ((conn-id (and (boundp 'dbear-query--connection-id)
+                              dbear-query--connection-id))
+                (uri (format "file://%s" (or (buffer-file-name (current-buffer))
+                                              (concat "untitled-" (buffer-name))))))
+          (progn
+            (message "Fetching schema for connection %s..." conn-id)
+            (dbear-lsp--fetch-schema
+             conn-id
+             (lambda (tables)
+               (message "Fetched %d tables, syncing to LSP..." (length tables))
+               (dbear-lsp--send-set-schema uri tables)
+               (setq dbear-lsp--schema-synced t)
+               (message "Schema synced successfully"))))
+        (message "No active connection for this buffer")))))
 
 ;;; Eglot Integration
 

@@ -255,6 +255,26 @@ ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
     (cons (substring bytes size-bytes (+ size-bytes len))
           (substring bytes (+ size-bytes len)))))
 
+(defun dbear-core--proper-list-p (obj)
+  "Return non-nil if OBJ is a proper list."
+  (while (consp obj)
+    (setq obj (cdr obj)))
+  (null obj))
+
+(defun dbear-core--normalize-response (response)
+  "Normalize RESPONSE into a proper alist when possible."
+  (if (and (consp response) (not (dbear-core--proper-list-p response)))
+      (list response)
+    response))
+
+(defun dbear-core--safe-alist-get (key response)
+  "Safely read KEY from RESPONSE." 
+  (condition-case nil
+      (alist-get key response)
+    (wrong-type-argument
+     (when (consp response)
+       (alist-get key (list response))))))
+
 (defun dbear-core--msgpack-decode-key (key)
   "Normalize msgpack map KEY into a symbol." 
   (cond
@@ -503,25 +523,26 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
 RESPONSE can be either:
 - An alist with 'type key (JSON-style)
 - A list/vector where first element is the type (msgpack internally-tagged enum)"
+  (setq response (dbear-core--normalize-response response))
   (let* ((type (cond
-                ((and (listp response) (alist-get 'type response))
-                 (alist-get 'type response))
+                ((and (listp response) (dbear-core--safe-alist-get 'type response))
+                 (dbear-core--safe-alist-get 'type response))
                 ((and (listp response) (stringp (car response)))
                  (car response))
                 ((and (vectorp response) (stringp (aref response 0)))
                  (aref response 0))
                 (t nil)))
          (data (cond
-                ((and (listp response) (alist-get 'data response))
-                 (alist-get 'data response))
+                ((and (listp response) (dbear-core--safe-alist-get 'data response))
+                 (dbear-core--safe-alist-get 'data response))
                 ((and (listp response) (> (length response) 2))
                  (nth 2 response))
                 ((and (vectorp response) (> (length response) 2))
                  (aref response 2))
                 (t nil)))
          (id (cond
-              ((and (listp response) (alist-get 'id response))
-               (alist-get 'id response))
+              ((and (listp response) (dbear-core--safe-alist-get 'id response))
+               (dbear-core--safe-alist-get 'id response))
               ((and (listp response) (stringp (car response)) (> (length response) 1))
                (nth 1 response))
               ((and (vectorp response) (stringp (aref response 0)) (> (length response) 1))
@@ -532,6 +553,15 @@ RESPONSE can be either:
       (setq id dbear-core--last-request-id)
       (setq callbacks (and id (gethash id dbear-core--pending-requests))))
     (cond
+     ((and callbacks (null type)
+           (or (dbear-core--safe-alist-get 'code response)
+               (dbear-core--safe-alist-get 'message response)))
+      (let ((message (or (dbear-core--safe-alist-get 'message response)
+                         (dbear-core--safe-alist-get 'code response)
+                         "Unknown error")))
+        (remhash id dbear-core--pending-requests)
+        (when (cdr callbacks)
+          (funcall (cdr callbacks) message))))
      ((and data (alist-get 'chunk data) callbacks)
       (let* ((chunk (alist-get 'chunk data))
              (chunk-index (alist-get 'index chunk))
