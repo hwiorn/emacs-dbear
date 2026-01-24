@@ -142,10 +142,13 @@ Returns host string or nil for local execution."
          (jdbc-jar (concat dbear-remote-dbear-path "/lib/dbear-jdbc.jar"))
          (plugins-dir (concat dbear-remote-dbear-path "/plugins"))
          (drivers-dir (concat dbear-remote-dbear-path "/drivers"))
+         (workspace-file (dbear-remote--workspace-file))
          (env-vars (list (format "DBEAR_JDBC_JAR=%s" jdbc-jar)
                          (format "DBEAR_DRIVER_PATH=%s" drivers-dir)
                          (format "DBEAR_PLUGIN_PATH=%s" plugins-dir)
                          "RUST_LOG=info")))
+    (when workspace-file
+      (push (format "DBEAR_WORKSPACE_FILE=%s" workspace-file) env-vars))
     ;; Add JAVA_HOME if specified
     (when dbear-remote-java-home
       (push (format "JAVA_HOME=%s" dbear-remote-java-home) env-vars)
@@ -154,6 +157,26 @@ Returns host string or nil for local execution."
     (format "export %s && exec %s"
             (mapconcat #'identity env-vars " ")
             dbear-bin)))
+
+(defun dbear-remote--workspace-file ()
+  "Resolve the remote workspace file path.
+Returns a remote-local path or nil when unavailable."
+  (let* ((explicit (and (boundp 'dbear-workspace-file) dbear-workspace-file))
+         (path (or explicit
+                   (when (and dbear-remote-auto-detect-tramp
+                              (tramp-tramp-file-p default-directory))
+                     (let* ((root (or (locate-dominating-file default-directory ".dbear")
+                                      (locate-dominating-file default-directory "AGENTS.md")
+                                      default-directory))
+                            (candidate (expand-file-name ".dbear" root)))
+                       candidate)))))
+    (cond
+     ((and path (file-remote-p path))
+      (file-remote-p path 'localname))
+     ((and path (not (file-remote-p path)))
+      path)
+     (t
+      "$HOME/.local/share/dbear/workspaces/default.dbear"))))
 
 ;;; Remote Process Management
 

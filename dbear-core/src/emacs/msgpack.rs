@@ -346,13 +346,23 @@ pub async fn run_message_loop() -> Result<()> {
         let request_id = envelope.request_id;
         let request = envelope.request;
 
-        if matches!(request, Request::Shutdown) {
-            let response = attach_response_id(
-                process_request(&state, request, request_id, response_tx.clone()).await,
-                request_id,
-            );
-            let _ = response_tx.send(response).await;
-            break;
+        match request {
+            Request::Shutdown => {
+                let response = attach_response_id(
+                    process_request(&state, request, request_id, response_tx.clone()).await,
+                    request_id,
+                );
+                let _ = response_tx.send(response).await;
+                break;
+            }
+            Request::Ack {
+                target_request_id,
+                chunk_index,
+            } => {
+                handle_ack(&state, target_request_id, chunk_index).await;
+                continue;
+            }
+            _ => {}
         }
 
         let state = Arc::clone(&state);
@@ -385,6 +395,10 @@ fn resolve_workspace_path() -> std::path::PathBuf {
         return default_path;
     }
 
+    if let Some(path) = default_workspace_path() {
+        return path;
+    }
+
     if let Ok(entries) = std::fs::read_dir(&cwd) {
         for entry in entries.flatten() {
             let path = entry.path();
@@ -395,6 +409,25 @@ fn resolve_workspace_path() -> std::path::PathBuf {
     }
 
     default_path
+}
+
+fn default_workspace_path() -> Option<std::path::PathBuf> {
+    let data_dir = dirs::data_dir().map(|dir| dir.join("dbear/workspaces/default.dbear"));
+    let config_dir = dirs::config_dir().map(|dir| dir.join("dbear/workspaces/default.dbear"));
+
+    if let Some(path) = data_dir.clone() {
+        if path.exists() {
+            return Some(path);
+        }
+    }
+
+    if let Some(path) = config_dir.clone() {
+        if path.exists() {
+            return Some(path);
+        }
+    }
+
+    data_dir.or(config_dir)
 }
 
 fn ensure_dbear_extension(path: std::path::PathBuf) -> std::path::PathBuf {
@@ -414,6 +447,23 @@ async fn send_response<W: AsyncWriteExt + Unpin>(writer: &mut W, response: &Resp
     writer.write_all(&response_bytes).await?;
     writer.flush().await?;
     Ok(())
+}
+
+async fn handle_ack(state: &Arc<RwLock<AppState>>, target_request_id: u64, chunk_index: u32) {
+    let notify = {
+        let mut state_guard = state.write().await;
+        if let Some(state) = state_guard.chunk_states.get_mut(&target_request_id) {
+            let next_index = (chunk_index as usize).saturating_add(1);
+            if next_index > state.next_index {
+                state.next_index = next_index;
+            }
+        }
+        state_guard.chunk_notifiers.get(&target_request_id).cloned()
+    };
+
+    if let Some(notify) = notify {
+        notify.notify_one();
+    }
 }
 
 async fn process_request(
@@ -1338,31 +1388,6 @@ async fn process_request(
                         "socket_connected": false,
                     }),
                 }
-            }
-        }
-
-        Request::Ack {
-            target_request_id,
-            chunk_index,
-        } => {
-            let notify = {
-                let mut state_guard = state.write().await;
-                if let Some(state) = state_guard.chunk_states.get_mut(&target_request_id) {
-                    let next_index = (chunk_index as usize).saturating_add(1);
-                    if next_index > state.next_index {
-                        state.next_index = next_index;
-                    }
-                }
-                state_guard.chunk_notifiers.get(&target_request_id).cloned()
-            };
-
-            if let Some(notify) = notify {
-                notify.notify_one();
-            }
-
-            Response::Success {
-                id: None,
-                data: serde_json::json!({}),
             }
         }
 

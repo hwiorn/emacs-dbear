@@ -304,7 +304,17 @@ ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
                        (locate-dominating-file default-directory "AGENTS.md")
                        default-directory))
              (candidate (expand-file-name ".dbear" root)))
-        candidate)))
+        (if (file-exists-p candidate)
+            candidate
+          (let* ((data-home (or (getenv "XDG_DATA_HOME")
+                                (expand-file-name "~/.local/share")))
+                 (config-home (or (getenv "XDG_CONFIG_HOME")
+                                  (expand-file-name "~/.config")))
+                 (data-workspace (expand-file-name "dbear/workspaces/default.dbear" data-home))
+                 (config-workspace (expand-file-name "dbear/workspaces/default.dbear" config-home)))
+            (if (file-exists-p data-workspace)
+                data-workspace
+              config-workspace))))))
 
 (defun dbear-core-running-p ()
   "Return non-nil if the dbear-core process is running."
@@ -488,12 +498,16 @@ RESPONSE can be either:
                 ((and (vectorp response) (> (length response) 2))
                  (aref response 2))
                 (t nil)))
-         (id (or (and (listp response) (alist-get 'id response))
-                 (and (listp response) (> (length response) 1) (nth 1 response))
-                 (and (vectorp response) (> (length response) 1) (aref response 1))
-                 dbear-core--last-request-id))
+         (id (cond
+              ((and (listp response) (alist-get 'id response))
+               (alist-get 'id response))
+              ((and (listp response) (stringp (car response)) (> (length response) 1))
+               (nth 1 response))
+              ((and (vectorp response) (stringp (aref response 0)) (> (length response) 1))
+               (aref response 1))
+              (t nil)))
          (callbacks (and id (gethash id dbear-core--pending-requests))))
-    (unless callbacks
+    (when (and (null id) (null callbacks))
       (setq id dbear-core--last-request-id)
       (setq callbacks (and id (gethash id dbear-core--pending-requests))))
     (cond
