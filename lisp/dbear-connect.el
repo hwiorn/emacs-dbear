@@ -64,6 +64,26 @@ Functions are called with the connection ID as argument.")
 (defvar dbear-connect--drivers-cache nil
   "Cache of available drivers from Rust backend.")
 
+(defun dbear-connect--clear-active-connections ()
+  "Clear cached active connections and notify hooks." 
+  (maphash (lambda (conn-id _info)
+             (run-hook-with-args 'dbear-connect--connection-removed-hook conn-id))
+           dbear-connect--active-connections)
+  (clrhash dbear-connect--active-connections))
+
+(defun dbear-connect--on-core-started ()
+  "Refresh cached data when dbear-core starts."
+  (dbear-connect--clear-active-connections)
+  (dbear-connect--load-saved-connections)
+  (dbear-connect--load-drivers))
+
+(defun dbear-connect--on-core-stopped ()
+  "Clear cached active connections when dbear-core stops."
+  (dbear-connect--clear-active-connections))
+
+(add-hook 'dbear-core--started-hook #'dbear-connect--on-core-started)
+(add-hook 'dbear-core--stopped-hook #'dbear-connect--on-core-stopped)
+
 (defun dbear-connect--load-drivers ()
   "Load available drivers from Rust backend."
   (dbear-core-list-drivers

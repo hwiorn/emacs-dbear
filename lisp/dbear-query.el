@@ -225,8 +225,6 @@ Otherwise, return the entire buffer content."
                 (dbear-error-query-failed sql hint)
                 (dbear-notify-query-error sql hint)
                 (user-error "%s" hint)))))))
-    ;; Add to history
-    (dbear-query--add-to-history sql)
     ;; Update UI
     (setq dbear-query--executing t)
     (setq dbear-query--start-time start-time)
@@ -241,7 +239,9 @@ Otherwise, return the entire buffer content."
                      (setq dbear-query--executing nil)
                      (setq dbear-query--start-time nil)
                      (force-mode-line-update))
-                   (dbear-query--handle-result conn-id sql response duration)))
+                    (dbear-query--handle-result conn-id sql response duration)
+                    (when (not (eq (alist-get 'type response) "error"))
+                      (dbear-query--add-to-history sql))))
      :error-callback (lambda (err)
                        (let ((duration (- (float-time) start-time)))
                          (with-current-buffer query-buf

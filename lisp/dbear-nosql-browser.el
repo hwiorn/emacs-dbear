@@ -127,10 +127,10 @@
 (defvar dbear-nosql-browser-mode-map
   (let ((map (make-sparse-keymap)))
     (set-keymap-parent map magit-section-mode-map)
-    (define-key map "n" #'magit-section-forward)
-    (define-key map "p" #'magit-section-backward)
-    (define-key map "j" #'magit-section-forward)
-    (define-key map "k" #'magit-section-backward)
+    (define-key map "n" #'dbear-nosql-browser-section-forward)
+    (define-key map "p" #'dbear-nosql-browser-section-backward)
+    (define-key map "j" #'dbear-nosql-browser-section-forward)
+    (define-key map "k" #'dbear-nosql-browser-section-backward)
     (define-key map (kbd "RET") #'dbear-nosql-browser-view-item)
     (define-key map (kbd "SPC") #'dbear-nosql-browser-preview-item)
     (define-key map "c" #'dbear-nosql-browser-open-query)
@@ -151,6 +151,20 @@
 \\{dbear-nosql-browser-mode-map}"
   :group 'dbear-nosql-browser
   (setq-local revert-buffer-function #'dbear-nosql-browser--revert))
+
+(defun dbear-nosql-browser-section-forward ()
+  "Move to next section when available."
+  (interactive)
+  (if (magit-current-section)
+      (magit-section-forward)
+    (message "No section to move to")))
+
+(defun dbear-nosql-browser-section-backward ()
+  "Move to previous section when available."
+  (interactive)
+  (if (magit-current-section)
+      (magit-section-backward)
+    (message "No section to move to")))
 
 ;;; Buffer Management
 

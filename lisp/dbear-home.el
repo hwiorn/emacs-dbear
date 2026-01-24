@@ -145,10 +145,10 @@ If nil, uses the default logo in the assets directory."
   (let ((map (make-sparse-keymap)))
     (set-keymap-parent map magit-section-mode-map)
     ;; Navigation
-    (define-key map "n" #'magit-section-forward)
-    (define-key map "p" #'magit-section-backward)
-    (define-key map "j" #'magit-section-forward)
-    (define-key map "k" #'magit-section-backward)
+    (define-key map "n" #'dbear-home-section-forward)
+    (define-key map "p" #'dbear-home-section-backward)
+    (define-key map "j" #'dbear-home-section-forward)
+    (define-key map "k" #'dbear-home-section-backward)
     ;; Actions
     (define-key map "c" #'dbear-home-connections)
     (define-key map "N" #'dbear-home-new-connection)
@@ -177,6 +177,20 @@ If nil, uses the default logo in the assets directory."
   (setq-local revert-buffer-function #'dbear-home--revert)
   (setq-local buffer-read-only t)
   (setq truncate-lines t))
+
+(defun dbear-home-section-forward ()
+  "Move to next section when available."
+  (interactive)
+  (if (magit-current-section)
+      (magit-section-forward)
+    (message "No section to move to")))
+
+(defun dbear-home-section-backward ()
+  "Move to previous section when available."
+  (interactive)
+  (if (magit-current-section)
+      (magit-section-backward)
+    (message "No section to move to")))
 
 ;;; Logo Display
 

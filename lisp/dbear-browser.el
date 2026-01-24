@@ -106,10 +106,10 @@ Higher values reduce flickering but make the UI feel slower."
   (let ((map (make-sparse-keymap)))
     (set-keymap-parent map magit-section-mode-map)
     ;; Navigation
-    (define-key map "n" #'magit-section-forward)
-    (define-key map "p" #'magit-section-backward)
-    (define-key map "j" #'magit-section-forward)
-    (define-key map "k" #'magit-section-backward)
+    (define-key map "n" #'dbear-browser-section-forward)
+    (define-key map "p" #'dbear-browser-section-backward)
+    (define-key map "j" #'dbear-browser-section-forward)
+    (define-key map "k" #'dbear-browser-section-backward)
     ;; Actions
     (define-key map (kbd "RET") #'dbear-browser-show-data)
     (define-key map (kbd "SPC") #'dbear-browser-show-definition)
@@ -133,6 +133,20 @@ Higher values reduce flickering but make the UI feel slower."
   :group 'dbear-browser
   (setq-local revert-buffer-function #'dbear-browser--revert)
   (setq-local bookmark-make-record-function #'dbear-browser--bookmark-make-record))
+
+(defun dbear-browser-section-forward ()
+  "Move to next section when available."
+  (interactive)
+  (if (magit-current-section)
+      (magit-section-forward)
+    (message "No section to move to")))
+
+(defun dbear-browser-section-backward ()
+  "Move to previous section when available."
+  (interactive)
+  (if (magit-current-section)
+      (magit-section-backward)
+    (message "No section to move to")))
 
 ;;; Buffer Management
 
