@@ -30,6 +30,18 @@ Emacs (dbear.el) <--msgpack--> dbear-core (Rust) <--Thrift--> Java Bridge (JDBC)
 
 Notes: Emacs requests include `request_id` for async correlation; Rust handles requests concurrently with per-connection serialization and uses a bounded socket pool for Thrift IPC. Concurrency and performance are configurable via environment variables: `DBEAR_SOCKET_CONCURRENCY` (max concurrent requests to Java Bridge), `DBEAR_SOCKET_POOL_SIZE` (Thrift socket pool size), `DBEAR_RESPONSE_CHANNEL_SIZE` (Rust-Emacs response queue buffer), and `DBEAR_QUERY_TIMEOUT_MS` (query execution timeout). Note that per-connection serialization in Rust prevents concurrent JDBC operations on the same connection. Thrift bindings are generated via `scripts/generate-thrift.sh` from `thrift/dbear.thrift`.
 
+Example configuration:
+```bash
+export DBEAR_SOCKET_CONCURRENCY=8
+export DBEAR_SOCKET_POOL_SIZE=8
+export DBEAR_RESPONSE_CHANNEL_SIZE=128
+export DBEAR_QUERY_TIMEOUT_MS=30000
+export DBEAR_IPC_METRICS=1
+```
+
+Manual cancel test:
+- `scripts/cancel-inflight/run.sh` starts a local Postgres container and runs the ignored `cancel_inflight` test.
+
 ### Key Features
 
 - **Modern Emacs UI**: Uses vtable.el, magit-section, and transient.el

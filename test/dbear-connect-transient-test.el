@@ -1447,6 +1447,14 @@
     (should-not dbear-connect--ssh-params)
     (should-not dbear-connect--proxy-params)))
 
+(ert-deftest dbear-connect-format-saved-entry-badges-smoke ()
+  (let ((entry '((driver . "postgresql")
+                 (name . "Test")
+                 (properties . (("network.hops.count" . "1")
+                                ("ssh.enabled" . "true")
+                                ("proxy.type" . "socks5"))))))
+    (should (string-match-p "\[net,ssh,proxy\]" (dbear-connect--format-saved-entry entry)))))
+
 )
 
 

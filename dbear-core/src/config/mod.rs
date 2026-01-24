@@ -97,6 +97,7 @@ impl ConfigStore {
         }
     }
 
+    #[allow(dead_code)]
     pub fn list_connections(&self) -> Result<Vec<(String, String, String)>> {
         let mut stmt = self
             .conn
@@ -106,6 +107,20 @@ impl ConfigStore {
         let mut connections = Vec::new();
         for row in rows {
             connections.push(row?);
+        }
+        Ok(connections)
+    }
+
+    pub fn list_connections_detailed(&self) -> Result<Vec<ConnectionConfig>> {
+        let mut stmt = self.conn.prepare("SELECT id FROM connections")?;
+        let rows = stmt.query_map([], |row| Ok(row.get::<_, String>(0)?))?;
+
+        let mut connections = Vec::new();
+        for row in rows {
+            let id = row?;
+            if let Ok(Some(config)) = self.load_connection(&id) {
+                connections.push(config);
+            }
         }
         Ok(connections)
     }

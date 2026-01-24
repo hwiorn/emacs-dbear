@@ -112,6 +112,8 @@
     ("timeout" . timeout)
     ("Timeout" . timeout)
     ("timed out" . timeout)
+    ("Query timed out" . timeout)
+    ("QUERY_TIMEOUT" . timeout)
     ("Query cancelled" . timeout)
     ("Statement cancelled" . timeout)
     
@@ -144,7 +146,7 @@
     (timeout . ("Optimize the query for better performance"
                 "Add appropriate indexes"
                 "Consider breaking into smaller queries"
-                "Increase timeout setting"))
+                "Increase timeout setting (DBEAR_QUERY_TIMEOUT_MS or timeout_ms)"))
     (network . ("Check network connectivity"
                 "Verify DNS resolution"
                 "Check proxy settings"))

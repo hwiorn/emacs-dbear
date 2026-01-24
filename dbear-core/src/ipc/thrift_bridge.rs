@@ -28,6 +28,7 @@ pub struct ThriftBridgeManager {
     socket_path: PathBuf,
     socket_semaphore: Arc<Semaphore>,
     socket_pool: Arc<Mutex<Vec<SocketClient>>>,
+    ipc_metrics: bool,
 }
 
 impl ThriftBridgeManager {
@@ -48,11 +49,16 @@ impl ThriftBridgeManager {
             .filter(|value| *value > 0)
             .unwrap_or(Self::DEFAULT_SOCKET_CONCURRENCY);
 
-        tracing::info!(
-            "Socket pool initialized (size: {}, concurrency: {})",
-            pool_size,
-            concurrency
-        );
+        let ipc_metrics = std::env::var("DBEAR_IPC_METRICS")
+            .map(|value| value == "1")
+            .unwrap_or(false);
+        if ipc_metrics {
+            tracing::info!(
+                "Socket pool initialized (size: {}, concurrency: {})",
+                pool_size,
+                concurrency
+            );
+        }
 
         Self {
             bridge: Arc::new(RwLock::new(None)),
@@ -63,6 +69,7 @@ impl ThriftBridgeManager {
             socket_path,
             socket_semaphore: Arc::new(Semaphore::new(concurrency)),
             socket_pool: Arc::new(Mutex::new(Vec::with_capacity(pool_size))),
+            ipc_metrics,
         }
     }
 
@@ -397,11 +404,13 @@ impl ThriftBridgeManager {
                 let max_size = pool.capacity();
                 if pool.len() < max_size {
                     pool.push(client);
-                    tracing::debug!(
-                        "Returned socket to pool (size: {}/{})",
-                        pool.len(),
-                        max_size
-                    );
+                    if self.ipc_metrics {
+                        tracing::debug!(
+                            "Returned socket to pool (size: {}/{})",
+                            pool.len(),
+                            max_size
+                        );
+                    }
                 }
                 Ok(response_bytes)
             }

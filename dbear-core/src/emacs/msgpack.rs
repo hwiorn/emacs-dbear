@@ -550,7 +550,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
         Request::ListSavedConnections => {
             let state_guard = state.read().await;
             let connections = if let Some(ref store) = state_guard.config_store {
-                store.list_connections().unwrap_or_default()
+                store.list_connections_detailed().unwrap_or_default()
             } else {
                 vec![]
             };
@@ -558,11 +558,12 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
             Response::Success {
                 id: None,
                 data: serde_json::json!({
-                    "connections": connections.iter().map(|(id, name, driver)| {
+                    "connections": connections.iter().map(|config| {
                         serde_json::json!({
-                            "id": id,
-                            "name": name,
-                            "driver": driver,
+                            "id": config.id,
+                            "name": config.name,
+                            "driver": config.driver,
+                            "properties": config.properties,
                         })
                     }).collect::<Vec<_>>(),
                 }),
@@ -677,6 +678,8 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                         .and_then(|value| value.parse::<u64>().ok())
                 });
 
+                let query_start = std::time::Instant::now();
+
                 let query_future = bridge.execute_query(
                     &connection_id,
                     &sql,
@@ -703,6 +706,17 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                 match result {
                     Ok(result) => {
                         if let Some(ref qr) = result.query_result {
+                            if std::env::var("DBEAR_IPC_METRICS")
+                                .map(|value| value == "1")
+                                .unwrap_or(false)
+                            {
+                                tracing::info!(
+                                    "Query metrics: connection={} rows={} ms={}",
+                                    connection_id,
+                                    qr.row_count,
+                                    query_start.elapsed().as_millis()
+                                );
+                            }
                             let mut state_guard = state.write().await;
                             if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
                                 conn_state.cursor_id = Some(qr.cursor_id.clone());
@@ -731,6 +745,17 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                                 }),
                             }
                         } else if let Some(ref ur) = result.update_result {
+                            if std::env::var("DBEAR_IPC_METRICS")
+                                .map(|value| value == "1")
+                                .unwrap_or(false)
+                            {
+                                tracing::info!(
+                                    "Update metrics: connection={} rows={} ms={}",
+                                    connection_id,
+                                    ur.affected_rows,
+                                    query_start.elapsed().as_millis()
+                                );
+                            }
                             Response::Success {
                                 id: None,
                                 data: serde_json::json!({

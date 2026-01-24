@@ -1,0 +1,11 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: dbear
+      POSTGRES_PASSWORD: dbear
+      POSTGRES_DB: dbear
+    ports:
+      - "55432:5432"

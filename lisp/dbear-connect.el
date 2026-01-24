@@ -151,9 +151,24 @@ Functions are called with the connection ID as argument.")
 
 (defun dbear-connect--format-saved-entry (entry)
   "Format saved connection ENTRY for display."
-  (format "%s: %s" 
-          (upcase (or (alist-get 'driver entry) "?"))
-          (or (alist-get 'name entry) "?")))
+  (let* ((driver (upcase (or (alist-get 'driver entry) "?")))
+         (name (or (alist-get 'name entry) "?"))
+         (props (alist-get 'properties entry))
+         (tags nil))
+    (when (and props
+               (> (dbear-connect--properties-number props "network.hops.count" 0) 0))
+      (push "net" tags))
+    (when (and props (equal (dbear-connect--properties-get props "ssh.enabled") "true"))
+      (push "ssh" tags))
+    (let ((proxy-type (and props (dbear-connect--properties-get props "proxy.type"))))
+      (when (and proxy-type (not (equal proxy-type "none")))
+        (push "proxy" tags)))
+    (format "%s: %s%s"
+            driver
+            name
+            (if tags
+                (format " [%s]" (mapconcat #'identity (nreverse tags) ","))
+              ""))))
 
 (defun dbear-connect--properties-get (props key)
   "Return property value for KEY from PROPS alist."

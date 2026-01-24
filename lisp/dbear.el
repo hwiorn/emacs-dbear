@@ -168,10 +168,20 @@ If multiple connections are active, prompts for selection."
   (require 'dbear-core)
   (require 'dbear-connect)
   (let ((core-running (dbear-core-running-p))
-        (connections (dbear-connect-list-active)))
-    (message "DBear: Core %s | Connections: %d"
+        (connections (dbear-connect-list-active))
+        (socket-concurrency (or (getenv "DBEAR_SOCKET_CONCURRENCY") "default"))
+        (socket-pool (or (getenv "DBEAR_SOCKET_POOL_SIZE") "default"))
+        (response-queue (or (getenv "DBEAR_RESPONSE_CHANNEL_SIZE") "default"))
+        (query-timeout (or (getenv "DBEAR_QUERY_TIMEOUT_MS") "default"))
+        (ipc-metrics (or (getenv "DBEAR_IPC_METRICS") "0")))
+    (message "DBear: Core %s | Connections: %d | IPC: pool=%s concurrency=%s queue=%s timeout=%s metrics=%s"
              (if core-running "running" "stopped")
-             (length connections))))
+             (length connections)
+             socket-pool
+             socket-concurrency
+             response-queue
+             query-timeout
+             ipc-metrics)))
 
 ;;; Cleanup
 

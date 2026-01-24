@@ -20,6 +20,27 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            dbear-core/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('dbear-core/Cargo.lock') }}
+
+      - name: Cache elpa
+        uses: actions/cache@v4
+        with:
+          path: ~/.emacs.d/elpa
+          key: ${{ runner.os }}-elpa-${{ hashFiles('**/*.el') }}
+
+      - name: Install Thrift compiler
+        run: sudo apt-get update && sudo apt-get install -y thrift-compiler
+
+      - name: Verify Thrift bindings are up to date
+        run: ./scripts/generate-thrift.sh && git diff --exit-code
+
       - name: Run Emacs ERT
         run: emacs --batch -L lisp -L test -l test/dbear-connect-transient-test.el -l test/dbear-core-request-id-test.el -f ert-run-tests-batch-and-exit
 
