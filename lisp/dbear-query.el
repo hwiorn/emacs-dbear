@@ -94,6 +94,8 @@
   (setq-local comment-end "")
   ;; Add completion support
   (add-hook 'completion-at-point-functions
+            #'dbear-query--dot-command-completion-at-point nil t)
+  (add-hook 'completion-at-point-functions
             #'dbear-query--completion-at-point nil t)
   ;; Enable LSP if available
   (when (featurep 'dbear-lsp)
@@ -171,6 +173,17 @@ Otherwise, return the entire buffer content."
     (or (string-match-p "sqlite" driver-name)
         (string-match-p "libsql" driver-name))))
 
+(defun dbear-query--dot-command-sql (sql)
+  "Return SQL for SQLite dot-command SQL, or nil when not mapped." 
+  (let* ((trimmed (string-trim sql))
+         (command (car (split-string trimmed))))
+    (pcase command
+      (".tables" "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;")
+      (".schema" "SELECT sql FROM sqlite_master WHERE type IN ('table','view','index','trigger') ORDER BY name;")
+      (".databases" "PRAGMA database_list;")
+      (".timeout" "PRAGMA busy_timeout;")
+      (_ nil))))
+
 (defun dbear-query-execute ()
   "Execute the current SQL query."
   (interactive)
@@ -198,10 +211,13 @@ Otherwise, return the entire buffer content."
       (let* ((info (dbear-connect-get-active conn-id))
              (driver (alist-get 'driver info)))
         (when (dbear-query--sqlite-driver-p driver)
-          (let ((hint "SQLite dot-commands are shell-only. Use SELECT name FROM sqlite_master WHERE type='table'."))
-            (dbear-error-query-failed sql hint)
-            (dbear-notify-query-error sql hint)
-            (user-error "%s" hint)))))
+          (let ((mapped (dbear-query--dot-command-sql sql)))
+            (if mapped
+                (setq sql mapped)
+              (let ((hint "SQLite dot-commands are shell-only. Use SELECT name FROM sqlite_master WHERE type='table'."))
+                (dbear-error-query-failed sql hint)
+                (dbear-notify-query-error sql hint)
+                (user-error "%s" hint)))))))
     ;; Add to history
     (dbear-query--add-to-history sql)
     ;; Update UI
@@ -420,6 +436,56 @@ This actually executes the query to get real timing information."
       (buffer-string))))
 
 ;;; Completion
+
+(defconst dbear-query--dot-commands
+  '(".tables"
+    ".schema"
+    ".help"
+    ".databases"
+    ".headers"
+    ".mode"
+    ".nullvalue"
+    ".output"
+    ".print"
+    ".read"
+    ".show"
+    ".timeout")
+  "SQLite shell dot-commands for completion hints.")
+
+(defun dbear-query--dot-command-completion-at-point ()
+  "Completion at point for SQLite dot-commands." 
+  (let ((pos (point)))
+    (save-excursion
+      (back-to-indentation)
+      (when (eq (char-after) ?.)
+        (let* ((conn-id (and (boundp 'dbear-query--connection-id)
+                             dbear-query--connection-id))
+               (info (and conn-id (dbear-connect-get-active conn-id)))
+               (driver (alist-get 'driver info)))
+          (when (dbear-query--sqlite-driver-p driver)
+            (let ((start (point)))
+              (skip-chars-forward ".A-Za-z0-9_-" (line-end-position))
+              (let ((end (point)))
+                (when (and (<= start pos) (<= pos end))
+                  (list start end dbear-query--dot-commands
+                        :exclusive 'no
+                        :exit-function #'dbear-query--dot-command-exit))))))))))
+
+(defun dbear-query--dot-command-exit (command status)
+  "Transform SQLite dot-command COMMAND on completion STATUS." 
+  (when (eq status 'finished)
+    (let* ((conn-id (and (boundp 'dbear-query--connection-id)
+                         dbear-query--connection-id))
+           (info (and conn-id (dbear-connect-get-active conn-id)))
+           (driver (alist-get 'driver info))
+           (mapped (and (dbear-query--sqlite-driver-p driver)
+                        (dbear-query--dot-command-sql command))))
+      (when mapped
+        (save-excursion
+          (back-to-indentation)
+          (when (looking-at (regexp-quote command))
+            (delete-region (line-beginning-position) (line-end-position))
+            (insert mapped)))))))
 
 (defun dbear-query--completion-at-point ()
   "Completion at point function for SQL."

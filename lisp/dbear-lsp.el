@@ -193,9 +193,14 @@ URI is the document URI, TABLES is a list of table info."
 (defun dbear-lsp-register-lsp-mode ()
   "Register DBear with lsp-mode for TCP connection to Rust LSP server."
   (when (dbear-lsp--lsp-mode-available-p)
-    (let ((existing (and (fboundp 'lsp--client-server-id)
-                         (cl-find 'dbear-lsp lsp-clients
-                                  :key #'lsp--client-server-id))))
+    (let ((existing (cond
+                     ((and (boundp 'lsp-clients) (hash-table-p lsp-clients))
+                      (gethash 'dbear-lsp lsp-clients))
+                     ((and (boundp 'lsp-clients) (sequencep lsp-clients)
+                           (fboundp 'lsp--client-server-id))
+                      (cl-find 'dbear-lsp lsp-clients
+                               :key #'lsp--client-server-id))
+                     (t nil))))
       (unless existing
         (lsp-register-client
          (make-lsp-client

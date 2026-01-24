@@ -37,6 +37,7 @@ for arg in "$@"; do
 		;;
 	esac
 done
+EMACS_ARGS="--debug-init $EMACS_ARGS"
 
 # Check for Emacs
 if ! command -v emacs &>/dev/null; then
@@ -138,6 +139,8 @@ cat >"$INIT_FILE" <<'ELISP'
 (setq inhibit-startup-message t)
 (setq inhibit-startup-echo-area-message t)
 (setq initial-scratch-message nil)
+;; Enable backtraces on errors
+(setq debug-on-error t)
 
 ;; Basic UI cleanup
 (when (fboundp 'menu-bar-mode) (menu-bar-mode -1))
