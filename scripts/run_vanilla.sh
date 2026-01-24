@@ -78,6 +78,16 @@ else
 	echo -e "${GREEN}✓ transient found${NC}"
 fi
 
+# Check for lsp-mode
+LSP_MODE_PATH=$(emacs --batch --eval "(progn (require 'package) (package-initialize) (print (locate-library \"lsp-mode\")))" 2>/dev/null | grep -v "^nil$" | tr -d '"' || echo "")
+if [ -z "$LSP_MODE_PATH" ] || [ "$LSP_MODE_PATH" = "nil" ]; then
+	echo -e "${YELLOW}lsp-mode not found. Installing...${NC}"
+	emacs --batch --eval "(progn (require 'package) (add-to-list 'package-archives '(\"melpa\" . \"https://melpa.org/packages/\") t) (package-initialize) (package-refresh-contents) (package-install 'lsp-mode))" 2>/dev/null
+	echo -e "${GREEN}lsp-mode installed${NC}"
+else
+	echo -e "${GREEN}✓ lsp-mode found${NC}"
+fi
+
 # Check for Rust binary
 RUST_BINARY="$PROJECT_ROOT/dbear-core/target/release/dbear"
 if [ ! -f "$RUST_BINARY" ]; then
@@ -152,6 +162,9 @@ cat >"$INIT_FILE" <<'ELISP'
 
 ;; Load DBear
 (require 'dbear)
+;; Load LSP integration
+(require 'dbear-lsp)
+(dbear-lsp-setup)
 
 ;; Start DBear on launch
 (add-hook 'emacs-startup-hook #'dbear)

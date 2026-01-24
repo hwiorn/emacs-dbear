@@ -255,6 +255,14 @@ ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
     (cons (substring bytes size-bytes (+ size-bytes len))
           (substring bytes (+ size-bytes len)))))
 
+(defun dbear-core--msgpack-decode-key (key)
+  "Normalize msgpack map KEY into a symbol." 
+  (cond
+   ((keywordp key) key)
+   ((symbolp key) key)
+   ((stringp key) (intern key))
+   (t (intern (format "%s" key)))))
+
 (defun dbear-core--msgpack-decode-array (len bytes)
   "Decode array of LEN elements from BYTES."
   (let ((result nil)
@@ -272,7 +280,9 @@ ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
     (dotimes (_ len)
       (let* ((key-decoded (dbear-core--msgpack-decode remaining))
              (val-decoded (dbear-core--msgpack-decode (cdr key-decoded))))
-        (push (cons (intern (car key-decoded)) (car val-decoded)) result)
+        (push (cons (dbear-core--msgpack-decode-key (car key-decoded))
+                    (car val-decoded))
+              result)
         (setq remaining (cdr val-decoded))))
     (cons (nreverse result) remaining)))
 
@@ -455,6 +465,17 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
         (concat dbear-core--response-buffer output))
   (dbear-core--process-pending-data))
 
+(defun dbear-core--report-decode-error (err)
+  "Report decoding ERR and notify pending request if possible."
+  (let* ((err-msg (error-message-string err))
+         (id dbear-core--last-request-id)
+         (callbacks (and id (gethash id dbear-core--pending-requests))))
+    (message "DBear: Failed to decode response: %s" err-msg)
+    (when callbacks
+      (remhash id dbear-core--pending-requests)
+      (when (cdr callbacks)
+        (funcall (cdr callbacks) err-msg)))))
+
 (defun dbear-core--process-pending-data ()
   "Process any complete messages in the response buffer."
   (while (and dbear-core--response-buffer
@@ -475,7 +496,7 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
             (let ((response (car (dbear-core--msgpack-decode msg-bytes))))
               (dbear-core--handle-response response))
           (error
-           (message "DBear: Failed to decode response: %s" (error-message-string err))))))))
+           (dbear-core--report-decode-error err))))))))
 
 (defun dbear-core--handle-response (response)
   "Handle a decoded RESPONSE from the backend.

@@ -14,6 +14,7 @@
 
 (require 'cl-lib)
 (require 'eglot nil t)
+(require 'lsp-mode nil t)
 (require 'json)
 
 (defgroup dbear-lsp nil
@@ -120,8 +121,9 @@ Calls CALLBACK with list of tables with columns when done."
 (defun dbear-lsp--send-set-schema (uri tables)
   "Send schema information to LSP server via custom dbear/setSchema method.
 URI is the document URI, TABLES is a list of table info."
-  (when (and (featurep 'eglot)
-             (eglot-current-server))
+  (cond
+   ((and (featurep 'eglot)
+         (eglot-current-server))
     (jsonrpc-async-request
      (eglot-current-server)
      :dbear/setSchema
@@ -130,14 +132,24 @@ URI is the document URI, TABLES is a list of table info."
      :success-fn (lambda (_result)
                    (message "Schema synced to LSP server"))
      :error-fn (lambda (error)
-                 (message "Failed to sync schema: %s" error)))))
+                 (message "Failed to sync schema: %s" error))))
+   ((and (featurep 'lsp-mode)
+         (fboundp 'lsp-request-async)
+         (lsp-workspaces))
+    (lsp-request-async
+     "dbear/setSchema"
+     (list :uri uri :tables (vconcat tables))
+     (lambda (_result)
+       (message "Schema synced to LSP server"))
+     :error-handler (lambda (error)
+                      (message "Failed to sync schema: %s" error))
+     :mode 'detached))))
 
 (defun dbear-lsp-sync-schema ()
   "Sync current connection's schema to LSP server."
   (interactive)
-  (unless (featurep 'eglot)
-    (user-error "eglot not available"))
-  (unless (eglot-current-server)
+  (unless (or (and (featurep 'eglot) (eglot-current-server))
+              (and (featurep 'lsp-mode) (lsp-workspaces)))
     (user-error "LSP server not running"))
   (if-let* ((conn-id (and (boundp 'dbear-query--connection-id)
                           dbear-query--connection-id))
@@ -160,11 +172,38 @@ URI is the document URI, TABLES is a list of table info."
   "Return eglot contact for DBear LSP server (TCP connection)."
   (cons dbear-lsp-host dbear-lsp-port))
 
+(defun dbear-lsp--lsp-mode-available-p ()
+  "Return non-nil when lsp-mode is available."
+  (and (featurep 'lsp-mode)
+       (fboundp 'lsp-deferred)
+       (fboundp 'lsp-register-client)))
+
+(defun dbear-lsp--lsp-mode-active-p ()
+  "Return non-nil when lsp-mode has an active workspace."
+  (and (featurep 'lsp-mode)
+       (fboundp 'lsp-workspaces)
+       (lsp-workspaces)))
+
 (defun dbear-lsp-register-eglot ()
   "Register DBear with eglot for TCP connection to Rust LSP server."
   (when (featurep 'eglot)
     (add-to-list 'eglot-server-programs
                  '(dbear-query-mode . dbear-lsp--eglot-contact))))
+
+(defun dbear-lsp-register-lsp-mode ()
+  "Register DBear with lsp-mode for TCP connection to Rust LSP server."
+  (when (dbear-lsp--lsp-mode-available-p)
+    (let ((existing (and (fboundp 'lsp--client-server-id)
+                         (cl-find 'dbear-lsp lsp-clients
+                                  :key #'lsp--client-server-id))))
+      (unless existing
+        (lsp-register-client
+         (make-lsp-client
+          :new-connection (lsp-tcp-connection
+                           (lambda () (cons dbear-lsp-host dbear-lsp-port)))
+          :major-modes '(dbear-query-mode)
+          :server-id 'dbear-lsp
+          :priority 1))))))
 
 ;;; Completion-at-point Fallback
 
@@ -203,18 +242,23 @@ This is a simple fallback - real completions come from LSP server."
     (user-error "DBear LSP is disabled"))
   (unless (derived-mode-p 'dbear-query-mode)
     (user-error "Not in a DBear query buffer"))
-  (if (featurep 'eglot)
-      (progn
-        (dbear-lsp-register-eglot)
-        (eglot-ensure)
-        ;; Auto-sync schema if enabled
-        (when (and dbear-lsp-auto-sync-schema
-                   (not dbear-lsp--schema-synced))
-          (run-with-idle-timer 1.0 nil #'dbear-lsp-sync-schema)))
-    ;; Fallback: use completion-at-point
+  (cond
+   ((dbear-lsp--lsp-mode-available-p)
+    (dbear-lsp-register-lsp-mode)
+    (lsp-deferred)
+    (when (and dbear-lsp-auto-sync-schema
+               (not dbear-lsp--schema-synced))
+      (run-with-idle-timer 1.0 nil #'dbear-lsp-sync-schema)))
+   ((featurep 'eglot)
+    (dbear-lsp-register-eglot)
+    (eglot-ensure)
+    (when (and dbear-lsp-auto-sync-schema
+               (not dbear-lsp--schema-synced))
+      (run-with-idle-timer 1.0 nil #'dbear-lsp-sync-schema)))
+   (t
     (add-hook 'completion-at-point-functions
               #'dbear-lsp--completion-at-point nil t)
-    (message "eglot not available. Using basic completion fallback.")))
+    (message "LSP client not available. Using basic completion fallback."))))
 
 ;;;###autoload
 (defun dbear-lsp-stop ()
@@ -223,6 +267,9 @@ This is a simple fallback - real completions come from LSP server."
   (when (featurep 'eglot)
     (when-let ((server (eglot-current-server)))
       (eglot-shutdown server)))
+  (when (and (featurep 'lsp-mode)
+             (fboundp 'lsp-disconnect))
+    (lsp-disconnect))
   (remove-hook 'completion-at-point-functions
                #'dbear-lsp--completion-at-point t))
 
@@ -287,6 +334,7 @@ Called from `dbear-query-mode' hook."
 ;;;###autoload
 (defun dbear-lsp-setup ()
   "Setup DBear LSP integration."
+  (dbear-lsp-register-lsp-mode)
   (dbear-lsp-register-eglot)
   (add-hook 'dbear-query-mode-hook #'dbear-lsp--query-mode-hook))
 

@@ -161,6 +161,16 @@ Otherwise, return the entire buffer content."
       (buffer-substring-no-properties (region-beginning) (region-end))
     (buffer-substring-no-properties (point-min) (point-max))))
 
+(defun dbear-query--dot-command-p (sql)
+  "Return non-nil if SQL starts with a dot-command."
+  (string-match-p "\\`\\s-*\." sql))
+
+(defun dbear-query--sqlite-driver-p (driver)
+  "Return non-nil if DRIVER is SQLite or compatible." 
+  (let ((driver-name (downcase (or driver ""))))
+    (or (string-match-p "sqlite" driver-name)
+        (string-match-p "libsql" driver-name))))
+
 (defun dbear-query-execute ()
   "Execute the current SQL query."
   (interactive)
@@ -184,6 +194,14 @@ Otherwise, return the entire buffer content."
   "Execute SQL on connection CONN-ID and display results."
   (let ((query-buf (current-buffer))
         (start-time (float-time)))
+    (when (dbear-query--dot-command-p sql)
+      (let* ((info (dbear-connect-get-active conn-id))
+             (driver (alist-get 'driver info)))
+        (when (dbear-query--sqlite-driver-p driver)
+          (let ((hint "SQLite dot-commands are shell-only. Use SELECT name FROM sqlite_master WHERE type='table'."))
+            (dbear-error-query-failed sql hint)
+            (dbear-notify-query-error sql hint)
+            (user-error "%s" hint)))))
     ;; Add to history
     (dbear-query--add-to-history sql)
     ;; Update UI
