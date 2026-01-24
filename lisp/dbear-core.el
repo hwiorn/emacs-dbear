@@ -48,6 +48,7 @@ If nil, searches in the project's references/dbeaver/plugins directory."
 (defvar dbear-core--process nil)
 (defvar dbear-core--request-id 0)
 (defvar dbear-core--pending-requests (make-hash-table :test 'equal))
+(defvar dbear-core--chunked-responses (make-hash-table :test 'equal))
 (defvar dbear-core--response-buffer nil)
 (defvar dbear-core--expected-length nil)
 (defvar dbear-core--started-hook nil)
@@ -290,6 +291,21 @@ ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
                    "../target/release/dbear"
                    "../target/debug/dbear")))))
 
+(defcustom dbear-workspace-file nil
+  "Path to the DBear workspace file (.dbear)."
+  :type '(choice (const :tag "Auto" nil)
+                 (file :must-match nil))
+  :group 'dbear)
+
+(defun dbear-core--workspace-file ()
+  "Resolve the .dbear workspace file path."
+  (or dbear-workspace-file
+      (let* ((root (or (locate-dominating-file default-directory ".dbear")
+                       (locate-dominating-file default-directory "AGENTS.md")
+                       default-directory))
+             (candidate (expand-file-name ".dbear" root)))
+        candidate)))
+
 (defun dbear-core-running-p ()
   "Return non-nil if the dbear-core process is running."
   (and dbear-core--process (process-live-p dbear-core--process)))
@@ -362,10 +378,12 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
                                 (when project-root
                                   (let ((path (expand-file-name "references/dbeaver/plugins" project-root)))
                                     (when (file-directory-p path) path)))))
+           (workspace-file (dbear-core--workspace-file))
            (process-environment (append (list (format "RUST_LOG=%s" dbear-core-log-level)
                                               (format "DBEAR_JDBC_JAR=%s" jdbc-jar)
                                               (format "DBEAR_DRIVER_PATH=%s" driver-path)
-                                              (format "DBEAR_PLUGIN_PATH=%s" plugin-path))
+                                              (format "DBEAR_PLUGIN_PATH=%s" plugin-path)
+                                              (format "DBEAR_WORKSPACE_FILE=%s" workspace-file))
                                         (when dbeaver-plugins
                                           (list (format "DBEAR_DBEAVER_PLUGINS=%s" dbeaver-plugins)))
                                         process-environment))
@@ -474,28 +492,73 @@ RESPONSE can be either:
                  (and (listp response) (> (length response) 1) (nth 1 response))
                  (and (vectorp response) (> (length response) 1) (aref response 1))
                  dbear-core--last-request-id))
-         (callbacks (gethash id dbear-core--pending-requests)))
+         (callbacks (and id (gethash id dbear-core--pending-requests))))
     (unless callbacks
-      (setq callbacks (gethash dbear-core--last-request-id dbear-core--pending-requests))
-      (setq id dbear-core--last-request-id))
-    (when callbacks
+      (setq id dbear-core--last-request-id)
+      (setq callbacks (and id (gethash id dbear-core--pending-requests))))
+    (cond
+     ((and data (alist-get 'chunk data) callbacks)
+      (let* ((chunk (alist-get 'chunk data))
+             (chunk-index (alist-get 'index chunk))
+             (chunk-total (alist-get 'total chunk))
+             (query-result (alist-get 'query_result data))
+             (columns (alist-get 'columns query-result))
+             (rows (alist-get 'rows query-result))
+             (row-count (alist-get 'row_count query-result))
+             (has-more (alist-get 'has_more query-result))
+             (cursor-id (alist-get 'cursor_id query-result))
+             (state (gethash id dbear-core--chunked-responses)))
+        (unless state
+          (setq state (list (cons 'columns columns)
+                            (cons 'rows nil)
+                            (cons 'row_count row-count)
+                            (cons 'has_more has-more)
+                            (cons 'cursor_id cursor-id))))
+        (when columns
+          (setf (alist-get 'columns state) columns))
+        (setf (alist-get 'rows state)
+              (append (alist-get 'rows state) rows))
+        (puthash id state dbear-core--chunked-responses)
+        (if (and chunk-index chunk-total (< (1+ chunk-index) chunk-total))
+            (dbear-core--send-ack id chunk-index)
+          (remhash id dbear-core--chunked-responses)
+          (remhash id dbear-core--pending-requests)
+          (when (car callbacks)
+            (funcall (car callbacks)
+                     `((type . "success")
+                       (data . ((query_result . ,(list
+                                                   (cons 'columns (alist-get 'columns state))
+                                                   (cons 'rows (alist-get 'rows state))
+                                                   (cons 'row_count (alist-get 'row_count state))
+                                                   (cons 'has_more (alist-get 'has_more state))
+                                                   (cons 'cursor_id (alist-get 'cursor_id state))))))))))))
+     (callbacks
       (remhash id dbear-core--pending-requests)
-      (cond
-       ((equal type "error")
-        (let ((message (or (and (listp response) (alist-get 'message response))
-                           (and (listp response) (> (length response) 2) (nth 2 response))
-                           "Unknown error")))
-          (when (cdr callbacks)
-            (funcall (cdr callbacks) message))))
-       ((equal type "pong")
-        (when (car callbacks)
-          (funcall (car callbacks) `((type . "pong")))))
-       ((equal type "success")
-        (when (car callbacks)
-          (funcall (car callbacks) `((type . "success") (data . ,data)))))
-       (t
-        (when (car callbacks)
-          (funcall (car callbacks) response)))))))
+      (pcase type
+        ("error"
+         (let ((message (or (and (listp response) (alist-get 'message response))
+                            (and (listp response) (> (length response) 2) (nth 2 response))
+                            "Unknown error")))
+           (when (cdr callbacks)
+             (funcall (cdr callbacks) message))))
+        ("pong"
+         (when (car callbacks)
+           (funcall (car callbacks) `((type . "pong")))))
+        ("success"
+         (when (car callbacks)
+           (funcall (car callbacks) `((type . "success") (data . ,data)))))
+        (_
+         (when (car callbacks)
+           (funcall (car callbacks) response))))))))
+
+(defun dbear-core--send-ack (request-id chunk-index)
+  "Send an ack for REQUEST-ID and CHUNK-INDEX without tracking a response."
+  (let ((ack-id (dbear-core--next-request-id)))
+    (dbear-core--send-raw
+     `((request_id . ,ack-id)
+       (type . "ack")
+       (target_request_id . ,request-id)
+       (chunk_index . ,chunk-index)))))
 
 (defun dbear-core--next-request-id ()
   "Generate the next request ID."

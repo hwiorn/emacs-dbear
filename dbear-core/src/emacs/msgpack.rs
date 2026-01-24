@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader, BufWriter};
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::{Mutex, RwLock};
+use tokio::sync::{Mutex, Notify, RwLock};
 
 use crate::config::{ConfigStore, ConnectionConfig};
 use crate::ipc::thrift_bridge::ThriftBridgeManager;
@@ -150,6 +150,12 @@ pub enum Request {
     RestartBridge,
     #[serde(rename = "bridge_status")]
     BridgeStatus,
+
+    #[serde(rename = "ack")]
+    Ack {
+        target_request_id: u64,
+        chunk_index: u32,
+    },
 }
 
 /// Response types to Emacs
@@ -183,6 +189,8 @@ struct AppState {
     completion_cache: HashMap<String, CompletionData>,
     bridge: Option<Arc<ThriftBridgeManager>>,
     connection_locks: HashMap<String, Arc<Mutex<()>>>,
+    chunk_states: HashMap<u64, ChunkState>,
+    chunk_notifiers: HashMap<u64, Arc<Notify>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -201,6 +209,8 @@ impl AppState {
             completion_cache: HashMap::new(),
             bridge: None,
             connection_locks: HashMap::new(),
+            chunk_states: HashMap::new(),
+            chunk_notifiers: HashMap::new(),
         }
     }
 
@@ -221,6 +231,17 @@ impl AppState {
     }
 }
 
+#[derive(Clone)]
+struct ChunkState {
+    columns: Vec<serde_json::Value>,
+    chunks: Vec<Vec<Vec<crate::generated::JsonString>>>,
+    row_count: i32,
+    has_more: bool,
+    cursor_id: String,
+    next_index: usize,
+    total: usize,
+}
+
 pub async fn run_message_loop() -> Result<()> {
     let stdin = tokio::io::stdin();
     let stdout = tokio::io::stdout();
@@ -232,18 +253,17 @@ pub async fn run_message_loop() -> Result<()> {
 
     {
         let mut state_guard = state.write().await;
-        
-        let config_path = dirs::data_dir()
-            .unwrap_or_else(|| std::path::PathBuf::from("."))
-            .join("dbear")
-            .join("config.db");
-        
-        if let Some(parent) = config_path.parent() {
+
+        let workspace_path = resolve_workspace_path();
+        if let Some(parent) = workspace_path.parent() {
             std::fs::create_dir_all(parent).ok();
         }
 
         let default_key = [0u8; 32];
-        if let Err(e) = state_guard.init_config_store(config_path.to_str().unwrap_or("config.db"), &default_key) {
+        if let Err(e) = state_guard.init_config_store(
+            workspace_path.to_str().unwrap_or(".dbear"),
+            &default_key,
+        ) {
             tracing::warn!("Failed to initialize config store: {}", e);
         }
 
@@ -327,7 +347,10 @@ pub async fn run_message_loop() -> Result<()> {
         let request = envelope.request;
 
         if matches!(request, Request::Shutdown) {
-            let response = attach_response_id(process_request(&state, request).await, request_id);
+            let response = attach_response_id(
+                process_request(&state, request, request_id, response_tx.clone()).await,
+                request_id,
+            );
             let _ = response_tx.send(response).await;
             break;
         }
@@ -335,7 +358,10 @@ pub async fn run_message_loop() -> Result<()> {
         let state = Arc::clone(&state);
         let response_tx = response_tx.clone();
         tokio::task::spawn_local(async move {
-            let response = attach_response_id(process_request(&state, request).await, request_id);
+            let response = attach_response_id(
+                process_request(&state, request, request_id, response_tx.clone()).await,
+                request_id,
+            );
             let _ = response_tx.send(response).await;
         });
 
@@ -347,6 +373,40 @@ pub async fn run_message_loop() -> Result<()> {
     Ok(())
 }
 
+fn resolve_workspace_path() -> std::path::PathBuf {
+    if let Ok(path) = std::env::var("DBEAR_WORKSPACE_FILE") {
+        let candidate = std::path::PathBuf::from(path);
+        return ensure_dbear_extension(candidate);
+    }
+
+    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let default_path = cwd.join(".dbear");
+    if default_path.exists() {
+        return default_path;
+    }
+
+    if let Ok(entries) = std::fs::read_dir(&cwd) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) == Some("dbear") {
+                return path;
+            }
+        }
+    }
+
+    default_path
+}
+
+fn ensure_dbear_extension(path: std::path::PathBuf) -> std::path::PathBuf {
+    if path.extension().and_then(|ext| ext.to_str()) == Some("dbear") {
+        path
+    } else {
+        let mut with_ext = path.clone();
+        with_ext.set_extension("dbear");
+        with_ext
+    }
+}
+
 async fn send_response<W: AsyncWriteExt + Unpin>(writer: &mut W, response: &Response) -> Result<()> {
     let response_bytes = rmp_serde::to_vec_named(response)?;
     let len = response_bytes.len() as u32;
@@ -356,7 +416,12 @@ async fn send_response<W: AsyncWriteExt + Unpin>(writer: &mut W, response: &Resp
     Ok(())
 }
 
-async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Response {
+async fn process_request(
+    state: &Arc<RwLock<AppState>>,
+    request: Request,
+    request_id: Option<u64>,
+    response_tx: tokio::sync::mpsc::Sender<Response>,
+) -> Response {
     match request {
         Request::Ping => Response::Pong { id: None },
 
@@ -731,7 +796,106 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                                     "nullable": c.nullable,
                                 })
                             }).collect();
-                            
+
+                            let chunk_size = std::env::var("DBEAR_MSGPACK_CHUNK_ROWS")
+                                .ok()
+                                .and_then(|value| value.parse::<usize>().ok())
+                                .filter(|value| *value > 0)
+                                .unwrap_or(1000);
+
+                            if let Some(id) = request_id {
+                                if qr.rows.len() > chunk_size {
+                                    let chunks: Vec<_> = qr
+                                        .rows
+                                        .chunks(chunk_size)
+                                        .map(|rows| rows.to_vec())
+                                        .collect();
+                                    let total = chunks.len();
+                                    let notify = Arc::new(Notify::new());
+
+                                    state_guard.chunk_states.insert(
+                                        id,
+                                        ChunkState {
+                                            columns: columns.clone(),
+                                            chunks,
+                                            row_count: qr.row_count,
+                                            has_more: qr.has_more,
+                                            cursor_id: qr.cursor_id.clone(),
+                                            next_index: 1,
+                                            total,
+                                        },
+                                    );
+                                    state_guard.chunk_notifiers.insert(id, notify.clone());
+
+                                    let state = Arc::clone(state);
+                                    let response_tx = response_tx.clone();
+                                    tokio::task::spawn_local(async move {
+                                        let mut last_sent = 0usize;
+                                        loop {
+                                            if last_sent + 1 >= total {
+                                                break;
+                                            }
+                                            notify.notified().await;
+
+                                            let (next_index, chunk_state) = {
+                                                let state_guard = state.read().await;
+                                                match state_guard.chunk_states.get(&id).cloned() {
+                                                    Some(entry) => (entry.next_index, Some(entry)),
+                                                    None => (0, None),
+                                                }
+                                            };
+
+                                            let chunk_state = match chunk_state {
+                                                Some(state) => state,
+                                                None => break,
+                                            };
+
+                                            if next_index <= last_sent || next_index >= total {
+                                                continue;
+                                            }
+
+                                            if let Some(rows) = chunk_state.chunks.get(next_index).cloned() {
+                                                let response = build_query_chunk_response(
+                                                    id,
+                                                    &chunk_state,
+                                                    rows,
+                                                    next_index,
+                                                );
+                                                let _ = response_tx.send(response).await;
+                                                last_sent = next_index;
+                                            }
+                                        }
+
+                                        let mut state_guard = state.write().await;
+                                        state_guard.chunk_states.remove(&id);
+                                        state_guard.chunk_notifiers.remove(&id);
+                                    });
+
+                                    let first_chunk = state_guard
+                                        .chunk_states
+                                        .get(&id)
+                                        .and_then(|state| state.chunks.get(0).cloned())
+                                        .unwrap_or_default();
+
+                                    return Response::Success {
+                                        id: None,
+                                        data: serde_json::json!({
+                                            "query_result": {
+                                                "columns": columns,
+                                                "rows": first_chunk,
+                                                "row_count": qr.row_count,
+                                                "has_more": qr.has_more,
+                                                "cursor_id": qr.cursor_id,
+                                            },
+                                            "chunk": {
+                                                "index": 0,
+                                                "total": total,
+                                            }
+                                        }),
+                                    };
+                                }
+                            }
+
                             Response::Success {
                                 id: None,
                                 data: serde_json::json!({
@@ -1174,6 +1338,31 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
                         "socket_connected": false,
                     }),
                 }
+            }
+        }
+
+        Request::Ack {
+            target_request_id,
+            chunk_index,
+        } => {
+            let notify = {
+                let mut state_guard = state.write().await;
+                if let Some(state) = state_guard.chunk_states.get_mut(&target_request_id) {
+                    let next_index = (chunk_index as usize).saturating_add(1);
+                    if next_index > state.next_index {
+                        state.next_index = next_index;
+                    }
+                }
+                state_guard.chunk_notifiers.get(&target_request_id).cloned()
+            };
+
+            if let Some(notify) = notify {
+                notify.notify_one();
+            }
+
+            Response::Success {
+                id: None,
+                data: serde_json::json!({}),
             }
         }
 
@@ -1654,6 +1843,30 @@ fn attach_response_id(response: Response, request_id: Option<u64>) -> Response {
             message,
         },
         Response::Pong { .. } => Response::Pong { id: request_id },
+    }
+}
+
+fn build_query_chunk_response(
+    request_id: u64,
+    state: &ChunkState,
+    rows: Vec<Vec<crate::generated::JsonString>>,
+    index: usize,
+) -> Response {
+    Response::Success {
+        id: Some(request_id),
+        data: serde_json::json!({
+            "query_result": {
+                "columns": state.columns.clone(),
+                "rows": rows,
+                "row_count": state.row_count,
+                "has_more": state.has_more,
+                "cursor_id": state.cursor_id.clone(),
+            },
+            "chunk": {
+                "index": index,
+                "total": state.total,
+            }
+        }),
     }
 }
 

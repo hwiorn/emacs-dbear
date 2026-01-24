@@ -48,4 +48,41 @@
     (should (assoc 'timeout_ms captured))
     (should (equal (cdr (assoc 'timeout_ms captured)) 1500))))
 
+(ert-deftest dbear-core-handle-chunked-response ()
+  (let ((dbear-core--pending-requests (make-hash-table :test 'equal))
+        (dbear-core--chunked-responses (make-hash-table :test 'equal))
+        (ack-calls nil)
+        (result nil))
+    (puthash 5 (cons (lambda (r) (setq result r)) nil)
+             dbear-core--pending-requests)
+    (cl-letf (((symbol-function 'dbear-core--send-ack)
+               (lambda (request-id chunk-index)
+                 (push (list request-id chunk-index) ack-calls))))
+      (dbear-core--handle-response
+       '((type . "success")
+         (id . 5)
+         (data
+          (query_result
+           (columns . [((name . "id"))])
+           (rows . [[1]])
+           (row_count . 2)
+           (has_more . nil)
+           (cursor_id . ""))
+          (chunk (index . 0) (total . 2)))))
+      (should (equal ack-calls '((5 0))))
+      (should (null result))
+      (dbear-core--handle-response
+       '((type . "success")
+         (id . 5)
+         (data
+          (query_result
+           (columns . [((name . "id"))])
+           (rows . [[2]])
+           (row_count . 2)
+           (has_more . nil)
+           (cursor_id . ""))
+          (chunk (index . 1) (total . 2))))))
+    (should result)
+    (should-not (gethash 5 dbear-core--pending-requests))))
+
 (provide 'dbear-core-request-id-test)
