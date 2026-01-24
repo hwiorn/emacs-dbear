@@ -480,6 +480,17 @@ async fn process_request(
             data: serde_json::json!({ "shutdown": true }),
         },
 
+        Request::Ack {
+            target_request_id,
+            chunk_index,
+        } => {
+            handle_ack(state, target_request_id, chunk_index).await;
+            Response::Success {
+                id: None,
+                data: serde_json::json!({}),
+            }
+        }
+
         Request::Connect {
             id,
             driver,
