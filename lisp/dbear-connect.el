@@ -5,6 +5,7 @@
 ;;; Code:
 
 (require 'transient)
+(require 'dbear-eieio)
 (require 'dbear-core)
 (require 'dbear-faces)
 (require 'dbear-error)

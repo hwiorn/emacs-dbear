@@ -1,0 +1,44 @@
+name: Cancel Inflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      jdbc_url:
+        description: "JDBC URL for cancel_inflight test"
+        required: true
+      driver:
+        description: "Driver id for cancel_inflight test (e.g. postgresql)"
+        required: true
+      cancel_sql:
+        description: "SQL that runs long enough to cancel"
+        required: true
+      user:
+        description: "Database user"
+        required: false
+      password:
+        description: "Database password"
+        required: false
+
+jobs:
+  cancel-inflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Java bridge
+        run: cd dbear-jdbc && mvn -q package -DskipTests
+
+      - name: Run cancel inflight test
+        env:
+          DBEAR_JDBC_JAR: ${{ github.workspace }}/dbear-jdbc/target/dbear-jdbc-0.1.0-SNAPSHOT.jar
+          DBEAR_DRIVER_PATH: ${{ github.workspace }}/drivers
+          DBEAR_TEST_JDBC_URL: ${{ inputs.jdbc_url }}
+          DBEAR_TEST_DRIVER: ${{ inputs.driver }}
+          DBEAR_TEST_CANCEL_SQL: ${{ inputs.cancel_sql }}
+          DBEAR_TEST_USER: ${{ inputs.user }}
+          DBEAR_TEST_PASSWORD: ${{ inputs.password }}
+        run: cd dbear-core && cargo test -q cancel_inflight -- --ignored

@@ -69,7 +69,7 @@
 (cl-defmethod dbear-entity-connection ((entity dbear-entity))
   "Return the connection for ENTITY by traversing up the hierarchy."
   (let ((current entity))
-    (while (and current (not (cl-typep current 'dbear-connection)))
+    (while (and current (not (object-of-class-p current 'dbear-connection)))
       (setq current (dbear-entity-parent current)))
     current))
 
@@ -116,6 +116,14 @@
               :accessor dbear-connection-databases
               :documentation "List of dbear-database objects."))
   "Represents a database connection/data source.")
+
+(defun dbear-connection-p (obj)
+  "Return non-nil if OBJ is a dbear-connection instance."
+  (object-of-class-p obj 'dbear-connection))
+
+(eval-and-compile
+  (cl-deftype dbear-connection ()
+    '(satisfies dbear-connection-p)))
 
 (cl-defmethod dbear-connection-connected-p ((conn dbear-connection))
   "Return non-nil if CONN is connected."

@@ -28,7 +28,7 @@ Emacs (dbear.el) <--msgpack--> dbear-core (Rust) <--Thrift--> Java Bridge (JDBC)
        └── Arrow Flight (large datasets) ─────────────────────────┘
 ```
 
-Notes: Emacs requests include `request_id` for async correlation; Rust handles requests concurrently with per-connection serialization and uses a bounded socket pool for Thrift IPC. Concurrency and performance are configurable via environment variables: `DBEAR_SOCKET_CONCURRENCY` (max concurrent requests to Java Bridge), `DBEAR_SOCKET_POOL_SIZE` (Thrift socket pool size), `DBEAR_RESPONSE_CHANNEL_SIZE` (Rust-Emacs response queue buffer), and `DBEAR_QUERY_TIMEOUT_MS` (query execution timeout). Note that per-connection serialization in Rust prevents concurrent JDBC operations on the same connection.
+Notes: Emacs requests include `request_id` for async correlation; Rust handles requests concurrently with per-connection serialization and uses a bounded socket pool for Thrift IPC. Concurrency and performance are configurable via environment variables: `DBEAR_SOCKET_CONCURRENCY` (max concurrent requests to Java Bridge), `DBEAR_SOCKET_POOL_SIZE` (Thrift socket pool size), `DBEAR_RESPONSE_CHANNEL_SIZE` (Rust-Emacs response queue buffer), and `DBEAR_QUERY_TIMEOUT_MS` (query execution timeout). Note that per-connection serialization in Rust prevents concurrent JDBC operations on the same connection. Thrift bindings are generated via `scripts/generate-thrift.sh` from `thrift/dbear.thrift`.
 
 ### Key Features
 

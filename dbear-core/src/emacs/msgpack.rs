@@ -264,12 +264,22 @@ pub async fn run_message_loop() -> Result<()> {
         .unwrap_or(64);
     let (response_tx, mut response_rx) =
         tokio::sync::mpsc::channel::<Response>(response_buffer_size);
+    let metrics_enabled = std::env::var("DBEAR_IPC_METRICS")
+        .map(|value| value == "1")
+        .unwrap_or(false);
     let writer_handle = tokio::task::spawn_local(async move {
         let mut writer = writer;
+        let mut responses_sent = 0u64;
         while let Some(response) = response_rx.recv().await {
             if let Err(e) = send_response(&mut writer, &response).await {
                 tracing::error!("Failed to send response: {}", e);
                 break;
+            }
+            if metrics_enabled {
+                responses_sent += 1;
+                if responses_sent % 100 == 0 {
+                    tracing::info!("IPC responses sent: {}", responses_sent);
+                }
             }
         }
     });
@@ -387,7 +397,7 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
 
             // Save connection config if requested
             if save_password.unwrap_or(false) {
-                let mut state_guard = state.write().await;
+                let state_guard = state.write().await;
                 if let Some(ref store) = state_guard.config_store {
                     let config = ConnectionConfig {
                         id: conn_id.clone(),
@@ -519,11 +529,11 @@ async fn process_request(state: &Arc<RwLock<AppState>>, request: Request) -> Res
 
         Request::TestConnection {
             driver,
-            host,
-            port,
+            host: _,
+            port: _,
             database,
-            user,
-            password,
+            user: _,
+            password: _,
         } => {
             tracing::info!("Test connection: {} -> {}", driver, database);
             // TODO: Actually test via Java bridge

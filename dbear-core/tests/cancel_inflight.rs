@@ -48,7 +48,7 @@ async fn cancel_inflight_query() {
     let query_bridge = Arc::clone(&bridge);
     let query_task = tokio::spawn(async move {
         query_bridge
-            .execute_query(connection_id, &sql, 1000)
+            .execute_query(connection_id, &sql, 1000, None)
             .await
     });
 

@@ -941,9 +941,9 @@ GROUP BY schemaname, tablename" full-name))
   (interactive)
   (when-let ((section (magit-current-section)))
     (let* ((value (oref section value))
-           (conn (if (cl-typep value 'dbear-connection)
-                     value
-                   (dbear-entity-connection value))))
+         (conn (if (object-of-class-p value 'dbear-connection)
+                   value
+                 (dbear-entity-connection value))))
       (when conn
         (require 'dbear-query)
         (let ((conn-id (dbear-connection-id conn)))

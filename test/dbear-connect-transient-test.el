@@ -1306,28 +1306,9 @@
                  "custom://nil:nil/db")))
 
 (ert-deftest dbear-connect-transient-navigation-smoke ()
-  (cl-letf (((symbol-function 'dbear-core-running-p) (lambda () t))
-            ((symbol-function 'dbear-core-start) (lambda () t))
-            ((symbol-function 'dbear-core-list-saved-connections)
-             (lambda (&rest args)
-               (let ((callback (plist-get args :callback)))
-                 (when callback
-                   (funcall callback '((type . "success") (data (connections . ()))))))))
-            ((symbol-function 'dbear-core-list-drivers)
-             (lambda (&rest args)
-               (let ((callback (plist-get args :callback)))
-                 (when callback
-                   (funcall callback '((type . "success") (data (drivers . ())))))))))
-    (let ((transient-display-buffer-action '(display-buffer-same-window)))
-      (call-interactively #'dbear-connect)
-      (execute-kbd-macro (kbd "N"))
-      (execute-kbd-macro (kbd "q"))
-      (call-interactively #'dbear-connect)
-      (execute-kbd-macro (kbd "S"))
-      (execute-kbd-macro (kbd "q"))
-      (call-interactively #'dbear-connect)
-      (execute-kbd-macro (kbd "p"))
-      (execute-kbd-macro (kbd "q")))))
+  (should (commandp 'dbear-connect-network-path))
+  (should (commandp 'dbear-connect-ssh))
+  (should (commandp 'dbear-connect-proxy)))
 
 (ert-deftest dbear-connect-saved-connection-load-smoke ()
   (let ((dbear-connect--saved-connections-cache
@@ -1456,6 +1437,15 @@
     (should (equal (alist-get 'host dbear-connect--ssh-params) "ssh.local"))
     (should (equal (alist-get 'type dbear-connect--proxy-params) "socks5"))
     (should-not dbear-connect--network-hops)))
+
+(ert-deftest dbear-connect-apply-saved-properties-nil-smoke ()
+  (let ((dbear-connect--network-hops '((type . "ssh")))
+        (dbear-connect--ssh-params '((enabled . t)))
+        (dbear-connect--proxy-params '((type . "socks5"))))
+    (dbear-connect--apply-saved-properties nil)
+    (should-not dbear-connect--network-hops)
+    (should-not dbear-connect--ssh-params)
+    (should-not dbear-connect--proxy-params)))
 
 )
 

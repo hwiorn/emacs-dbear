@@ -104,6 +104,8 @@
 (autoload 'dbear-plugin-uninstall "dbear-plugin" "Uninstall a plugin." t)
 (autoload 'dbear-plugin-update-all "dbear-plugin" "Update all plugins." t)
 
+(require 'dbear-eieio)
+
 ;;; Main Entry Points
 
 ;;;###autoload
