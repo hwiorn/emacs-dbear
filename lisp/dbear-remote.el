@@ -175,8 +175,7 @@ Returns a remote-local path or nil when unavailable."
       (file-remote-p path 'localname))
      ((and path (not (file-remote-p path)))
       path)
-     (t
-      "$HOME/.local/share/dbear/workspaces/default.dbear"))))
+     (t nil))))
 
 ;;; Remote Process Management
 
