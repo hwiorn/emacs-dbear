@@ -496,7 +496,7 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
             (let ((response (car (dbear-core--msgpack-decode msg-bytes))))
               (dbear-core--handle-response response))
           (error
-           (dbear-core--report-decode-error err))))))))
+           (dbear-core--report-decode-error err)))))))
 
 (defun dbear-core--handle-response (response)
   "Handle a decoded RESPONSE from the backend.
