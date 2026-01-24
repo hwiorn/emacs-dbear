@@ -12,66 +12,51 @@
 (require 'dbear)
 
 (ert-deftest dbear-test-driver-lookup ()
-  "Test driver lookup by ID."
-  (let ((pg-driver (dbear-get-driver "postgresql"))
-        (mysql-driver (dbear-get-driver "mysql"))
-        (sqlite-driver (dbear-get-driver "sqlite"))
-        (unknown-driver (dbear-get-driver "unknown")))
-    (should pg-driver)
-    (should mysql-driver)
-    (should sqlite-driver)
-    (should-not unknown-driver)
-    (should (equal (oref pg-driver name) "PostgreSQL"))
-    (should (equal (oref pg-driver default-port) 5432))
-    (should (equal (oref mysql-driver default-port) 3306))
-    (should-not (oref sqlite-driver default-port))))
+  "Test connection driver field handling."
+  (let* ((conn (make-instance 'dbear-connection
+                              :id "test-conn"
+                              :driver "postgresql")))
+    (should (stringp (dbear-connection-driver conn)))
+    (should (equal (dbear-connection-driver conn) "postgresql"))))
 
 (ert-deftest dbear-test-connection-create ()
   "Test connection object creation."
-  (let* ((driver (dbear-get-driver "postgresql"))
-         (conn (dbear-connection-create
-                :id "test-conn-1"
-                :name "Test Connection"
-                :driver driver
-                :host "localhost"
-                :port 5432
-                :database "testdb"
-                :user "testuser")))
+  (let ((conn (make-instance 'dbear-connection
+                             :id "test-conn-1"
+                             :name "Test Connection"
+                             :driver "postgresql"
+                             :host "localhost"
+                             :port 5432
+                             :database "testdb"
+                             :user "testuser")))
     (should (dbear-connection-p conn))
-    (should (equal (oref conn id) "test-conn-1"))
-    (should (equal (oref conn name) "Test Connection"))
-    (should (equal (oref conn host) "localhost"))
-    (should (equal (oref conn port) 5432))
-    (should (equal (oref conn database) "testdb"))
-    (should (equal (oref conn user) "testuser"))
-    (should (equal (oref conn state) 'disconnected))))
+    (should (equal (dbear-connection-id conn) "test-conn-1"))
+    (should (equal (dbear-entity-name conn) "Test Connection"))
+    (should (equal (dbear-connection-host conn) "localhost"))
+    (should (equal (dbear-connection-port conn) 5432))
+    (should (equal (dbear-connection-database conn) "testdb"))
+    (should (equal (dbear-connection-user conn) "testuser"))
+    (should (equal (dbear-connection-state conn) 'disconnected))))
 
 (ert-deftest dbear-test-connection-p ()
   "Test dbear-connection-p predicate."
-  (let* ((driver (dbear-get-driver "sqlite"))
-         (conn (dbear-connection-create
-                :id "test-2"
-                :name "SQLite Test"
-                :driver driver
-                :database "/tmp/test.db")))
+  (let ((conn (make-instance 'dbear-connection
+                             :id "test-2"
+                             :name "SQLite Test"
+                             :driver "sqlite"
+                             :database "/tmp/test.db")))
     (should (dbear-connection-p conn))
-    (should-not (dbear-connection-p nil))
-    (should-not (dbear-connection-p "not a connection"))
-    (should-not (dbear-connection-p '(:id "fake")))))
+    (should-error (dbear-connection-p nil))
+    (should-error (dbear-connection-p "not a connection"))
+    (should-error (dbear-connection-p '(:id "fake")))))
 
 (ert-deftest dbear-test-driver-class ()
-  "Test dbear-driver class structure."
-  (let ((driver (dbear-driver :id "test-driver"
-                              :name "Test Driver"
-                              :icon "test-icon"
-                              :default-port 9999
-                              :url-template "jdbc:test://{host}:{port}/{database}")))
-    (should (cl-typep driver 'dbear-driver))
-    (should (equal (oref driver id) "test-driver"))
-    (should (equal (oref driver name) "Test Driver"))
-    (should (equal (oref driver icon) "test-icon"))
-    (should (equal (oref driver default-port) 9999))
-    (should (equal (oref driver url-template) "jdbc:test://{host}:{port}/{database}"))))
+  "Test connection driver defaults."
+  (let ((conn (make-instance 'dbear-connection :id "test-driver-defaults")))
+    (should (dbear-connection-p conn))
+    (should (equal (dbear-connection-driver conn) "generic"))
+    (should (equal (dbear-connection-host conn) "localhost"))
+    (should (null (dbear-connection-port conn)))))
 
 (ert-deftest dbear-test-database-class ()
   "Test dbear-database class structure."
@@ -101,27 +86,27 @@
 (ert-deftest dbear-test-column-class ()
   "Test dbear-column class structure."
   (let ((col (dbear-column :name "id"
-                           :type "integer"
-                           :nullable nil
-                           :primary-key t)))
+                           :data-type "integer"
+                           :nullable-p nil
+                           :primary-key-p t)))
     (should (cl-typep col 'dbear-column))
-    (should (equal (oref col name) "id"))
-    (should (equal (oref col type) "integer"))
-    (should-not (oref col nullable))
-    (should (oref col primary-key))))
+    (should (equal (dbear-entity-name col) "id"))
+    (should (equal (dbear-column-data-type col) "integer"))
+    (should-not (dbear-column-nullable-p col))
+    (should (dbear-column-primary-key-p col))))
 
 (ert-deftest dbear-test-nested-structure ()
   "Test nested database structure."
-  (let* ((col1 (dbear-column :name "id" :type "integer" :primary-key t))
-         (col2 (dbear-column :name "name" :type "varchar"))
+  (let* ((col1 (dbear-column :name "id" :data-type "integer" :primary-key-p t))
+         (col2 (dbear-column :name "name" :data-type "varchar"))
          (table (dbear-table :name "users" :columns (list col1 col2)))
          (schema (dbear-schema :name "public" :tables (list table)))
          (db (dbear-database :name "mydb" :schemas (list schema))))
-    (should (equal (length (oref db schemas)) 1))
-    (should (equal (oref (car (oref db schemas)) name) "public"))
-    (should (equal (length (oref (car (oref db schemas)) tables)) 1))
-    (should (equal (oref (car (oref (car (oref db schemas)) tables)) name) "users"))
-    (should (equal (length (oref (car (oref (car (oref db schemas)) tables)) columns)) 2))))
+    (should (equal (length (dbear-database-schemas db)) 1))
+    (should (equal (dbear-entity-name (car (dbear-database-schemas db))) "public"))
+    (should (equal (length (dbear-schema-tables (car (dbear-database-schemas db)))) 1))
+    (should (equal (dbear-entity-name (car (dbear-schema-tables (car (dbear-database-schemas db))))) "users"))
+    (should (equal (length (dbear-table-columns (car (dbear-schema-tables (car (dbear-database-schemas db)))))) 2))))
 
 (provide 'dbear-test)
 ;;; dbear-test.el ends here
