@@ -163,9 +163,17 @@ Otherwise, return the entire buffer content."
       (buffer-substring-no-properties (region-beginning) (region-end))
     (buffer-substring-no-properties (point-min) (point-max))))
 
+(defun dbear-query--dot-command-token (sql)
+  "Return dot-command token from SQL, or nil." 
+  (let* ((trimmed (string-trim sql))
+         (command (car (split-string trimmed))))
+    (when (and command (string-prefix-p "." command))
+      command)))
+
 (defun dbear-query--dot-command-p (sql)
-  "Return non-nil if SQL starts with a dot-command."
-  (string-match-p "\\`\\s-*\." sql))
+  "Return non-nil if SQL starts with a known dot-command." 
+  (let ((command (dbear-query--dot-command-token sql)))
+    (and command (member command dbear-query--dot-commands))))
 
 (defun dbear-query--sqlite-driver-p (driver)
   "Return non-nil if DRIVER is SQLite or compatible." 
@@ -175,8 +183,7 @@ Otherwise, return the entire buffer content."
 
 (defun dbear-query--dot-command-sql (sql)
   "Return SQL for SQLite dot-command SQL, or nil when not mapped." 
-  (let* ((trimmed (string-trim sql))
-         (command (car (split-string trimmed))))
+  (let ((command (dbear-query--dot-command-token sql)))
     (pcase command
       (".tables" "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;")
       (".schema" "SELECT sql FROM sqlite_master WHERE type IN ('table','view','index','trigger') ORDER BY name;")
