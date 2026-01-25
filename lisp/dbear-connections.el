@@ -62,16 +62,26 @@
                  (driver (dbear-connection-driver conn))
                  (database (dbear-connection-database conn))
                  (state (dbear-connection-state conn))
-                 (state-face (if (eq state 'connected)
-                                'dbear-success-face
-                              'dbear-error-face)))
-            (insert (format "  %-20s %-15s %-20s %s\n"
-                            (propertize (truncate-string-to-width id 20) 
-                                       'face 'dbear-connection-id-face
-                                       'dbear-connection-id id)
+                 (icon (pcase state
+                         ('connected dbear-icon-connected)
+                         ('connecting dbear-icon-connecting)
+                         (_ dbear-icon-disconnected)))
+                 (state-face (pcase state
+                               ('connected 'dbear-connected)
+                               ('connecting 'dbear-connecting)
+                               (_ 'dbear-disconnected)))
+                 (status-text (propertize (symbol-name state)
+                                          'face (if (eq state 'connected)
+                                                    'dbear-success-face
+                                                  'dbear-error-face))))
+            (insert (format "  %-20s %-15s %-20s %s %s\n"
+                            (propertize (truncate-string-to-width id 20)
+                                        'face 'dbear-connection-id-face
+                                        'dbear-connection-id id)
                             (propertize (or driver "?") 'face 'dbear-driver-face)
                             (truncate-string-to-width (or database "?") 20)
-                            (propertize (symbol-name state) 'face state-face)))))))
+                            (propertize icon 'face state-face)
+                            status-text))))))
     (insert "\n")
     (insert (propertize "Keys: " 'face 'font-lock-comment-face))
     (insert "c:connect  RET:open  d:disconnect  g:refresh  q:quit\n")

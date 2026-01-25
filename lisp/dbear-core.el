@@ -498,25 +498,30 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
 
 (defun dbear-core--process-pending-data ()
   "Process any complete messages in the response buffer."
-  (while (and dbear-core--response-buffer
-              (>= (length dbear-core--response-buffer) 4))
-    (unless dbear-core--expected-length
-      (setq dbear-core--expected-length
-            (logior (aref dbear-core--response-buffer 0)
-                    (ash (aref dbear-core--response-buffer 1) 8)
-                    (ash (aref dbear-core--response-buffer 2) 16)
-                    (ash (aref dbear-core--response-buffer 3) 24)))
-      (setq dbear-core--response-buffer (substring dbear-core--response-buffer 4)))
-    (when (>= (length dbear-core--response-buffer) dbear-core--expected-length)
-      (let ((msg-bytes (substring dbear-core--response-buffer 0 dbear-core--expected-length)))
-        (setq dbear-core--response-buffer
-              (substring dbear-core--response-buffer dbear-core--expected-length))
-        (setq dbear-core--expected-length nil)
-        (condition-case err
-            (let ((response (car (dbear-core--msgpack-decode msg-bytes))))
-              (dbear-core--handle-response response))
-          (error
-           (dbear-core--report-decode-error err)))))))
+  (let ((done nil))
+    (while (and (not done) dbear-core--response-buffer)
+      (if (null dbear-core--expected-length)
+          (if (< (length dbear-core--response-buffer) 4)
+              (setq done t)
+            (setq dbear-core--expected-length
+                  (logior (aref dbear-core--response-buffer 0)
+                          (ash (aref dbear-core--response-buffer 1) 8)
+                          (ash (aref dbear-core--response-buffer 2) 16)
+                          (ash (aref dbear-core--response-buffer 3) 24)))
+            (setq dbear-core--response-buffer
+                  (substring dbear-core--response-buffer 4))))
+      (when (and (not done) dbear-core--expected-length)
+        (if (< (length dbear-core--response-buffer) dbear-core--expected-length)
+            (setq done t)
+          (let ((msg-bytes (substring dbear-core--response-buffer 0 dbear-core--expected-length)))
+            (setq dbear-core--response-buffer
+                  (substring dbear-core--response-buffer dbear-core--expected-length))
+            (setq dbear-core--expected-length nil)
+            (condition-case err
+                (let ((response (car (dbear-core--msgpack-decode msg-bytes))))
+                  (dbear-core--handle-response response))
+              (error
+               (dbear-core--report-decode-error err)))))))))
 
 (defun dbear-core--handle-response (response)
   "Handle a decoded RESPONSE from the backend.
