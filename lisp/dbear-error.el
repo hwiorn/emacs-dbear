@@ -27,6 +27,11 @@
   :type 'boolean
   :group 'dbear-error)
 
+(defcustom dbear-error-show-suggestions nil
+  "Whether to show recovery suggestions in error messages."
+  :type 'boolean
+  :group 'dbear-error)
+
 (defcustom dbear-error-log-to-buffer t
   "Whether to log errors to *DBear Errors* buffer."
   :type 'boolean
@@ -91,6 +96,8 @@
     ("parse error" . syntax)
     ("unexpected token" . syntax)
     ("near \"" . syntax)
+    ("SQL_ERROR" . syntax)
+    ("SQLITE_ERROR" . syntax)
     ("ORA-00900" . syntax)
     ("ORA-00933" . syntax)
     ("ORA-00942" . syntax)
@@ -203,11 +210,11 @@
     (concat
      (propertize (format "[%s] " category-name) 'face 'error)
      error-message
-     (when (and dbear-error-show-details suggestions)
-       (concat "\n\n"
-               (propertize "Suggestions:\n" 'face 'bold)
-               (mapconcat (lambda (s) (concat "  • " s))
-                          suggestions "\n"))))))
+      (when (and dbear-error-show-details dbear-error-show-suggestions suggestions)
+        (concat "\n\n"
+                (propertize "Suggestions:\n" 'face 'bold)
+                (mapconcat (lambda (s) (concat "  • " s))
+                           suggestions "\n"))))))
 
 (defun dbear-error-handle (error-message &optional context silent)
   "Handle ERROR-MESSAGE with optional CONTEXT.
@@ -287,9 +294,10 @@ If SILENT is non-nil, don't display to user."
           (princ (format "Message:\n%s\n\n" (dbear-error-message err)))
           (when (dbear-error-context err)
             (princ (format "Context:\n%s\n\n" (dbear-error-context err))))
-          (princ "Suggestions:\n")
-          (dolist (s suggestions)
-            (princ (format "  • %s\n" s)))
+          (when dbear-error-show-suggestions
+            (princ "Suggestions:\n")
+            (dolist (s suggestions)
+              (princ (format "  • %s\n" s))))
           (princ (format "\nTime: %s\n"
                          (format-time-string "%Y-%m-%d %H:%M:%S"
                                              (dbear-error-timestamp err))))))
