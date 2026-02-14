@@ -255,13 +255,21 @@ Otherwise, return the entire buffer content."
   "Handle query RESPONSE for SQL on CONN-ID.
 DURATION is the query execution time in seconds."
   (let* ((data (alist-get 'data response))
-         (columns (alist-get 'columns data))
-         (rows (alist-get 'rows data))
-         (row-count (or (alist-get 'row_count data) (length rows) 0))
+         (query-result (or (alist-get 'query_result data) data))
+         (columns (alist-get 'columns query-result))
+         (rows (alist-get 'rows query-result))
+         (row-count (or (alist-get 'row_count query-result) (length rows) 0))
          (duration (or duration 0)))
+    (when (vectorp columns)
+      (setq columns (append columns nil)))
+    (cond
+     ((vectorp rows)
+      (setq rows (append rows nil)))
+     ((and rows (not (listp rows)))
+      (setq rows nil)))
     (cond
      ;; SELECT result
-     ((and columns rows)
+     ((and columns (listp rows))
       ;; Check if this is an EXPLAIN query - use special visualization
       (if (dbear-query--is-explain-p sql)
           (progn
