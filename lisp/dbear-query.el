@@ -97,8 +97,8 @@
             #'dbear-query--dot-command-completion-at-point nil t)
   (add-hook 'completion-at-point-functions
             #'dbear-query--completion-at-point nil t)
-  ;; Enable LSP if available
-  (when (featurep 'dbear-lsp)
+  ;; Enable LSP if available (fboundp works with autoloads)
+  (when (fboundp 'dbear-lsp-maybe-enable)
     (dbear-lsp-maybe-enable)))
 
 ;;; Buffer Management
@@ -420,11 +420,26 @@ This actually executes the query to get real timing information."
   (kill-buffer))
 
 (defun dbear-query-format ()
-  "Format the SQL in the buffer (basic formatting)."
+  "Format the SQL in the buffer.
+Uses LSP formatting when available, falls back to basic regex formatting."
   (interactive)
-  (let ((sql (buffer-substring-no-properties (point-min) (point-max))))
-    (erase-buffer)
-    (insert (dbear-query--format-sql sql))))
+  (cond
+   ;; Try eglot formatting
+   ((and (featurep 'eglot)
+         (fboundp 'eglot-current-server)
+         (eglot-current-server))
+    (eglot-format-buffer))
+   ;; Try lsp-mode formatting
+   ((and (featurep 'lsp-mode)
+         (fboundp 'lsp-format-buffer)
+         (fboundp 'lsp-workspaces)
+         (lsp-workspaces))
+    (lsp-format-buffer))
+   ;; Fallback to basic formatting
+   (t
+    (let ((sql (buffer-substring-no-properties (point-min) (point-max))))
+      (erase-buffer)
+      (insert (dbear-query--format-sql sql))))))
 
 (defun dbear-query--format-sql (sql)
   "Basic SQL formatting for SQL string."

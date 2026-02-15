@@ -28,7 +28,7 @@
 ;;   M-x dbear-browser  - Open the database browser (requires active connection)
 ;;
 ;; Architecture:
-;;   Emacs (dbear.el) <--msgpack--> dbear-core (Rust) <--msgpack--> Java (JDBC)
+;;   Emacs (dbear.el) <--msgpack--> dbear-core (Rust) <--Thrift--> Java (JDBC)
 ;;
 ;; The Rust binary handles:
 ;;   - Java process management (JDBC bridge)
@@ -103,6 +103,19 @@
 (autoload 'dbear-plugin-install "dbear-plugin" "Install a plugin." t)
 (autoload 'dbear-plugin-uninstall "dbear-plugin" "Uninstall a plugin." t)
 (autoload 'dbear-plugin-update-all "dbear-plugin" "Update all plugins." t)
+
+;; LSP Integration
+(autoload 'dbear-lsp-setup "dbear-lsp" "Setup DBear LSP integration.")
+(autoload 'dbear-lsp-start "dbear-lsp" "Start LSP for query buffer." t)
+(autoload 'dbear-lsp-stop "dbear-lsp" "Stop LSP for query buffer." t)
+(autoload 'dbear-lsp-restart "dbear-lsp" "Restart LSP for query buffer." t)
+(autoload 'dbear-lsp-sync-schema "dbear-lsp" "Sync schema to LSP server." t)
+(autoload 'dbear-lsp-refresh-schema "dbear-lsp" "Refresh schema in LSP server." t)
+(autoload 'dbear-lsp-maybe-enable "dbear-lsp" "Enable LSP if conditions are met.")
+(autoload 'dbear-lsp-check-server "dbear-lsp" "Check if LSP server is reachable." t)
+
+;; Register LSP hooks (autoload ensures lazy loading)
+(dbear-lsp-setup)
 
 (require 'dbear-eieio)
 
