@@ -1447,7 +1447,8 @@ CONN-ID and DISPLAY-NAME are used for retry after download."
          (database (alist-get 'database params))
          (user (alist-get 'user params))
          (password (alist-get 'password params))
-         (conn-id (dbear-connect--generate-id))
+         (editing-id (alist-get 'editing-id params))
+         (conn-id (or editing-id (dbear-connect--generate-id)))
          (url (dbear-connect--build-jdbc-url driver host port database))
          (network-path (dbear-connect--build-network-path))
          (ssh-config (unless network-path (dbear-connect--build-ssh-config)))
@@ -1469,7 +1470,7 @@ CONN-ID and DISPLAY-NAME are used for retry after download."
      :database database
      :user user
      :password password
-     :save-password save-password
+      :save-password (or save-password editing-id)
      :network-path network-path
      :ssh-config ssh-config
      :properties pool-props
