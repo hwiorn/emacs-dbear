@@ -680,20 +680,63 @@ async fn process_request(
 
         Request::TestConnection {
             driver,
-            host: _,
-            port: _,
+            host,
+            port,
             database,
-            user: _,
-            password: _,
+            user,
+            password,
         } => {
             tracing::info!("Test connection: {} -> {}", driver, database);
-            // TODO: Actually test via Java bridge
-            Response::Success {
-                id: None,
-                data: serde_json::json!({
-                    "status": "ok",
-                    "message": "Connection successful",
-                }),
+
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                let test_conn_id = format!(
+                    "test-{}-{}",
+                    chrono::Utc::now().timestamp_millis(),
+                    rand::random::<u16>()
+                );
+                let url = build_jdbc_url(&driver, host.as_deref(), port, &database);
+                let props = std::collections::BTreeMap::new();
+
+                match bridge
+                    .connect_with_url(
+                        &test_conn_id,
+                        &driver,
+                        &url,
+                        user.as_deref(),
+                        password.as_deref(),
+                        props,
+                    )
+                    .await
+                {
+                    Ok(info) => {
+                        let _ = bridge.disconnect(&test_conn_id).await;
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({
+                                "status": "ok",
+                                "message": "Connection successful",
+                                "database_product_name": info.database_product_name,
+                                "database_product_version": info.database_product_version,
+                            }),
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "TEST_CONNECTION_FAILED".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not running".to_string(),
+                }
             }
         }
 
