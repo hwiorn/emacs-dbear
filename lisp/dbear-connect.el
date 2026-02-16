@@ -1567,7 +1567,9 @@ CONN-ID and DISPLAY-NAME are used for retry after download."
                      (message "Disconnect failed: %s" err))))
 
 (defun dbear-connect-from-saved (saved-id)
-  "Connect using saved connection SAVED-ID."
+  "Connect using saved connection SAVED-ID.
+If the connection has a saved password, uses it directly.
+Otherwise prompts for password."
   (interactive
    (list (completing-read "Connect saved: "
                           (mapcar (lambda (c) (alist-get 'id c))
@@ -1577,41 +1579,51 @@ CONN-ID and DISPLAY-NAME are used for retry after download."
    saved-id
    :callback (lambda (response)
                (let* ((data (alist-get 'data response))
-                       (driver (alist-get 'driver data))
-                       (host (alist-get 'host data))
-                       (port (alist-get 'port data))
-                       (database (alist-get 'database data))
-                       (user (alist-get 'user data))
-                       (properties (alist-get 'properties data)))
+                      (driver (alist-get 'driver data))
+                      (database (alist-get 'database data)))
                  (setq dbear-connect--current-params
                        `((driver . ,driver)
-                         (host . ,host)
-                         (port . ,port)
+                         (host . ,(alist-get 'host data))
+                         (port . ,(alist-get 'port data))
                          (database . ,database)
-                         (user . ,user)
-                         (properties . ,properties)))
-                  (dbear-connect--apply-saved-properties properties)
-                 (let ((password (read-passwd (format "Password for %s@%s: " user host))))
-                   (dbear-core-connect
-                    :id saved-id
-                    :driver driver
-                    :host host
-                    :port port
-                    :database database
-                    :user user
-                    :password password
-                    :properties properties
-                    :callback (lambda (resp)
-                                (let ((conn-data (alist-get 'data resp)))
-                                  (puthash saved-id conn-data dbear-connect--active-connections)
-                                  (run-with-timer 0 nil (lambda () (run-hook-with-args 'dbear-connect--connection-added-hook saved-id)))
-                                  (message "Connected to %s" database)
-                                  (require 'dbear-browser)
-                                  (dbear-browser-open saved-id)))
-                    :error-callback (lambda (err)
-                                      (message "Connection failed: %s" err))))))
+                         (user . ,(alist-get 'user data))
+                         (properties . ,(alist-get 'properties data))))
+                 (dbear-connect--apply-saved-properties (alist-get 'properties data))
+                 (if (alist-get 'has_password data)
+                     (dbear-connect--do-connect-with-saved-password saved-id)
+                   (let ((password (read-passwd
+                                    (format "Password for %s@%s: "
+                                            (alist-get 'user data)
+                                            (alist-get 'host data)))))
+                     (dbear-connect--do-connect-with-explicit-password
+                      saved-id password)))))
    :error-callback (lambda (err)
                      (message "Failed to load saved connection: %s" err))))
+
+(defun dbear-connect--do-connect-with-explicit-password (saved-id password)
+  "Connect using saved connection SAVED-ID with explicit PASSWORD."
+  (let* ((params dbear-connect--current-params)
+         (database (alist-get 'database params)))
+    (message "Connecting to %s..." database)
+    (dbear-core-connect
+     :id saved-id
+     :driver (alist-get 'driver params)
+     :host (alist-get 'host params)
+     :port (alist-get 'port params)
+     :database database
+     :user (alist-get 'user params)
+     :password password
+     :properties (alist-get 'properties params)
+     :callback (lambda (resp)
+                 (let ((conn-data (alist-get 'data resp)))
+                   (puthash saved-id conn-data dbear-connect--active-connections)
+                   (run-with-timer 0 nil (lambda () (run-hook-with-args 'dbear-connect--connection-added-hook saved-id)))
+                   (message "Connected to %s" database)
+                   (require 'dbear-browser)
+                   (dbear-browser-open saved-id)))
+     :error-callback (lambda (err)
+                       (dbear-error-handle (format "Connection failed: %s" err)
+                                           (format "Connecting to %s" database))))))
 
 ;;; Connection Switching
 
