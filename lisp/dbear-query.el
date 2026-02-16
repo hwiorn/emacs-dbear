@@ -73,6 +73,7 @@
     (define-key map (kbd "C-c C-e") #'dbear-query-explain)
     (define-key map (kbd "C-c C-a") #'dbear-query-explain-analyze)
     (define-key map (kbd "C-c C-r") #'dbear-query-execute-region)
+    (define-key map (kbd "C-c C-v") #'dbear-query-show-result)
     ;; History
     (define-key map (kbd "M-p") #'dbear-query-history-previous)
     (define-key map (kbd "M-n") #'dbear-query-history-next)
@@ -145,7 +146,7 @@ If NEW-BUFFER is non-nil, always create a new buffer."
 (defun dbear-query--header-line ()
   "Generate the header line for the query buffer."
   (let ((info (dbear-connect-get-active dbear-query--connection-id)))
-    (format " %s %s@%s/%s | [C-c C-c]Exec [C-c C-e]Explain [C-c C-a]Analyze [M-p/n]History [C-c q]Quit"
+    (format " %s %s@%s/%s | [C-c C-c]Exec [C-c C-e]Explain [C-c C-a]Analyze [C-c C-v]Result [M-p/n]History [C-c q]Quit"
             (if dbear-query--executing
                 (propertize "⏳" 'face 'dbear-connecting)
               (propertize "●" 'face 'dbear-connected))
@@ -162,6 +163,14 @@ Otherwise, return the entire buffer content."
   (if (use-region-p)
       (buffer-substring-no-properties (region-beginning) (region-end))
     (buffer-substring-no-properties (point-min) (point-max))))
+
+(defun dbear-query-show-result ()
+  "Show the last result buffer associated with this query buffer."
+  (interactive)
+  (if (and dbear-query--result-buffer
+           (buffer-live-p dbear-query--result-buffer))
+      (pop-to-buffer dbear-query--result-buffer)
+    (message "No result buffer yet. Execute a query first.")))
 
 (defun dbear-query--dot-command-token (sql)
   "Return dot-command token from SQL, or nil." 
@@ -239,7 +248,7 @@ Otherwise, return the entire buffer content."
                      (setq dbear-query--executing nil)
                      (setq dbear-query--start-time nil)
                      (force-mode-line-update))
-                    (dbear-query--handle-result conn-id sql response duration)
+                     (dbear-query--handle-result conn-id sql response duration query-buf)
                     (when (not (eq (alist-get 'type response) "error"))
                       (dbear-query--add-to-history sql))))
      :error-callback (lambda (err)
@@ -251,7 +260,7 @@ Otherwise, return the entire buffer content."
                          (dbear-error-query-failed sql (format "%s" err))
                          (dbear-notify-query-error sql (format "%s" err)))))))
 
-(defun dbear-query--handle-result (conn-id sql response &optional duration)
+(defun dbear-query--handle-result (conn-id sql response &optional duration query-buf)
   "Handle query RESPONSE for SQL on CONN-ID.
 DURATION is the query execution time in seconds."
   (let* ((data (alist-get 'data response))
@@ -283,11 +292,19 @@ DURATION is the query execution time in seconds."
             (dbear-notify-query-complete sql (length rows) duration))
         ;; Regular result display
         (require 'dbear-result)
-        (dbear-result-display columns rows
-                              :title (format "Query Results (%d rows)" (length rows))
-                              :sql sql
-                              :connection-id conn-id)
-        (dbear-notify-query-complete sql (length rows) duration)))
+        (let ((result-buf
+               (dbear-result-display columns rows
+                                     :title (format "Query Results (%d rows)" (length rows))
+                                     :sql sql
+                                     :connection-id conn-id
+                                     :target-buffer (and query-buf
+                                                         (buffer-live-p query-buf)
+                                                         (with-current-buffer query-buf
+                                                           dbear-query--result-buffer)))))
+          (when (and query-buf (buffer-live-p query-buf))
+            (with-current-buffer query-buf
+              (setq dbear-query--result-buffer result-buf)))
+          (dbear-notify-query-complete sql (length rows) duration))))
      ;; UPDATE/INSERT/DELETE result
      (row-count
       (message "Query OK: %d rows affected" row-count)

@@ -14,6 +14,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'json)
 (require 'vtable)
 (require 'dbear-faces)
 
@@ -69,6 +70,9 @@ When enabled, only visible rows are rendered."
 (defvar-local dbear-result--rows nil
   "All rows in the current result.")
 
+(defvar-local dbear-result--all-rows nil
+  "Unfiltered rows in the current result.")
+
 (defvar-local dbear-result--sql nil
   "The SQL query that produced this result.")
 
@@ -90,10 +94,28 @@ When enabled, only visible rows are rendered."
 (defvar-local dbear-result--total-available nil
   "Total number of rows available (if known).")
 
+(defvar-local dbear-result--filter-query nil
+  "Current local filter query for rows.")
+
+(defvar-local dbear-result--sort-state nil
+  "Current sort state as (COLUMN . DIRECTION).
+COLUMN is a zero-based column index and DIRECTION is one of
+`ascend' or `descend'.")
+
+(defvar-local dbear-result--column-width-overrides nil
+  "Hash table of per-column width overrides.")
+
+(defvar-local dbear-result--selection-start nil
+  "Selection start as (ROW . COL), or nil.")
+
+(defvar-local dbear-result--selection-end nil
+  "Selection end as (ROW . COL), or nil.")
+
 ;;; Mode Definition
 
 (defvar dbear-result-mode-map
   (let ((map (make-sparse-keymap)))
+    (set-keymap-parent map vtable-map)
     ;; Navigation
     (define-key map "n" #'dbear-result-next-row)
     (define-key map "p" #'dbear-result-previous-row)
@@ -101,6 +123,12 @@ When enabled, only visible rows are rendered."
     (define-key map "k" #'dbear-result-previous-row)
     (define-key map (kbd "C-n") #'dbear-result-next-row)
     (define-key map (kbd "C-p") #'dbear-result-previous-row)
+    (define-key map "h" #'dbear-result-previous-column)
+    (define-key map "l" #'dbear-result-next-column)
+    (define-key map (kbd "TAB") #'dbear-result-next-column)
+    (define-key map (kbd "<backtab>") #'dbear-result-previous-column)
+    (define-key map (kbd "M-<left>") #'dbear-result-previous-column)
+    (define-key map (kbd "M-<right>") #'dbear-result-next-column)
     ;; Pagination
     (define-key map ">" #'dbear-result-next-page)
     (define-key map "<" #'dbear-result-previous-page)
@@ -111,15 +139,28 @@ When enabled, only visible rows are rendered."
     (define-key map (kbd "SPC") #'dbear-result-view-cell)
     (define-key map "c" #'dbear-result-copy-cell)
     (define-key map "C" #'dbear-result-copy-row)
+    (define-key map "m" #'dbear-result-mark-selection-start)
+    (define-key map "M" #'dbear-result-mark-selection-end)
+    (define-key map "w" #'dbear-result-copy-selection)
+    (define-key map "W" #'dbear-result-copy-selection-with-header)
     (define-key map "e" #'dbear-result-export)
     ;; Sorting
     (define-key map "s" #'dbear-result-sort-column)
+    (define-key map "S" #'dbear-result-clear-sort)
+    ;; Filtering
+    (define-key map "/" #'dbear-result-set-filter)
+    (define-key map "F" #'dbear-result-clear-filter)
+    ;; Column sizing
+    (define-key map "{" #'dbear-result-narrow-column)
+    (define-key map "}" #'dbear-result-widen-column)
+    (define-key map "," #'dbear-result-narrow-column)
+    (define-key map "." #'dbear-result-widen-column)
     ;; Buffer
     (define-key map "g" #'dbear-result-refresh)
+    (define-key map "?" #'dbear-result-help)
     (define-key map "q" #'quit-window)
     ;; Lazy loading
     (define-key map "L" #'dbear-result-load-more)
-    (define-key map "l" #'dbear-result-load-more)
     map)
   "Keymap for DBear result mode.")
 
@@ -129,46 +170,168 @@ When enabled, only visible rows are rendered."
 \\{dbear-result-mode-map}"
   :group 'dbear-result
   (setq-local truncate-lines t)
-  (setq-local buffer-read-only t))
+  (setq-local buffer-read-only t)
+  (setq-local header-line-format ""))
 
 ;;; Result Display
 
 (defvar dbear-result--buffer-counter 0
   "Counter for result buffer names.")
 
-(cl-defun dbear-result-display (columns rows &key title sql connection-id has-more total-available)
+(cl-defun dbear-result-display (columns rows &key title sql connection-id has-more total-available target-buffer)
   "Display query results with COLUMNS and ROWS.
 TITLE is the buffer title.
 SQL is the query that produced the results.
 CONNECTION-ID is the connection used.
 HAS-MORE indicates if more rows are available from backend.
-TOTAL-AVAILABLE is the total row count if known."
-  (let* ((buf-name (format "*DBear Results %d*"
-                           (cl-incf dbear-result--buffer-counter)))
-         (buf (get-buffer-create buf-name)))
+TOTAL-AVAILABLE is the total row count if known.
+TARGET-BUFFER reuses an existing result buffer when non-nil."
+  (let* ((buf (if (and target-buffer (buffer-live-p target-buffer))
+                  target-buffer
+                (get-buffer-create
+                 (format "*DBear Results %d*"
+                         (cl-incf dbear-result--buffer-counter))))))
     (with-current-buffer buf
       (let ((inhibit-read-only t))
         (erase-buffer)
         (dbear-result-mode)
         ;; Store metadata
         (setq dbear-result--columns columns)
+        (setq dbear-result--all-rows (copy-sequence rows))
         (setq dbear-result--rows rows)
         (setq dbear-result--sql sql)
         (setq dbear-result--connection-id connection-id)
         (setq dbear-result--current-page 0)
         (setq dbear-result--has-more has-more)
         (setq dbear-result--total-available total-available)
+        (setq dbear-result--filter-query nil)
+        (setq dbear-result--sort-state nil)
+        (setq dbear-result--column-width-overrides (make-hash-table :test #'eql))
+        (setq dbear-result--selection-start nil)
+        (setq dbear-result--selection-end nil)
         (setq dbear-result--loading nil)
+        (dbear-result--apply-view)
         ;; Render
         (dbear-result--render title)))
     (pop-to-buffer buf)
     buf))
 
+(defun dbear-result--capture-cursor ()
+  "Capture current vtable object/column cursor." 
+  (when-let ((vtable dbear-result--vtable))
+    (list :object (vtable-current-object)
+          :column (vtable-current-column))))
+
+(defun dbear-result--restore-cursor (cursor)
+  "Restore CURSOR captured by `dbear-result--capture-cursor'."
+  (when (and cursor dbear-result--vtable)
+    (let ((object (plist-get cursor :object))
+          (column (or (plist-get cursor :column) 0)))
+      (when object
+        (vtable-goto-object object))
+      (vtable-goto-column column))))
+
+(defun dbear-result--snapshot-column-widths ()
+  "Persist current vtable column widths into overrides." 
+  (when (and dbear-result--vtable dbear-result--column-width-overrides)
+    (clrhash dbear-result--column-width-overrides)
+    (cl-loop for column in (vtable-columns dbear-result--vtable)
+             for idx from 0
+             for width = (vtable-column-width column)
+             when width do (puthash idx width dbear-result--column-width-overrides))))
+
+(defun dbear-result--column-name (idx)
+  "Get display name for column at IDX."
+  (let ((col (nth idx dbear-result--columns)))
+    (if (stringp col) col (or (alist-get 'name col) (format "col%d" idx)))))
+
+(defun dbear-result--current-position ()
+  "Get current cell position as (ROW . COL), or nil."
+  (when-let* ((vtable dbear-result--vtable)
+              (obj (vtable-current-object))
+              (col (vtable-current-column))
+              (row (cl-position obj dbear-result--rows :test #'equal)))
+    (cons row col)))
+
+(defun dbear-result--selection-text ()
+  "Return compact selection status text."
+  (if (and dbear-result--selection-start dbear-result--selection-end)
+      (format "%d,%d->%d,%d"
+              (1+ (car dbear-result--selection-start))
+              (1+ (cdr dbear-result--selection-start))
+              (1+ (car dbear-result--selection-end))
+              (1+ (cdr dbear-result--selection-end)))
+    "-"))
+
+(defun dbear-result--update-header-line ()
+  "Update dynamic header line with current grid context." 
+  (let* ((vtable dbear-result--vtable)
+         (obj (and vtable (vtable-current-object)))
+         (col-idx (or (and vtable (vtable-current-column)) 0))
+         (row-idx (and obj (cl-position obj dbear-result--rows :test #'equal)))
+         (sort-text (if dbear-result--sort-state
+                        (format "%s %s"
+                                (dbear-result--column-name (car dbear-result--sort-state))
+                                (if (eq (cdr dbear-result--sort-state) 'ascend) "ASC" "DESC"))
+                      "None"))
+         (filter-text (or dbear-result--filter-query "-"))
+         (selection-text (dbear-result--selection-text)))
+    (setq header-line-format
+          (format " Row:%s/%d  Col:%s  Sort:%s  Filter:%s  Sel:%s  [m/M]Mark [w/W]CopySel [?]Help"
+                  (if row-idx (number-to-string (1+ row-idx)) "-")
+                  (length dbear-result--rows)
+                  (dbear-result--column-name col-idx)
+                  sort-text
+                  filter-text
+                  selection-text))))
+
+(defun dbear-result--row-value (row idx)
+  "Get value from ROW at IDX for both list/vector rows." 
+  (if (vectorp row) (aref row idx) (nth idx row)))
+
+(defun dbear-result--row-matches-filter-p (row query)
+  "Return non-nil if ROW matches QUERY." 
+  (let ((q (downcase query)))
+    (cl-loop for i from 0 below (length dbear-result--columns)
+             thereis (string-match-p
+                      (regexp-quote q)
+                      (downcase (format "%s" (or (dbear-result--row-value row i) "")))))))
+
+(defun dbear-result--apply-view ()
+  "Apply local filter/sort to `dbear-result--all-rows'."
+  (let ((rows (copy-sequence (or dbear-result--all-rows '()))))
+    (when (and dbear-result--filter-query
+               (> (length dbear-result--filter-query) 0))
+      (setq rows
+            (cl-remove-if-not
+             (lambda (row)
+               (dbear-result--row-matches-filter-p row dbear-result--filter-query))
+             rows)))
+    (when dbear-result--sort-state
+      (let ((col-idx (car dbear-result--sort-state))
+            (ascending (eq (cdr dbear-result--sort-state) 'ascend)))
+        (setq rows
+              (sort rows
+                    (lambda (a b)
+                      (let ((va (dbear-result--row-value a col-idx))
+                            (vb (dbear-result--row-value b col-idx)))
+                        (if ascending
+                            (dbear-result--compare va vb)
+                          (dbear-result--compare vb va))))))))
+    (setq dbear-result--rows rows)
+    (let* ((total-pages (max 1 (ceiling (/ (float (max 1 (length dbear-result--rows)))
+                                           dbear-result-page-size))))
+           (max-page (1- total-pages)))
+      (when (> dbear-result--current-page max-page)
+        (setq dbear-result--current-page max-page)))))
+
 (defun dbear-result--render (&optional title)
   "Render the result table with optional TITLE."
   (let ((inhibit-read-only t)
-        (row-count (length dbear-result--rows))
-        (is-large (> (length dbear-result--rows) dbear-result-large-dataset-threshold)))
+        (cursor (dbear-result--capture-cursor))
+         (row-count (length dbear-result--rows))
+         (is-large (> (length dbear-result--rows) dbear-result-large-dataset-threshold)))
+    (dbear-result--snapshot-column-widths)
     (erase-buffer)
     ;; Header
     (insert (propertize (or title "Query Results") 'face 'dbear-title))
@@ -191,15 +354,16 @@ TOTAL-AVAILABLE is the total row count if known."
     (insert "\n")
     (dbear-result--insert-pagination)
     (insert "\n")
-    (insert (propertize "[n/p]Navigate [SPC]View [c]Copy [s]Sort [L]Load more [e]Export [q]Quit\n"
+    (insert (propertize "[n/p]Row [h/l,TAB]Col [SPC]View [c/C]Copy [m/M]Mark [w/W]CopySel [s/S]Sort [/]Filter [F]Clear [{/}]Width [L]More [e]Export [q]Quit\n"
                         'face 'dbear-info))
-    (goto-char (point-min))))
+    (goto-char (point-min))
+    (dbear-result--restore-cursor cursor)
+    (dbear-result--update-header-line)))
 
 (defun dbear-result--insert-vtable ()
   "Insert the vtable for results."
   (let* ((columns (dbear-result--make-vtable-columns))
-         (page-rows (dbear-result--get-page-rows))
-         (start-pos (point)))
+         (page-rows (dbear-result--get-page-rows)))
     (setq dbear-result--vtable
           (make-vtable
            :columns columns
@@ -213,13 +377,22 @@ TOTAL-AVAILABLE is the total row count if known."
 
 (defun dbear-result--make-vtable-columns ()
   "Create vtable column definitions from result columns."
-  (mapcar (lambda (col)
-            (let ((name (if (stringp col) col (alist-get 'name col))))
-              (list :name name
-                    :min-width dbear-result-min-column-width
-                    :max-width dbear-result-max-column-width
-                    :align 'left)))
-          dbear-result--columns))
+  (cl-loop for col in dbear-result--columns
+           for idx from 0
+           for width = (and dbear-result--column-width-overrides
+                            (gethash idx dbear-result--column-width-overrides))
+           for name = (if (stringp col) col (alist-get 'name col))
+           for min-width = (if width
+                               (min dbear-result-min-column-width width)
+                             dbear-result-min-column-width)
+           for max-width = (if width
+                               (max dbear-result-max-column-width width)
+                             dbear-result-max-column-width)
+           collect (append (list :name name
+                                 :min-width min-width
+                                 :max-width max-width
+                                 :align 'left)
+                           (when width (list :width width)))))
 
 (defun dbear-result--get-page-rows ()
   "Get rows for the current page."
@@ -274,12 +447,28 @@ TOTAL-AVAILABLE is the total row count if known."
 (defun dbear-result-next-row ()
   "Move to the next row."
   (interactive)
-  (forward-line 1))
+  (forward-line 1)
+  (dbear-result--update-header-line))
 
 (defun dbear-result-previous-row ()
   "Move to the previous row."
   (interactive)
-  (forward-line -1))
+  (forward-line -1)
+  (dbear-result--update-header-line))
+
+(defun dbear-result-next-column ()
+  "Move to the next column in the current row."
+  (interactive)
+  (when dbear-result--vtable
+    (vtable-next-column)
+    (dbear-result--update-header-line)))
+
+(defun dbear-result-previous-column ()
+  "Move to the previous column in the current row."
+  (interactive)
+  (when dbear-result--vtable
+    (vtable-previous-column)
+    (dbear-result--update-header-line)))
 
 (defun dbear-result-next-page ()
   "Go to the next page of results."
@@ -302,23 +491,48 @@ TOTAL-AVAILABLE is the total row count if known."
 (defun dbear-result--get-current-cell ()
   "Get the value of the current cell."
   (when-let* ((vtable dbear-result--vtable)
-              (row-idx (vtable-current-object vtable))
-              (col-idx (vtable-current-column vtable)))
+              (row-idx (vtable-current-object))
+              (col-idx (vtable-current-column)))
     (dbear-result--vtable-getter row-idx col-idx vtable)))
+
+(defun dbear-result--cell-selected-p ()
+  "Return non-nil when point is on a valid result cell."
+  (and dbear-result--vtable
+       (vtable-current-object)
+       (numberp (vtable-current-column))))
 
 (defun dbear-result-view-cell ()
   "View the full content of the current cell."
   (interactive)
   (let ((value (dbear-result--get-current-cell)))
-    (if value
+    (if (dbear-result--cell-selected-p)
         (let ((buf (get-buffer-create "*DBear Cell Value*")))
           (with-current-buffer buf
             (let ((inhibit-read-only t))
               (erase-buffer)
               (insert (propertize "Cell Value\n\n" 'face 'dbear-title))
-              (insert (if (null value)
-                          (propertize "NULL" 'face 'dbear-null-value)
-                        (format "%s" value)))
+              (if (null value)
+                  (insert (propertize "NULL" 'face 'dbear-null-value))
+                (let* ((raw (format "%s" value))
+                       (trimmed (replace-regexp-in-string "\\`[ \t\n\r]+\\|[ \t\n\r]+\\'" "" raw)))
+                  (if (and (> (length trimmed) 1)
+                           (or (and (string-prefix-p "{" trimmed)
+                                    (string-suffix-p "}" trimmed))
+                               (and (string-prefix-p "[" trimmed)
+                                    (string-suffix-p "]" trimmed))))
+                      (condition-case nil
+                          (let ((json-object-type 'alist)
+                                (json-array-type 'list)
+                                (json-key-type 'string))
+                            (insert
+                             (with-temp-buffer
+                               (insert trimmed)
+                               (goto-char (point-min))
+                               (json-pretty-print (point-min) (point-max))
+                               (buffer-string))))
+                        (error
+                         (insert raw)))
+                    (insert raw))))
               (goto-char (point-min)))
             (special-mode)
             (local-set-key "q" #'quit-window))
@@ -329,7 +543,7 @@ TOTAL-AVAILABLE is the total row count if known."
   "Copy the current cell value to the kill ring."
   (interactive)
   (let ((value (dbear-result--get-current-cell)))
-    (if value
+    (if (dbear-result--cell-selected-p)
         (progn
           (kill-new (format "%s" value))
           (message "Copied: %s" (truncate-string-to-width
@@ -340,7 +554,7 @@ TOTAL-AVAILABLE is the total row count if known."
   "Copy the current row to the kill ring (tab-separated)."
   (interactive)
   (when-let* ((vtable dbear-result--vtable)
-              (row (vtable-current-object vtable)))
+              (row (vtable-current-object)))
     (let ((values (if (listp row)
                       row
                     (append row nil))))
@@ -348,64 +562,112 @@ TOTAL-AVAILABLE is the total row count if known."
                            values "\t"))
       (message "Row copied to kill ring"))))
 
+(defun dbear-result-mark-selection-start ()
+  "Mark selection start at current cell." 
+  (interactive)
+  (setq dbear-result--selection-start (dbear-result--current-position))
+  (dbear-result--update-header-line)
+  (if dbear-result--selection-start
+      (message "Selection start: row %d, col %d"
+               (1+ (car dbear-result--selection-start))
+               (1+ (cdr dbear-result--selection-start)))
+    (message "No cell selected")))
+
+(defun dbear-result-mark-selection-end ()
+  "Mark selection end at current cell." 
+  (interactive)
+  (setq dbear-result--selection-end (dbear-result--current-position))
+  (dbear-result--update-header-line)
+  (if dbear-result--selection-end
+      (message "Selection end: row %d, col %d"
+               (1+ (car dbear-result--selection-end))
+               (1+ (cdr dbear-result--selection-end)))
+    (message "No cell selected")))
+
+(defun dbear-result--selection-bounds ()
+  "Return normalized selection bounds as (R1 C1 R2 C2), or nil."
+  (when (and dbear-result--selection-start dbear-result--selection-end)
+    (let* ((r1 (car dbear-result--selection-start))
+           (c1 (cdr dbear-result--selection-start))
+           (r2 (car dbear-result--selection-end))
+           (c2 (cdr dbear-result--selection-end)))
+      (list (min r1 r2) (min c1 c2) (max r1 r2) (max c1 c2)))))
+
+(defun dbear-result--range-tsv (bounds &optional include-header)
+  "Build TSV string for BOUNDS.
+BOUNDS is (R1 C1 R2 C2). If INCLUDE-HEADER is non-nil, prepend headers."
+  (pcase-let ((`(,r1 ,c1 ,r2 ,c2) bounds))
+    (let ((lines '()))
+      (when include-header
+        (push (mapconcat (lambda (col-idx)
+                           (dbear-result--column-name col-idx))
+                         (number-sequence c1 c2)
+                         "\t")
+              lines))
+      (cl-loop for row-idx from r1 to r2 do
+               (let ((row (nth row-idx dbear-result--rows)))
+                 (push (mapconcat (lambda (col-idx)
+                                    (format "%s" (or (dbear-result--row-value row col-idx) "")))
+                                  (number-sequence c1 c2)
+                                  "\t")
+                       lines)))
+      (mapconcat #'identity (nreverse lines) "\n"))))
+
+(defun dbear-result-copy-selection ()
+  "Copy selected cell range to kill ring as TSV."
+  (interactive)
+  (if-let ((bounds (dbear-result--selection-bounds)))
+      (let ((text (dbear-result--range-tsv bounds nil)))
+        (kill-new text)
+        (message "Selection copied (%d bytes)" (length text)))
+    (message "Selection is not complete. Set start with 'm' and end with 'M'.")))
+
+(defun dbear-result-copy-selection-with-header ()
+  "Copy selected cell range with header row as TSV."
+  (interactive)
+  (if-let ((bounds (dbear-result--selection-bounds)))
+      (let ((text (dbear-result--range-tsv bounds t)))
+        (kill-new text)
+        (message "Selection+header copied (%d bytes)" (length text)))
+    (message "Selection is not complete. Set start with 'm' and end with 'M'.")))
+
 ;;; Sorting
 
 (defun dbear-result-sort-column ()
-  "Sort by the current column."
+  "Toggle sorting by the current column.
+Cycle order: ascending -> descending -> none."
   (interactive)
   (when-let* ((vtable dbear-result--vtable)
-              (col-idx (vtable-current-column vtable)))
-    (let* ((col-name (nth col-idx dbear-result--columns))
-           (row-count (length dbear-result--rows))
-           (is-large (> row-count dbear-result-large-dataset-threshold))
-           (ascending (yes-or-no-p (format "Sort by %s ascending? " col-name))))
-      (if is-large
-          ;; For large datasets, warn user and offer page-only sort
-          (if (yes-or-no-p (format "Dataset has %d rows. Full sort may be slow. Sort current page only? " row-count))
-              (dbear-result--sort-page-only col-idx ascending)
-            (progn
-              (message "Sorting %d rows..." row-count)
-              (dbear-result--sort-all col-idx ascending)))
-        ;; For small datasets, sort all
-        (dbear-result--sort-all col-idx ascending)))))
-
-(defun dbear-result--sort-all (col-idx ascending)
-  "Sort all rows by COL-IDX in ASCENDING order."
-  (let ((start-time (float-time)))
-    (setq dbear-result--rows
-          (sort (copy-sequence dbear-result--rows)
-                (lambda (a b)
-                  (let ((va (nth col-idx a))
-                        (vb (nth col-idx b)))
-                    (if ascending
-                        (dbear-result--compare va vb)
-                      (dbear-result--compare vb va))))))
+               (col-idx (vtable-current-column)))
+    (setq dbear-result--sort-state
+          (pcase dbear-result--sort-state
+            (`(,existing-col . ascend)
+             (if (= existing-col col-idx)
+                 (cons col-idx 'descend)
+               (cons col-idx 'ascend)))
+            (`(,existing-col . descend)
+             (if (= existing-col col-idx)
+                 nil
+               (cons col-idx 'ascend)))
+            (_
+             (cons col-idx 'ascend))))
     (setq dbear-result--current-page 0)
+    (dbear-result--apply-view)
     (dbear-result--render)
-    (message "Sorted %d rows in %.2fs"
-             (length dbear-result--rows)
-             (- (float-time) start-time))))
+    (if dbear-result--sort-state
+        (message "Sort: %s %s"
+                 (dbear-result--column-name (car dbear-result--sort-state))
+                 (if (eq (cdr dbear-result--sort-state) 'ascend) "ASC" "DESC"))
+      (message "Sort cleared"))))
 
-(defun dbear-result--sort-page-only (col-idx ascending)
-  "Sort only the current page by COL-IDX in ASCENDING order.
-This is faster for large datasets but only affects the current view."
-  (let* ((start (* dbear-result--current-page dbear-result-page-size))
-         (end (min (+ start dbear-result-page-size)
-                   (length dbear-result--rows)))
-         (page-rows (cl-subseq dbear-result--rows start end))
-         (sorted-page (sort (copy-sequence page-rows)
-                            (lambda (a b)
-                              (let ((va (nth col-idx a))
-                                    (vb (nth col-idx b)))
-                                (if ascending
-                                    (dbear-result--compare va vb)
-                                  (dbear-result--compare vb va)))))))
-    ;; Replace the page in the original list
-    (cl-loop for i from start below end
-             for j from 0
-             do (setf (nth i dbear-result--rows) (nth j sorted-page)))
-    (dbear-result--render)
-    (message "Sorted current page (%d rows)" (- end start))))
+(defun dbear-result-clear-sort ()
+  "Clear local sort state."
+  (interactive)
+  (setq dbear-result--sort-state nil)
+  (setq dbear-result--current-page 0)
+  (dbear-result--apply-view)
+  (dbear-result--render)
+  (message "Sort cleared"))
 
 (defun dbear-result--compare (a b)
   "Compare values A and B for sorting."
@@ -415,6 +677,50 @@ This is faster for large datasets but only affects the current view."
    ((null b) nil)
    ((and (numberp a) (numberp b)) (< a b))
    (t (string< (format "%s" a) (format "%s" b)))))
+
+;;; Filtering
+
+(defun dbear-result-set-filter (query)
+  "Set local row filter to QUERY.
+Empty QUERY clears the filter."
+  (interactive (list (read-string "Filter rows (empty=clear): "
+                                  dbear-result--filter-query)))
+  (setq dbear-result--filter-query
+        (let ((trimmed (replace-regexp-in-string "\\`[ \t\n\r]+\\|[ \t\n\r]+\\'" "" query)))
+          (unless (= (length trimmed) 0) trimmed)))
+  (setq dbear-result--current-page 0)
+  (dbear-result--apply-view)
+  (dbear-result--render)
+  (if dbear-result--filter-query
+      (message "Filter applied: %s" dbear-result--filter-query)
+    (message "Filter cleared")))
+
+(defun dbear-result-clear-filter ()
+  "Clear local row filter."
+  (interactive)
+  (setq dbear-result--filter-query nil)
+  (setq dbear-result--current-page 0)
+  (dbear-result--apply-view)
+  (dbear-result--render)
+  (message "Filter cleared"))
+
+;;; Column Width
+
+(defun dbear-result-widen-column (&optional n)
+  "Widen current column by N characters."
+  (interactive "p")
+  (when dbear-result--vtable
+    (vtable-widen-current-column (or n 1))
+    (dbear-result--snapshot-column-widths)
+    (dbear-result--update-header-line)))
+
+(defun dbear-result-narrow-column (&optional n)
+  "Narrow current column by N characters."
+  (interactive "p")
+  (when dbear-result--vtable
+    (vtable-narrow-current-column (or n 1))
+    (dbear-result--snapshot-column-widths)
+    (dbear-result--update-header-line)))
 
 ;;; Export
 
@@ -537,18 +843,45 @@ This is faster for large datasets but only affects the current view."
                         (has-more (alist-get 'has_more data)))
                    (when (buffer-live-p (current-buffer))
                      (with-current-buffer (current-buffer)
-                       (setq dbear-result--rows
-                             (append dbear-result--rows new-rows))
-                       (setq dbear-result--has-more has-more)
-                       (setq dbear-result--loading nil)
-                       (dbear-result--render)
-                       (message "Loaded %d more rows (total: %d)"
-                                (length new-rows)
-                                (length dbear-result--rows))))))
+                        (setq dbear-result--all-rows
+                              (append dbear-result--all-rows new-rows))
+                        (setq dbear-result--has-more has-more)
+                        (setq dbear-result--loading nil)
+                        (dbear-result--apply-view)
+                        (dbear-result--render)
+                        (message "Loaded %d more rows (total: %d)"
+                                 (length new-rows)
+                                 (length dbear-result--all-rows)))))
      :error-callback (lambda (err)
-                       (setq dbear-result--loading nil)
-                       (dbear-result--render)
-                       (message "Failed to load more rows: %s" err))))))
+                        (setq dbear-result--loading nil)
+                        (dbear-result--render)
+                        (message "Failed to load more rows: %s" err)))))))
+
+(defun dbear-result-help ()
+  "Show result-grid keybindings." 
+  (interactive)
+  (with-help-window "*DBear Result Help*"
+    (princ "DBear Result Grid\n\n")
+    (princ "Navigation\n")
+    (princ "  n/p, j/k         Row up/down\n")
+    (princ "  h/l, TAB/S-TAB   Column left/right\n")
+    (princ "  </>              Page prev/next\n\n")
+    (princ "Grid Actions\n")
+    (princ "  s                Sort toggle (ASC -> DESC -> none)\n")
+    (princ "  S                Clear sort\n")
+    (princ "  /                Set local filter\n")
+    (princ "  F                Clear filter\n")
+    (princ "  { }, , .         Narrow/widen current column\n\n")
+    (princ "Data Actions\n")
+    (princ "  SPC/RET          View full cell value\n")
+    (princ "  c                Copy cell\n")
+    (princ "  C                Copy row (TSV)\n")
+    (princ "  m / M            Mark selection start/end\n")
+    (princ "  w / W            Copy selection (TSV / +header)\n")
+    (princ "  e                Export (CSV/TSV/JSON)\n")
+    (princ "  L                Load more rows\n")
+    (princ "  g                Refresh query\n")
+    (princ "  q                Quit\n")))
 
 ;;; Refresh
 

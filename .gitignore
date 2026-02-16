@@ -49,3 +49,6 @@ Thumbs.db
 scripts/manual-test-connection.sh
 scripts/test-connection-flow.el
 scripts/test-home-refresh.sh
+
+# AI agent state
+.sisyphus/
