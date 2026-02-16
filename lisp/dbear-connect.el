@@ -10,6 +10,7 @@
 (require 'dbear-faces)
 (require 'dbear-error)
 (require 'dbear-remote nil t)
+(require 'dbear-connect-form)
 
 (declare-function dbear-session-connect "dbear-session")
 (declare-function dbear-session-disconnect "dbear-session")
@@ -1309,67 +1310,17 @@ Proxy can be used for:
 
 ;;; PostgreSQL
 
-(transient-define-prefix dbear-connect-postgresql ()
-  "PostgreSQL connection options."
-  :value (lambda ()
-           (unless dbear-connect--current-params
-             (setq dbear-connect--current-params
-                   '((driver . "postgresql")
-                     (name . "")
-                     (host . "localhost")
-                     (port . 5432)
-                     (database . "postgres")
-                     (user . "postgres"))))
-           (setf (alist-get 'driver dbear-connect--current-params) "postgresql")
-           dbear-connect--current-params)
-  ["PostgreSQL Connection"
-   ("n" "Name" "--name=" :class dbear-connect--option)
-   ("h" "Host" "--host=" :class dbear-connect--option)
-   ("P" "Port" "--port=" :class dbear-connect--option)
-   ("d" "Database" "--database=" :class dbear-connect--option)
-   ("u" "User" "--user=" :class dbear-connect--option)
-   ("p" "Password" "--password=" :class dbear-connect--option)]
-  ["Options"
-   ("S" "Save connection" "--save-connection" :class transient-switch)
-   ("s" "Save password" "--save-password" :class transient-switch)
-   ("N" dbear-connect--network-path-suffix)
-   ("L" dbear-connect--pool-suffix)]
-  ["Actions"
-   ("c" "Connect" dbear-connect--do-connect)
-   ("t" "Test Connection" dbear-connect--test-connection)
-   ("q" "Back" transient-quit-one)])
+(defun dbear-connect-postgresql ()
+  "Open PostgreSQL connection form."
+  (interactive)
+  (dbear-connect-form-open "postgresql"))
 
 ;;; MySQL
 
-(transient-define-prefix dbear-connect-mysql ()
-  "MySQL/MariaDB connection options."
-  :value (lambda ()
-           (unless dbear-connect--current-params
-             (setq dbear-connect--current-params
-                   '((driver . "mysql")
-                     (name . "")
-                     (host . "localhost")
-                     (port . 3306)
-                     (database . "mysql")
-                     (user . "root"))))
-           (setf (alist-get 'driver dbear-connect--current-params) "mysql")
-           dbear-connect--current-params)
-  ["MySQL Connection"
-   ("n" "Name" "--name=" :class dbear-connect--option)
-   ("h" "Host" "--host=" :class dbear-connect--option)
-   ("P" "Port" "--port=" :class dbear-connect--option)
-   ("d" "Database" "--database=" :class dbear-connect--option)
-   ("u" "User" "--user=" :class dbear-connect--option)
-   ("p" "Password" "--password=" :class dbear-connect--option)]
-  ["Options"
-   ("S" "Save connection" "--save-connection" :class transient-switch)
-   ("s" "Save password" "--save-password" :class transient-switch)
-   ("N" dbear-connect--network-path-suffix)
-   ("L" dbear-connect--pool-suffix)]
-  ["Actions"
-   ("c" "Connect" dbear-connect--do-connect)
-   ("t" "Test Connection" dbear-connect--test-connection)
-   ("q" "Back" transient-quit-one)])
+(defun dbear-connect-mysql ()
+  "Open MySQL/MariaDB connection form."
+  (interactive)
+  (dbear-connect-form-open "mysql"))
 
 ;;; Generic Driver
 
@@ -1388,51 +1339,18 @@ Proxy can be used for:
             (user . "")))
     (dbear-connect-generic)))
 
-(transient-define-prefix dbear-connect-generic ()
-  "Generic database connection options."
-  :value (lambda () dbear-connect--current-params)
-  ["Connection"
-   ("n" "Name" "--name=" :class dbear-connect--option)
-   ("h" "Host" "--host=" :class dbear-connect--option)
-   ("P" "Port" "--port=" :class dbear-connect--option)
-   ("d" "Database" "--database=" :class dbear-connect--option)
-   ("u" "User" "--user=" :class dbear-connect--option)
-   ("p" "Password" "--password=" :class dbear-connect--option)]
-  ["Options"
-   ("v" "Save connection" "--save-connection" :class transient-switch)
-   ("s" "Save password" "--save-password" :class transient-switch)
-   ("N" dbear-connect--network-path-suffix)
-   ("S" dbear-connect--ssh-suffix)
-   ("L" dbear-connect--pool-suffix)]
-  ["Actions"
-   ("c" "Connect" dbear-connect--do-connect)
-   ("t" "Test Connection" dbear-connect--test-connection)
-   ("q" "Back" transient-quit-one)])
+(defun dbear-connect-generic ()
+  "Open generic database connection form."
+  (interactive)
+  (dbear-connect-form-open
+   (or (alist-get 'driver dbear-connect--current-params) "generic")))
 
 ;;; SQLite
 
-(transient-define-prefix dbear-connect-sqlite ()
-  "SQLite connection options."
-  :value (lambda ()
-           (unless dbear-connect--current-params
-             (setq dbear-connect--current-params
-                   '((driver . "sqlite")
-                     (name . "")
-                     (database . ":memory:"))))
-           (setf (alist-get 'driver dbear-connect--current-params) "sqlite")
-           dbear-connect--current-params)
-  ["SQLite Connection"
-   ("n" "Name" "--name=" :class dbear-connect--option)
-   ("f" "Database File" "--database=" :class dbear-connect--option
-    :reader (lambda (_prompt _initial _history)
-              (read-file-name "SQLite database: " nil nil nil
-                              (alist-get 'database dbear-connect--current-params))))]
-  ["Options"
-   ("S" "Save connection" "--save-connection" :class transient-switch)]
-  ["Actions"
-   ("c" "Connect" dbear-connect--do-connect)
-   ("t" "Test Connection" dbear-connect--test-connection)
-   ("q" "Back" transient-quit-one)])
+(defun dbear-connect-sqlite ()
+  "Open SQLite connection form."
+  (interactive)
+  (dbear-connect-form-open "sqlite"))
 
 ;;; Connection Actions
 
@@ -1498,13 +1416,20 @@ CONN-ID and DISPLAY-NAME are used for retry after download."
                            (message "Driver download failed: %s" err))))
     (message "Connection cancelled - driver not available")))
 
-(transient-define-suffix dbear-connect--do-connect ()
-  "Connect to the database."
-  :transient nil
+(defun dbear-connect--do-connect ()
+  "Connect to the database.
+Reads connection parameters from `dbear-connect--current-params'.
+Save flags are read from the params alist (keys: save-connection, save-password)
+or from transient args if called from a transient context."
   (interactive)
-   (let* ((args (transient-args transient-current-command))
-          (save-connection (member "--save-connection" args))
-          (save-password (member "--save-password" args))
+   (let* ((args (and (fboundp 'transient-args)
+                     (condition-case nil
+                         (transient-args transient-current-command)
+                       (error nil))))
+          (save-connection (or (alist-get 'save-connection dbear-connect--current-params)
+                               (member "--save-connection" (or args '()))))
+          (save-password (or (alist-get 'save-password dbear-connect--current-params)
+                             (member "--save-password" (or args '()))))
           (params dbear-connect--current-params)
          (driver (alist-get 'driver params))
          (name (alist-get 'name params))
@@ -1583,9 +1508,9 @@ CONN-ID and DISPLAY-NAME are used for retry after download."
                             (or port 0)
                             err-str)))))))
 
-(transient-define-suffix dbear-connect--test-connection ()
-  "Test the database connection."
-  :transient t
+(defun dbear-connect--test-connection ()
+  "Test the database connection.
+Reads parameters from `dbear-connect--current-params'."
   (interactive)
   (let* ((params dbear-connect--current-params)
          (driver (alist-get 'driver params))

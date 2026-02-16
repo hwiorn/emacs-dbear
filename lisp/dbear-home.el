@@ -655,9 +655,11 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
   (when-let* ((section (magit-current-section)))
     (cond
      ((cl-typep section 'dbear-home-connection-section)
-      (message "Editing active connections not yet supported"))
+      (require 'dbear-connect)
+      (dbear-connect--edit-active-connection (oref section connection-id)))
      ((cl-typep section 'dbear-home-saved-connection-section)
-      (message "Editing saved connections not yet supported"))
+      (require 'dbear-connect)
+      (dbear-connect--edit-saved-connection (oref section saved-id)))
      (t
       (message "No connection selected")))))
 

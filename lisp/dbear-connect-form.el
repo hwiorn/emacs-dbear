@@ -1,0 +1,275 @@
+;;; dbear-connect-form.el --- DBear Connection Form (widget.el) -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2024 DBear Team
+
+;;; Commentary:
+;;
+;; Widget.el-based connection form for SQL databases.
+;; Replaces transient infix fields with a proper form buffer
+;; (emacs-edbi style), while keeping transient for menus/actions.
+;;
+;; Supported drivers: PostgreSQL, MySQL, SQLite, Generic.
+;; Each driver has specific default values and field layout.
+
+;;; Code:
+
+(require 'dbear-widget)
+(require 'dbear-faces)
+
+(declare-function dbear-connect--do-connect "dbear-connect")
+(declare-function dbear-connect--test-connection "dbear-connect")
+(declare-function dbear-connect--network-path-status "dbear-connect")
+(declare-function dbear-connect--pool-status "dbear-connect")
+(declare-function dbear-connect-network-path "dbear-connect")
+(declare-function dbear-connect-pool "dbear-connect")
+
+(defvar dbear-connect--current-params)
+(defvar dbear-connect--network-hops)
+(defvar dbear-connect--pool-params)
+
+;;; Driver Definitions
+
+(defconst dbear-connect-form--driver-defaults
+  '(("postgresql" . ((name . "")
+                     (host . "localhost")
+                     (port . 5432)
+                     (database . "postgres")
+                     (user . "postgres")))
+    ("mysql"      . ((name . "")
+                     (host . "localhost")
+                     (port . 3306)
+                     (database . "mysql")
+                     (user . "root")))
+    ("sqlite"     . ((name . "")
+                     (database . ":memory:")))
+    ("generic"    . ((name . "")
+                     (host . "localhost")
+                     (port . 0)
+                     (database . "")
+                     (user . ""))))
+  "Default connection parameters per driver.")
+
+(defconst dbear-connect-form--driver-titles
+  '(("postgresql" . "PostgreSQL Connection")
+    ("mysql"      . "MySQL/MariaDB Connection")
+    ("sqlite"     . "SQLite Connection")
+    ("generic"    . "Database Connection"))
+  "Form title per driver.")
+
+;;; Form Buffer
+
+(defvar-local dbear-connect-form--driver nil
+  "Driver type for this form buffer.")
+
+(defun dbear-connect-form-open (driver &optional initial-params)
+  "Open a widget form for DRIVER connection.
+DRIVER is one of \"postgresql\", \"mysql\", \"sqlite\", \"generic\".
+INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
+  (let* ((defaults (cdr (assoc driver dbear-connect-form--driver-defaults)))
+         (title (or (cdr (assoc driver dbear-connect-form--driver-titles))
+                    "Database Connection"))
+         (params (or initial-params
+                     dbear-connect--current-params
+                     (cons `(driver . ,driver) defaults)))
+         (buf-name (format "*DBear: %s*" title)))
+    ;; Ensure driver is set in params
+    (unless (alist-get 'driver params)
+      (setf (alist-get 'driver params) driver))
+    ;; Initialize current-params with merged defaults
+    (setq dbear-connect--current-params
+          (dbear-connect-form--merge-defaults params driver))
+    ;; Create form
+    (dbear-widget-form-create
+     buf-name title
+     (lambda () (dbear-connect-form--insert-fields driver))
+     #'dbear-connect-form--on-submit
+     #'dbear-connect-form--on-cancel
+     14)
+    ;; Set buffer-local driver
+    (setq dbear-connect-form--driver driver)
+    ;; Pre-fill values from params
+    (dbear-connect-form--fill-values (current-buffer) dbear-connect--current-params driver)))
+
+(defun dbear-connect-form--merge-defaults (params driver)
+  "Merge PARAMS with default values for DRIVER."
+  (let* ((defaults (cdr (assoc driver dbear-connect-form--driver-defaults)))
+         (result (copy-alist params)))
+    (dolist (pair defaults)
+      (unless (alist-get (car pair) result)
+        (setf (alist-get (car pair) result) (cdr pair))))
+    (unless (alist-get 'driver result)
+      (setf (alist-get 'driver result) driver))
+    result))
+
+;;; Field Insertion
+
+(defun dbear-connect-form--insert-fields (driver)
+  "Insert form fields for DRIVER type."
+  (pcase driver
+    ("sqlite"  (dbear-connect-form--insert-sqlite-fields))
+    (_         (dbear-connect-form--insert-server-fields driver))))
+
+(defun dbear-connect-form--insert-server-fields (_driver)
+  "Insert form fields for server-based _DRIVER (PostgreSQL, MySQL, Generic)."
+  (dbear-widget-text-field "Name" "" nil nil 'name)
+  (dbear-widget-text-field "Host" "localhost" nil nil 'host)
+  (dbear-widget-number-field "Port" nil nil nil 'port)
+  (dbear-widget-text-field "Database" "" nil nil 'database)
+  (dbear-widget-text-field "User" "" nil nil 'user)
+  (dbear-widget-password-field "Password" nil nil 'password)
+  (dbear-widget-blank-line)
+  ;; Save options
+  (dbear-widget-checkbox "Save connection" nil nil 'save-connection)
+  (dbear-widget-checkbox "Save password" nil nil 'save-password)
+  (dbear-widget-blank-line)
+  ;; Status lines for network and pool
+  (dbear-widget-status-line "Network"
+                            (if (bound-and-true-p dbear-connect--network-hops)
+                                (dbear-connect--network-path-status)
+                              "direct"))
+  (dbear-widget-status-line "Pool"
+                            (if (bound-and-true-p dbear-connect--pool-params)
+                                (dbear-connect--pool-status)
+                              "disabled"))
+  (dbear-widget-blank-line)
+  ;; Buttons
+  (dbear-widget-button-row
+   (list "Connect" #'dbear-connect-form--do-connect 'dbear-form-button-primary)
+   (list "Test" #'dbear-connect-form--do-test)
+   (list "Network" #'dbear-connect-form--open-network)
+   (list "Pool" #'dbear-connect-form--open-pool)
+   (list "Cancel" #'dbear-connect-form--on-cancel))
+  (dbear-widget-blank-line)
+  ;; Key hints
+  (dbear-widget--insert-label-spacer)
+  (insert (propertize "C-c C-c" 'face 'dbear-form-status))
+  (insert (propertize " connect  " 'face 'dbear-form-status))
+  (insert (propertize "C-c C-k" 'face 'dbear-form-status))
+  (insert (propertize " cancel  " 'face 'dbear-form-status))
+  (insert (propertize "TAB" 'face 'dbear-form-status))
+  (insert (propertize " next field" 'face 'dbear-form-status))
+  (insert "\n"))
+
+(defun dbear-connect-form--insert-sqlite-fields ()
+  "Insert form fields for SQLite connection."
+  (dbear-widget-text-field "Name" "" nil nil 'name)
+  (dbear-widget-file-field "Database File" ":memory:" nil nil 'database)
+  (dbear-widget-blank-line)
+  ;; Save options
+  (dbear-widget-checkbox "Save connection" nil nil 'save-connection)
+  (dbear-widget-blank-line)
+  ;; Buttons
+  (dbear-widget-button-row
+   (list "Connect" #'dbear-connect-form--do-connect 'dbear-form-button-primary)
+   (list "Test" #'dbear-connect-form--do-test)
+   (list "Cancel" #'dbear-connect-form--on-cancel))
+  (dbear-widget-blank-line)
+  ;; Key hints
+  (dbear-widget--insert-label-spacer)
+  (insert (propertize "C-c C-c" 'face 'dbear-form-status))
+  (insert (propertize " connect  " 'face 'dbear-form-status))
+  (insert (propertize "C-c C-k" 'face 'dbear-form-status))
+  (insert (propertize " cancel  " 'face 'dbear-form-status))
+  (insert (propertize "TAB" 'face 'dbear-form-status))
+  (insert (propertize " next field" 'face 'dbear-form-status))
+  (insert "\n"))
+
+;;; Pre-fill Values
+
+(defun dbear-connect-form--fill-values (buffer params driver)
+  "Pre-fill form BUFFER with PARAMS for DRIVER."
+  (when (buffer-live-p buffer)
+    (let ((values nil))
+      (when-let ((v (alist-get 'name params)))
+        (push (cons 'name (format "%s" v)) values))
+      (unless (equal driver "sqlite")
+        (when-let ((v (alist-get 'host params)))
+          (push (cons 'host (format "%s" v)) values))
+        (when-let ((v (alist-get 'port params)))
+          (push (cons 'port (format "%s" v)) values))
+        (when-let ((v (alist-get 'user params)))
+          (push (cons 'user (format "%s" v)) values)))
+      (when-let ((v (alist-get 'database params)))
+        (push (cons 'database (format "%s" v)) values))
+      ;; Pre-check save boxes if editing an existing connection
+      (when (alist-get 'editing-id params)
+        (push (cons 'save-connection t) values)
+        (push (cons 'save-password t) values))
+      (when values
+        (dbear-widget-form-set buffer values)))))
+
+;;; Form → Params Sync
+
+(defun dbear-connect-form--sync-params ()
+  "Sync form field values to `dbear-connect--current-params'."
+  (let ((values (dbear-widget-form-read (current-buffer))))
+    ;; Update current-params from form values
+    (dolist (pair values)
+      (let ((key (car pair))
+            (val (cdr pair)))
+        (pcase key
+          ('save-connection nil)  ; handled separately
+          ('save-password nil)    ; handled separately
+          ('port
+           (setf (alist-get 'port dbear-connect--current-params)
+                 (if (and (stringp val) (not (string-empty-p val)))
+                     (string-to-number val)
+                   nil)))
+          ('password
+           (when (and (stringp val) (not (string-empty-p val)))
+             (setf (alist-get 'password dbear-connect--current-params) val)))
+          (_
+           (setf (alist-get key dbear-connect--current-params)
+                 (if (and (stringp val) (string-empty-p val)) nil val))))))
+    ;; Return save flags
+    (let ((save-conn (alist-get 'save-connection values))
+          (save-pass (alist-get 'save-password values)))
+      (cons save-conn save-pass))))
+
+;;; Actions
+
+(defun dbear-connect-form--do-connect ()
+  "Connect from the widget form."
+  (interactive)
+  (let ((save-flags (dbear-connect-form--sync-params)))
+    ;; Store save flags in params so --do-connect can read them
+    (setf (alist-get 'save-connection dbear-connect--current-params)
+          (car save-flags))
+    (setf (alist-get 'save-password dbear-connect--current-params)
+          (cdr save-flags))
+    ;; Kill form buffer, then connect
+    (let ((buf (current-buffer)))
+      (dbear-connect--do-connect)
+      (when (buffer-live-p buf)
+        (kill-buffer buf)))))
+
+(defun dbear-connect-form--do-test ()
+  "Test connection from the widget form."
+  (interactive)
+  (dbear-connect-form--sync-params)
+  (dbear-connect--test-connection))
+
+(defun dbear-connect-form--open-network ()
+  "Open network path configuration from the widget form."
+  (interactive)
+  (dbear-connect-form--sync-params)
+  (dbear-connect-network-path))
+
+(defun dbear-connect-form--open-pool ()
+  "Open pool configuration from the widget form."
+  (interactive)
+  (dbear-connect-form--sync-params)
+  (dbear-connect-pool))
+
+(defun dbear-connect-form--on-submit (values)
+  "Handle form submission with VALUES."
+  (ignore values)
+  (dbear-connect-form--do-connect))
+
+(defun dbear-connect-form--on-cancel ()
+  "Handle form cancellation."
+  (interactive)
+  (kill-buffer))
+
+(provide 'dbear-connect-form)
+;;; dbear-connect-form.el ends here
