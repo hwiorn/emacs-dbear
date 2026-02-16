@@ -1464,13 +1464,14 @@ CONN-ID and DISPLAY-NAME are used for retry after download."
              (if pool-props " (pooled)" ""))
     (dbear-core-connect
      :id conn-id
+     :name (when (and name (not (string-empty-p name))) name)
      :driver driver
      :host host
      :port (when port (if (stringp port) (string-to-number port) port))
      :database database
      :user user
      :password password
-      :save-password (or save-password editing-id)
+     :save-password (or save-password editing-id)
      :network-path network-path
      :ssh-config ssh-config
      :properties pool-props

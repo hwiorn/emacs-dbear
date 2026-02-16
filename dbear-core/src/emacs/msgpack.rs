@@ -25,6 +25,7 @@ pub enum Request {
     #[serde(rename = "connect")]
     Connect {
         id: Option<String>,
+        name: Option<String>,
         driver: String,
         host: Option<String>,
         port: Option<u16>,
@@ -493,6 +494,7 @@ async fn process_request(
 
         Request::Connect {
             id,
+            name,
             driver,
             host,
             port,
@@ -550,7 +552,7 @@ async fn process_request(
                 if let Some(ref store) = state_guard.config_store {
                     let config = ConnectionConfig {
                         id: conn_id.clone(),
-                        name: format!("{}@{}", database, host.as_deref().unwrap_or("localhost")),
+                        name: name.clone().unwrap_or_else(|| format!("{}@{}", database, host.as_deref().unwrap_or("localhost"))),
                         driver: driver.clone(),
                         host: host.clone(),
                         port,
@@ -2018,6 +2020,7 @@ mod tests {
     fn test_connect_request() {
         let request = Request::Connect {
             id: Some("test-1".to_string()),
+            name: Some("My DB".to_string()),
             driver: "postgresql".to_string(),
             host: Some("localhost".to_string()),
             port: Some(5432),
