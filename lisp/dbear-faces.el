@@ -355,5 +355,55 @@
   "Face for driver names."
   :group 'dbear-faces)
 
+;;; Form Faces
+
+(defface dbear-form-title
+  '((((class color) (background light))
+     :foreground "DarkSlateGray" :weight bold :height 1.2)
+    (((class color) (background dark))
+     :foreground "LightSteelBlue" :weight bold :height 1.2))
+  "Face for form titles."
+  :group 'dbear-faces)
+
+(defface dbear-form-label
+  '((((class color) (background light))
+     :foreground "DarkSlateGray" :weight semi-bold)
+    (((class color) (background dark))
+     :foreground "LightGray" :weight semi-bold))
+  "Face for form field labels."
+  :group 'dbear-faces)
+
+(defface dbear-form-required
+  '((((class color) (background light))
+     :foreground "DarkRed" :weight bold)
+    (((class color) (background dark))
+     :foreground "IndianRed" :weight bold))
+  "Face for required field markers."
+  :group 'dbear-faces)
+
+(defface dbear-form-status
+  '((((class color) (background light))
+     :foreground "SlateGray")
+    (((class color) (background dark))
+     :foreground "DarkGray"))
+  "Face for form status lines."
+  :group 'dbear-faces)
+
+(defface dbear-form-button
+  '((((class color) (background light))
+     :foreground "DarkBlue" :weight bold :box (:line-width -1 :style released-button))
+    (((class color) (background dark))
+     :foreground "CornflowerBlue" :weight bold :box (:line-width -1 :style released-button)))
+  "Face for form buttons."
+  :group 'dbear-faces)
+
+(defface dbear-form-button-primary
+  '((((class color) (background light))
+     :foreground "White" :background "DarkBlue" :weight bold :box (:line-width -1 :style released-button))
+    (((class color) (background dark))
+     :foreground "White" :background "SteelBlue" :weight bold :box (:line-width -1 :style released-button)))
+  "Face for primary form buttons."
+  :group 'dbear-faces)
+
 (provide 'dbear-faces)
 ;;; dbear-faces.el ends here
