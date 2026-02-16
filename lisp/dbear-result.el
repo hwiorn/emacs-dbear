@@ -111,6 +111,12 @@ COLUMN is a zero-based column index and DIRECTION is one of
 (defvar-local dbear-result--selection-end nil
   "Selection end as (ROW . COL), or nil.")
 
+(defvar-local dbear-result--source-buffer nil
+  "Buffer that originated this result (query editor or browser).")
+
+(defvar-local dbear-result--source-table nil
+  "Table name that produced this result, or nil for ad-hoc queries.")
+
 ;;; Mode Definition
 
 (defvar dbear-result-mode-map
@@ -157,6 +163,7 @@ COLUMN is a zero-based column index and DIRECTION is one of
     (define-key map "." #'dbear-result-widen-column)
     ;; Buffer
     (define-key map "g" #'dbear-result-refresh)
+    (define-key map "b" #'dbear-result-goto-source)
     (define-key map "?" #'dbear-result-help)
     (define-key map "q" #'quit-window)
     ;; Lazy loading
@@ -178,14 +185,16 @@ COLUMN is a zero-based column index and DIRECTION is one of
 (defvar dbear-result--buffer-counter 0
   "Counter for result buffer names.")
 
-(cl-defun dbear-result-display (columns rows &key title sql connection-id has-more total-available target-buffer)
+(cl-defun dbear-result-display (columns rows &key title sql connection-id has-more total-available target-buffer source-buffer source-table)
   "Display query results with COLUMNS and ROWS.
 TITLE is the buffer title.
 SQL is the query that produced the results.
 CONNECTION-ID is the connection used.
 HAS-MORE indicates if more rows are available from backend.
 TOTAL-AVAILABLE is the total row count if known.
-TARGET-BUFFER reuses an existing result buffer when non-nil."
+TARGET-BUFFER reuses an existing result buffer when non-nil.
+SOURCE-BUFFER is the buffer that originated this result.
+SOURCE-TABLE is the table name if viewing table data."
   (let* ((buf (if (and target-buffer (buffer-live-p target-buffer))
                   target-buffer
                 (get-buffer-create
@@ -210,6 +219,8 @@ TARGET-BUFFER reuses an existing result buffer when non-nil."
         (setq dbear-result--selection-start nil)
         (setq dbear-result--selection-end nil)
         (setq dbear-result--loading nil)
+        (setq dbear-result--source-buffer source-buffer)
+        (setq dbear-result--source-table source-table)
         (dbear-result--apply-view)
         ;; Render
         (dbear-result--render title)))
@@ -245,6 +256,31 @@ TARGET-BUFFER reuses an existing result buffer when non-nil."
   (let ((col (nth idx dbear-result--columns)))
     (if (stringp col) col (or (alist-get 'name col) (format "col%d" idx)))))
 
+(defun dbear-result--column-type-name (idx)
+  "Get type name for column at IDX, or nil."
+  (let ((col (nth idx dbear-result--columns)))
+    (when (listp col)
+      (alist-get 'type_name col))))
+
+(defun dbear-result--column-numeric-p (idx)
+  "Return non-nil if column at IDX is numeric.
+Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
+  (let ((col (nth idx dbear-result--columns)))
+    (when (listp col)
+      (let ((sql-type (alist-get 'sql_type col))
+            (type-name (downcase (or (alist-get 'type_name col) ""))))
+        (or
+         ;; JDBC numeric type codes: NUMERIC(-5..8), FLOAT(6), REAL(7),
+         ;; DOUBLE(8), DECIMAL(3), TINYINT(-6), SMALLINT(5), INTEGER(4),
+         ;; BIGINT(-5)
+         (and (numberp sql-type)
+              (or (<= -7 sql-type 8)  ; covers all integer+float types
+                  (= sql-type 3)))    ; DECIMAL
+         ;; Fallback: type name pattern
+         (string-match-p
+          "\\`\\(tiny\\|small\\|medium\\|big\\)?int\\|integer\\|float\\|double\\|real\\|numeric\\|decimal\\|number\\|money\\|serial"
+          type-name))))))
+
 (defun dbear-result--current-position ()
   "Get current cell position as (ROW . COL), or nil."
   (when-let* ((vtable dbear-result--vtable)
@@ -269,6 +305,11 @@ TARGET-BUFFER reuses an existing result buffer when non-nil."
          (obj (and vtable (vtable-current-object)))
          (col-idx (or (and vtable (vtable-current-column)) 0))
          (row-idx (and obj (cl-position obj dbear-result--rows :test #'equal)))
+         (col-name (dbear-result--column-name col-idx))
+         (col-type (dbear-result--column-type-name col-idx))
+         (col-display (if col-type
+                          (format "%s(%s)" col-name col-type)
+                        col-name))
          (sort-text (if dbear-result--sort-state
                         (format "%s %s"
                                 (dbear-result--column-name (car dbear-result--sort-state))
@@ -280,7 +321,7 @@ TARGET-BUFFER reuses an existing result buffer when non-nil."
           (format " Row:%s/%d  Col:%s  Sort:%s  Filter:%s  Sel:%s  [m/M]Mark [w/W]CopySel [?]Help"
                   (if row-idx (number-to-string (1+ row-idx)) "-")
                   (length dbear-result--rows)
-                  (dbear-result--column-name col-idx)
+                  col-display
                   sort-text
                   filter-text
                   selection-text))))
@@ -354,7 +395,7 @@ TARGET-BUFFER reuses an existing result buffer when non-nil."
     (insert "\n")
     (dbear-result--insert-pagination)
     (insert "\n")
-    (insert (propertize "[n/p]Row [h/l,TAB]Col [SPC]View [c/C]Copy [m/M]Mark [w/W]CopySel [s/S]Sort [/]Filter [F]Clear [{/}]Width [L]More [e]Export [q]Quit\n"
+    (insert (propertize "[n/p]Row [h/l,TAB]Col [SPC]View [c/C]Copy [m/M]Mark [w/W]CopySel [s/S]Sort [/]Filter [F]Clear [{/}]Width [L]More [e]Export [b]Source [q]Quit\n"
                         'face 'dbear-info))
     (goto-char (point-min))
     (dbear-result--restore-cursor cursor)
@@ -382,16 +423,21 @@ TARGET-BUFFER reuses an existing result buffer when non-nil."
            for width = (and dbear-result--column-width-overrides
                             (gethash idx dbear-result--column-width-overrides))
            for name = (if (stringp col) col (alist-get 'name col))
+           for type-name = (when (listp col) (alist-get 'type_name col))
+           for display-name = (if type-name
+                                  (format "%s [%s]" name (upcase type-name))
+                                name)
+           for numeric = (dbear-result--column-numeric-p idx)
            for min-width = (if width
                                (min dbear-result-min-column-width width)
                              dbear-result-min-column-width)
            for max-width = (if width
                                (max dbear-result-max-column-width width)
                              dbear-result-max-column-width)
-           collect (append (list :name name
+           collect (append (list :name display-name
                                  :min-width min-width
                                  :max-width max-width
-                                 :align 'left)
+                                 :align (if numeric 'right 'left))
                            (when width (list :width width)))))
 
 (defun dbear-result--get-page-rows ()
@@ -857,6 +903,19 @@ Empty QUERY clears the filter."
                         (dbear-result--render)
                         (message "Failed to load more rows: %s" err)))))))
 
+(defun dbear-result-goto-source ()
+  "Jump back to the source buffer (query editor or browser)."
+  (interactive)
+  (cond
+   ((and dbear-result--source-buffer
+         (buffer-live-p dbear-result--source-buffer))
+    (pop-to-buffer dbear-result--source-buffer))
+   (dbear-result--source-table
+    (message "Source buffer no longer available (table: %s)"
+             dbear-result--source-table))
+   (t
+    (message "No source buffer associated"))))
+
 (defun dbear-result-help ()
   "Show result-grid keybindings." 
   (interactive)
@@ -880,6 +939,7 @@ Empty QUERY clears the filter."
     (princ "  w / W            Copy selection (TSV / +header)\n")
     (princ "  e                Export (CSV/TSV/JSON)\n")
     (princ "  L                Load more rows\n")
+    (princ "  b                Go to source (query editor/browser)\n")
     (princ "  g                Refresh query\n")
     (princ "  q                Quit\n")))
 

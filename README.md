@@ -126,19 +126,35 @@ Once connected, press `c` in the browser to open a query editor:
 | `C-c C-c` | Execute query |
 | `C-c C-e` | EXPLAIN query |
 | `C-c C-a` | EXPLAIN ANALYZE |
+| `C-c C-r` | Execute region |
+| `C-c C-v` | Jump to result buffer |
 | `C-c C-f` | Format SQL |
+| `C-c C-k` | Clear buffer |
 | `M-p/M-n` | Query history |
 
 ### Result Viewer
 
 | Keybinding | Action |
 |------------|--------|
-| `n/p` | Navigate rows |
-| `SPC` | View cell |
+| `n/p`, `j/k` | Navigate rows |
+| `h/l`, `TAB/S-TAB` | Navigate columns |
+| `SPC/RET` | View cell (JSON pretty-print) |
 | `c` | Copy cell |
-| `s` | Sort column |
+| `C` | Copy row (TSV) |
+| `m` / `M` | Mark selection start / end |
+| `w` / `W` | Copy selection (TSV / with headers) |
+| `s` | Sort toggle (ASC→DESC→none) |
+| `S` | Clear sort |
+| `/` | Set local filter |
+| `F` | Clear filter |
+| `{` / `}`, `,` / `.` | Narrow / widen column |
+| `<` / `>` | Previous / next page |
 | `L` | Load more rows |
 | `e` | Export (CSV/TSV/JSON) |
+| `b` | Go to source (query editor/browser) |
+| `g` | Refresh query |
+| `?` | Help |
+| `q` | Quit |
 
 ### Database Browser
 

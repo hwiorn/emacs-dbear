@@ -409,10 +409,33 @@ Higher values reduce flickering but make the UI feel slower."
     (cond
      ((or (cl-typep entity 'dbear-table)
           (cl-typep entity 'dbear-view))
-      (require 'dbear-query)
-      (let ((sql (format "SELECT * FROM %s LIMIT 100"
-                         (dbear-entity-full-name entity))))
-        (dbear-query-execute-sql dbear-browser--connection-id sql)))
+      (let* ((table-name (dbear-entity-full-name entity))
+             (sql (format "SELECT * FROM %s LIMIT 100" table-name))
+             (conn-id dbear-browser--connection-id)
+             (browser-buf (current-buffer)))
+        (message "Loading %s..." table-name)
+        (dbear-core-query
+         conn-id sql
+         :callback (lambda (response)
+                     (let* ((data (alist-get 'data response))
+                            (query-result (or (alist-get 'query_result data) data))
+                            (columns (alist-get 'columns query-result))
+                            (rows (alist-get 'rows query-result)))
+                       (when (vectorp columns)
+                         (setq columns (append columns nil)))
+                       (cond
+                        ((vectorp rows) (setq rows (append rows nil)))
+                        ((and rows (not (listp rows))) (setq rows nil)))
+                       (when (and columns (listp rows))
+                         (require 'dbear-result)
+                         (dbear-result-display columns rows
+                                              :title (format "%s (%d rows)" table-name (length rows))
+                                              :sql sql
+                                              :connection-id conn-id
+                                              :source-buffer browser-buf
+                                              :source-table table-name))))
+         :error-callback (lambda (err)
+                           (message "Failed to load %s: %s" table-name err)))))
      (t
       (message "Cannot show data for this object type")))))
 

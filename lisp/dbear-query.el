@@ -297,6 +297,7 @@ DURATION is the query execution time in seconds."
                                      :title (format "Query Results (%d rows)" (length rows))
                                      :sql sql
                                      :connection-id conn-id
+                                     :source-buffer query-buf
                                      :target-buffer (and query-buf
                                                          (buffer-live-p query-buf)
                                                          (with-current-buffer query-buf
