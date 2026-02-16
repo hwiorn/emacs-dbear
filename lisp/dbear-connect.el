@@ -11,6 +11,7 @@
 (require 'dbear-error)
 (require 'dbear-remote nil t)
 (require 'dbear-connect-form)
+(require 'dbear-connect-hop-form)
 
 (declare-function dbear-session-connect "dbear-session")
 (declare-function dbear-session-disconnect "dbear-session")
@@ -679,30 +680,10 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
     (message "No jump hosts configured. Press '+' to add one.")))
 
 (transient-define-suffix dbear-connect-ssh--add-jump-host ()
-  "Add a new jump host."
+  "Add a new jump host via widget form."
   :transient t
   (interactive)
-  (let ((host (read-string "Jump host: "))
-        (port (read-number "Port: " 22))
-        (user (read-string "User: " (user-login-name)))
-        (auth-type (completing-read "Auth type: " '("password" "public-key" "agent") nil t "password")))
-    (let ((jump `((host . ,host)
-                  (port . ,port)
-                  (user . ,user)
-                  (auth-type . ,auth-type))))
-      (pcase auth-type
-        ("password"
-         (setf (alist-get 'password jump) (read-passwd "Password: ")))
-        ("public-key"
-         (setf (alist-get 'private-key-path jump)
-               (read-file-name "Private key: " "~/.ssh/" nil nil "id_rsa"))
-         (let ((passphrase (read-passwd "Passphrase (empty if none): ")))
-           (unless (string-empty-p passphrase)
-             (setf (alist-get 'passphrase jump) passphrase)))))
-      (push jump dbear-connect--ssh-jump-hosts)
-      (setq dbear-connect--ssh-jump-hosts (nreverse dbear-connect--ssh-jump-hosts))
-      (message "Added jump host: %s@%s:%d (total: %d)"
-               user host port (length dbear-connect--ssh-jump-hosts)))))
+  (dbear-connect-hop-form-open-ssh-jump))
 
 (defun dbear-connect-ssh--list-jump-hosts ()
   "Display list of configured jump hosts."
@@ -961,51 +942,16 @@ Proxy can be used for:
     (pop-to-buffer (current-buffer))))
 
 (transient-define-suffix dbear-connect-network--add-ssh-hop ()
-  "Add an SSH hop to the network path."
+  "Add an SSH hop to the network path via widget form."
   :transient t
   (interactive)
-  (let ((host (read-string "SSH host: "))
-        (port (read-number "SSH port: " 22))
-        (user (read-string "SSH user: " (user-login-name)))
-        (auth-type (completing-read "Auth type: " '("password" "public-key" "agent") nil t "password")))
-    (let ((hop `((type . "ssh")
-                 (host . ,host)
-                 (port . ,port)
-                 (user . ,user)
-                 (auth-type . ,auth-type))))
-      (pcase auth-type
-        ("password"
-         (setf (alist-get 'password hop) (read-passwd "Password: ")))
-        ("public-key"
-         (setf (alist-get 'private-key-path hop)
-               (read-file-name "Private key: " "~/.ssh/" nil nil "id_rsa"))
-         (let ((passphrase (read-passwd "Passphrase (empty if none): ")))
-           (unless (string-empty-p passphrase)
-             (setf (alist-get 'passphrase hop) passphrase)))))
-      (setq dbear-connect--network-hops (append dbear-connect--network-hops (list hop)))
-      (message "Added SSH hop: %s@%s:%d (total: %d hops)"
-               user host port (length dbear-connect--network-hops)))))
+  (dbear-connect-hop-form-open-ssh))
 
 (transient-define-suffix dbear-connect-network--add-proxy-hop ()
-  "Add a proxy hop to the network path."
+  "Add a proxy hop to the network path via widget form."
   :transient t
   (interactive)
-  (let* ((type-choices '(("SOCKS4" . "socks4")
-                         ("SOCKS5" . "socks5")
-                         ("HTTP" . "http")))
-         (type-label (completing-read "Proxy type: " type-choices nil t))
-         (type (cdr (assoc type-label type-choices)))
-         (host (read-string "Proxy host: "))
-         (port (read-number "Proxy port: " (if (equal type "http") 8080 1080))))
-    (let ((hop `((type . ,type)
-                 (host . ,host)
-                 (port . ,port))))
-      (when (y-or-n-p "Proxy requires authentication? ")
-        (setf (alist-get 'user hop) (read-string "Proxy user: "))
-        (setf (alist-get 'password hop) (read-passwd "Proxy password: ")))
-      (setq dbear-connect--network-hops (append dbear-connect--network-hops (list hop)))
-      (message "Added %s proxy hop: %s:%d (total: %d hops)"
-               (upcase type) host port (length dbear-connect--network-hops)))))
+  (dbear-connect-hop-form-open-proxy))
 
 (transient-define-suffix dbear-connect-network--delete-hop ()
   "Delete a hop from the network path."
