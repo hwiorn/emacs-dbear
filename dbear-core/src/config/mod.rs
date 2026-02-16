@@ -72,6 +72,23 @@ impl ConfigStore {
     }
 
     pub fn load_connection(&self, id: &str) -> Result<Option<ConnectionConfig>> {
+        let (config, _password) = self.load_connection_internal(id)?;
+        Ok(config)
+    }
+
+    /// Load connection config WITH the stored password (if any).
+    /// Returns (config, Option<password>).
+    pub fn load_connection_with_password(
+        &self,
+        id: &str,
+    ) -> Result<(Option<ConnectionConfig>, Option<String>)> {
+        self.load_connection_internal(id)
+    }
+
+    fn load_connection_internal(
+        &self,
+        id: &str,
+    ) -> Result<(Option<ConnectionConfig>, Option<String>)> {
         let mut stmt = self
             .conn
             .prepare("SELECT config_encrypted FROM connections WHERE id = ?")?;
@@ -82,18 +99,19 @@ impl ConfigStore {
             Some(encrypted) => {
                 let decrypted = self.decrypt(&encrypted)?;
 
-                // Strip password suffix if present (format: JSON|PWD:password)
-                let json_data = if let Some(pos) = decrypted.windows(5).position(|w| w == b"|PWD:")
-                {
-                    &decrypted[..pos]
-                } else {
-                    &decrypted[..]
-                };
+                // Split password suffix if present (format: JSON|PWD:password)
+                let (json_data, password) =
+                    if let Some(pos) = decrypted.windows(5).position(|w| w == b"|PWD:") {
+                        let pwd = String::from_utf8_lossy(&decrypted[pos + 5..]).to_string();
+                        (&decrypted[..pos], Some(pwd))
+                    } else {
+                        (&decrypted[..], None)
+                    };
 
                 let config: ConnectionConfig = serde_json::from_slice(json_data)?;
-                Ok(Some(config))
+                Ok((Some(config), password))
             }
-            None => Ok(None),
+            None => Ok((None, None)),
         }
     }
 
@@ -251,6 +269,39 @@ mod tests {
         let loaded = store.load_connection("test-1").unwrap().unwrap();
         assert_eq!(loaded.name, "Test Connection");
         assert_eq!(loaded.driver, "postgresql");
+
+        let (loaded_with_pwd, pwd) = store.load_connection_with_password("test-1").unwrap();
+        assert_eq!(loaded_with_pwd.unwrap().name, "Test Connection");
+        assert_eq!(pwd, Some("secret".to_string()));
+
+        let (_, no_pwd) = store.load_connection_with_password("nonexistent").unwrap();
+        assert_eq!(no_pwd, None);
+    }
+
+    #[test]
+    fn test_save_without_password() {
+        let temp_dir = TempDir::new().unwrap();
+        let db_path = temp_dir.path().join("test_no_pwd.db");
+        let key = [0u8; 32];
+
+        let store = ConfigStore::open(db_path.to_str().unwrap(), &key).unwrap();
+
+        let config = ConnectionConfig {
+            id: "test-nopwd".to_string(),
+            name: "No Password".to_string(),
+            driver: "sqlite".to_string(),
+            host: None,
+            port: None,
+            database: "/tmp/test.db".to_string(),
+            user: None,
+            properties: None,
+        };
+
+        store.save_connection(&config, None).unwrap();
+
+        let (loaded, pwd) = store.load_connection_with_password("test-nopwd").unwrap();
+        assert!(loaded.is_some());
+        assert_eq!(pwd, None);
     }
 
     #[test]

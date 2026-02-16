@@ -522,7 +522,29 @@ async fn process_request(
 
             let properties_clone = properties.clone();
 
-            // Save connection config if requested
+            // Load saved password if not provided and connection ID exists in store
+            let effective_password = if password.is_none() {
+                let state_guard = state.read().await;
+                if let Some(ref store) = state_guard.config_store {
+                    match store.load_connection_with_password(&conn_id) {
+                        Ok((_config, saved_pwd)) => {
+                            if saved_pwd.is_some() {
+                                tracing::info!("Using saved password for connection {}", conn_id);
+                            }
+                            saved_pwd
+                        }
+                        Err(e) => {
+                            tracing::warn!("Failed to load saved password: {}", e);
+                            None
+                        }
+                    }
+                } else {
+                    None
+                }
+            } else {
+                password.clone()
+            };
+
             if save_password.unwrap_or(false) {
                 let state_guard = state.write().await;
                 if let Some(ref store) = state_guard.config_store {
@@ -536,7 +558,7 @@ async fn process_request(
                         user: user.clone(),
                         properties: properties_clone,
                     };
-                    if let Err(e) = store.save_connection(&config, password.as_deref()) {
+                    if let Err(e) = store.save_connection(&config, effective_password.as_deref()) {
                         tracing::warn!("Failed to save connection: {}", e);
                     }
                 }
@@ -559,7 +581,7 @@ async fn process_request(
                     &driver,
                     &url,
                     user.as_deref(),
-                    password.as_deref(),
+                    effective_password.as_deref(),
                     props,
                 ).await {
                     Ok(info) => {
