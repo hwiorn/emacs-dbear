@@ -140,12 +140,9 @@ Functions are called with the connection ID as argument.")
    ("m" "MySQL/MariaDB" dbear-connect-mysql)
    ("s" "SQLite" dbear-connect-sqlite)
    ("o" "Other..." dbear-connect-select-driver)]
-  ["Saved Connections"
+  [:description "Saved Connections"
    :if (lambda () dbear-connect--saved-connections-cache)
-   :class transient-row
-   ("1" dbear-connect--saved-1 :if (lambda () (nth 0 dbear-connect--saved-connections-cache)))
-   ("2" dbear-connect--saved-2 :if (lambda () (nth 1 dbear-connect--saved-connections-cache)))
-   ("3" dbear-connect--saved-3 :if (lambda () (nth 2 dbear-connect--saved-connections-cache)))]
+   :setup-children dbear-connect--setup-saved-children]
   ["Remote Execution"
    :if (lambda () (featurep 'dbear-remote))
    ("R" dbear-connect-remote-host)]
@@ -301,26 +298,30 @@ Functions are called with the connection ID as argument.")
         (setq dbear-connect--ssh-jump-hosts (dbear-connect--properties-to-ssh-jumps props))
         (setq dbear-connect--proxy-params (dbear-connect--properties-to-proxy props))))))
 
-(transient-define-suffix dbear-connect--saved-1 ()
-  :description (lambda ()
-                 (when-let ((entry (nth 0 dbear-connect--saved-connections-cache)))
-                   (dbear-connect--format-saved-entry entry)))
-  (interactive)
-  (dbear-connect--use-saved 0))
+(defun dbear-connect--saved-key (index)
+  "Return key string for saved connection at INDEX (0-based).
+Keys: 1-9, then a-z (skipping keys used by other transient groups)."
+  (if (< index 9)
+      (char-to-string (+ ?1 index))
+    (let ((offset (- index 9))
+          (candidates '(?a ?b ?c ?d ?f ?g ?h ?i ?j ?k ?l ?n ?t ?u ?v ?w ?x ?y ?z)))
+      (when (< offset (length candidates))
+        (char-to-string (nth offset candidates))))))
 
-(transient-define-suffix dbear-connect--saved-2 ()
-  :description (lambda ()
-                 (when-let ((entry (nth 1 dbear-connect--saved-connections-cache)))
-                   (dbear-connect--format-saved-entry entry)))
-  (interactive)
-  (dbear-connect--use-saved 1))
-
-(transient-define-suffix dbear-connect--saved-3 ()
-  :description (lambda ()
-                 (when-let ((entry (nth 2 dbear-connect--saved-connections-cache)))
-                   (dbear-connect--format-saved-entry entry)))
-  (interactive)
-  (dbear-connect--use-saved 2))
+(defun dbear-connect--setup-saved-children (_)
+  "Dynamically create transient suffixes for all saved connections."
+  (let ((children '())
+        (index 0))
+    (dolist (entry dbear-connect--saved-connections-cache)
+      (when-let ((key (dbear-connect--saved-key index)))
+        (let ((idx index)
+              (desc (dbear-connect--format-saved-entry entry)))
+          (push (transient-parse-suffix
+                 (oref transient--prefix command)
+                 (list key desc (lambda () (interactive) (dbear-connect--use-saved idx))))
+                children)))
+      (cl-incf index))
+    (nreverse children)))
 
 (defun dbear-connect--use-saved (index)
   "Use saved connection at INDEX."
