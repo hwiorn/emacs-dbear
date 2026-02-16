@@ -658,36 +658,25 @@ CALLBACK is called with the count."
 ;;; Interactive Commands
 
 ;;;###autoload
-(defun dbear-nosql-connect-mongodb (host port &optional database user password)
-  "Connect to MongoDB at HOST:PORT.
-Optional DATABASE, USER, and PASSWORD for authentication."
-  (interactive
-   (list (read-string "Host: " "localhost")
-         (read-number "Port: " 27017)
-         (read-string "Database (optional): " nil)
-         (read-string "User (optional): " nil)
-         (read-passwd "Password (optional): " nil)))
-  (let ((url (if database
-                 (format "mongodb://%s:%d/%s" host port database)
-               (format "mongodb://%s:%d" host port))))
-    (dbear-nosql-connect "mongodb" url user password nil
-                         (lambda (conn)
-                           (message "Connected to MongoDB: %s"
-                                    (dbear-nosql-connection-id conn))))))
+(defun dbear-nosql-connect-mongodb ()
+  "Connect to MongoDB via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "mongodb"))
 
 ;;;###autoload
-(defun dbear-nosql-connect-redis (host port &optional password)
-  "Connect to Redis at HOST:PORT.
-Optional PASSWORD for authentication."
-  (interactive
-   (list (read-string "Host: " "localhost")
-         (read-number "Port: " 6379)
-         (read-passwd "Password (optional): " nil)))
-  (let ((url (format "redis://%s:%d" host port)))
-    (dbear-nosql-connect "redis" url nil password nil
-                         (lambda (conn)
-                           (message "Connected to Redis: %s"
-                                    (dbear-nosql-connection-id conn))))))
+(defun dbear-nosql-connect-redis ()
+  "Connect to Redis via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "redis"))
+
+;;;###autoload
+(defun dbear-nosql-connect-neo4j ()
+  "Connect to Neo4j via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "neo4j"))
 
 (provide 'dbear-nosql)
 
