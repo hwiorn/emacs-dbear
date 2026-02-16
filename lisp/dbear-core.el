@@ -702,7 +702,8 @@ If SYNC is non-nil, wait synchronously for response."
 ;;; Connection Management (delegated to Rust backend)
 
 (cl-defun dbear-core-connect (&key id name driver host port database user password
-                                   save-password ssh-config network-path properties
+                                   save-connection save-password
+                                   ssh-config network-path properties
                                    callback error-callback)
   "Connect to a database. All params stored securely in Rust backend.
 NETWORK-PATH is a dbear-network-path object for hop chaining (SSH/Proxy).
@@ -730,6 +731,7 @@ PROPERTIES is an alist of additional connection properties."
               (database . ,database)
               ,(when user `(user . ,user))
               ,(when password `(password . ,password))
+              ,(when save-connection `(save_connection . ,save-connection))
               ,(when save-password `(save_password . ,save-password))
               ,(when all-properties `(properties . ,all-properties))))
      :callback callback

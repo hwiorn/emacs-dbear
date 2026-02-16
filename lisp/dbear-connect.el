@@ -1271,6 +1271,7 @@ Proxy can be used for:
    ("u" "User" "--user=" :class dbear-connect--option)
    ("p" "Password" "--password=" :class dbear-connect--option)]
   ["Options"
+   ("S" "Save connection" "--save-connection" :class transient-switch)
    ("s" "Save password" "--save-password" :class transient-switch)
    ("N" dbear-connect--network-path-suffix)
    ("L" dbear-connect--pool-suffix)]
@@ -1302,6 +1303,7 @@ Proxy can be used for:
    ("u" "User" "--user=" :class dbear-connect--option)
    ("p" "Password" "--password=" :class dbear-connect--option)]
   ["Options"
+   ("S" "Save connection" "--save-connection" :class transient-switch)
    ("s" "Save password" "--save-password" :class transient-switch)
    ("N" dbear-connect--network-path-suffix)
    ("L" dbear-connect--pool-suffix)]
@@ -1338,6 +1340,7 @@ Proxy can be used for:
    ("u" "User" "--user=" :class dbear-connect--option)
    ("p" "Password" "--password=" :class dbear-connect--option)]
   ["Options"
+   ("v" "Save connection" "--save-connection" :class transient-switch)
    ("s" "Save password" "--save-password" :class transient-switch)
    ("N" dbear-connect--network-path-suffix)
    ("S" dbear-connect--ssh-suffix)
@@ -1365,6 +1368,8 @@ Proxy can be used for:
     :reader (lambda (_prompt _initial _history)
               (read-file-name "SQLite database: " nil nil nil
                               (alist-get 'database dbear-connect--current-params))))]
+  ["Options"
+   ("S" "Save connection" "--save-connection" :class transient-switch)]
   ["Actions"
    ("c" "Connect" dbear-connect--do-connect)
    ("t" "Test Connection" dbear-connect--test-connection)
@@ -1438,9 +1443,10 @@ CONN-ID and DISPLAY-NAME are used for retry after download."
   "Connect to the database."
   :transient nil
   (interactive)
-  (let* ((args (transient-args transient-current-command))
-         (save-password (member "--save-password" args))
-         (params dbear-connect--current-params)
+   (let* ((args (transient-args transient-current-command))
+          (save-connection (member "--save-connection" args))
+          (save-password (member "--save-password" args))
+          (params dbear-connect--current-params)
          (driver (alist-get 'driver params))
          (name (alist-get 'name params))
          (host (alist-get 'host params))
@@ -1472,6 +1478,7 @@ CONN-ID and DISPLAY-NAME are used for retry after download."
      :database database
      :user user
      :password password
+     :save-connection (or save-connection save-password editing-id)
      :save-password (or save-password editing-id)
      :network-path network-path
      :ssh-config ssh-config

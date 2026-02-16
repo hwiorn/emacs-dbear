@@ -32,6 +32,7 @@ pub enum Request {
         database: String,
         user: Option<String>,
         password: Option<String>,
+        save_connection: Option<bool>,
         save_password: Option<bool>,
         properties: Option<HashMap<String, String>>,
     },
@@ -501,6 +502,7 @@ async fn process_request(
             database,
             user,
             password,
+            save_connection,
             save_password,
             properties,
         } => {
@@ -547,7 +549,8 @@ async fn process_request(
                 password.clone()
             };
 
-            if save_password.unwrap_or(false) {
+            let should_save = save_password.unwrap_or(false) || save_connection.unwrap_or(false);
+            if should_save {
                 let state_guard = state.write().await;
                 if let Some(ref store) = state_guard.config_store {
                     let config = ConnectionConfig {
@@ -560,7 +563,12 @@ async fn process_request(
                         user: user.clone(),
                         properties: properties_clone,
                     };
-                    if let Err(e) = store.save_connection(&config, effective_password.as_deref()) {
+                    let pwd_to_save = if save_password.unwrap_or(false) {
+                        effective_password.as_deref()
+                    } else {
+                        None
+                    };
+                    if let Err(e) = store.save_connection(&config, pwd_to_save) {
                         tracing::warn!("Failed to save connection: {}", e);
                     }
                 }
@@ -2070,6 +2078,7 @@ mod tests {
             database: "testdb".to_string(),
             user: Some("user".to_string()),
             password: Some("secret".to_string()),
+            save_connection: Some(true),
             save_password: Some(true),
             properties: None,
         };
