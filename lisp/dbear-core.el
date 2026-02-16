@@ -771,6 +771,14 @@ PROPERTIES is an alist of additional connection properties."
    :callback callback
    :error-callback error-callback))
 
+(cl-defun dbear-core-delete-saved-connection (id &key callback error-callback)
+  "Delete saved connection ID from Rust backend."
+  (dbear-core-request
+   "delete_saved_connection"
+   `((id . ,id))
+   :callback callback
+   :error-callback error-callback))
+
 ;;; Query Execution
 
 (cl-defun dbear-core-query (connection-id sql &key params fetch-size timeout-ms

@@ -23,6 +23,7 @@
 (declare-function dbear-browser-open "dbear-browser")
 (declare-function dbear-core-running-p "dbear-core")
 (declare-function dbear-core-list-saved-connections "dbear-core")
+(declare-function dbear-core-delete-saved-connection "dbear-core")
 (declare-function dbear-core-get-history "dbear-core")
 (declare-function dbear-query-open "dbear-query")
 (declare-function dbear-query-execute-sql "dbear-query")
@@ -640,9 +641,13 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
               (saved-id (and (cl-typep section 'dbear-home-saved-connection-section)
                              (oref section saved-id))))
     (when (yes-or-no-p (format "Delete saved connection %s? " saved-id))
-      ;; TODO: Delete from backend
-      (message "Deleted saved connection: %s" saved-id)
-      (dbear-home-refresh))))
+      (dbear-core-delete-saved-connection
+       saved-id
+       :callback (lambda (_response)
+                   (message "Deleted saved connection: %s" saved-id)
+                   (dbear-home-refresh))
+       :error-callback (lambda (err)
+                         (message "Failed to delete connection: %s" err))))))
 
 (defun dbear-home-edit-connection ()
   "Edit the selected connection."
