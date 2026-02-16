@@ -711,6 +711,10 @@ async fn process_request(
                             "id": config.id,
                             "name": config.name,
                             "driver": config.driver,
+                            "host": config.host,
+                            "port": config.port,
+                            "database": config.database,
+                            "user": config.user,
                             "properties": config.properties,
                         })
                     }).collect::<Vec<_>>(),
