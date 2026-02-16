@@ -55,6 +55,8 @@ pub enum Request {
     GetSavedConnection { id: String },
     #[serde(rename = "delete_saved_connection")]
     DeleteSavedConnection { id: String },
+    #[serde(rename = "connection_ping")]
+    ConnectionPing { connection_id: String },
 
     // Query execution
     #[serde(rename = "query")]
@@ -837,6 +839,39 @@ async fn process_request(
                     id: None,
                     code: "NO_CONFIG_STORE".to_string(),
                     message: "Config store not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::ConnectionPing { connection_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge
+                    .get_metadata(&connection_id, "catalogs", None, None)
+                    .await
+                {
+                    Ok(_) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({
+                            "status": "alive",
+                            "connection_id": connection_id,
+                        }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "CONNECTION_LOST".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not running".to_string(),
                 }
             }
         }

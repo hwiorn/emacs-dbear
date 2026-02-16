@@ -84,6 +84,65 @@ Functions are called with the connection ID as argument.")
 (add-hook 'dbear-core--started-hook #'dbear-connect--on-core-started)
 (add-hook 'dbear-core--stopped-hook #'dbear-connect--on-core-stopped)
 
+;;; Connection Health Check
+
+(defvar dbear-connect-heartbeat-interval 60
+  "Interval in seconds between connection health checks.
+Set to nil to disable heartbeat.")
+
+(defvar dbear-connect--heartbeat-timer nil
+  "Timer for periodic connection health checks.")
+
+(defvar dbear-connect--connection-lost-hook nil
+  "Hook run when a connection is detected as lost.
+Functions are called with the connection ID as argument.")
+
+(defun dbear-connect--heartbeat ()
+  "Ping all active connections and mark dead ones."
+  (when (and (fboundp 'dbear-core-running-p)
+             (dbear-core-running-p)
+             (> (hash-table-count dbear-connect--active-connections) 0))
+    (maphash
+     (lambda (conn-id _info)
+       (dbear-core-connection-ping
+        conn-id
+        :callback (lambda (_response))
+        :error-callback
+        (lambda (_err)
+          (message "DBear: connection %s lost" conn-id)
+          (remhash conn-id dbear-connect--active-connections)
+          (run-hook-with-args 'dbear-connect--connection-lost-hook conn-id)
+          (run-hook-with-args 'dbear-connect--connection-removed-hook conn-id))))
+     dbear-connect--active-connections)))
+
+(defun dbear-connect-start-heartbeat ()
+  "Start the connection heartbeat timer."
+  (interactive)
+  (dbear-connect-stop-heartbeat)
+  (when dbear-connect-heartbeat-interval
+    (setq dbear-connect--heartbeat-timer
+          (run-with-timer dbear-connect-heartbeat-interval
+                          dbear-connect-heartbeat-interval
+                          #'dbear-connect--heartbeat))))
+
+(defun dbear-connect-stop-heartbeat ()
+  "Stop the connection heartbeat timer."
+  (interactive)
+  (when dbear-connect--heartbeat-timer
+    (cancel-timer dbear-connect--heartbeat-timer)
+    (setq dbear-connect--heartbeat-timer nil)))
+
+(defun dbear-connect--on-core-started-heartbeat ()
+  "Start heartbeat when core starts."
+  (dbear-connect-start-heartbeat))
+
+(defun dbear-connect--on-core-stopped-heartbeat ()
+  "Stop heartbeat when core stops."
+  (dbear-connect-stop-heartbeat))
+
+(add-hook 'dbear-core--started-hook #'dbear-connect--on-core-started-heartbeat)
+(add-hook 'dbear-core--stopped-hook #'dbear-connect--on-core-stopped-heartbeat)
+
 (defun dbear-connect--load-drivers ()
   "Load available drivers from Rust backend."
   (dbear-core-list-drivers

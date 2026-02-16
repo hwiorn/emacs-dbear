@@ -745,6 +745,14 @@ PROPERTIES is an alist of additional connection properties."
    :callback callback
    :error-callback error-callback))
 
+(cl-defun dbear-core-connection-ping (connection-id &key callback error-callback)
+  "Ping CONNECTION-ID to check if it's still alive."
+  (dbear-core-request
+   "connection_ping"
+   `((connection_id . ,connection-id))
+   :callback callback
+   :error-callback error-callback))
+
 (cl-defun dbear-core-test-connection (&key driver host port database user password
                                            callback error-callback)
   "Test a database connection without saving."
