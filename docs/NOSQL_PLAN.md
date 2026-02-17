@@ -1,8 +1,12 @@
 # NoSQL Intelligence - Milestone 8 Planning
 
+> **Status: ✅ Implemented** — Architecture changed from Rust native drivers to Java Bridge approach.
+> 16 NoSQL plugins implemented (Document, Key-Value, Graph, Wide-Column, Vector, Distributed SQL).
+> See [NOSQL_JAVA_BRIDGE_DESIGN.md](NOSQL_JAVA_BRIDGE_DESIGN.md) for the actual implementation design.
+
 ## Overview
 
-This document outlines the plan for adding NoSQL database support to DBear. Unlike SQL databases that use JDBC, NoSQL databases typically require native protocol implementations.
+This document outlines the original plan for adding NoSQL database support to DBear. Unlike SQL databases that use JDBC, NoSQL databases typically require native protocol implementations.
 
 ## Target Databases
 
@@ -39,20 +43,23 @@ This document outlines the plan for adding NoSQL database support to DBear. Unli
 Emacs ↔ Rust Core ↔ Java Bridge (JDBC) ↔ Database
 ```
 
-### Proposed NoSQL Architecture
+### Actual NoSQL Architecture (Implemented)
 ```
-Emacs ↔ Rust Core ↔ Native Drivers (Rust) ↔ Database
-                  ↔ Java Bridge (for JDBC-compatible NoSQL)
+Emacs ↔ Rust Core ↔ Java Bridge (Thrift IPC) ↔ Native Java Drivers ↔ Database
 ```
 
-### Why Native Rust Drivers?
+> **Note**: The original plan proposed Rust native drivers, but the actual implementation uses
+> Java Bridge with native Java drivers (e.g., mongodb-driver-sync, jedis, neo4j-java-driver)
+> via the PF4J plugin system, matching the SQL plugin architecture.
+
+### Original Proposal: Native Rust Drivers (Not Used)
 
 1. **Performance**: No JVM overhead for simple operations
 2. **Async**: Better integration with tokio runtime
 3. **Ecosystem**: Good Rust drivers exist for MongoDB, Redis, etc.
 4. **Simplicity**: Direct protocol implementation
 
-### Rust Driver Options
+### Rust Driver Options (Not Used — Java Drivers Used Instead)
 
 | Database | Crate | Maturity | Notes |
 |----------|-------|----------|-------|
@@ -60,6 +67,9 @@ Emacs ↔ Rust Core ↔ Native Drivers (Rust) ↔ Database
 | Redis | `redis` | Stable | Well-maintained |
 | Neo4j | `neo4rs` | Beta | Community driver |
 | Cassandra | `scylla` | Stable | ScyllaDB driver, Cassandra-compatible |
+
+> **Actual Implementation**: Uses Java drivers via PF4J plugins: `mongodb-driver-sync 5.3.1`,
+> `jedis 5.2.0`, `neo4j-java-driver 5.27.0`, `java-driver-core 4.18.1`, etc.
 
 ## Implementation Plan
 
@@ -204,8 +214,13 @@ RETURN friend.name, friend.age
 
 ## Dependencies
 
-### Rust Crates
+### Rust Crates (Not Used)
+
+> **Note**: These Rust crate dependencies were not used. The actual implementation uses
+> Java drivers via the Java Bridge. See `dbear-plugins/` for individual plugin POMs.
+
 ```toml
+# Original plan (not implemented)
 [dependencies]
 mongodb = "2.8"
 redis = { version = "0.24", features = ["tokio-comp"] }
@@ -229,15 +244,15 @@ scylla = "0.12"
 ## Success Criteria
 
 ### MVP (Minimum Viable Product)
-- [ ] Connect to MongoDB
-- [ ] Browse collections
-- [ ] Execute find queries
-- [ ] Display results as JSON
+- [x] Connect to MongoDB
+- [x] Browse collections
+- [x] Execute find queries
+- [x] Display results as JSON
 
 ### Full Release
-- [ ] MongoDB with aggregation support
-- [ ] Redis with full command support
-- [ ] Neo4j with Cypher queries
+- [x] MongoDB with aggregation support
+- [x] Redis with full command support
+- [x] Neo4j with Cypher queries
 - [ ] Schema inference for autocompletion
 
 ## Timeline Estimate

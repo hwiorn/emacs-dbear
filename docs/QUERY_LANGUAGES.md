@@ -225,16 +225,17 @@ The following databases have been verified with full E2E testing:
 - [x] Hover information for tables and columns
 - [x] SQL formatting/beautification
 
-### Phase 3: Extended SQL Dialects (📋 Planned - Milestone 7)
-- [ ] Improve Oracle PL/SQL support (BEGIN/END blocks, CONNECT BY)
-- [ ] Improve DB2 syntax support (FETCH FIRST, WITH UR)
-- [ ] Better error messages for unsupported syntax
-- [ ] Dialect-specific completion enhancements for regional databases
+### Phase 3: Extended SQL Dialects (✅ Complete - Milestone 7)
+- [x] Improve Oracle PL/SQL support (150+ keywords, 100+ functions, CONNECT BY)
+- [x] Improve DB2 syntax support (FETCH FIRST, WITH UR, special registers)
+- [x] Better error messages for unsupported syntax
+- [x] Dialect-specific completion enhancements for Oracle and DB2
 
-### Phase 4: NoSQL Support (⏸️ Deferred - Milestone 8)
-- [ ] MongoDB query language support (requires non-JDBC protocol)
-- [ ] Redis commands support (requires non-JDBC protocol)
-- [ ] Neo4j Cypher support (requires non-JDBC protocol)
+### Phase 4: NoSQL Support (✅ Complete - Milestone 8)
+- [x] MongoDB query language support (via Java Bridge plugin)
+- [x] Redis commands support (via Java Bridge plugin)
+- [x] Neo4j Cypher support (via Java Bridge plugin)
+- [x] 16 NoSQL plugins implemented (MongoDB, Redis, Neo4j, Cassandra, Milvus, Qdrant, etc.)
 
 **Note**: Elasticsearch and OpenSearch plugins use JDBC SQL drivers and work with the current Rust LSP server.
 
@@ -312,8 +313,8 @@ The following databases have been verified with full E2E testing:
 1. ~~**Immediate**: Test sqls with PostgreSQL/MySQL/SQLite connections~~ ✅
 2. ~~**Short-term**: Implement dbear-lsp.el with dialect switching~~ ✅
 3. ~~**Medium-term**: Add schema sync from dbear-jdbc to LSP~~ ✅
-4. **Current**: Improve Oracle and DB2 dialect support (Milestone 7)
-5. **Long-term**: Evaluate NoSQL language support (Milestone 8 - Deferred)
+4. ~~**Current**: Improve Oracle and DB2 dialect support (Milestone 7)~~ ✅
+5. ~~**Long-term**: Evaluate NoSQL language support (Milestone 8)~~ ✅ (16 plugins implemented)
 
 ## Current Implementation
 

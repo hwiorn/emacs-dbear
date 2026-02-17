@@ -9,8 +9,8 @@ This document describes the migration from msgpack-based IPC to Apache Thrift RP
 ```
 Emacs (dbear.el) ↔ msgpack ↔ Rust Core (dbear-core) ↔ Thrift RPC ↔ Java Bridge (dbear-jdbc)
                                       |                              |
-                                      +------ Arrow Flight ----------+
-                                      (Large dataset transfer)
+                                      +------ Thrift IPC ------------+
+                                      (cursor-based pagination)
 ```
 
 ### Two Transport Channels

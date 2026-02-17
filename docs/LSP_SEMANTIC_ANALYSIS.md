@@ -172,23 +172,21 @@ Chinese and Korean databases (Dameng, Kingbase, GBase, GaussDB, Altibase, CUBRID
 - [x] Eglot integration with fallback
 - [x] SQL formatting/beautification
 
-### Milestone 7: NoSQL Intelligence - ⏸️ Deferred
+### Milestone 7: Extended SQL Dialects - ✅ Complete
 
-NoSQL databases (MongoDB, Redis, Neo4j) require completely different query language parsers. This is deferred as:
-1. No JDBC drivers available for most NoSQL databases
-2. Requires implementing new query language parsers
-3. Current DBear architecture is JDBC-focused
+Improved semantic analysis for databases with limited sqlparser support:
 
-**Note**: Elasticsearch/OpenSearch work via JDBC SQL drivers.
+- [x] Oracle PL/SQL keywords and functions (150+ keywords, 100+ functions)
+- [x] DB2 syntax improvements (FETCH FIRST, WITH UR, special registers)
+- [x] Better error messages for unsupported syntax
+- [x] Dialect-specific completion enhancements for Oracle and DB2
 
-### Milestone 8: Extended SQL Dialects - 📋 Planned
+### Milestone 8: NoSQL Support - ✅ Complete
 
-New milestone for improving dialect support:
+NoSQL databases implemented via Java Bridge with native Java drivers (not Rust native drivers).
+16 NoSQL plugins supporting Document, Key-Value, Graph, Wide-Column, and Vector databases.
 
-- [ ] Oracle PL/SQL basic support
-- [ ] DB2 syntax improvements
-- [ ] Better error messages for unsupported syntax
-- [ ] Dialect-specific completion enhancements
+**Note**: Elasticsearch/OpenSearch work via JDBC SQL drivers (already supported).
 
 ---
 

@@ -22,7 +22,7 @@ DBear is a modern database management tool for Emacs, inspired by DBeaver and em
 │  │ Driver Registry │  │ Connection Mgr  │  │     DuckDB (Config)         │  │
 │  └────────┬────────┘  └────────┬────────┘  └─────────────────────────────┘  │
 │           └────────────────────┴────────────────────────────────────────────┤
-│                    msgpack (IPC) + Arrow Flight (data)                      │
+│                    Thrift IPC (all Rust ↔ Java ops)                         │
 └────────────────────────────────────┼────────────────────────────────────────┘
                                      │
 ┌────────────────────────────────────┼────────────────────────────────────────┐
@@ -46,7 +46,7 @@ DBear is a modern database management tool for Emacs, inspired by DBeaver and em
 **IPC Protocol**: MessagePack for all inter-process communication
 - **Emacs ↔ Rust**: msgpack over stdin/stdout
 - **Rust ↔ Java**: msgpack over stdin/stdout (control) + Unix socket (database ops)
-- **Large Data**: Arrow Flight for efficient data transfer
+- **Large Data**: Thrift IPC with cursor-based pagination (fetch-more)
 
 > 📖 **Detailed Architecture**: See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
@@ -75,7 +75,7 @@ Async runtime managing:
 JDBC connectivity via:
 - PF4J plugin system
 - Dynamic driver loading from Maven
-- Arrow Flight server for large datasets
+- Thrift IPC with cursor-based result pagination
 
 ### 4. Plugin System (dbear-plugins)
 
@@ -119,12 +119,35 @@ JDBC connectivity via:
 emacs-dbear/
 ├── AGENTS.md                    # This document (overview)
 ├── README.md                    # User documentation
-├── lisp/                        # Emacs Lisp
+├── lisp/                        # Emacs Lisp (28 files)
 │   ├── dbear.el                 # Main entry point
-│   ├── dbear-tree.el            # Database tree view
+│   ├── dbear-core.el            # Rust core process management
+│   ├── dbear-eieio.el           # EIEIO class definitions
+│   ├── dbear-faces.el           # Face definitions
+│   ├── dbear-session.el         # Session management
+│   ├── dbear-notify.el          # Notification system
+│   ├── dbear-home.el            # Home screen
 │   ├── dbear-connect.el         # Connection wizard
+│   ├── dbear-connect-form.el    # Connection form widgets
+│   ├── dbear-connect-hop-form.el # SSH hop configuration
+│   ├── dbear-connections.el     # Connection state management
+│   ├── dbear-browser.el         # Database browser
+│   ├── dbear-tree.el            # Database tree view
 │   ├── dbear-query.el           # Query editor
-│   └── dbear-result.el          # Result viewer
+│   ├── dbear-result.el          # Result viewer
+│   ├── dbear-explain.el         # EXPLAIN visualization
+│   ├── dbear-tabledef.el        # Table definition viewer
+│   ├── dbear-nosql.el           # NoSQL main module
+│   ├── dbear-nosql-browser.el   # NoSQL database browser
+│   ├── dbear-nosql-query.el     # NoSQL query editor
+│   ├── dbear-nosql-result.el    # NoSQL result viewer
+│   ├── dbear-nosql-completion.el # NoSQL autocompletion
+│   ├── dbear-nosql-connect-form.el # NoSQL connection form
+│   ├── dbear-lsp.el             # LSP/eglot integration
+│   ├── dbear-error.el           # Error handling & recovery
+│   ├── dbear-plugin.el          # Plugin manager UI
+│   ├── dbear-remote.el          # Remote execution
+│   └── dbear-widget.el          # Shared UI widgets
 ├── dbear-core/                  # Rust core
 │   ├── Cargo.toml
 │   └── src/
@@ -141,11 +164,25 @@ emacs-dbear/
 │   ├── extract-dbeaver-drivers.py
 │   ├── fix-release-versions.py
 │   └── test-build-plugins.sh
-├── docs/                        # Detailed documentation
+├── docs/                        # Detailed documentation (17 files)
 │   ├── ARCHITECTURE.md          # Detailed architecture
 │   ├── PLUGINS.md               # Plugin system documentation
-│   └── DBEAVER_ANALYSIS.md      # DBeaver code analysis
-└── test/
+│   ├── QUERY_LANGUAGES.md       # Query language support research
+│   ├── LSP_IMPLEMENTATION_PLAN.md # LSP server implementation plan
+│   ├── LSP_SEMANTIC_ANALYSIS.md # LSP semantic analysis details
+│   ├── NOSQL_PLAN.md            # NoSQL support planning
+│   ├── NOSQL_JAVA_BRIDGE_DESIGN.md # NoSQL Java Bridge design
+│   ├── NOSQL_IMPLEMENTATION_PLAN.md # NoSQL implementation plan
+│   ├── NOSQL_INTERFACE_DESIGN.md # NoSQL provider interfaces
+│   ├── NOSQL_SPECIALIZED_FEATURES.md # NoSQL extended features
+│   ├── NOSQL_TEST_STATUS.md     # NoSQL plugin test status
+│   ├── SSH_TUNNEL.md            # SSH tunnel documentation
+│   ├── THRIFT_MIGRATION.md      # Thrift migration guide
+│   ├── METADATA_TREE.md         # Database metadata tree structure
+│   ├── NEW_DATABASES_ANALYSIS.md # New database analysis
+│   ├── DBEAVER_ANALYSIS.md      # DBeaver code analysis
+│   └── DBEAVER_SQL_ANALYSIS.md  # DBeaver SQL analysis
+└── test/                        # Tests
     └── dbear-test.el            # ERT tests
 ```
 
@@ -307,7 +344,7 @@ Error handling, performance optimization, and documentation improvements.
   - [x] Page-only sorting option for large datasets
   - [x] Progress reporters for CSV/JSON export
   - [x] Lazy loading support with backend fetch-more
-  - [x] Configurable async delay for browser updates
+  - [x] Auto-loading on scroll with debounced idle timer
 - [x] Documentation updates
   - [x] Updated README.md with current features and usage
   - [x] Updated AGENTS.md with milestone completion
@@ -433,10 +470,10 @@ emacs -l lisp/dbear.el -f dbear
 - magit-section, transient
 
 ### Rust
-- tokio, rmp-serde, duckdb, ring, arrow-flight
+- tokio, rmp-serde, duckdb, ring, thrift
 
 ### Java
-- PF4J, jackson-dataformat-msgpack, Apache Arrow Flight
+- PF4J, jackson-dataformat-msgpack, Apache Thrift
 
 ---
 

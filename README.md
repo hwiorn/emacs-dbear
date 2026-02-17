@@ -21,11 +21,15 @@ DBear (/diːˈbɛər/) is a modern database management tool for Emacs, inspired 
 ### Architecture
 
 ```
-Emacs (dbear.el) <--msgpack--> dbear-core (Rust) <--Thrift--> Java Bridge (JDBC)
-       │                            │                              │
-       │                            └──── LSP Server (TCP:9257) ───┘
-       │                                  (SQL Intelligence)
-       └── Arrow Flight (large datasets) ─────────────────────────┘
+┌──────────────────┐      msgpack       ┌──────────────────┐      Thrift      ┌──────────────────┐
+│                  │  (stdin/stdout)     │                  │   (IPC socket)   │                  │
+│  Emacs (dbear.el)│◄──────────────────►│ dbear-core (Rust)│◄────────────────►│ Java Bridge      │
+│                  │                    │                  │                  │ (JDBC + Plugins) │
+└────────┬─────────┘                    └────────┬─────────┘                  └──────────────────┘
+         │                                       │
+         │  eglot (LSP)                          │ LSP Server
+         └──────────────────────────────────────►│ (TCP:9257)
+                                                 │ SQL Intelligence
 ```
 
 Notes: Emacs requests include `request_id` for async correlation; Rust handles requests concurrently with per-connection serialization and uses a bounded socket pool for Thrift IPC. Concurrency and performance are configurable via environment variables: `DBEAR_SOCKET_CONCURRENCY` (max concurrent requests to Java Bridge), `DBEAR_SOCKET_POOL_SIZE` (Thrift socket pool size), `DBEAR_RESPONSE_CHANNEL_SIZE` (Rust-Emacs response queue buffer), `DBEAR_QUERY_TIMEOUT_MS` (query execution timeout), and `DBEAR_MSGPACK_CHUNK_ROWS` (rows per msgpack chunk for large result sets). Note that per-connection serialization in Rust prevents concurrent JDBC operations on the same connection. Thrift bindings are generated via `scripts/generate-thrift.sh` from `thrift/dbear.thrift`.
@@ -266,5 +270,5 @@ GPL-3.0
 ## Acknowledgments
 
 - Inspired by [DBeaver](https://dbeaver.io/) and [emacs-edbi](https://github.com/kiwanami/emacs-edbi)
-- Uses [Apache Arrow](https://arrow.apache.org/) for efficient data transfer
+- Uses [Apache Thrift](https://thrift.apache.org/) for efficient IPC with cursor-based pagination
 - Built with [Rust](https://www.rust-lang.org/), [Java](https://openjdk.org/), and [Emacs Lisp](https://www.gnu.org/software/emacs/)

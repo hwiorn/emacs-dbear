@@ -65,7 +65,7 @@ Thrift is now the **default** IPC protocol between Rust and Java.
 ```
 Emacs (dbear.el) ↔ msgpack ↔ Rust Core ↔ Thrift Binary ↔ Java Bridge
                                  |                         |
-                                 +---- Arrow Flight -------+
+                                 +---- Thrift IPC ---------+
 ```
 
 ### Request Type Protocol

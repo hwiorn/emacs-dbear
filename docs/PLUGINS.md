@@ -5,9 +5,10 @@
 DBear uses a PF4J-based plugin architecture inspired by DBeaver, where **one plugin can support multiple database drivers**. This design reduces maintenance overhead and allows related databases to share common code.
 
 **Current Status**:
-- **Total Plugins**: 42
-- **Total Drivers**: 130+
-- **Successfully Building**: 42 (100%)
+- **Total Plugins**: 58 (42 SQL + 16 NoSQL)
+- **Total SQL Drivers**: 130+
+- **Total NoSQL Drivers**: 16
+- **Successfully Building**: 58/58 (100%)
 
 > **Note**: Following DBeaver's approach, JDBC drivers are NOT included as Maven dependencies.
 > They are defined in `plugin.xml` and downloaded at runtime when needed.
@@ -53,7 +54,7 @@ dbear-plugins/
 
 ## Build Status
 
-**All 42 plugins build successfully.**
+**All 42 SQL plugins build successfully.** (See also: [NoSQL Plugins](#nosql-plugins) below)
 
 Following DBeaver's architecture:
 - JDBC drivers are **NOT** Maven dependencies
@@ -75,6 +76,47 @@ Following DBeaver's architecture:
 | dbear-plugin-clickhouse | 2 | ClickHouse |
 | dbear-plugin-duckdb | 1 | DuckDB |
 | ... | ... | 33 more plugins |
+
+---
+
+## NoSQL Plugins
+
+**16 NoSQL plugins** supporting Document, Key-Value, Graph, Wide-Column, Vector, and Distributed SQL databases. Unlike SQL plugins which use JDBC, NoSQL plugins use native Java drivers via the PF4J plugin system.
+
+**All 16 NoSQL plugins build successfully.**
+
+### NoSQL Plugin List
+
+| Plugin | Category | Driver | Notes |
+|--------|----------|--------|-------|
+| dbear-mongodb | Document | mongodb-driver-sync 5.3.1 | MongoDB |
+| dbear-datastax | Document | Stargate SDK 2.3.7 | DataStax Astra (Document API) |
+| dbear-redis | Key-Value | jedis 5.2.0 | Redis |
+| dbear-valkey | Key-Value | valkey-java 5.3.0 | Valkey (Redis fork) |
+| dbear-keydb | Key-Value | jedis 5.2.0 | KeyDB (Redis-compatible) |
+| dbear-dragonfly | Key-Value | jedis 5.2.0 | DragonflyDB (Redis-compatible) |
+| dbear-garnet | Key-Value | jedis 5.2.0 | Microsoft Garnet (Redis-compatible) |
+| dbear-kvrocks | Key-Value | jedis 5.2.0 | Apache Kvrocks (Redis-compatible) |
+| dbear-hazelcast | Key-Value | hazelcast 5.5.0 | Hazelcast (embedded) |
+| dbear-ignite | Key-Value | ignite-core 2.16.0 | Apache Ignite (embedded) |
+| dbear-neo4j | Graph | neo4j-java-driver 5.27.0 | Neo4j |
+| dbear-cassandra | Wide-Column | java-driver-core 4.18.1 | Cassandra + AWS SigV4 auth |
+| dbear-scylladb | Wide-Column | AWS SDK DynamoDB v2 | ScyllaDB (Alternator API) |
+| dbear-milvus | Vector | milvus-sdk-java 2.4.8 | Milvus |
+| dbear-qdrant | Vector | qdrant-client 1.12.0 | Qdrant |
+| dbear-turso | Distributed SQL | OkHttp 4.12.0 | Turso (Platform API) |
+
+### NoSQL Provider Interfaces
+
+| Interface | Operations | Used By |
+|-----------|-----------|---------|
+| DocumentProvider | find, insert, update, delete, aggregate, listDatabases, listCollections | MongoDB, DataStax |
+| KeyValueProvider | get, set, delete, scan, ttl, expire, type | Redis, Valkey, KeyDB, DragonflyDB, Garnet, Kvrocks, Hazelcast, Ignite |
+| GraphProvider | query, listLabels, listRelationshipTypes, CRUD nodes/relationships | Neo4j |
+| WideColumnProvider | batch ops, TTL, lightweight transactions, prepared statements | Cassandra, ScyllaDB |
+| VectorProvider | search, hybridSearch, insert, upsert, createCollection, createIndex | Milvus, Qdrant |
+
+> 📖 **NoSQL Details**: See [NOSQL_PLAN.md](NOSQL_PLAN.md), [NOSQL_JAVA_BRIDGE_DESIGN.md](NOSQL_JAVA_BRIDGE_DESIGN.md), [NOSQL_INTERFACE_DESIGN.md](NOSQL_INTERFACE_DESIGN.md)
 
 ---
 

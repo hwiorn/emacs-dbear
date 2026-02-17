@@ -17,14 +17,14 @@
 ┌────────────────────────────────────┼────────────────────────────────────────┐
 │                          Rust Core (dbear-core)                             │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────────────────┐  │
-│  │ Driver Registry │  │ Connection Mgr  │  │     DuckDB (History)        │  │
-│  │  - Native (Rust)│  │  - Pool         │  │  - Query History            │  │
+│  │ Driver Registry │  │ Connection Mgr  │  │     DuckDB (Config)         │  │
+│  │  - Native (Rust)│  │  - Pool         │  │  - Encrypted Config         │  │
 │  │  - Java Bridge  │  │  - State        │  │  - Saved Connections        │  │
 │  └────────┬────────┘  └────────┬────────┘  └─────────────────────────────┘  │
 │           │                    │                                            │
 │           └────────────────────┴────────────────────────────────────────────┤
 │                                    │                                        │
-│                    Thrift (IPC) + Arrow Flight (data)                       │
+│                    Thrift IPC (control + data)                              │
 └────────────────────────────────────┼────────────────────────────────────────┘
                                      │
 ┌────────────────────────────────────┼────────────────────────────────────────┐
@@ -104,23 +104,26 @@ pub struct MavenArtifact {
      │               │ 2. check_driver│                │
      │               │───────────────▶│                │
      │               │                │                │
-     │               │ 3. driver_status               │
+     │               │ 3. driver_status                │
      │               │◀───────────────│                │
      │               │                │                │
-     │  [If driver not installed]    │                │
+     │  [If driver not installed]     │                │
      │               │                │                │
-     │ 4. driver_required            │                │
+     │ 4. driver_    │                │                │
+     │    required   │                │                │
      │◀──────────────│                │                │
      │               │                │                │
-     │ 5. confirm_download           │                │
+     │ 5. confirm_   │                │                │
+     │    download   │                │                │
      │──────────────▶│                │                │
-     │               │ 6. download_driver             │
+     │               │ 6. download_   │                │
+     │               │    driver      │                │
      │               │───────────────▶│                │
-     │               │                │ (Maven DL)    │
-     │ 7. progress   │ 8. progress   │                │
+     │               │                │ (Maven DL)     │
+     │ 7. progress   │ 8. progress    │                │
      │◀──────────────│◀───────────────│                │
      │               │                │                │
-     │  [Driver ready]               │                │
+     │  [Driver ready]                │                │
      │               │                │                │
      │               │ 9. jdbc_connect│                │
      │               │───────────────▶│───────────────▶│

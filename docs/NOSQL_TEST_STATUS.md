@@ -23,14 +23,18 @@ Each plugin must pass:
 
 ## Plugin Status Summary
 
-| Category | Total | Testable | Skipped | Tested | Build OK |
-|----------|-------|----------|---------|--------|----------|
-| Document Store | 3 | 3 | 0 | 0 | 0 |
-| Key-Value | 14 | 10 | 4 | 0 | 0 |
-| Graph DB | 6 | 6 | 0 | 0 | 0 |
-| Vector DB | 9 | 8 | 1 | 0 | 0 |
-| Wide-Column | 2 | 2 | 0 | 0 | 0 |
-| **Total** | **34** | **29** | **5** | **0** | **0** |
+> **Note**: Of the databases researched below, 16 were implemented as PF4J plugins via the Java Bridge.
+> All 16 implemented plugins compile successfully. E2E testing has not yet been performed.
+
+| Category | Researched | Implemented | Build OK | E2E Tested |
+|----------|-----------|-------------|----------|------------|
+| Document Store | 3 | 2 (MongoDB, DataStax) | 2 | 0 |
+| Key-Value | 14 | 8 (Redis, Valkey, KeyDB, DragonflyDB, Garnet, Kvrocks, Hazelcast, Ignite) | 8 | 0 |
+| Graph DB | 6 | 1 (Neo4j) | 1 | 0 |
+| Vector DB | 9 | 2 (Milvus, Qdrant) | 2 | 0 |
+| Wide-Column | 2 | 2 (Cassandra, ScyllaDB) | 2 | 0 |
+| Distributed SQL | 0 | 1 (Turso) | 1 | 0 |
+| **Total** | **34** | **16** | **16** | **0** |
 
 ---
 
@@ -41,10 +45,10 @@ Each plugin must pass:
 | Item | Status |
 |------|--------|
 | **Plugin ID** | `dbear-plugin-mongodb` |
-| **Maven Coordinates** | `org.mongodb:mongodb-driver-sync:5.2.0` |
+| **Maven Coordinates** | `org.mongodb:mongodb-driver-sync:5.3.1` |
 | **Docker Image** | `mongo:8` |
 | **Container Port** | 27017 |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Official Docker image available |
@@ -125,10 +129,10 @@ Firestore db = FirestoreClient.getFirestore();
 | Item | Status |
 |------|--------|
 | **Plugin ID** | `dbear-plugin-redis` |
-| **Maven Coordinates** | `redis.clients:jedis:5.1.0` |
+| **Maven Coordinates** | `redis.clients:jedis:5.2.0` |
 | **Docker Image** | `redis:8-alpine` |
 | **Container Port** | 6379 |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Official Docker image available |
@@ -169,7 +173,7 @@ redis:
 | **Maven Coordinates** | `io.valkey:valkey-java:5.3.0` |
 | **Docker Image** | `valkey/valkey:8` |
 | **Container Port** | 6379 |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Redis fork by Linux Foundation, official Java client |
@@ -179,10 +183,10 @@ redis:
 | Item | Status |
 |------|--------|
 | **Plugin ID** | `dbear-plugin-keydb` |
-| **Maven Coordinates** | `redis.clients:jedis:5.1.0` (Redis compatible) |
+| **Maven Coordinates** | `redis.clients:jedis:5.2.0` (Redis compatible) |
 | **Docker Image** | `eqalpha/keydb` |
 | **Container Port** | 6379 |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Multi-threaded Redis fork, uses Jedis client |
@@ -192,10 +196,10 @@ redis:
 | Item | Status |
 |------|--------|
 | **Plugin ID** | `dbear-plugin-dragonfly` |
-| **Maven Coordinates** | `redis.clients:jedis:5.1.0` (Redis compatible) |
+| **Maven Coordinates** | `redis.clients:jedis:5.2.0` (Redis compatible) |
 | **Docker Image** | `docker.dragonflydb.io/dragonflydb/dragonfly` |
 | **Container Port** | 6379 |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | High-performance Redis alternative, uses Jedis client |
@@ -205,10 +209,10 @@ redis:
 | Item | Status |
 |------|--------|
 | **Plugin ID** | `dbear-plugin-garnet` |
-| **Maven Coordinates** | `redis.clients:jedis:5.1.0` (Redis compatible) |
+| **Maven Coordinates** | `redis.clients:jedis:5.2.0` (Redis compatible) |
 | **Docker Image** | `ghcr.io/microsoft/garnet` |
 | **Container Port** | 6379 |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Microsoft Research cache-store, Redis RESP compatible |
@@ -218,10 +222,10 @@ redis:
 | Item | Status |
 |------|--------|
 | **Plugin ID** | `dbear-plugin-kvrocks` |
-| **Maven Coordinates** | `redis.clients:jedis:5.1.0` (Redis compatible) |
+| **Maven Coordinates** | `redis.clients:jedis:5.2.0` (Redis compatible) |
 | **Docker Image** | `apache/kvrocks` |
 | **Container Port** | 6666 |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Redis compatible with RocksDB storage, Apache project |
@@ -244,10 +248,10 @@ redis:
 | Item | Status |
 |------|--------|
 | **Plugin ID** | `dbear-plugin-hazelcast` |
-| **Maven Coordinates** | `com.hazelcast:hazelcast:5.6.0` |
+| **Maven Coordinates** | `com.hazelcast:hazelcast:5.5.0` |
 | **Docker Image** | N/A (Embedded) |
 | **Container Port** | N/A |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **Unit Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Supports embedded mode for unit testing |
@@ -271,7 +275,7 @@ hazelcast.shutdown();
 | **Maven Coordinates** | `org.apache.ignite:ignite-core:2.16.0` |
 | **Docker Image** | N/A (Embedded) |
 | **Container Port** | N/A |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **Unit Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Supports embedded mode for unit testing |
@@ -355,10 +359,10 @@ ignite.close();
 | Item | Status |
 |------|--------|
 | **Plugin ID** | `dbear-plugin-neo4j` |
-| **Maven Coordinates** | `org.neo4j.driver:neo4j-java-driver:6.0.2` |
+| **Maven Coordinates** | `org.neo4j.driver:neo4j-java-driver:5.27.0` |
 | **Docker Image** | `neo4j:5-community` |
 | **Container Port** | 7474 (HTTP), 7687 (Bolt) |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Official Docker image available |
@@ -538,10 +542,10 @@ graph.close();
 | Item | Status |
 |------|--------|
 | **Plugin ID** | `dbear-plugin-milvus` |
-| **Maven Coordinates** | `io.milvus:milvus-sdk-java:2.6.12` |
+| **Maven Coordinates** | `io.milvus:milvus-sdk-java:2.4.8` |
 | **Docker Image** | `milvusdb/milvus:v2.5` |
 | **Container Port** | 19530 (gRPC), 9091 (metrics) |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Requires etcd and minio dependencies |
@@ -590,10 +594,10 @@ milvus:
 | Item | Status |
 |------|--------|
 | **Plugin ID** | `dbear-plugin-qdrant` |
-| **Maven Coordinates** | `io.qdrant:client:1.15.0` |
+| **Maven Coordinates** | `io.qdrant:client:1.12.0` |
 | **Docker Image** | `qdrant/qdrant:v1.15` |
 | **Container Port** | 6333 (HTTP), 6334 (gRPC) |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Simple single-container setup |
@@ -847,10 +851,10 @@ public class BigtableTests {
 | Item | Status |
 |------|--------|
 | **Plugin ID** | `dbear-plugin-cassandra` |
-| **Maven Coordinates** | `com.datastax.oss:java-driver-core:4.17.0` |
+| **Maven Coordinates** | `com.datastax.oss:java-driver-core:4.18.1` + AWS SigV4 auth |
 | **Docker Image** | `cassandra:5` |
 | **Container Port** | 9042 |
-| **Build Status** | :white_large_square: Not Started |
+| **Build Status** | :white_check_mark: Build OK |
 | **E2E Test Status** | :white_large_square: Not Started |
 | **Test Date** | - |
 | **Notes** | Official Docker image available |
