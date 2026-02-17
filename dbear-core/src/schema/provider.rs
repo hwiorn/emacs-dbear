@@ -855,6 +855,233 @@ impl SchemaProvider {
             })
             .collect()
     }
+
+    pub fn parse_metadata_response(
+        &self,
+        metadata_type: &str,
+        columns: &[crate::generated::ColumnMeta],
+        rows: &[Vec<String>],
+        table: Option<&str>,
+    ) -> serde_json::Value {
+        match metadata_type {
+            "catalogs" => {
+                let catalogs: Vec<_> = rows.iter()
+                    .filter_map(|row| {
+                        let name = row.first()?.clone();
+                        if name.is_empty() { None } else { Some(serde_json::json!({"name": name})) }
+                    })
+                    .collect();
+                serde_json::json!({"catalogs": catalogs})
+            }
+            "schemas" => {
+                let schemas: Vec<_> = self.parse_schemas(rows).into_iter().map(|s| {
+                    serde_json::json!({"name": s.name, "catalog": s.catalog})
+                }).collect();
+                serde_json::json!({"schemas": schemas})
+            }
+            "tables" | "all_tables" | "system_tables" => {
+                let tables: Vec<_> = self.parse_tables(columns, rows).into_iter().map(|t| {
+                    serde_json::json!({
+                        "name": t.name,
+                        "type": format!("{:?}", t.table_type),
+                        "schema": t.schema,
+                        "catalog": t.catalog,
+                        "comment": t.comment,
+                    })
+                }).collect();
+                serde_json::json!({"tables": tables})
+            }
+            "views" => {
+                let views: Vec<_> = self.parse_tables(columns, rows).into_iter().map(|v| {
+                    serde_json::json!({
+                        "name": v.name,
+                        "type": format!("{:?}", v.table_type),
+                        "schema": v.schema,
+                        "comment": v.comment,
+                    })
+                }).collect();
+                serde_json::json!({"views": views})
+            }
+            "materialized_views" => {
+                let views: Vec<_> = self.parse_tables(columns, rows).into_iter().map(|v| {
+                    serde_json::json!({"name": v.name, "type": "MaterializedView"})
+                }).collect();
+                serde_json::json!({"materialized_views": views})
+            }
+            "columns" => {
+                let cols: Vec<_> = self.parse_columns(columns, rows).into_iter().map(|c| {
+                    serde_json::json!({
+                        "name": c.name,
+                        "type": c.data_type,
+                        "nullable": c.nullable,
+                        "ordinal": c.ordinal_position,
+                        "default": c.default_value,
+                        "primary_key": c.is_primary_key,
+                        "comment": c.comment,
+                    })
+                }).collect();
+                serde_json::json!({"columns": cols})
+            }
+            "indexes" | "unique_indexes" => {
+                let indexes: Vec<_> = self.parse_indexes(columns, rows).into_iter().map(|i| {
+                    serde_json::json!({
+                        "name": i.name,
+                        "unique": i.is_unique,
+                        "columns": i.columns,
+                        "type": i.index_type,
+                    })
+                }).collect();
+                serde_json::json!({"indexes": indexes})
+            }
+            "primary_keys" => {
+                let pks = self.parse_primary_keys(columns, rows, table.unwrap_or(""));
+                let pk_rows: Vec<_> = pks.into_iter().flat_map(|pk| {
+                    pk.columns.into_iter().map(move |col| {
+                        serde_json::json!({"pk_name": pk.name.clone(), "column": col})
+                    })
+                }).collect();
+                serde_json::json!({"primary_keys": pk_rows})
+            }
+            "foreign_keys" | "exported_keys" => {
+                let fks = self.parse_foreign_keys(columns, rows, table.unwrap_or(""));
+                let fk_rows: Vec<_> = fks.into_iter().flat_map(|fk| {
+                    let fk_name = fk.name.clone();
+                    let pk_table = fk.ref_table.clone();
+                    fk.columns.into_iter().zip(fk.ref_columns.into_iter()).map(move |(fk_col, pk_col)| {
+                        serde_json::json!({
+                            "fk_name": fk_name.clone(),
+                            "fk_column": fk_col,
+                            "pk_table": pk_table,
+                            "pk_column": pk_col,
+                        })
+                    })
+                }).collect();
+                serde_json::json!({"foreign_keys": fk_rows})
+            }
+            "procedures" => {
+                let procs: Vec<_> = self.parse_procedures(columns, rows).into_iter().map(|p| {
+                    serde_json::json!({
+                        "name": p.name,
+                        "type": format!("{:?}", p.procedure_type),
+                    })
+                }).collect();
+                serde_json::json!({"procedures": procs})
+            }
+            "functions" => {
+                let funcs: Vec<_> = self.parse_functions(columns, rows).into_iter().map(|f| {
+                    serde_json::json!({
+                        "name": f.name,
+                        "type": "FUNCTION",
+                    })
+                }).collect();
+                serde_json::json!({"functions": funcs})
+            }
+            "triggers" => {
+                let triggers: Vec<_> = self.parse_triggers(columns, rows).into_iter().map(|t| {
+                    serde_json::json!({
+                        "name": t.name,
+                        "table_name": t.table_name,
+                        "event": t.event,
+                        "timing": t.timing,
+                        "definition": t.definition,
+                    })
+                }).collect();
+                serde_json::json!({"triggers": triggers})
+            }
+            "sequences" => {
+                let seqs: Vec<_> = self.parse_sequences(columns, rows).into_iter().map(|s| {
+                    serde_json::json!({
+                        "name": s.name,
+                        "current_value": s.current_value,
+                        "increment": s.increment,
+                        "start_value": s.start_value,
+                        "min_value": s.min_value,
+                        "max_value": s.max_value,
+                        "data_type": s.data_type,
+                        "is_cyclic": s.is_cyclic,
+                    })
+                }).collect();
+                serde_json::json!({"sequences": seqs})
+            }
+            "extensions" => {
+                let exts: Vec<_> = self.parse_extensions(columns, rows).into_iter().map(|e| {
+                    serde_json::json!({
+                        "name": e.name,
+                        "version": e.version,
+                        "schema": e.schema,
+                        "relocatable": e.relocatable,
+                    })
+                }).collect();
+                serde_json::json!({"extensions": exts})
+            }
+            "roles" => {
+                let roles: Vec<_> = self.parse_roles(columns, rows).into_iter().map(|r| {
+                    serde_json::json!({
+                        "name": r.name,
+                        "superuser": r.is_superuser,
+                        "can_login": r.can_login,
+                        "can_create_db": r.can_create_db,
+                        "can_create_role": r.can_create_role,
+                        "is_replication": r.is_replication,
+                        "connection_limit": r.connection_limit,
+                    })
+                }).collect();
+                serde_json::json!({"roles": roles})
+            }
+            "tablespaces" => {
+                let tss: Vec<_> = self.parse_tablespaces(columns, rows).into_iter().map(|t| {
+                    serde_json::json!({
+                        "name": t.name,
+                        "location": t.location,
+                        "owner": t.owner,
+                        "size": t.size,
+                    })
+                }).collect();
+                serde_json::json!({"tablespaces": tss})
+            }
+            "sessions" => {
+                let sessions: Vec<_> = self.parse_sessions(columns, rows).into_iter().map(|s| {
+                    serde_json::json!({
+                        "pid": s.pid,
+                        "user": s.username,
+                        "database": s.database,
+                        "client_addr": s.client_addr,
+                        "state": s.state,
+                        "query": s.query,
+                        "backend_start": s.backend_start,
+                    })
+                }).collect();
+                serde_json::json!({"sessions": sessions})
+            }
+            "locks" => {
+                let locks: Vec<_> = self.parse_locks(columns, rows).into_iter().map(|l| {
+                    serde_json::json!({
+                        "pid": l.pid,
+                        "type": l.lock_type,
+                        "mode": l.mode,
+                        "granted": l.granted,
+                        "relation": l.relation_name,
+                        "database": l.database,
+                    })
+                }).collect();
+                serde_json::json!({"locks": locks})
+            }
+            _ => {
+                let raw_columns: Vec<_> = columns.iter().map(|c| {
+                    serde_json::json!({
+                        "name": c.name,
+                        "label": c.label,
+                        "type_name": c.type_name,
+                    })
+                }).collect();
+                serde_json::json!({
+                    "columns": raw_columns,
+                    "rows": rows,
+                    "row_count": rows.len(),
+                })
+            }
+        }
+    }
 }
 
 #[cfg(test)]

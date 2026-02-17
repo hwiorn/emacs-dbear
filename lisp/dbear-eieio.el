@@ -368,6 +368,11 @@
            :initform "BEFORE"
            :accessor dbear-trigger-timing
            :documentation "Trigger timing: BEFORE, AFTER, INSTEAD OF.")
+   (table-name :initarg :table-name
+               :type (or null string)
+               :initform nil
+               :accessor dbear-trigger-table-name
+               :documentation "Name of the table this trigger is on.")
    (definition :initarg :definition
                :type (or null string)
                :initform nil
@@ -1133,6 +1138,29 @@
      (lambda (err)
        (message "Failed to load procedures: %s" err)))
     
+    ;; Load functions (separate metadata type, merged into procedures list)
+    (dbear-core-metadata
+     conn-id "functions"
+     :catalog catalog
+     :schema schema-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (func-list (alist-get 'functions data)))
+         (when func-list
+           (dolist (func-data func-list)
+             (let ((func-name (alist-get 'name func-data))
+                   (func-type (or (alist-get 'type func-data) "FUNCTION")))
+               ;; Only add if not already present (procedures may include functions)
+               (unless (cl-find func-name (dbear-schema-procedures schema)
+                                :key #'dbear-entity-name
+                                :test #'string=)
+                 (push (dbear-make-procedure func-name schema
+                                             :procedure-type func-type)
+                       (dbear-schema-procedures schema))))))))
+     :error-callback
+     (lambda (_err) nil))
+    
     ;; Load sequences
     (dbear-core-metadata
      conn-id "sequences"
@@ -1146,11 +1174,25 @@
          (dolist (seq-data seq-list)
            (let ((seq-name (alist-get 'name seq-data))
                  (current (alist-get 'current_value seq-data))
-                 (increment (alist-get 'increment seq-data)))
+                 (increment (alist-get 'increment seq-data))
+                 (start-val (alist-get 'start_value seq-data))
+                 (min-val (alist-get 'min_value seq-data))
+                 (max-val (alist-get 'max_value seq-data))
+                 (data-type (alist-get 'data_type seq-data))
+                 (is-cyclic (alist-get 'is_cyclic seq-data)))
              (push (dbear-make-sequence seq-name schema
                                         :current-value current
-                                        :increment increment)
-                   sequences)))
+                                        :increment increment
+                                        :start-value start-val
+                                        :min-value min-val
+                                        :max-value max-val)
+                   sequences)
+             ;; Store extra fields in metadata
+             (let ((seq (car sequences)))
+               (when data-type
+                 (push (cons 'data-type data-type) (dbear-entity-metadata seq)))
+               (when is-cyclic
+                 (push (cons 'cyclic t) (dbear-entity-metadata seq))))))
          (setf (dbear-schema-sequences schema) (nreverse sequences))))
      :error-callback
      (lambda (_err) nil))
@@ -1486,10 +1528,15 @@
                  (extensions nil))
             (dolist (ext-data ext-list)
               (let ((ext-name (alist-get 'name ext-data))
-                    (version (alist-get 'version ext-data)))
-                (push (dbear-make-extension ext-name category
-                                            :version version)
-                      extensions)))
+                    (version (alist-get 'version ext-data))
+                    (ext-schema (alist-get 'schema ext-data))
+                    (relocatable (alist-get 'relocatable ext-data)))
+                (let ((ext (dbear-make-extension ext-name category
+                                                 :version version
+                                                 :schema ext-schema)))
+                  (when relocatable
+                    (push (cons 'relocatable t) (dbear-entity-metadata ext)))
+                  (push ext extensions))))
             (setf (dbear-category-items category) (nreverse extensions))
             (setf (dbear-entity-loaded-p category) t)))
         :error-callback
@@ -1506,11 +1553,20 @@
             (dolist (role-data role-list)
               (let ((role-name (alist-get 'name role-data))
                     (superuser (alist-get 'superuser role-data))
-                    (can-login (alist-get 'can_login role-data)))
-                (push (dbear-make-role role-name category
-                                       :superuser-p superuser
-                                       :can-login-p can-login)
-                      roles)))
+                    (can-login (alist-get 'can_login role-data))
+                    (can-create-db (alist-get 'can_create_db role-data))
+                    (can-create-role (alist-get 'can_create_role role-data))
+                    (is-replication (alist-get 'is_replication role-data))
+                    (conn-limit (alist-get 'connection_limit role-data)))
+                (let ((role (dbear-make-role role-name category
+                                            :superuser-p superuser
+                                            :can-login-p can-login
+                                            :create-db-p can-create-db
+                                            :create-role-p can-create-role
+                                            :connection-limit conn-limit)))
+                  (when is-replication
+                    (push (cons 'replication t) (dbear-entity-metadata role)))
+                  (push role roles))))
             (setf (dbear-category-items category) (nreverse roles))
             (setf (dbear-entity-loaded-p category) t)))
         :error-callback
@@ -1546,11 +1602,19 @@
             (dolist (sess-data session-list)
               (let ((pid (alist-get 'pid sess-data))
                     (user (alist-get 'user sess-data))
-                    (state (alist-get 'state sess-data)))
-                (push (dbear-make-session (format "PID %d" pid) category
+                    (state (alist-get 'state sess-data))
+                    (database (alist-get 'database sess-data))
+                    (client-addr (alist-get 'client_addr sess-data))
+                    (query (alist-get 'query sess-data))
+                    (backend-start (alist-get 'backend_start sess-data)))
+                (push (dbear-make-session (format "PID %s" (or pid "?")) category
                                           :pid pid
                                           :user user
-                                          :state state)
+                                          :state state
+                                          :database database
+                                          :client-addr client-addr
+                                          :query query
+                                          :backend-start backend-start)
                       sessions)))
             (setf (dbear-category-items category) (nreverse sessions))
             (setf (dbear-entity-loaded-p category) t)))
@@ -1568,12 +1632,22 @@
             (dolist (lock-data lock-list)
               (let ((pid (alist-get 'pid lock-data))
                     (lock-type (alist-get 'type lock-data))
-                    (mode (alist-get 'mode lock-data)))
-                (push (dbear-make-lock (format "PID %d - %s" pid mode) category
+                    (mode (alist-get 'mode lock-data))
+                    (granted (alist-get 'granted lock-data))
+                    (relation (alist-get 'relation lock-data))
+                    (database (alist-get 'database lock-data)))
+                (push (dbear-make-lock (format "PID %s - %s" (or pid "?") (or mode "?"))
+                                       category
                                        :pid pid
                                        :lock-type lock-type
-                                       :mode mode)
-                      locks)))
+                                       :mode mode
+                                       :granted-p granted
+                                       :relation relation)
+                      locks)
+                ;; Store database in metadata
+                (when database
+                  (push (cons 'database database)
+                        (dbear-entity-metadata (car locks))))))
             (setf (dbear-category-items category) (nreverse locks))
             (setf (dbear-entity-loaded-p category) t)))
         :error-callback
@@ -1590,20 +1664,24 @@
           :catalog catalog
           :schema schema-name
           :callback
-          (lambda (response)
-            (let* ((data (alist-get 'data response))
-                   (trigger-list (alist-get 'triggers data))
-                   (triggers nil))
-              (dolist (trig-data trigger-list)
-                (let ((trig-name (alist-get 'name trig-data))
-                      (event (or (alist-get 'event trig-data) ""))
-                      (timing (or (alist-get 'timing trig-data) "")))
-                  (push (dbear-make-trigger trig-name category
-                                            :event event
-                                            :timing timing)
-                        triggers)))
-              (setf (dbear-category-items category) (nreverse triggers))
-              (setf (dbear-entity-loaded-p category) t)))
+           (lambda (response)
+             (let* ((data (alist-get 'data response))
+                    (trigger-list (alist-get 'triggers data))
+                    (triggers nil))
+               (dolist (trig-data trigger-list)
+                 (let ((trig-name (alist-get 'name trig-data))
+                       (event (or (alist-get 'event trig-data) ""))
+                       (timing (or (alist-get 'timing trig-data) ""))
+                       (tbl-name (alist-get 'table_name trig-data))
+                       (definition (alist-get 'definition trig-data)))
+                   (push (dbear-make-trigger trig-name category
+                                             :event event
+                                             :timing timing
+                                             :table-name tbl-name
+                                             :definition definition)
+                         triggers)))
+               (setf (dbear-category-items category) (nreverse triggers))
+               (setf (dbear-entity-loaded-p category) t)))
           :error-callback
           (lambda (err)
             (message "Failed to load triggers: %s" err)))))

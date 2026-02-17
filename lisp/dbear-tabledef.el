@@ -98,11 +98,15 @@
 
 ;;; Data Fetching
 
+(defvar-local dbear-tabledef--pending-fetches 0
+  "Number of pending metadata fetches.")
+
 (defun dbear-tabledef--fetch-data ()
-  "Fetch table definition data."
+  "Fetch table definition data (columns, indexes, primary keys, foreign keys)."
   (let ((conn-id dbear-tabledef--connection-id)
         (schema dbear-tabledef--schema-name)
         (table dbear-tabledef--table-name))
+    (setq dbear-tabledef--pending-fetches 4)
     ;; Fetch columns
     (dbear-core-metadata
      conn-id "columns"
@@ -112,9 +116,73 @@
                  (let ((data (alist-get 'data response)))
                    (setq dbear-tabledef--columns
                          (or (alist-get 'columns data) data))
-                   (dbear-tabledef--maybe-render)))
+                   (dbear-tabledef--fetch-complete)))
      :error-callback (lambda (err)
-                       (message "Failed to fetch columns: %s" err)))))
+                       (message "Failed to fetch columns: %s" err)
+                       (dbear-tabledef--fetch-complete)))
+    ;; Fetch indexes
+    (dbear-core-metadata
+     conn-id "indexes"
+     :schema schema
+     :table table
+     :callback (lambda (response)
+                 (let ((data (alist-get 'data response)))
+                   (setq dbear-tabledef--indexes
+                         (alist-get 'indexes data))
+                   (dbear-tabledef--fetch-complete)))
+     :error-callback (lambda (_err)
+                       (dbear-tabledef--fetch-complete)))
+    ;; Fetch primary keys
+    (dbear-core-metadata
+     conn-id "primary_keys"
+     :schema schema
+     :table table
+     :callback (lambda (response)
+                 (let* ((data (alist-get 'data response))
+                        (pk-list (alist-get 'primary_keys data)))
+                   (when pk-list
+                     (let ((pk-name (alist-get 'pk_name (car pk-list)))
+                           (pk-columns (mapcar (lambda (pk) (alist-get 'column pk))
+                                               pk-list)))
+                       (push `((name . ,(or pk-name "PRIMARY"))
+                               (type . "PRIMARY KEY")
+                               (columns . ,(string-join pk-columns ", ")))
+                             dbear-tabledef--constraints)))
+                   (dbear-tabledef--fetch-complete)))
+     :error-callback (lambda (_err)
+                       (dbear-tabledef--fetch-complete)))
+    ;; Fetch foreign keys
+    (dbear-core-metadata
+     conn-id "foreign_keys"
+     :schema schema
+     :table table
+     :callback (lambda (response)
+                 (let* ((data (alist-get 'data response))
+                        (fk-list (alist-get 'foreign_keys data))
+                        (fk-groups (make-hash-table :test 'equal)))
+                   (dolist (fk fk-list)
+                     (let ((fk-name (alist-get 'fk_name fk)))
+                       (push fk (gethash fk-name fk-groups))))
+                   (maphash
+                    (lambda (fk-name fks)
+                      (let ((ref-table (alist-get 'pk_table (car fks)))
+                            (columns (mapcar (lambda (fk) (alist-get 'fk_column fk))
+                                             fks)))
+                        (push `((name . ,fk-name)
+                                (type . "FOREIGN KEY")
+                                (columns . ,(string-join columns ", "))
+                                (ref-table . ,ref-table))
+                              dbear-tabledef--constraints)))
+                    fk-groups)
+                   (dbear-tabledef--fetch-complete)))
+     :error-callback (lambda (_err)
+                       (dbear-tabledef--fetch-complete)))))
+
+(defun dbear-tabledef--fetch-complete ()
+  "Decrement pending fetch counter and render when all complete."
+  (cl-decf dbear-tabledef--pending-fetches)
+  (when (<= dbear-tabledef--pending-fetches 0)
+    (dbear-tabledef--maybe-render)))
 
 (defun dbear-tabledef--maybe-render ()
   "Render if we have all the data we need."
@@ -179,7 +247,7 @@
   (if (null dbear-tabledef--columns)
       (insert (propertize "  No column information available.\n" 'face 'dbear-info))
     ;; Create a simple table display
-    (let ((columns '("Name" "Type" "Size" "Nullable" "Default" "PK")))
+    (progn
       ;; Header
       (insert "  ")
       (insert (propertize
@@ -231,13 +299,19 @@
   (insert "\n")
   (dolist (idx dbear-tabledef--indexes)
     (let ((name (or (alist-get 'name idx) "?"))
-          (columns (or (alist-get 'columns idx) "?"))
-          (unique (alist-get 'unique idx)))
-      (insert (format "  %s %s (%s)\n"
+          (columns (alist-get 'columns idx))
+          (unique (alist-get 'unique idx))
+          (idx-type (alist-get 'type idx)))
+      (insert (format "  %s %s (%s%s)\n"
                       dbear-icon-index
                       (propertize name 'face 'dbear-column-name)
-                      (if unique "UNIQUE" "INDEX")))
-      (insert (format "    Columns: %s\n" columns)))))
+                      (if unique "UNIQUE " "")
+                      (or idx-type "INDEX")))
+      (insert (format "    Columns: %s\n"
+                      (cond
+                       ((vectorp columns) (string-join (append columns nil) ", "))
+                       ((listp columns) (string-join columns ", "))
+                       (t (format "%s" (or columns "?")))))))))
 
 (defun dbear-tabledef--render-constraints ()
   "Render the constraints section."
@@ -248,7 +322,8 @@
   (dolist (con dbear-tabledef--constraints)
     (let ((name (or (alist-get 'name con) "?"))
           (type (or (alist-get 'type con) "?"))
-          (columns (or (alist-get 'columns con) "?")))
+          (columns (or (alist-get 'columns con) "?"))
+          (ref-table (alist-get 'ref-table con)))
       (insert (format "  %s %s (%s)\n"
                       (cond
                        ((string= type "PRIMARY KEY") dbear-icon-primary-key)
@@ -256,7 +331,9 @@
                        (t "•"))
                       (propertize name 'face 'dbear-column-name)
                       type))
-      (insert (format "    Columns: %s\n" columns)))))
+      (insert (format "    Columns: %s\n" columns))
+      (when ref-table
+        (insert (format "    References: %s\n" ref-table))))))
 
 ;;; Commands
 

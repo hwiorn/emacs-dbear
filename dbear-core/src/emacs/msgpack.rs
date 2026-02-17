@@ -8,6 +8,7 @@ use tokio::sync::{Mutex, Notify, RwLock};
 use crate::config::{ConfigStore, ConnectionConfig};
 use crate::ipc::thrift_bridge::ThriftBridgeManager;
 use crate::generated::ConnectionInfo as ThriftConnectionInfo;
+use crate::schema::provider::SchemaProvider;
 
 #[derive(Debug, Deserialize)]
 struct RequestEnvelope {
@@ -1277,21 +1278,16 @@ async fn process_request(
                 ).await {
                     Ok(result) => {
                         if let Some(ref qr) = result.query_result {
-                            let columns: Vec<_> = qr.columns.iter().map(|c| {
-                                serde_json::json!({
-                                    "name": c.name,
-                                    "label": c.label,
-                                    "type_name": c.type_name,
-                                })
-                            }).collect();
-                            
+                            let provider = SchemaProvider::new(bridge.clone());
+                            let data = provider.parse_metadata_response(
+                                &metadata_type,
+                                &qr.columns,
+                                &qr.rows,
+                                table.as_deref(),
+                            );
                             Response::Success {
                                 id: None,
-                                data: serde_json::json!({
-                                    "columns": columns,
-                                    "rows": qr.rows,
-                                    "row_count": qr.row_count,
-                                }),
+                                data,
                             }
                         } else {
                             Response::Success {

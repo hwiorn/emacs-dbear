@@ -511,14 +511,19 @@ If HIDE is non-nil, the section body will be hidden by default."
 ;; Trigger
 (cl-defmethod dbear-insert-object-section ((trigger dbear-trigger) &optional _hide)
   (let ((timing (eieio-oref trigger timing))
-        (event (eieio-oref trigger event)))
+        (event (eieio-oref trigger event))
+        (tbl-name (eieio-oref trigger table-name)))
     (magit-insert-section (dbear-trigger-section trigger)
       (magit-insert-heading
-        (format "%s %s (%s %s)\n"
+        (format "%s %s (%s %s)%s\n"
                 (dbear-tree-icon 'trigger)
                 (eieio-oref trigger name)
                 timing
-                event)))))
+                event
+                (if tbl-name
+                    (propertize (format " on %s" tbl-name)
+                                'face 'font-lock-string-face)
+                  ""))))))
 
 ;; Procedure
 (cl-defmethod dbear-insert-object-section ((procedure dbear-procedure) &optional _hide)

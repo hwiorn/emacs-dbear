@@ -108,6 +108,30 @@ Higher values reduce flickering but make the UI feel slower."
   ()
   "Section representing a trigger.")
 
+(defclass dbear-browser-category-section (dbear-browser-entity-section)
+  ()
+  "Section representing a database-level category (extensions, roles, etc.).")
+
+(defclass dbear-browser-extension-section (dbear-browser-entity-section)
+  ()
+  "Section representing an extension.")
+
+(defclass dbear-browser-role-section (dbear-browser-entity-section)
+  ()
+  "Section representing a role.")
+
+(defclass dbear-browser-tablespace-section (dbear-browser-entity-section)
+  ()
+  "Section representing a tablespace.")
+
+(defclass dbear-browser-session-section (dbear-browser-entity-section)
+  ()
+  "Section representing a session.")
+
+(defclass dbear-browser-lock-section (dbear-browser-entity-section)
+  ()
+  "Section representing a lock.")
+
 ;;; Buffer-local Variables
 
 (defvar-local dbear-browser--connection-id nil
@@ -282,7 +306,9 @@ Higher values reduce flickering but make the UI feel slower."
             (dolist (schema schemas)
               (dbear-browser--insert-schema schema))
           (insert "  ")
-          (insert (propertize "(loading schemas...)\n" 'face 'dbear-info)))))))
+          (insert (propertize "(loading schemas...)\n" 'face 'dbear-info))))
+      ;; Database-level categories (extensions, roles, tablespaces, sessions, locks)
+      (dbear-browser--insert-db-categories db))))
 
 (defun dbear-browser--insert-schema (schema)
   "Insert a schema section for entity SCHEMA."
@@ -390,7 +416,7 @@ Uses the lazy-loaded triggers category from the tree helper."
   (magit-insert-section (dbear-browser-trigger-section (dbear-entity-name trig)
                          :entity trig)
     (magit-insert-heading
-      (format "      ⚡ %s%s\n"
+      (format "      ⚡ %s%s%s\n"
               (propertize (dbear-entity-name trig) 'face 'dbear-warning)
               (let ((timing (dbear-trigger-timing trig))
                     (event (dbear-trigger-event trig)))
@@ -399,7 +425,100 @@ Uses the lazy-loaded triggers category from the tree helper."
                          (not (string-empty-p event)))
                     (propertize (format " (%s %s)" timing event)
                                 'face 'font-lock-comment-face)
-                  ""))))))
+                  ""))
+              (if-let ((tbl (dbear-trigger-table-name trig)))
+                  (propertize (format " on %s" tbl) 'face 'font-lock-string-face)
+                "")))))
+
+(defun dbear-browser--insert-db-categories (db)
+  "Insert database-level categories for DB entity.
+Categories are lazy-loaded: they fetch metadata on first expand."
+  (require 'dbear-tree)
+  (dolist (cat-type '(extensions roles tablespaces sessions locks))
+    (let* ((category (dbear-tree--get-or-create-category db cat-type))
+           (items (dbear-category-items category))
+           (label (pcase cat-type
+                    ('extensions "Extensions")
+                    ('roles "Roles")
+                    ('tablespaces "Tablespaces")
+                    ('sessions "Sessions")
+                    ('locks "Locks")))
+           (icon (pcase cat-type
+                   ('extensions "🧩")
+                   ('roles "👤")
+                   ('tablespaces "💾")
+                   ('sessions "🔌")
+                   ('locks "🔒"))))
+      (magit-insert-section (dbear-browser-category-section cat-type
+                             :entity category)
+        (magit-insert-heading
+          (format "  %s %s%s\n"
+                  icon
+                  (propertize label 'face 'dbear-database-name)
+                  (if items
+                      (propertize (format " (%d)" (length items))
+                                  'face 'font-lock-comment-face)
+                    "")))
+        (magit-insert-section-body
+          ;; Trigger lazy load on expand
+          (unless (dbear-entity-loaded-p category)
+            (dbear-entity-load-children category)
+            (run-with-timer dbear-browser-async-delay nil
+                            (lambda ()
+                              (when (buffer-live-p (current-buffer))
+                                (dbear-browser-refresh)))))
+          (when items
+            (dolist (item items)
+              (dbear-browser--insert-db-category-item item cat-type))))))))
+
+(defun dbear-browser--insert-db-category-item (item cat-type)
+  "Insert a single ITEM for database-level category CAT-TYPE."
+  (let ((name (dbear-entity-name item)))
+    (pcase cat-type
+      ('extensions
+       (magit-insert-section (dbear-browser-extension-section name :entity item)
+         (magit-insert-heading
+           (format "    🧩 %s%s\n"
+                   (propertize name 'face 'dbear-column-name)
+                   (if-let ((ver (dbear-extension-version item)))
+                       (propertize (format " v%s" ver) 'face 'font-lock-constant-face)
+                     "")))))
+      ('roles
+       (magit-insert-section (dbear-browser-role-section name :entity item)
+         (let ((flags nil))
+           (when (dbear-role-superuser-p item) (push "SUPER" flags))
+           (when (dbear-role-can-login-p item) (push "LOGIN" flags))
+           (magit-insert-heading
+             (format "    👤 %s%s\n"
+                     (propertize name 'face 'dbear-column-name)
+                     (if flags
+                         (propertize (format " [%s]" (string-join flags ", "))
+                                     'face 'font-lock-keyword-face)
+                       ""))))))
+      ('tablespaces
+       (magit-insert-section (dbear-browser-tablespace-section name :entity item)
+         (magit-insert-heading
+           (format "    💾 %s%s\n"
+                   (propertize name 'face 'dbear-column-name)
+                   (if-let ((loc (dbear-tablespace-location item)))
+                       (propertize (format " @ %s" loc) 'face 'font-lock-string-face)
+                     "")))))
+      ('sessions
+       (magit-insert-section (dbear-browser-session-section name :entity item)
+         (magit-insert-heading
+           (format "    🔌 %s%s\n"
+                   (propertize name 'face 'dbear-column-name)
+                   (if-let ((state (dbear-session-state item)))
+                       (propertize (format " [%s]" state) 'face 'font-lock-comment-face)
+                     "")))))
+      ('locks
+       (magit-insert-section (dbear-browser-lock-section name :entity item)
+         (magit-insert-heading
+           (format "    🔒 %s%s\n"
+                   (propertize name 'face 'dbear-column-name)
+                   (if (dbear-lock-granted-p item)
+                       (propertize " [granted]" 'face 'success)
+                     (propertize " [waiting]" 'face 'warning)))))))))
 
 (defun dbear-browser--insert-table (table)
   "Insert a table entry for TABLE entity."
@@ -518,27 +637,54 @@ The database connection remains active."
       (message "Cannot show data for this object type")))))
 
 (defun dbear-browser-show-definition ()
-  "Show DDL definition for the selected object."
+  "Show definition for the selected object.
+For tables, opens the table definition viewer (columns, indexes, constraints).
+For views and procedures, shows the DDL (CREATE statement)."
   (interactive)
   (when-let* ((section (magit-current-section))
               (entity (and (cl-typep section 'dbear-browser-entity-section)
                            (oref section entity))))
     (cond
-     ((or (cl-typep entity 'dbear-table)
-          (cl-typep entity 'dbear-view))
-      (dbear-entity-get-ddl entity
-                            :callback
-                            (lambda (response)
-                              (let ((ddl (alist-get 'data response)))
-                                (with-current-buffer (get-buffer-create "*DBear DDL*")
-                                  (erase-buffer)
-                                  (sql-mode)
-                                  (insert ddl)
-                                  (goto-char (point-min))
-                                  (pop-to-buffer (current-buffer)))))
-                            :error-callback
-                            (lambda (err)
-                              (message "Failed to get DDL: %s" err))))
+     ;; Tables: open tabledef viewer
+     ((cl-typep entity 'dbear-table)
+      (require 'dbear-tabledef)
+      (let* ((schema (dbear-entity-parent entity))
+             (schema-name (when schema (dbear-entity-name schema))))
+        (dbear-tabledef-open dbear-browser--connection-id
+                             schema-name
+                             (dbear-entity-name entity))))
+     ;; Views and procedures: show DDL using tree's query approach
+     ((or (cl-typep entity 'dbear-view)
+          (cl-typep entity 'dbear-procedure))
+      (require 'dbear-tree)
+      (let* ((conn (dbear-entity-connection entity))
+             (conn-id (dbear-connection-id conn))
+             (driver (dbear-connection-driver conn))
+             (entity-name (dbear-entity-name entity))
+             (full-name (dbear-entity-full-name entity))
+             (sql (dbear-tree--ddl-query driver entity full-name)))
+        (if sql
+            (progn
+              (message "Getting DDL for %s..." entity-name)
+              (dbear-core-query
+               conn-id sql
+               :callback
+               (lambda (response)
+                 (let* ((data (alist-get 'data response))
+                        (qr (alist-get 'query_result data))
+                        (rows (or (alist-get 'rows qr)
+                                  (alist-get 'rows data)))
+                        (ddl (when rows
+                               (if (listp (car rows))
+                                   (caar rows)
+                                 (car rows)))))
+                   (if ddl
+                       (dbear-tree--show-ddl-buffer entity-name ddl driver)
+                     (message "No DDL returned for %s" entity-name))))
+               :error-callback
+               (lambda (err)
+                 (message "Failed to get DDL: %s" err))))
+          (message "DDL retrieval not supported for driver: %s" driver))))
      (t
       (message "Cannot show definition for this object type")))))
 
@@ -617,12 +763,98 @@ The database connection remains active."
       (when-let ((comment (dbear-column-comment entity)))
         (insert (propertize "Comment:     " 'face label-face))
         (insert comment "\n")))
+     ((cl-typep entity 'dbear-trigger)
+      (insert (propertize "Event:       " 'face label-face))
+      (insert (dbear-trigger-event entity) "\n")
+      (insert (propertize "Timing:      " 'face label-face))
+      (insert (dbear-trigger-timing entity) "\n")
+      (when-let ((tbl (dbear-trigger-table-name entity)))
+        (insert (propertize "Table:       " 'face label-face))
+        (insert tbl "\n"))
+      (when-let ((defn (dbear-trigger-definition entity)))
+        (insert (propertize "Definition:  " 'face label-face))
+        (insert defn "\n")))
      ((cl-typep entity 'dbear-procedure)
       (insert (propertize "Proc Type:   " 'face label-face))
       (insert (dbear-procedure-type entity) "\n")
       (when-let ((ret (dbear-procedure-return-type entity)))
         (insert (propertize "Return Type: " 'face label-face))
         (insert ret "\n")))
+     ((cl-typep entity 'dbear-extension)
+      (when-let ((ver (dbear-extension-version entity)))
+        (insert (propertize "Version:     " 'face label-face))
+        (insert ver "\n"))
+      (when-let ((sch (dbear-extension-schema entity)))
+        (insert (propertize "Schema:      " 'face label-face))
+        (insert sch "\n"))
+      (when (alist-get 'relocatable (dbear-entity-metadata entity))
+        (insert (propertize "Relocatable: " 'face label-face))
+        (insert "Yes\n")))
+     ((cl-typep entity 'dbear-role)
+      (insert (propertize "Superuser:   " 'face label-face))
+      (insert (if (dbear-role-superuser-p entity) "Yes" "No") "\n")
+      (insert (propertize "Can Login:   " 'face label-face))
+      (insert (if (dbear-role-can-login-p entity) "Yes" "No") "\n")
+      (insert (propertize "Create DB:   " 'face label-face))
+      (insert (if (dbear-role-create-db-p entity) "Yes" "No") "\n")
+      (insert (propertize "Create Role: " 'face label-face))
+      (insert (if (dbear-role-create-role-p entity) "Yes" "No") "\n")
+      (when (alist-get 'replication (dbear-entity-metadata entity))
+        (insert (propertize "Replication: " 'face label-face))
+        (insert "Yes\n"))
+      (when-let ((limit (dbear-role-connection-limit entity)))
+        (insert (propertize "Conn Limit:  " 'face label-face))
+        (insert (format "%d" limit) "\n")))
+     ((cl-typep entity 'dbear-tablespace)
+      (when-let ((loc (dbear-tablespace-location entity)))
+        (insert (propertize "Location:    " 'face label-face))
+        (insert loc "\n"))
+      (when-let ((owner (dbear-tablespace-owner entity)))
+        (insert (propertize "Owner:       " 'face label-face))
+        (insert owner "\n"))
+      (when-let ((size (dbear-tablespace-size entity)))
+        (insert (propertize "Size:        " 'face label-face))
+        (insert (format "%d bytes" size) "\n")))
+     ((cl-typep entity 'dbear-session)
+      (when-let ((pid (dbear-session-pid entity)))
+        (insert (propertize "PID:         " 'face label-face))
+        (insert (format "%d" pid) "\n"))
+      (when-let ((user (dbear-session-user entity)))
+        (insert (propertize "User:        " 'face label-face))
+        (insert user "\n"))
+      (when-let ((db (dbear-session-database entity)))
+        (insert (propertize "Database:    " 'face label-face))
+        (insert db "\n"))
+      (when-let ((addr (dbear-session-client-addr entity)))
+        (insert (propertize "Client:      " 'face label-face))
+        (insert addr "\n"))
+      (when-let ((state (dbear-session-state entity)))
+        (insert (propertize "State:       " 'face label-face))
+        (insert state "\n"))
+      (when-let ((query (dbear-session-query entity)))
+        (insert (propertize "Query:       " 'face label-face))
+        (insert query "\n"))
+      (when-let ((start (dbear-session-backend-start entity)))
+        (insert (propertize "Started:     " 'face label-face))
+        (insert start "\n")))
+     ((cl-typep entity 'dbear-lock)
+      (when-let ((pid (dbear-lock-pid entity)))
+        (insert (propertize "PID:         " 'face label-face))
+        (insert (format "%d" pid) "\n"))
+      (when-let ((ltype (dbear-lock-type entity)))
+        (insert (propertize "Lock Type:   " 'face label-face))
+        (insert ltype "\n"))
+      (when-let ((mode (dbear-lock-mode entity)))
+        (insert (propertize "Mode:        " 'face label-face))
+        (insert mode "\n"))
+      (insert (propertize "Granted:     " 'face label-face))
+      (insert (if (dbear-lock-granted-p entity) "Yes" "No") "\n")
+      (when-let ((rel (dbear-lock-relation entity)))
+        (insert (propertize "Relation:    " 'face label-face))
+        (insert rel "\n"))
+      (when-let ((db (alist-get 'database (dbear-entity-metadata entity))))
+        (insert (propertize "Database:    " 'face label-face))
+        (insert db "\n")))
      ((cl-typep entity 'dbear-sequence)
       (when-let ((val (dbear-sequence-current-value entity)))
         (insert (propertize "Current:     " 'face label-face))
@@ -630,12 +862,21 @@ The database connection remains active."
       (when-let ((inc (dbear-sequence-increment entity)))
         (insert (propertize "Increment:   " 'face label-face))
         (insert (format "%d" inc) "\n"))
+      (when-let ((start (dbear-sequence-start-value entity)))
+        (insert (propertize "Start Value: " 'face label-face))
+        (insert (format "%d" start) "\n"))
       (when-let ((min (dbear-sequence-min-value entity)))
         (insert (propertize "Min Value:   " 'face label-face))
         (insert (format "%d" min) "\n"))
       (when-let ((max (dbear-sequence-max-value entity)))
         (insert (propertize "Max Value:   " 'face label-face))
-        (insert (format "%d" max) "\n"))))
+        (insert (format "%d" max) "\n"))
+      (when-let ((dtype (alist-get 'data-type (dbear-entity-metadata entity))))
+        (insert (propertize "Data Type:   " 'face label-face))
+        (insert (format "%s" dtype) "\n"))
+      (when (alist-get 'cyclic (dbear-entity-metadata entity))
+        (insert (propertize "Cyclic:      " 'face label-face))
+        (insert "Yes\n"))))
     ;; Metadata alist
     (when-let ((meta (dbear-entity-metadata entity)))
       (insert "\n")
