@@ -33,7 +33,7 @@
 ;; The Rust binary handles:
 ;;   - Java process management (JDBC bridge)
 ;;   - Configuration storage (DuckDB with encryption)
-;;   - Arrow Flight client for large datasets
+;;   - Thrift IPC with cursor-based pagination for large datasets
 
 ;;; Code:
 

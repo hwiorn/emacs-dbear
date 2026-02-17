@@ -51,6 +51,10 @@
 (defvar-local dbear-query--history-index 0
   "Current position in query history.")
 
+(defvar-local dbear-query--history-stash nil
+  "Stashed buffer content before history navigation.
+Saved on first M-p so the user can return to their in-progress SQL.")
+
 (defvar-local dbear-query--connection-id nil
   "Connection ID for this query buffer.")
 
@@ -385,7 +389,9 @@ This actually executes the query to get real timing information."
                                           "Loading query history" t)))))
 
 (defun dbear-query-history-previous ()
-  "Insert the previous query from history."
+  "Insert the previous query from history.
+On first invocation, stashes the current buffer content so
+`dbear-query-history-next' can restore it."
   (interactive)
   (unless dbear-query--history-cache
     (dbear-query--load-history)
@@ -395,13 +401,18 @@ This actually executes the query to get real timing information."
   (let ((len (length dbear-query--history-cache)))
     (when (>= dbear-query--history-index len)
       (user-error "End of history"))
+    ;; Stash current content on first navigation
+    (when (zerop dbear-query--history-index)
+      (setq dbear-query--history-stash
+            (buffer-substring-no-properties (point-min) (point-max))))
     (erase-buffer)
     (insert (nth dbear-query--history-index dbear-query--history-cache))
     (cl-incf dbear-query--history-index)
     (message "History: %d/%d" dbear-query--history-index len)))
 
 (defun dbear-query-history-next ()
-  "Insert the next query from history."
+  "Insert the next query from history.
+When reaching the beginning, restores the stashed buffer content."
   (interactive)
   (unless dbear-query--history-cache
     (user-error "No history loaded"))
@@ -410,8 +421,12 @@ This actually executes the query to get real timing information."
     (user-error "Beginning of history"))
    ((= dbear-query--history-index 1)
     (erase-buffer)
+    ;; Restore stashed content
+    (when dbear-query--history-stash
+      (insert dbear-query--history-stash))
     (setq dbear-query--history-index 0)
-    (message "Current query"))
+    (setq dbear-query--history-stash nil)
+    (message "Current query (restored)"))
    (t
     (cl-decf dbear-query--history-index)
     (erase-buffer)
@@ -426,16 +441,21 @@ This actually executes the query to get real timing information."
   "Clear the query buffer."
   (interactive)
   (erase-buffer)
-  (setq dbear-query--history-index 0))
+  (setq dbear-query--history-index 0)
+  (setq dbear-query--history-stash nil))
 
 (defun dbear-query-quit ()
-  "Quit the query editor."
+  "Quit the query editor.
+Prompts before closing if the buffer has unsaved SQL content."
   (interactive)
-  (when (and dbear-query--result-buffer
-             (buffer-live-p dbear-query--result-buffer)
-             (yes-or-no-p "Also close result buffer? "))
-    (kill-buffer dbear-query--result-buffer))
-  (kill-buffer))
+  (let ((has-content (> (buffer-size) 0)))
+    (when (or (not has-content)
+              (y-or-n-p "Discard SQL content and close? "))
+      (when (and dbear-query--result-buffer
+                 (buffer-live-p dbear-query--result-buffer)
+                 (y-or-n-p "Also close result buffer? "))
+        (kill-buffer dbear-query--result-buffer))
+      (kill-buffer))))
 
 (defun dbear-query-format ()
   "Format the SQL in the buffer.
@@ -545,9 +565,10 @@ Uses LSP formatting when available, falls back to basic regex formatting."
             :exclusive 'no))))
 
 (defun dbear-query--get-completions ()
-  "Get completion candidates."
-  ;; Basic SQL keywords for now
-  ;; TODO: Add table/column names from metadata
+  "Get SQL keyword completion candidates.
+Schema-aware completions (tables, columns) are provided by the Rust LSP
+server via eglot when connected.  This function provides a keyword-only
+fallback for use without LSP."
   '("SELECT" "FROM" "WHERE" "AND" "OR" "NOT" "IN" "LIKE" "BETWEEN"
     "IS" "NULL" "TRUE" "FALSE" "ORDER" "BY" "ASC" "DESC" "LIMIT"
     "OFFSET" "GROUP" "HAVING" "JOIN" "LEFT" "RIGHT" "INNER" "OUTER"

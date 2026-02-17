@@ -123,6 +123,9 @@ Higher values reduce flickering but make the UI feel slower."
     (define-key map "l" #'dbear-browser-list-connections)
     ;; Expand/collapse
     (define-key map (kbd "TAB") #'magit-section-toggle)
+    ;; Help & navigation
+    (define-key map "?" #'dbear-browser-help)
+    (define-key map "H" #'dbear-browser-go-home)
     map)
   "Keymap for DBear browser mode.")
 
@@ -214,7 +217,7 @@ Higher values reduce flickering but make the UI feel slower."
   (dbear-entity-load-children conn)
   ;; Wait a bit for async load, then render
   (run-with-timer
-   0.5 nil
+   (+ dbear-browser-async-delay 0.2) nil
    (lambda ()
      (when (buffer-live-p (current-buffer))
        (dbear-browser--render-databases conn)))))
@@ -236,7 +239,7 @@ Higher values reduce flickering but make the UI feel slower."
           (insert (propertize "No databases found\n" 'face 'dbear-info))))
       ;; Help line
       (insert "\n")
-      (insert (propertize "[g]Refresh [c]Query [RET]Data [SPC]Definition [q]Quit\n"
+      (insert (propertize "[g]Refresh [c]Query [RET]Data [SPC]DDL [d]Disconnect [H]Home [?]Help [q]Quit\n"
                           'face 'dbear-info))
       (goto-char (point-min)))))
 
@@ -394,11 +397,10 @@ Higher values reduce flickering but make the UI feel slower."
                         (dbear-browser--refresh-content))))))
 
 (defun dbear-browser-quit ()
-  "Quit the database browser and optionally disconnect."
+  "Quit the database browser.
+The database connection remains active."
   (interactive)
-  (when (yes-or-no-p "Disconnect from database? ")
-    (dbear-connect-disconnect dbear-browser--connection-id))
-  (quit-window t))
+  (quit-window))
 
 (defun dbear-browser-show-data ()
   "Show data for the selected table or view."
@@ -510,6 +512,37 @@ Higher values reduce flickering but make the UI feel slower."
     (if (dbear-connect-get-active conn-id)
         (dbear-browser-open conn-id)
       (message "Connection %s is not active" conn-id))))
+
+;;; Help & Navigation
+
+(defun dbear-browser-help ()
+  "Show help for DBear browser."
+  (interactive)
+  (with-help-window "*DBear Browser Help*"
+    (princ "DBear Database Browser\n\n")
+    (princ "Navigation\n")
+    (princ "  n/j, p/k     Move between sections\n")
+    (princ "  TAB          Toggle section expand/collapse\n\n")
+    (princ "Actions\n")
+    (princ "  RET          Show table/view data (SELECT * LIMIT 100)\n")
+    (princ "  SPC          Show DDL definition\n")
+    (princ "  c            Open SQL query editor\n")
+    (princ "  C            Open new SQL query editor\n")
+    (princ "  g            Refresh browser\n\n")
+    (princ "Connections\n")
+    (princ "  s            Switch to another connection\n")
+    (princ "  d            Disconnect current connection\n")
+    (princ "  l            List all active connections\n\n")
+    (princ "Other\n")
+    (princ "  H            Go to DBear home screen\n")
+    (princ "  ?            Show this help\n")
+    (princ "  q            Quit browser (connection stays active)\n")))
+
+(defun dbear-browser-go-home ()
+  "Switch to the DBear home screen."
+  (interactive)
+  (require 'dbear-home)
+  (dbear-home))
 
 (provide 'dbear-browser)
 ;;; dbear-browser.el ends here

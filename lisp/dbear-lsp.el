@@ -226,16 +226,17 @@ Fallback when eglot is not available."
 
 (defun dbear-lsp--get-completions ()
   "Get completion candidates for current context.
-This is a simple fallback - real completions come from LSP server."
-  ;; TODO: Implement msgpack-based completion request to Rust backend
-  ;; For now, return SQL keywords
+This is a keyword-only fallback used when the LSP server (eglot) is
+not connected.  When eglot is active, schema-aware completions are
+provided by the Rust LSP server instead."
   '("SELECT" "FROM" "WHERE" "JOIN" "LEFT" "RIGHT" "INNER" "OUTER"
     "GROUP" "BY" "ORDER" "HAVING" "LIMIT" "OFFSET" "INSERT" "UPDATE"
     "DELETE" "CREATE" "DROP" "ALTER" "TABLE" "INDEX" "VIEW"))
 
-(defun dbear-lsp--completion-docsig (candidate)
-  "Return documentation signature for CANDIDATE."
-  ;; TODO: Implement hover info via LSP or msgpack
+(defun dbear-lsp--completion-docsig (_candidate)
+  "Return documentation signature for CANDIDATE.
+Hover information is provided by the Rust LSP server when eglot is active.
+This fallback returns nil as keyword-only completions have no docs."
   nil)
 
 ;;; Public API
