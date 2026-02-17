@@ -550,8 +550,7 @@ DRIVER is the database driver type."
             (dolist (item (dbear-plan-node-extra node))
               (insert (format "  %s: %s\n" (car item) (cdr item)))))
           (goto-char (point-min)))
-        (special-mode)
-        (local-set-key "q" #'quit-window))
+        (special-mode))
       (pop-to-buffer buf))))
 
 (defun dbear-explain-refresh ()

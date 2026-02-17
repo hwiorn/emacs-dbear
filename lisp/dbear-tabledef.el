@@ -298,8 +298,7 @@
         (insert (dbear-tabledef--generate-ddl))
         (sql-mode)
         (goto-char (point-min)))
-      (setq buffer-read-only t)
-      (local-set-key "q" #'quit-window))
+      (view-mode 1))
     (pop-to-buffer buf)))
 
 (defun dbear-tabledef--generate-ddl ()

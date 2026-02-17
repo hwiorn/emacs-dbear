@@ -49,6 +49,28 @@ Keys: enabled, min-idle, max-size, connection-timeout, idle-timeout, max-lifetim
     ("http" . "HTTP Proxy"))
   "Supported hop types for network path.")
 
+;;; List display mode (for SSH jump hosts, network path)
+
+(defvar-local dbear-connect--list-delete-function nil
+  "Buffer-local delete function for the current list display.")
+
+(defvar dbear-connect--list-mode-map
+  (let ((map (make-sparse-keymap)))
+    (set-keymap-parent map special-mode-map)
+    (define-key map "d" #'dbear-connect--list-delete-dispatch)
+    map)
+  "Keymap for DBear connection list buffers.")
+
+(define-derived-mode dbear-connect--list-mode special-mode "DBear-List"
+  "Minor mode for DBear list display buffers (SSH hops, network path).")
+
+(defun dbear-connect--list-delete-dispatch ()
+  "Dispatch to the buffer-local delete function."
+  (interactive)
+  (if dbear-connect--list-delete-function
+      (funcall dbear-connect--list-delete-function)
+    (message "No delete action available")))
+
 (defvar dbear-connect--active-connections (make-hash-table :test 'equal)
   "Hash table of active connections: id -> connection-info.")
 
@@ -711,9 +733,9 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
       (insert "  d - Delete jump host at point\n")
       (insert "  q - Close this buffer\n")
       (goto-char (point-min))
-      (special-mode)
-      (local-set-key (kbd "d") #'dbear-connect-ssh--delete-jump-host-interactive)
-      (local-set-key (kbd "q") #'quit-window))
+      (dbear-connect--list-mode)
+      (setq dbear-connect--list-delete-function
+            #'dbear-connect-ssh--delete-jump-host-interactive))
     (pop-to-buffer (current-buffer))))
 
 (defun dbear-connect-ssh--delete-jump-host-interactive ()
@@ -936,9 +958,9 @@ Proxy can be used for:
       (insert "  d - Delete a hop\n")
       (insert "  q - Close this buffer\n")
       (goto-char (point-min))
-      (special-mode)
-      (local-set-key (kbd "d") #'dbear-connect-network--delete-hop-interactive)
-      (local-set-key (kbd "q") #'quit-window))
+      (dbear-connect--list-mode)
+      (setq dbear-connect--list-delete-function
+            #'dbear-connect-network--delete-hop-interactive))
     (pop-to-buffer (current-buffer))))
 
 (transient-define-suffix dbear-connect-network--add-ssh-hop ()
