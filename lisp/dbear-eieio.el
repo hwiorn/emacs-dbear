@@ -1056,6 +1056,10 @@
   "Refresh database metadata."
   (setf (dbear-entity-loaded-p db) nil)
   (setf (dbear-database-schemas db) nil)
+  ;; Clear cached lazy-loaded categories (extensions, roles, etc.)
+  (setf (dbear-entity-metadata db)
+        (cl-remove-if (lambda (pair) (string-prefix-p ":category-" (symbol-name (car pair))))
+                      (dbear-entity-metadata db)))
   (dbear-entity-load-children db))
 
 ;; Schema
@@ -1129,6 +1133,28 @@
      (lambda (err)
        (message "Failed to load procedures: %s" err)))
     
+    ;; Load sequences
+    (dbear-core-metadata
+     conn-id "sequences"
+     :catalog catalog
+     :schema schema-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (seq-list (alist-get 'sequences data))
+              (sequences nil))
+         (dolist (seq-data seq-list)
+           (let ((seq-name (alist-get 'name seq-data))
+                 (current (alist-get 'current_value seq-data))
+                 (increment (alist-get 'increment seq-data)))
+             (push (dbear-make-sequence seq-name schema
+                                        :current-value current
+                                        :increment increment)
+                   sequences)))
+         (setf (dbear-schema-sequences schema) (nreverse sequences))))
+     :error-callback
+     (lambda (_err) nil))
+    
     ;; Load materialized views (PostgreSQL specific)
     (dbear-core-metadata
      conn-id "materialized_views"
@@ -1154,6 +1180,11 @@
   (setf (dbear-schema-tables schema) nil)
   (setf (dbear-schema-views schema) nil)
   (setf (dbear-schema-procedures schema) nil)
+  (setf (dbear-schema-sequences schema) nil)
+  ;; Clear cached lazy-loaded categories (triggers, etc.)
+  (setf (dbear-entity-metadata schema)
+        (cl-remove-if (lambda (pair) (string-prefix-p ":category-" (symbol-name (car pair))))
+                      (dbear-entity-metadata schema)))
   (dbear-entity-load-children schema))
 
 ;; Table
@@ -1548,6 +1579,34 @@
         :error-callback
         (lambda (err)
           (message "Failed to load locks: %s" err))))
+      ('triggers
+       ;; Schema-level triggers: need catalog + schema from parent hierarchy
+       (let* ((parent (dbear-entity-parent category))
+              (catalog (when (and parent (dbear-entity-parent parent))
+                         (dbear-entity-name (dbear-entity-parent parent))))
+              (schema-name (when parent (dbear-entity-name parent))))
+         (dbear-core-metadata
+          conn-id "triggers"
+          :catalog catalog
+          :schema schema-name
+          :callback
+          (lambda (response)
+            (let* ((data (alist-get 'data response))
+                   (trigger-list (alist-get 'triggers data))
+                   (triggers nil))
+              (dolist (trig-data trigger-list)
+                (let ((trig-name (alist-get 'name trig-data))
+                      (event (or (alist-get 'event trig-data) ""))
+                      (timing (or (alist-get 'timing trig-data) "")))
+                  (push (dbear-make-trigger trig-name category
+                                            :event event
+                                            :timing timing)
+                        triggers)))
+              (setf (dbear-category-items category) (nreverse triggers))
+              (setf (dbear-entity-loaded-p category) t)))
+          :error-callback
+          (lambda (err)
+            (message "Failed to load triggers: %s" err)))))
       (_
        (setf (dbear-entity-loaded-p category) t)))))
 
@@ -1591,6 +1650,10 @@
 (defun dbear-make-constraint (name parent &rest args)
   "Create a new constraint with NAME under PARENT table."
   (apply #'make-instance 'dbear-constraint :name name :parent parent args))
+
+(defun dbear-make-trigger (name parent &rest args)
+  "Create a new trigger with NAME under PARENT."
+  (apply #'make-instance 'dbear-trigger :name name :parent parent args))
 
 (defun dbear-make-procedure (name parent &rest args)
   "Create a new procedure with NAME under PARENT schema."

@@ -256,6 +256,19 @@ Requires a font with icon support (e.g., Nerd Fonts, all-the-icons)."
 ;; 2. Helper functions to get children of DBear EIEIO objects
 ;; ---------------------------------------------------------------------
 
+(defun dbear-tree--get-or-create-category (parent cat-type)
+  "Get or create a lazy-loaded category of CAT-TYPE under PARENT.
+Categories are cached in the parent's metadata alist so they persist
+across `dbear-object-children' calls (preserving loaded items)."
+  (let* ((meta (dbear-entity-metadata parent))
+         (key (intern (format ":category-%s" cat-type)))
+         (existing (alist-get key meta)))
+    (unless existing
+      (setq existing (dbear-make-category cat-type parent))
+      (setf (dbear-entity-metadata parent)
+            (cons (cons key existing) (dbear-entity-metadata parent))))
+    existing))
+
 (cl-defgeneric dbear-object-children (object)
   "Return a list of child objects for a given DBear object."
   nil)
@@ -265,12 +278,22 @@ Requires a font with icon support (e.g., Nerd Fonts, all-the-icons)."
   (eieio-oref conn databases))
 
 (cl-defmethod dbear-object-children ((database dbear-database))
-  "Return schemas for DATABASE."
-  (eieio-oref database schemas))
+  "Return schemas and database-level categories for DATABASE.
+Categories (Extensions, Roles, Tablespaces, Sessions, Locks) are
+lazy-loaded virtual containers that fetch metadata on expand."
+  (let ((children nil))
+    ;; Schemas first
+    (when (eieio-oref database schemas)
+      (setq children (append children (eieio-oref database schemas))))
+    ;; Database-level lazy-loaded categories
+    (dolist (cat-type '(extensions roles tablespaces sessions locks))
+      (push (dbear-tree--get-or-create-category database cat-type) children))
+    (nreverse children)))
 
 (cl-defmethod dbear-object-children ((schema dbear-schema))
-  "Return categories for SCHEMA (DBeaver-style grouping)."
-  ;; Return category containers instead of flat list
+  "Return categories for SCHEMA (DBeaver-style grouping).
+Tables, Views, Procedures are populated from schema slots.
+Sequences and Triggers are lazy-loaded categories."
   (let ((categories nil))
     (when (eieio-oref schema tables)
       (push (dbear-make-category 'tables schema
@@ -288,6 +311,8 @@ Requires a font with icon support (e.g., Nerd Fonts, all-the-icons)."
       (push (dbear-make-category 'sequences schema
                                  :items (eieio-oref schema sequences))
             categories))
+    ;; Triggers as a schema-level lazy-loaded category
+    (push (dbear-tree--get-or-create-category schema 'triggers) categories)
     (nreverse categories)))
 
 (cl-defmethod dbear-object-children ((category dbear-category))
@@ -724,6 +749,7 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
     (define-key map (kbd "e") #'dbear-tree-open-query)
     (define-key map (kbd "c") #'dbear-tree-copy-name)
     (define-key map (kbd "C") #'dbear-tree-copy-qualified-name)
+    (define-key map (kbd "i") #'dbear-tree-show-info)
     (define-key map (kbd "r") #'dbear-tree-refresh)
     (define-key map (kbd "g") #'dbear-tree-refresh)
     (define-key map (kbd "?") #'dbear-tree-help)
@@ -910,6 +936,26 @@ GROUP BY schemaname, tablename" full-name))
       (view-mode 1))
     (pop-to-buffer buf)))
 
+(defun dbear-tree-show-info ()
+  "Show properties/info for the entity at point."
+  (interactive)
+  (when-let ((section (magit-current-section)))
+    (let ((value (oref section value)))
+      (when (cl-typep value 'dbear-entity)
+        (require 'dbear-browser)
+        (let ((buf (get-buffer-create
+                    (format "*DBear Info: %s*" (dbear-entity-name value)))))
+          (with-current-buffer buf
+            (let ((inhibit-read-only t))
+              (erase-buffer)
+              (insert (propertize (format "%s Properties\n" (dbear-entity-name value))
+                                  'face 'bold))
+              (insert "\n")
+              (dbear-browser--insert-entity-info value)
+              (goto-char (point-min)))
+            (special-mode))
+          (pop-to-buffer buf))))))
+
 (defun dbear-tree-refresh ()
   "Refresh the current entity."
   (interactive)
@@ -985,6 +1031,7 @@ GROUP BY schemaname, tablename" full-name))
         (insert "  RET       Visit entity (open data for tables, DDL for procedures)\n")
         (insert "  o         Open data view (SELECT * LIMIT 1000)\n")
         (insert "  d         Show DDL (CREATE statement)\n")
+        (insert "  i         Show entity properties/info\n")
         (insert "  e         Open SQL query editor\n")
         (insert "  c         Copy entity name\n")
         (insert "  C         Copy fully qualified name\n")

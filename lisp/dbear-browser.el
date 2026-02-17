@@ -92,6 +92,22 @@ Higher values reduce flickering but make the UI feel slower."
   ()
   "Section representing a column.")
 
+(defclass dbear-browser-sequences-section (magit-section)
+  ()
+  "Section containing sequences.")
+
+(defclass dbear-browser-sequence-section (dbear-browser-entity-section)
+  ()
+  "Section representing a sequence.")
+
+(defclass dbear-browser-triggers-section (magit-section)
+  ()
+  "Section containing triggers.")
+
+(defclass dbear-browser-trigger-section (dbear-browser-entity-section)
+  ()
+  "Section representing a trigger.")
+
 ;;; Buffer-local Variables
 
 (defvar-local dbear-browser--connection-id nil
@@ -117,6 +133,8 @@ Higher values reduce flickering but make the UI feel slower."
     (define-key map "C" #'dbear-browser-open-query-new)
     (define-key map "g" #'dbear-browser-refresh)
     (define-key map "q" #'dbear-browser-quit)
+    ;; Info
+    (define-key map "i" #'dbear-browser-show-info)
     ;; Connection management
     (define-key map "s" #'dbear-browser-switch-connection)
     (define-key map "d" #'dbear-browser-disconnect)
@@ -239,7 +257,7 @@ Higher values reduce flickering but make the UI feel slower."
           (insert (propertize "No databases found\n" 'face 'dbear-info))))
       ;; Help line
       (insert "\n")
-      (insert (propertize "[g]Refresh [c]Query [RET]Data [SPC]DDL [d]Disconnect [H]Home [?]Help [q]Quit\n"
+      (insert (propertize "[g]Refresh [c]Query [RET]Data [SPC]DDL [i]Info [d]Disconnect [H]Home [?]Help [q]Quit\n"
                           'face 'dbear-info))
       (goto-char (point-min)))))
 
@@ -287,7 +305,11 @@ Higher values reduce flickering but make the UI feel slower."
       ;; Views
       (dbear-browser--insert-views-group schema)
       ;; Procedures
-      (dbear-browser--insert-procedures-group schema))))
+      (dbear-browser--insert-procedures-group schema)
+      ;; Sequences
+      (dbear-browser--insert-sequences-group schema)
+      ;; Triggers (schema-level)
+      (dbear-browser--insert-triggers-group schema))))
 
 (defun dbear-browser--insert-tables-group (schema)
   "Insert tables group for SCHEMA entity."
@@ -324,6 +346,60 @@ Higher values reduce flickering but make the UI feel slower."
                     (length procedures)))
           (dolist (proc procedures)
             (dbear-browser--insert-procedure proc))))))
+
+(defun dbear-browser--insert-sequences-group (schema)
+  "Insert sequences group for SCHEMA entity."
+  (let ((sequences (dbear-schema-sequences schema)))
+    (when sequences
+      (magit-insert-section (dbear-browser-sequences-section)
+        (magit-insert-heading
+          (format "    %s Sequences (%d)\n"
+                  (propertize "🔢" 'face 'dbear-procedure-name)
+                  (length sequences)))
+        (dolist (seq sequences)
+          (dbear-browser--insert-sequence seq))))))
+
+(defun dbear-browser--insert-sequence (seq)
+  "Insert a sequence entry for SEQ entity."
+  (magit-insert-section (dbear-browser-sequence-section (dbear-entity-name seq)
+                         :entity seq)
+    (magit-insert-heading
+      (format "      🔢 %s%s\n"
+              (propertize (dbear-entity-name seq) 'face 'dbear-procedure-name)
+              (if-let ((val (dbear-sequence-current-value seq)))
+                  (propertize (format " = %d" val) 'face 'font-lock-constant-face)
+                "")))))
+
+(defun dbear-browser--insert-triggers-group (schema)
+  "Insert triggers group for SCHEMA entity.
+Uses the lazy-loaded triggers category from the tree helper."
+  (require 'dbear-tree)
+  (let* ((category (dbear-tree--get-or-create-category schema 'triggers))
+         (triggers (dbear-category-items category)))
+    (when triggers
+      (magit-insert-section (dbear-browser-triggers-section)
+        (magit-insert-heading
+          (format "    %s Triggers (%d)\n"
+                  (propertize "⚡" 'face 'dbear-warning)
+                  (length triggers)))
+        (dolist (trig triggers)
+          (dbear-browser--insert-trigger trig))))))
+
+(defun dbear-browser--insert-trigger (trig)
+  "Insert a trigger entry for TRIG entity."
+  (magit-insert-section (dbear-browser-trigger-section (dbear-entity-name trig)
+                         :entity trig)
+    (magit-insert-heading
+      (format "      ⚡ %s%s\n"
+              (propertize (dbear-entity-name trig) 'face 'dbear-warning)
+              (let ((timing (dbear-trigger-timing trig))
+                    (event (dbear-trigger-event trig)))
+                (if (and timing event
+                         (not (string-empty-p timing))
+                         (not (string-empty-p event)))
+                    (propertize (format " (%s %s)" timing event)
+                                'face 'font-lock-comment-face)
+                  ""))))))
 
 (defun dbear-browser--insert-table (table)
   "Insert a table entry for TABLE entity."
@@ -466,6 +542,109 @@ The database connection remains active."
      (t
       (message "Cannot show definition for this object type")))))
 
+(defun dbear-browser-show-info ()
+  "Show properties/info for the entity at point."
+  (interactive)
+  (when-let* ((section (magit-current-section))
+              (entity (and (cl-typep section 'dbear-browser-entity-section)
+                           (oref section entity))))
+    (let ((buf (get-buffer-create
+                (format "*DBear Info: %s*" (dbear-entity-name entity)))))
+      (with-current-buffer buf
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (insert (propertize (format "%s Properties\n" (dbear-entity-name entity))
+                              'face 'dbear-title))
+          (insert "\n")
+          (dbear-browser--insert-entity-info entity)
+          (goto-char (point-min)))
+        (special-mode))
+      (pop-to-buffer buf))))
+
+(defun dbear-browser--insert-entity-info (entity)
+  "Insert formatted property info for ENTITY."
+  (let ((label-face 'dbear-form-label)
+        (value-face 'default))
+    ;; Common properties
+    (insert (propertize "Name:        " 'face label-face))
+    (insert (propertize (dbear-entity-name entity) 'face value-face) "\n")
+    (insert (propertize "Full Name:   " 'face label-face))
+    (insert (propertize (dbear-entity-full-name entity) 'face value-face) "\n")
+    (insert (propertize "Type:        " 'face label-face))
+    (insert (propertize (symbol-name (eieio-object-class-name entity)) 'face value-face) "\n")
+    (when-let ((parent (dbear-entity-parent entity)))
+      (insert (propertize "Parent:      " 'face label-face))
+      (insert (propertize (dbear-entity-name parent) 'face value-face) "\n"))
+    (insert "\n")
+    ;; Type-specific properties
+    (cond
+     ((cl-typep entity 'dbear-table)
+      (insert (propertize "Table Type:  " 'face label-face))
+      (insert (dbear-table-type entity) "\n")
+      (when-let ((comment (dbear-table-comment entity)))
+        (insert (propertize "Comment:     " 'face label-face))
+        (insert comment "\n"))
+      (when-let ((rows (dbear-table-row-count entity)))
+        (insert (propertize "Row Count:   " 'face label-face))
+        (insert (format "%d" rows) "\n"))
+      (insert (propertize "Columns:     " 'face label-face))
+      (insert (format "%d" (length (dbear-table-columns entity))) "\n")
+      (insert (propertize "Indexes:     " 'face label-face))
+      (insert (format "%d" (length (dbear-table-indexes entity))) "\n")
+      (insert (propertize "Constraints: " 'face label-face))
+      (insert (format "%d" (length (dbear-table-constraints entity))) "\n")
+      (insert (propertize "Triggers:    " 'face label-face))
+      (insert (format "%d" (length (dbear-table-triggers entity))) "\n"))
+     ((cl-typep entity 'dbear-view)
+      (insert (propertize "Materialized:" 'face label-face))
+      (insert (if (dbear-view-materialized-p entity) " Yes" " No") "\n")
+      (insert (propertize "Columns:     " 'face label-face))
+      (insert (format "%d" (length (dbear-view-columns entity))) "\n"))
+     ((cl-typep entity 'dbear-column)
+      (insert (propertize "Data Type:   " 'face label-face))
+      (insert (dbear-column-type-display entity) "\n")
+      (insert (propertize "Nullable:    " 'face label-face))
+      (insert (if (dbear-column-nullable-p entity) "Yes" "No") "\n")
+      (insert (propertize "Primary Key: " 'face label-face))
+      (insert (if (dbear-column-primary-key-p entity) "Yes" "No") "\n")
+      (insert (propertize "Auto Incr:   " 'face label-face))
+      (insert (if (dbear-column-auto-increment-p entity) "Yes" "No") "\n")
+      (when-let ((defval (dbear-column-default-value entity)))
+        (insert (propertize "Default:     " 'face label-face))
+        (insert (format "%s" defval) "\n"))
+      (insert (propertize "Ordinal:     " 'face label-face))
+      (insert (format "%d" (dbear-column-ordinal entity)) "\n")
+      (when-let ((comment (dbear-column-comment entity)))
+        (insert (propertize "Comment:     " 'face label-face))
+        (insert comment "\n")))
+     ((cl-typep entity 'dbear-procedure)
+      (insert (propertize "Proc Type:   " 'face label-face))
+      (insert (dbear-procedure-type entity) "\n")
+      (when-let ((ret (dbear-procedure-return-type entity)))
+        (insert (propertize "Return Type: " 'face label-face))
+        (insert ret "\n")))
+     ((cl-typep entity 'dbear-sequence)
+      (when-let ((val (dbear-sequence-current-value entity)))
+        (insert (propertize "Current:     " 'face label-face))
+        (insert (format "%d" val) "\n"))
+      (when-let ((inc (dbear-sequence-increment entity)))
+        (insert (propertize "Increment:   " 'face label-face))
+        (insert (format "%d" inc) "\n"))
+      (when-let ((min (dbear-sequence-min-value entity)))
+        (insert (propertize "Min Value:   " 'face label-face))
+        (insert (format "%d" min) "\n"))
+      (when-let ((max (dbear-sequence-max-value entity)))
+        (insert (propertize "Max Value:   " 'face label-face))
+        (insert (format "%d" max) "\n"))))
+    ;; Metadata alist
+    (when-let ((meta (dbear-entity-metadata entity)))
+      (insert "\n")
+      (insert (propertize "Additional Metadata\n" 'face 'dbear-header))
+      (dolist (pair meta)
+        (unless (string-prefix-p ":category-" (symbol-name (car pair)))
+          (insert (propertize (format "  %s: " (car pair)) 'face label-face))
+          (insert (format "%s\n" (cdr pair))))))))
+
 (defun dbear-browser-open-query ()
   "Open a query editor for this connection."
   (interactive)
@@ -526,6 +705,7 @@ The database connection remains active."
     (princ "Actions\n")
     (princ "  RET          Show table/view data (SELECT * LIMIT 100)\n")
     (princ "  SPC          Show DDL definition\n")
+    (princ "  i            Show entity properties/info\n")
     (princ "  c            Open SQL query editor\n")
     (princ "  C            Open new SQL query editor\n")
     (princ "  g            Refresh browser\n\n")
