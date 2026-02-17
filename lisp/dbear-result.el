@@ -57,9 +57,50 @@ For datasets larger than this, sorting will be limited to current page."
   :group 'dbear-result)
 
 (defcustom dbear-result-enable-virtual-scroll nil
-  "Whether to enable virtual scrolling for large datasets.
-When enabled, only visible rows are rendered."
+  "Deprecated: use `dbear-result-auto-load-enabled' instead.
+This variable is kept for backward compatibility and controls
+whether auto-loading triggers when scrolling near the bottom."
   :type 'boolean
+  :set (lambda (sym val)
+         (set-default sym val)
+         (when (boundp 'dbear-result-auto-load-enabled)
+           (setq dbear-result-auto-load-enabled val)))
+  :group 'dbear-result)
+
+(defcustom dbear-result-grid-style 'horizontal
+  "Grid line style for the result table.
+`none'       - No grid lines or row colors.
+`minimal'    - Alternating row background colors only.
+`horizontal' - Alternating colors with horizontal lines between rows.
+`full'       - Horizontal lines and vertical column dividers."
+  :type '(choice (const :tag "None" none)
+                 (const :tag "Minimal (alternating colors)" minimal)
+                 (const :tag "Horizontal lines" horizontal)
+                 (const :tag "Full grid" full))
+  :group 'dbear-result)
+
+(defcustom dbear-result-grid-line-style 'line
+  "Line style for grid lines.
+Only effective when `dbear-result-grid-style' is `horizontal' or `full'.
+`line'   - Solid line.
+`dashed' - Dashed line.
+`dotted' - Dotted line."
+  :type '(choice (const :tag "Solid line" line)
+                 (const :tag "Dashed line" dashed)
+                 (const :tag "Dotted line" dotted))
+  :group 'dbear-result)
+
+(defcustom dbear-result-auto-load-enabled t
+  "Whether to automatically load more rows when scrolling near the bottom.
+When enabled, reaching the last few rows triggers automatic data fetching
+if more rows are available from the backend."
+  :type 'boolean
+  :group 'dbear-result)
+
+(defcustom dbear-result-auto-load-remaining-lines 5
+  "Trigger auto-load when this many lines remain below point.
+Only effective when `dbear-result-auto-load-enabled' is non-nil."
+  :type 'integer
   :group 'dbear-result)
 
 ;;; Variables
@@ -117,6 +158,109 @@ COLUMN is a zero-based column index and DIRECTION is one of
 (defvar-local dbear-result--source-table nil
   "Table name that produced this result, or nil for ad-hoc queries.")
 
+(defvar-local dbear-result--auto-load-timer nil
+  "Debounce timer for auto-load scroll checks.")
+
+;;; Grid Line Helpers
+
+(defun dbear-result--grid-line-color ()
+  "Return grid line color appropriate for current background mode."
+  (if (eq (frame-parameter nil 'background-mode) 'dark)
+      "gray40"
+    "gray80"))
+
+(defun dbear-result--grid-divider-color ()
+  "Return column divider color appropriate for current background mode."
+  (if (eq (frame-parameter nil 'background-mode) 'dark)
+      "gray35"
+    "gray75"))
+
+(defun dbear-result--make-row-faces ()
+  "Build row face list for vtable based on `dbear-result-grid-style'.
+Returns a list of face specs suitable for vtable :row-colors."
+  (pcase dbear-result-grid-style
+    ('none nil)
+    ('minimal '(dbear-result-row-odd dbear-result-row-even))
+    ((or 'horizontal 'full)
+     (let ((ul-spec `(:color ,(dbear-result--grid-line-color)
+                      :style ,dbear-result-grid-line-style)))
+       (list `(:inherit dbear-result-row-odd :underline ,ul-spec)
+             `(:inherit dbear-result-row-even :underline ,ul-spec))))))
+
+(defun dbear-result--remove-column-dividers ()
+  "Remove column divider overlays from current buffer."
+  (dolist (ov (overlays-in (point-min) (point-max)))
+    (when (overlay-get ov 'dbear-grid)
+      (delete-overlay ov))))
+
+(defun dbear-result--add-column-dividers ()
+  "Add vertical column divider characters in full grid mode.
+Walks through vtable rows and replaces divider spaces with │ characters."
+  (when (and (eq dbear-result-grid-style 'full)
+             dbear-result--vtable)
+    (save-excursion
+      (goto-char (point-min))
+      (let* ((columns (vtable-columns dbear-result--vtable))
+             (col-widths (mapcar (lambda (col)
+                                  (or (vtable-column-width col)
+                                      dbear-result-min-column-width))
+                                columns))
+             (divider-color (dbear-result--grid-divider-color))
+             (divider-char (propertize "│" 'face
+                                       `(:foreground ,divider-color))))
+        ;; Walk all lines in the buffer
+        (while (not (eobp))
+          (when (get-text-property (point) 'vtable)
+            (let ((line-start (line-beginning-position))
+                  (line-end (line-end-position))
+                  (col-offset 0))
+              ;; For each column boundary (skip last column)
+              (cl-loop for w in (butlast col-widths)
+                       do (setq col-offset (+ col-offset w))
+                       (let ((div-pos (+ line-start col-offset)))
+                         (when (and (< div-pos line-end)
+                                    (char-after div-pos)
+                                    (= (char-after div-pos) ?\s))
+                           (let ((ov (make-overlay div-pos (1+ div-pos))))
+                             (overlay-put ov 'display divider-char)
+                             (overlay-put ov 'dbear-grid t))))
+                       ;; Account for divider-width (1 space)
+                       (cl-incf col-offset 1))))
+          (forward-line 1))))))
+
+;;; Auto-Load Helpers
+
+(defun dbear-result--check-auto-load ()
+  "Check if we should auto-load more rows based on scroll position.
+Triggers load when on the last page and near the bottom of the buffer."
+  (when (and (derived-mode-p 'dbear-result-mode)
+             dbear-result-auto-load-enabled
+             dbear-result--has-more
+             (not dbear-result--loading)
+             dbear-result--connection-id)
+    (let* ((total-pages (max 1 (ceiling (/ (float (max 1 (length dbear-result--rows)))
+                                           dbear-result-page-size))))
+           (on-last-page (>= dbear-result--current-page (1- total-pages)))
+           (remaining (count-lines (point) (point-max))))
+      (when (and on-last-page
+                 (<= remaining dbear-result-auto-load-remaining-lines))
+        (dbear-result-load-more)))))
+
+(defun dbear-result--scroll-handler (_window _start)
+  "Handle scroll events for auto-loading.
+Debounced with idle timer to avoid excessive calls."
+  (when (derived-mode-p 'dbear-result-mode)
+    (when dbear-result--auto-load-timer
+      (cancel-timer dbear-result--auto-load-timer))
+    (setq dbear-result--auto-load-timer
+          (run-with-idle-timer
+           0.2 nil
+           (lambda (buf)
+             (when (buffer-live-p buf)
+               (with-current-buffer buf
+                 (dbear-result--check-auto-load))))
+           (current-buffer)))))
+
 ;;; Mode Definition
 
 (defvar dbear-result-mode-map
@@ -168,6 +312,11 @@ COLUMN is a zero-based column index and DIRECTION is one of
     (define-key map "q" #'quit-window)
     ;; Lazy loading
     (define-key map "L" #'dbear-result-load-more)
+    ;; Grid style
+    (define-key map "G" #'dbear-result-cycle-grid-style)
+    (define-key map "|" #'dbear-result-cycle-grid-line-style)
+    ;; Navigation
+    (define-key map "H" #'dbear-result-go-home)
     map)
   "Keymap for DBear result mode.")
 
@@ -178,7 +327,10 @@ COLUMN is a zero-based column index and DIRECTION is one of
   :group 'dbear-result
   (setq-local truncate-lines t)
   (setq-local buffer-read-only t)
-  (setq-local header-line-format ""))
+  (setq-local header-line-format "")
+  ;; Auto-load hooks for infinite scroll
+  (add-hook 'window-scroll-functions #'dbear-result--scroll-handler nil t)
+  (add-hook 'post-command-hook #'dbear-result--check-auto-load nil t))
 
 ;;; Result Display
 
@@ -318,13 +470,23 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
          (filter-text (or dbear-result--filter-query "-"))
          (selection-text (dbear-result--selection-text)))
     (setq header-line-format
-          (format " Row:%s/%d  Col:%s  Sort:%s  Filter:%s  Sel:%s  [m/M]Mark [w/W]CopySel [?]Help"
+          (format " Row:%s/%d  Col:%s  Sort:%s  Filter:%s  Sel:%s  Grid:%s(%s)  [?]Help"
                   (if row-idx (number-to-string (1+ row-idx)) "-")
                   (length dbear-result--rows)
                   col-display
                   sort-text
                   filter-text
-                  selection-text))))
+                  selection-text
+                  dbear-result-grid-style
+                  (dbear-result--grid-line-style-name)))))
+
+(defun dbear-result--grid-line-style-name ()
+  "Return display name for current grid line style."
+  (pcase dbear-result-grid-line-style
+    ('line "solid")
+    ('dashed "dashed")
+    ('dotted "dotted")
+    (_ "solid")))
 
 (defun dbear-result--row-value (row idx)
   "Get value from ROW at IDX for both list/vector rows." 
@@ -339,8 +501,12 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
                       (downcase (format "%s" (or (dbear-result--row-value row i) "")))))))
 
 (defun dbear-result--apply-view ()
-  "Apply local filter/sort to `dbear-result--all-rows'."
-  (let ((rows (copy-sequence (or dbear-result--all-rows '()))))
+  "Apply local filter/sort to `dbear-result--all-rows'.
+For large datasets (above `dbear-result-large-dataset-threshold'),
+sorting is deferred to page level for performance."
+  (let ((rows (copy-sequence (or dbear-result--all-rows '())))
+        (is-large nil))
+    ;; Apply filter
     (when (and dbear-result--filter-query
                (> (length dbear-result--filter-query) 0))
       (setq rows
@@ -348,23 +514,28 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
              (lambda (row)
                (dbear-result--row-matches-filter-p row dbear-result--filter-query))
              rows)))
-    (when dbear-result--sort-state
-      (let ((col-idx (car dbear-result--sort-state))
-            (ascending (eq (cdr dbear-result--sort-state) 'ascend)))
-        (setq rows
-              (sort rows
-                    (lambda (a b)
-                      (let ((va (dbear-result--row-value a col-idx))
-                            (vb (dbear-result--row-value b col-idx)))
-                        (if ascending
-                            (dbear-result--compare va vb)
-                          (dbear-result--compare vb va))))))))
+    (setq is-large (> (length rows) dbear-result-large-dataset-threshold))
+    ;; Apply sort — full sort for normal datasets, skip for large (deferred to page)
+    (when (and dbear-result--sort-state (not is-large))
+      (setq rows (dbear-result--sort-rows rows)))
     (setq dbear-result--rows rows)
     (let* ((total-pages (max 1 (ceiling (/ (float (max 1 (length dbear-result--rows)))
                                            dbear-result-page-size))))
            (max-page (1- total-pages)))
       (when (> dbear-result--current-page max-page)
         (setq dbear-result--current-page max-page)))))
+
+(defun dbear-result--sort-rows (rows)
+  "Sort ROWS by current sort state."
+  (let ((col-idx (car dbear-result--sort-state))
+        (ascending (eq (cdr dbear-result--sort-state) 'ascend)))
+    (sort rows
+          (lambda (a b)
+            (let ((va (dbear-result--row-value a col-idx))
+                  (vb (dbear-result--row-value b col-idx)))
+              (if ascending
+                  (dbear-result--compare va vb)
+                (dbear-result--compare vb va)))))))
 
 (defun dbear-result--render (&optional title)
   "Render the result table with optional TITLE."
@@ -373,6 +544,7 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
          (row-count (length dbear-result--rows))
          (is-large (> (length dbear-result--rows) dbear-result-large-dataset-threshold)))
     (dbear-result--snapshot-column-widths)
+    (dbear-result--remove-column-dividers)
     (erase-buffer)
     ;; Header
     (insert (propertize (or title "Query Results") 'face 'dbear-title))
@@ -380,7 +552,7 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
     ;; Info line
     (insert (format "Rows: %d" row-count))
     (when is-large
-      (insert (propertize " (large dataset)" 'face 'warning)))
+      (insert (propertize " (large dataset — sort is page-scoped)" 'face 'warning)))
     (when dbear-result--sql
       (insert (format " | SQL: %s"
                       (truncate-string-to-width
@@ -395,16 +567,21 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
     (insert "\n")
     (dbear-result--insert-pagination)
     (insert "\n")
-    (insert (propertize "[n/p]Row [h/l,TAB]Col [SPC]View [c/C]Copy [m/M]Mark [w/W]CopySel [s/S]Sort [/]Filter [F]Clear [{/}]Width [L]More [e]Export [b]Source [q]Quit\n"
+    (insert (propertize (format "[n/p]Row [h/l,TAB]Col [SPC]View [c/C]Copy [s/S]Sort [/]Filter [G]Grid:%s [|]Line:%s [L]More%s [e]Export [?]Help [q]Quit\n"
+                                dbear-result-grid-style
+                                (dbear-result--grid-line-style-name)
+                                (if dbear-result-auto-load-enabled "(auto)" ""))
                         'face 'dbear-info))
     (goto-char (point-min))
     (dbear-result--restore-cursor cursor)
     (dbear-result--update-header-line)))
 
 (defun dbear-result--insert-vtable ()
-  "Insert the vtable for results."
+  "Insert the vtable for results.
+Applies grid style settings for row faces and column dividers."
   (let* ((columns (dbear-result--make-vtable-columns))
-         (page-rows (dbear-result--get-page-rows)))
+         (page-rows (dbear-result--get-page-rows))
+         (row-faces (dbear-result--make-row-faces)))
     (setq dbear-result--vtable
           (make-vtable
            :columns columns
@@ -414,7 +591,10 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
            :keymap dbear-result-mode-map
            :separator-width 1
            :divider-width 1
-           :row-colors '(dbear-result-row-odd dbear-result-row-even)))))
+           :row-colors row-faces))
+    ;; Add column dividers for full grid mode
+    (when (eq dbear-result-grid-style 'full)
+      (dbear-result--add-column-dividers))))
 
 (defun dbear-result--make-vtable-columns ()
   "Create vtable column definitions from result columns."
@@ -441,11 +621,17 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
                            (when width (list :width width)))))
 
 (defun dbear-result--get-page-rows ()
-  "Get rows for the current page."
+  "Get rows for the current page.
+For large datasets with active sort, sorting is applied per-page only."
   (let* ((start (* dbear-result--current-page dbear-result-page-size))
          (end (min (+ start dbear-result-page-size)
-                   (length dbear-result--rows))))
-    (cl-subseq dbear-result--rows start end)))
+                   (length dbear-result--rows)))
+         (page-rows (cl-subseq dbear-result--rows start end))
+         (is-large (> (length dbear-result--rows) dbear-result-large-dataset-threshold)))
+    ;; For large datasets, sort only the current page
+    (if (and is-large dbear-result--sort-state)
+        (dbear-result--sort-rows (copy-sequence page-rows))
+      page-rows)))
 
 (defun dbear-result--vtable-getter (row column vtable)
   "Get value from ROW at COLUMN index for VTABLE."
@@ -517,13 +703,24 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
     (dbear-result--update-header-line)))
 
 (defun dbear-result-next-page ()
-  "Go to the next page of results."
+  "Go to the next page of results.
+If on the last page and more rows are available, auto-loads them first."
   (interactive)
   (let ((total-pages (ceiling (/ (float (length dbear-result--rows))
                                  dbear-result-page-size))))
-    (when (< (1+ dbear-result--current-page) total-pages)
+    (cond
+     ;; Normal case: advance to next page
+     ((< (1+ dbear-result--current-page) total-pages)
       (cl-incf dbear-result--current-page)
-      (dbear-result--render))))
+      (dbear-result--render))
+     ;; Last page with more data available: auto-load
+     ((and dbear-result--has-more
+           (not dbear-result--loading)
+           dbear-result--connection-id)
+      (message "Loading more rows...")
+      (dbear-result-load-more))
+     (t
+      (message "Last page")))))
 
 (defun dbear-result-previous-page ()
   "Go to the previous page of results."
@@ -580,8 +777,7 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
                          (insert raw)))
                     (insert raw))))
               (goto-char (point-min)))
-            (special-mode)
-            (local-set-key "q" #'quit-window))
+            (special-mode))
           (pop-to-buffer buf))
       (message "No cell selected"))))
 
@@ -701,9 +897,11 @@ Cycle order: ascending -> descending -> none."
     (dbear-result--apply-view)
     (dbear-result--render)
     (if dbear-result--sort-state
-        (message "Sort: %s %s"
-                 (dbear-result--column-name (car dbear-result--sort-state))
-                 (if (eq (cdr dbear-result--sort-state) 'ascend) "ASC" "DESC"))
+        (let ((is-large (> (length dbear-result--rows) dbear-result-large-dataset-threshold)))
+          (message "Sort: %s %s%s"
+                   (dbear-result--column-name (car dbear-result--sort-state))
+                   (if (eq (cdr dbear-result--sort-state) 'ascend) "ASC" "DESC")
+                   (if is-large " (page-only, large dataset)" "")))
       (message "Sort cleared"))))
 
 (defun dbear-result-clear-sort ()
@@ -770,8 +968,24 @@ Empty QUERY clears the filter."
 
 ;;; Export
 
+(defun dbear-result--export-rows ()
+  "Return the rows to export, respecting filter/sort state.
+When a filter or sort is active, ask the user which rows to export."
+  (if (or dbear-result--filter-query dbear-result--sort-state)
+      (let ((choice (completing-read
+                     "Export: "
+                     '("Current view (filtered/sorted)"
+                       "All rows (original)")
+                     nil t)))
+        (if (string-prefix-p "Current" choice)
+            dbear-result--rows
+          dbear-result--all-rows))
+    dbear-result--rows))
+
 (defun dbear-result-export ()
-  "Export results to a file."
+  "Export results to a file.
+When a filter or sort is active, asks whether to export the
+current view or all original rows."
   (interactive)
   (let ((format (completing-read "Export format: " '("CSV" "TSV" "JSON") nil t)))
     (cond
@@ -782,8 +996,9 @@ Empty QUERY clears the filter."
 (defun dbear-result-export-csv ()
   "Export results to CSV."
   (interactive)
-  (let* ((file (read-file-name "Export to CSV: " nil nil nil "results.csv"))
-         (row-count (length dbear-result--rows))
+  (let* ((rows (dbear-result--export-rows))
+         (file (read-file-name "Export to CSV: " nil nil nil "results.csv"))
+         (row-count (length rows))
          (is-large (> row-count dbear-result-large-dataset-threshold))
          (progress-reporter (when is-large
                               (make-progress-reporter "Exporting CSV..." 0 row-count))))
@@ -795,7 +1010,7 @@ Empty QUERY clears the filter."
                          dbear-result--columns ","))
       (insert "\n")
       ;; Rows with progress for large datasets
-      (cl-loop for row in dbear-result--rows
+      (cl-loop for row in rows
                for i from 0
                do (progn
                     (insert (mapconcat (lambda (v)
@@ -817,7 +1032,9 @@ Empty QUERY clears the filter."
 (defun dbear-result-export-tsv ()
   "Export results to TSV."
   (interactive)
-  (let ((file (read-file-name "Export to TSV: " nil nil nil "results.tsv")))
+  (let* ((rows (dbear-result--export-rows))
+         (file (read-file-name "Export to TSV: " nil nil nil "results.tsv"))
+         (row-count (length rows)))
     (with-temp-file file
       ;; Header
       (insert (mapconcat (lambda (c)
@@ -825,23 +1042,24 @@ Empty QUERY clears the filter."
                          dbear-result--columns "\t"))
       (insert "\n")
       ;; Rows
-      (dolist (row dbear-result--rows)
+      (dolist (row rows)
         (insert (mapconcat (lambda (v) (format "%s" (or v "")))
                            row "\t"))
         (insert "\n")))
-    (message "Exported to %s" file)))
+    (message "Exported %d rows to %s" row-count file)))
 
 (defun dbear-result-export-json ()
   "Export results to JSON."
   (interactive)
-  (let* ((file (read-file-name "Export to JSON: " nil nil nil "results.json"))
-         (row-count (length dbear-result--rows))
+  (let* ((rows (dbear-result--export-rows))
+         (file (read-file-name "Export to JSON: " nil nil nil "results.json"))
+         (row-count (length rows))
          (is-large (> row-count dbear-result-large-dataset-threshold))
          (progress-reporter (when is-large
                               (make-progress-reporter "Exporting JSON..." 0 row-count))))
     (with-temp-file file
       (insert "[\n")
-      (cl-loop for row in dbear-result--rows
+      (cl-loop for row in rows
                for i from 0
                for first = t then nil
                do (progn
@@ -880,28 +1098,31 @@ Empty QUERY clears the filter."
     (setq dbear-result--loading t)
     (dbear-result--render)
     (require 'dbear-core)
-    (dbear-core-fetch-more
-     dbear-result--connection-id
-     :fetch-size dbear-result-page-size
-     :callback (lambda (response)
-                 (let* ((data (alist-get 'data response))
-                        (new-rows (alist-get 'rows data))
-                        (has-more (alist-get 'has_more data)))
-                   (when (buffer-live-p (current-buffer))
-                     (with-current-buffer (current-buffer)
-                        (setq dbear-result--all-rows
-                              (append dbear-result--all-rows new-rows))
-                        (setq dbear-result--has-more has-more)
-                        (setq dbear-result--loading nil)
-                        (dbear-result--apply-view)
-                        (dbear-result--render)
-                        (message "Loaded %d more rows (total: %d)"
-                                 (length new-rows)
-                                 (length dbear-result--all-rows)))))
-     :error-callback (lambda (err)
-                        (setq dbear-result--loading nil)
-                        (dbear-result--render)
-                        (message "Failed to load more rows: %s" err)))))))
+    (let ((result-buf (current-buffer)))
+      (dbear-core-fetch-more
+       dbear-result--connection-id
+       :fetch-size dbear-result-page-size
+       :callback (lambda (response)
+                   (let* ((data (alist-get 'data response))
+                          (new-rows (alist-get 'rows data))
+                          (has-more (alist-get 'has_more data)))
+                     (when (buffer-live-p result-buf)
+                       (with-current-buffer result-buf
+                         (setq dbear-result--all-rows
+                               (append dbear-result--all-rows new-rows))
+                         (setq dbear-result--has-more has-more)
+                         (setq dbear-result--loading nil)
+                         (dbear-result--apply-view)
+                         (dbear-result--render)
+                         (message "Loaded %d more rows (total: %d)"
+                                  (length new-rows)
+                                  (length dbear-result--all-rows))))))
+       :error-callback (lambda (err)
+                          (when (buffer-live-p result-buf)
+                            (with-current-buffer result-buf
+                              (setq dbear-result--loading nil)
+                              (dbear-result--render)
+                              (message "Failed to load more rows: %s" err)))))))))
 
 (defun dbear-result-goto-source ()
   "Jump back to the source buffer (query editor or browser)."
@@ -930,7 +1151,9 @@ Empty QUERY clears the filter."
     (princ "  S                Clear sort\n")
     (princ "  /                Set local filter\n")
     (princ "  F                Clear filter\n")
-    (princ "  { }, , .         Narrow/widen current column\n\n")
+    (princ "  { }, , .         Narrow/widen current column\n")
+    (princ "  G                Cycle grid style (none/minimal/horizontal/full)\n")
+    (princ "  |                Cycle line style (solid/dashed/dotted)\n\n")
     (princ "Data Actions\n")
     (princ "  SPC/RET          View full cell value\n")
     (princ "  c                Copy cell\n")
@@ -938,10 +1161,44 @@ Empty QUERY clears the filter."
     (princ "  m / M            Mark selection start/end\n")
     (princ "  w / W            Copy selection (TSV / +header)\n")
     (princ "  e                Export (CSV/TSV/JSON)\n")
-    (princ "  L                Load more rows\n")
+    (princ "  L                Load more rows (auto-loads on scroll)\n")
     (princ "  b                Go to source (query editor/browser)\n")
+    (princ "  H                Go to DBear home screen\n")
     (princ "  g                Refresh query\n")
     (princ "  q                Quit\n")))
+
+(defun dbear-result-go-home ()
+  "Switch to the DBear home screen."
+  (interactive)
+  (require 'dbear-home)
+  (dbear-home))
+
+;;; Grid Style Commands
+
+(defun dbear-result-cycle-grid-style ()
+  "Cycle through grid styles: none → minimal → horizontal → full."
+  (interactive)
+  (setq dbear-result-grid-style
+        (pcase dbear-result-grid-style
+          ('none 'minimal)
+          ('minimal 'horizontal)
+          ('horizontal 'full)
+          ('full 'none)))
+  (dbear-result--remove-column-dividers)
+  (dbear-result--render)
+  (message "Grid style: %s" dbear-result-grid-style))
+
+(defun dbear-result-cycle-grid-line-style ()
+  "Cycle through grid line styles: solid → dashed → dotted."
+  (interactive)
+  (setq dbear-result-grid-line-style
+        (pcase dbear-result-grid-line-style
+          ('line 'dashed)
+          ('dashed 'dotted)
+          ('dotted 'line)))
+  (dbear-result--remove-column-dividers)
+  (dbear-result--render)
+  (message "Grid line style: %s" (dbear-result--grid-line-style-name)))
 
 ;;; Refresh
 

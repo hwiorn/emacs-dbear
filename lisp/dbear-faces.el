@@ -405,5 +405,15 @@
   "Face for primary form buttons."
   :group 'dbear-faces)
 
+;;; Grid Line Faces
+
+(defface dbear-result-grid-divider
+  '((((class color) (background light))
+     :foreground "gray75")
+    (((class color) (background dark))
+     :foreground "gray35"))
+  "Face for vertical column dividers in full grid mode."
+  :group 'dbear-faces)
+
 (provide 'dbear-faces)
 ;;; dbear-faces.el ends here
