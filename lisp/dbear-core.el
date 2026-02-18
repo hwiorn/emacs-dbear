@@ -486,15 +486,11 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
   (dbear-core--process-pending-data))
 
 (defun dbear-core--report-decode-error (err)
-  "Report decoding ERR and notify pending request if possible."
-  (let* ((err-msg (error-message-string err))
-         (id dbear-core--last-request-id)
-         (callbacks (and id (gethash id dbear-core--pending-requests))))
-    (message "DBear: Failed to decode response: %s" err-msg)
-    (when callbacks
-      (remhash id dbear-core--pending-requests)
-      (when (cdr callbacks)
-        (funcall (cdr callbacks) err-msg)))))
+  "Report decoding ERR.
+Note: Cannot reliably match decode errors to specific requests since
+the response ID is not available when decoding fails."
+  (let ((err-msg (error-message-string err)))
+    (message "DBear: Failed to decode response: %s" err-msg)))
 
 (defun dbear-core--process-pending-data ()
   "Process any complete messages in the response buffer."
@@ -557,8 +553,7 @@ RESPONSE can be either:
     (when (and (consp data) (not (dbear-core--proper-list-p data)))
       (setq data (dbear-core--normalize-response data)))
     (when (and (null id) (null callbacks))
-      (setq id dbear-core--last-request-id)
-      (setq callbacks (and id (gethash id dbear-core--pending-requests))))
+       (message "DBear: received response with no request ID, ignoring"))
     (cond
      ((and callbacks (null type)
            (or (dbear-core--safe-alist-get 'code response)
@@ -754,16 +749,19 @@ PROPERTIES is an alist of additional connection properties."
    :error-callback error-callback))
 
 (cl-defun dbear-core-test-connection (&key driver host port database user password
-                                           callback error-callback)
-  "Test a database connection without saving."
+                                           properties callback error-callback)
+  "Test a database connection without saving.
+PROPERTIES is an optional alist of connection properties (SSH, proxy, etc.)."
   (dbear-core-request
    "test_connection"
-   `((driver . ,driver)
-     (host . ,host)
-     (port . ,port)
-     (database . ,database)
-     (user . ,user)
-     (password . ,password))
+   (delq nil
+         `((driver . ,driver)
+           (host . ,host)
+           (port . ,port)
+           (database . ,database)
+           (user . ,user)
+           (password . ,password)
+           ,(when properties `(properties . ,properties))))
    :callback callback
    :error-callback error-callback))
 
@@ -813,6 +811,18 @@ TIMEOUT-MS optionally limits execution time in milliseconds."
    "fetch_more"
    `((connection_id . ,connection-id)
      (fetch_size . ,(or fetch-size 1000)))
+   :callback callback
+   :error-callback error-callback))
+
+;;; Query Cancellation
+
+(cl-defun dbear-core-cancel-query (connection-id &key callback error-callback)
+  "Cancel the currently executing query on CONNECTION-ID.
+Sends a cancel request to the Rust backend, which forwards it to Java
+to call Statement.cancel() on the active statement."
+  (dbear-core-request
+   "cancel_query"
+   `((connection_id . ,connection-id))
    :callback callback
    :error-callback error-callback))
 

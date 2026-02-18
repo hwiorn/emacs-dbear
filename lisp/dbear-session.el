@@ -109,17 +109,22 @@ If BUFFER is nil, uses current buffer."
                          (dbear-session--wrap-error-callback buf error-callback)))
          (original-callback wrapped-callback)
          (original-error wrapped-error))
-    (let ((request-id
-           (dbear-core-request
-            type params
-            :callback (lambda (response)
-                       (dbear-session--unregister-request dbear-core--last-request-id)
-                       (when original-callback
-                         (funcall original-callback response)))
-            :error-callback (lambda (err)
-                             (dbear-session--unregister-request dbear-core--last-request-id)
-                             (when original-error
-                               (funcall original-error err))))))
+    ;; Use a mutable cell to capture request-id for callbacks.
+    ;; The cell is filled after dbear-core-request returns, but before
+    ;; any async callback fires (Emacs is single-threaded).
+    (let* ((id-cell (list nil))
+           (request-id
+            (dbear-core-request
+             type params
+             :callback (lambda (response)
+                        (dbear-session--unregister-request (car id-cell))
+                        (when original-callback
+                          (funcall original-callback response)))
+             :error-callback (lambda (err)
+                              (dbear-session--unregister-request (car id-cell))
+                              (when original-error
+                                (funcall original-error err))))))
+      (setcar id-cell request-id)
       (dbear-session--register-request request-id buf)
       request-id)))
 

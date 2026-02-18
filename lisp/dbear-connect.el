@@ -1476,9 +1476,35 @@ or from transient args if called from a transient context."
                             (or port 0)
                             err-str)))))))
 
+(defun dbear-connect--build-all-properties ()
+  "Build combined properties alist from network, SSH, proxy, and pool params."
+  (let ((props nil))
+    ;; Network path (new-style unified hops)
+    (let ((net-path (dbear-connect--build-network-path)))
+      (when net-path
+        (setq props (append (dbear-network-path-to-properties net-path) props))))
+    ;; Legacy SSH
+    (let ((ssh-config (dbear-connect--build-ssh-config)))
+      (when ssh-config
+        (setq props (append (dbear-ssh-config-to-properties ssh-config) props))))
+    ;; Connection pool
+    (let ((pool-props (dbear-connect--build-pool-properties)))
+      (when pool-props
+        (setq props (append pool-props props))))
+    ;; Existing properties from saved connection
+    (let ((existing (alist-get 'properties dbear-connect--current-params)))
+      (when existing
+        ;; Merge — new properties override existing
+        (dolist (pair existing)
+          (unless (assoc (car pair) props)
+            (push pair props)))))
+    props))
+
 (defun dbear-connect--test-connection ()
   "Test the database connection.
-Reads parameters from `dbear-connect--current-params'."
+Reads parameters from `dbear-connect--current-params' and includes
+network path / SSH / proxy properties so the test uses the full
+connection path."
   (interactive)
   (let* ((params dbear-connect--current-params)
          (driver (alist-get 'driver params))
@@ -1486,7 +1512,10 @@ Reads parameters from `dbear-connect--current-params'."
          (port (alist-get 'port params))
          (database (alist-get 'database params))
          (user (alist-get 'user params))
-         (password (alist-get 'password params)))
+         (password (alist-get 'password params))
+         ;; Collect network properties
+         (properties (dbear-connect--build-all-properties))
+         (start-time (float-time)))
     (message "Testing connection to %s..." database)
     (dbear-core-test-connection
      :driver driver
@@ -1495,13 +1524,15 @@ Reads parameters from `dbear-connect--current-params'."
      :database database
      :user user
      :password password
-     :callback (lambda (response)
-                 (message "✓ Connection successful!"))
+     :properties properties
+     :callback (lambda (_response)
+                 (let ((elapsed (- (float-time) start-time)))
+                   (message "Connection successful! (%.1fs)" elapsed)))
      :error-callback (lambda (err)
                        (dbear-error-connection-failed 
                         (or host "localhost")
                         (or port 0)
-                        (format "✗ %s" err))))))
+                        (format "%s" err))))))
 
 ;;; Public API
 

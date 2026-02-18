@@ -43,6 +43,13 @@
   :type 'boolean
   :group 'dbear-query)
 
+(defcustom dbear-query-confirm-destructive t
+  "Whether to prompt before executing destructive SQL statements.
+When non-nil, DROP, TRUNCATE, DELETE (without WHERE), and ALTER DROP
+statements require user confirmation."
+  :type 'boolean
+  :group 'dbear-query)
+
 ;;; Variables
 
 (defvar-local dbear-query--history-cache nil
@@ -67,6 +74,9 @@ Saved on first M-p so the user can return to their in-progress SQL.")
 (defvar-local dbear-query--start-time nil
   "Start time of the current query execution.")
 
+(defvar-local dbear-query--progress-timer nil
+  "Timer for updating query progress display.")
+
 ;;; Mode Definition
 
 (defvar dbear-query-mode-map
@@ -77,6 +87,7 @@ Saved on first M-p so the user can return to their in-progress SQL.")
     (define-key map (kbd "C-c C-e") #'dbear-query-explain)
     (define-key map (kbd "C-c C-a") #'dbear-query-explain-analyze)
     (define-key map (kbd "C-c C-r") #'dbear-query-execute-region)
+    (define-key map (kbd "C-c C-g") #'dbear-query-cancel)
     (define-key map (kbd "C-c C-v") #'dbear-query-show-result)
     ;; History
     (define-key map (kbd "M-p") #'dbear-query-history-previous)
@@ -150,13 +161,179 @@ If NEW-BUFFER is non-nil, always create a new buffer."
 (defun dbear-query--header-line ()
   "Generate the header line for the query buffer."
   (let ((info (dbear-connect-get-active dbear-query--connection-id)))
-    (format " %s %s@%s/%s | [C-c C-c]Exec [C-c C-e]Explain [C-c C-a]Analyze [C-c C-v]Result [M-p/n]History [C-c q]Quit"
-            (if dbear-query--executing
+    (if dbear-query--executing
+        (format " %s %s@%s/%s | [C-c C-g]Cancel%s"
                 (propertize "⏳" 'face 'dbear-connecting)
-              (propertize "●" 'face 'dbear-connected))
-            (or (alist-get 'user info) "?")
-            (or (alist-get 'host info) "localhost")
-            (or (alist-get 'database info) "?"))))
+                (or (alist-get 'user info) "?")
+                (or (alist-get 'host info) "localhost")
+                (or (alist-get 'database info) "?")
+                (if dbear-query--start-time
+                    (format " (%.1fs)" (- (float-time) dbear-query--start-time))
+                  ""))
+      (format " %s %s@%s/%s | [C-c C-c]Exec [C-c C-e]Explain [C-c C-a]Analyze [C-c C-v]Result [M-p/n]History [C-c q]Quit"
+              (propertize "●" 'face 'dbear-connected)
+              (or (alist-get 'user info) "?")
+              (or (alist-get 'host info) "localhost")
+              (or (alist-get 'database info) "?")))))
+
+;;; Progress Indicator
+
+(defun dbear-query--start-progress ()
+  "Start the query progress indicator.
+Shows elapsed time in the echo area every second."
+  (setq dbear-query--start-time (float-time))
+  (let ((buf (current-buffer)))
+    (setq dbear-query--progress-timer
+          (run-with-timer 1 1
+                          (lambda ()
+                            (when (buffer-live-p buf)
+                              (with-current-buffer buf
+                                (when dbear-query--executing
+                                  (let ((elapsed (- (float-time) dbear-query--start-time)))
+                                    (message "Executing query... (%.1fs) [C-c C-g to cancel]"
+                                             elapsed))))))))))
+
+(defun dbear-query--stop-progress ()
+  "Stop the query progress indicator."
+  (when dbear-query--progress-timer
+    (cancel-timer dbear-query--progress-timer)
+    (setq dbear-query--progress-timer nil)))
+
+;;; Query Cancellation
+
+(defun dbear-query-cancel ()
+  "Cancel the currently executing query."
+  (interactive)
+  (unless dbear-query--executing
+    (user-error "No query is executing"))
+  (message "Cancelling query...")
+  (let ((buf (current-buffer)))
+    (dbear-core-cancel-query
+     dbear-query--connection-id
+     :callback (lambda (_)
+                 (when (buffer-live-p buf)
+                   (with-current-buffer buf
+                     (setq dbear-query--executing nil)
+                     (dbear-query--stop-progress)
+                     (force-mode-line-update)))
+                 (message "Query cancelled"))
+     :error-callback (lambda (err)
+                       (message "Failed to cancel query: %s" err)))))
+
+;;; SQL Statement Splitting
+
+(defun dbear-query--split-statements (sql)
+  "Split SQL into individual statements by semicolons.
+Respects single-quoted strings, double-quoted identifiers,
+line comments (--), and block comments (/* */)."
+  (let ((statements nil)
+        (current (make-string 0 ?x))
+        (in-single-quote nil)
+        (in-double-quote nil)
+        (in-line-comment nil)
+        (in-block-comment nil)
+        (i 0)
+        (len (length sql)))
+    (while (< i len)
+      (let ((ch (aref sql i))
+            (next-ch (and (< (1+ i) len) (aref sql (1+ i)))))
+        (cond
+         ;; Line comment mode
+         (in-line-comment
+          (setq current (concat current (string ch)))
+          (when (= ch ?\n)
+            (setq in-line-comment nil)))
+         ;; Block comment mode
+         (in-block-comment
+          (setq current (concat current (string ch)))
+          (when (and (= ch ?*) (eql next-ch ?/))
+            (setq current (concat current "/"))
+            (setq in-block-comment nil)
+            (cl-incf i)))
+         ;; Single quote mode
+         (in-single-quote
+          (setq current (concat current (string ch)))
+          (when (= ch ?')
+            (if (eql next-ch ?')
+                (progn
+                  (setq current (concat current "'"))
+                  (cl-incf i))
+              (setq in-single-quote nil))))
+         ;; Double quote mode
+         (in-double-quote
+          (setq current (concat current (string ch)))
+          (when (= ch ?\")
+            (setq in-double-quote nil)))
+         ;; Normal mode
+         (t
+          (cond
+           ((= ch ?')
+            (setq in-single-quote t)
+            (setq current (concat current (string ch))))
+           ((= ch ?\")
+            (setq in-double-quote t)
+            (setq current (concat current (string ch))))
+           ((and (= ch ?-) (eql next-ch ?-))
+            (setq in-line-comment t)
+            (setq current (concat current "--"))
+            (cl-incf i))
+           ((and (= ch ?/) (eql next-ch ?*))
+            (setq in-block-comment t)
+            (setq current (concat current "/*"))
+            (cl-incf i))
+           ((= ch ?\;)
+            (let ((trimmed (string-trim current)))
+              (unless (string-empty-p trimmed)
+                (push trimmed statements)))
+            (setq current ""))
+           (t
+            (setq current (concat current (string ch))))))))
+      (cl-incf i))
+    ;; Last statement (no trailing semicolon)
+    (let ((trimmed (string-trim current)))
+      (unless (string-empty-p trimmed)
+        (push trimmed statements)))
+    (nreverse statements)))
+
+;;; Destructive SQL Detection
+
+(defconst dbear-query--destructive-patterns
+  '(("\\`\\s-*DROP\\b" . "DROP")
+    ("\\`\\s-*TRUNCATE\\b" . "TRUNCATE")
+    ("\\`\\s-*DELETE\\b\\(?:.*\\bWHERE\\b\\)" . nil)  ; DELETE with WHERE = safe
+    ("\\`\\s-*DELETE\\b" . "DELETE (no WHERE clause)")
+    ("\\`\\s-*ALTER\\b.*\\bDROP\\b" . "ALTER...DROP"))
+  "Patterns to detect destructive SQL.
+Each entry is (REGEXP . LABEL).  Patterns are tested in order;
+a nil LABEL means the statement is safe (used to exempt DELETE+WHERE).")
+
+(defun dbear-query--destructive-label (sql)
+  "Return a warning label if SQL is destructive, or nil if safe."
+  (let ((upper (upcase sql))
+        (label nil))
+    (cl-loop for (pattern . lbl) in dbear-query--destructive-patterns
+             when (string-match-p pattern upper)
+             do (setq label lbl)
+             and return nil)
+    label))
+
+(defun dbear-query--confirm-destructive (statements)
+  "Check STATEMENTS for destructive SQL and prompt user.
+Returns non-nil if execution should proceed."
+  (if (not dbear-query-confirm-destructive)
+      t
+    (let ((warnings nil))
+      (dolist (sql statements)
+        (when-let ((label (dbear-query--destructive-label sql)))
+          (push (format "  %s: %s"
+                        (propertize label 'face 'warning)
+                        (truncate-string-to-width sql 60 nil nil "..."))
+                warnings)))
+      (if warnings
+          (yes-or-no-p
+           (format "Destructive SQL detected:\n%s\n\nExecute? "
+                   (mapconcat #'identity (nreverse warnings) "\n")))
+        t))))
 
 ;;; Query Execution
 
@@ -224,7 +401,8 @@ Otherwise, return the entire buffer content."
     (dbear-query-execute-sql dbear-query--connection-id sql)))
 
 (defun dbear-query-execute-sql (conn-id sql)
-  "Execute SQL on connection CONN-ID and display results."
+  "Execute SQL on connection CONN-ID and display results.
+Supports multi-statement execution via semicolon splitting."
   (let ((query-buf (current-buffer))
         (start-time (float-time)))
     (when (dbear-query--dot-command-p sql)
@@ -238,31 +416,86 @@ Otherwise, return the entire buffer content."
                 (dbear-error-query-failed sql hint)
                 (dbear-notify-query-error sql hint)
                 (user-error "%s" hint)))))))
-    ;; Update UI
-    (setq dbear-query--executing t)
-    (setq dbear-query--start-time start-time)
-    (force-mode-line-update)
-    (message "Executing query...")
-    ;; Execute
+    ;; Split into statements
+    (let ((statements (dbear-query--split-statements sql)))
+      (unless statements
+        (user-error "No SQL statements to execute"))
+      ;; Confirm destructive SQL
+      (unless (dbear-query--confirm-destructive statements)
+        (user-error "Execution cancelled"))
+      ;; Update UI
+      (setq dbear-query--executing t)
+      (setq dbear-query--start-time start-time)
+      (force-mode-line-update)
+      (dbear-query--start-progress)
+      (if (= (length statements) 1)
+          ;; Single statement - execute directly
+          (dbear-query--execute-single conn-id (car statements) query-buf start-time)
+        ;; Multiple statements - execute sequentially
+        (dbear-query--execute-multiple conn-id statements query-buf start-time)))))
+
+(defun dbear-query--execute-single (conn-id sql query-buf start-time)
+  "Execute a single SQL statement on CONN-ID.
+QUERY-BUF is the source buffer, START-TIME the execution start."
+  (message "Executing query...")
+  (dbear-core-query
+   conn-id sql
+   :callback (lambda (response)
+               (let ((duration (- (float-time) start-time)))
+                 (when (buffer-live-p query-buf)
+                   (with-current-buffer query-buf
+                     (setq dbear-query--executing nil)
+                     (dbear-query--stop-progress)
+                     (force-mode-line-update)))
+                 (dbear-query--handle-result conn-id sql response duration query-buf)
+                 (when (not (eq (alist-get 'type response) "error"))
+                   (dbear-query--add-to-history sql))))
+   :error-callback (lambda (err)
+                     (when (buffer-live-p query-buf)
+                       (with-current-buffer query-buf
+                         (setq dbear-query--executing nil)
+                         (dbear-query--stop-progress)
+                         (force-mode-line-update)))
+                     (dbear-error-query-failed sql (format "%s" err))
+                     (dbear-notify-query-error sql (format "%s" err)))))
+
+(defun dbear-query--execute-multiple (conn-id statements query-buf start-time)
+  "Execute multiple STATEMENTS sequentially on CONN-ID.
+Shows result of the last statement.  Stops on first error."
+  (let ((total (length statements)))
+    (dbear-query--execute-chain conn-id statements 1 total query-buf start-time)))
+
+(defun dbear-query--execute-chain (conn-id statements index total query-buf start-time)
+  "Execute first of STATEMENTS (INDEX/TOTAL) on CONN-ID, then continue."
+  (let ((sql (car statements))
+        (remaining (cdr statements)))
+    (message "Executing statement %d/%d..." index total)
     (dbear-core-query
      conn-id sql
      :callback (lambda (response)
-                 (let ((duration (- (float-time) start-time)))
-                   (with-current-buffer query-buf
-                     (setq dbear-query--executing nil)
-                     (setq dbear-query--start-time nil)
-                     (force-mode-line-update))
+                 (if remaining
+                     ;; More statements to execute
+                     (dbear-query--execute-chain
+                      conn-id remaining (1+ index) total query-buf start-time)
+                   ;; Last statement - show results
+                   (let ((duration (- (float-time) start-time)))
+                     (when (buffer-live-p query-buf)
+                       (with-current-buffer query-buf
+                         (setq dbear-query--executing nil)
+                         (dbear-query--stop-progress)
+                         (force-mode-line-update)))
                      (dbear-query--handle-result conn-id sql response duration query-buf)
-                    (when (not (eq (alist-get 'type response) "error"))
-                      (dbear-query--add-to-history sql))))
+                     (when (not (eq (alist-get 'type response) "error"))
+                       (dbear-query--add-to-history sql)))))
      :error-callback (lambda (err)
-                       (let ((duration (- (float-time) start-time)))
+                       (when (buffer-live-p query-buf)
                          (with-current-buffer query-buf
                            (setq dbear-query--executing nil)
-                           (setq dbear-query--start-time nil)
-                           (force-mode-line-update))
-                         (dbear-error-query-failed sql (format "%s" err))
-                         (dbear-notify-query-error sql (format "%s" err)))))))
+                           (dbear-query--stop-progress)
+                           (force-mode-line-update)))
+                       (dbear-error-query-failed
+                        sql (format "Statement %d/%d failed: %s" index total err))
+                       (dbear-notify-query-error sql (format "%s" err))))))
 
 (defun dbear-query--handle-result (conn-id sql response &optional duration query-buf)
   "Handle query RESPONSE for SQL on CONN-ID.

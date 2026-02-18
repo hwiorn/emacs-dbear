@@ -52,10 +52,20 @@
              :accessor dbear-entity-loaded-p
              :documentation "Whether children have been loaded.")
    (metadata :initarg :metadata
-             :type list
-             :initform nil
-             :accessor dbear-entity-metadata
-             :documentation "Additional metadata as alist."))
+              :type list
+              :initform nil
+              :accessor dbear-entity-metadata
+              :documentation "Additional metadata as alist.")
+   (loading-p :initarg :loading-p
+              :type boolean
+              :initform nil
+              :accessor dbear-entity-loading-p
+              :documentation "Whether children are currently being loaded.")
+   (load-generation :initarg :load-generation
+                    :type integer
+                    :initform 0
+                    :accessor dbear-entity-load-generation
+                    :documentation "Generation counter to detect stale callbacks."))
   "Base class for all DBear database entities."
   :abstract t)
 
@@ -978,6 +988,15 @@
 (cl-defgeneric dbear-entity-load-children (entity)
   "Load children of ENTITY from the database.")
 
+(cl-defmethod dbear-entity-load-children :around ((entity dbear-entity))
+  "Guard against concurrent loads on ENTITY.
+Skips the load if already in progress.  Increments the generation counter
+so stale callbacks from previous loads can be detected and discarded."
+  (unless (dbear-entity-loading-p entity)
+    (setf (dbear-entity-loading-p entity) t)
+    (cl-incf (dbear-entity-load-generation entity))
+    (cl-call-next-method)))
+
 (cl-defgeneric dbear-entity-refresh (entity)
   "Refresh ENTITY data from the database.")
 
@@ -1007,28 +1026,35 @@
   "Load databases for CONNECTION."
   (require 'dbear-core)
   (unless (dbear-connection-connected-p conn)
+    (setf (dbear-entity-loading-p conn) nil)
     (error "Connection %s is not connected" (dbear-connection-id conn)))
   
-  (let ((conn-id (dbear-connection-id conn)))
+  (let ((conn-id (dbear-connection-id conn))
+        (gen (dbear-entity-load-generation conn)))
     (dbear-core-metadata
      conn-id "catalogs"
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (catalogs (alist-get 'catalogs data))
-              (databases nil))
-         (dolist (catalog catalogs)
-           (let ((db-name (alist-get 'name catalog)))
-             (push (dbear-make-database db-name conn) databases)))
-         (setf (dbear-connection-databases conn) (nreverse databases))
-         (setf (dbear-entity-loaded-p conn) t)))
+       (when (= gen (dbear-entity-load-generation conn))
+         (let* ((data (alist-get 'data response))
+                (catalogs (alist-get 'catalogs data))
+                (databases nil))
+           (dolist (catalog catalogs)
+             (let ((db-name (alist-get 'name catalog)))
+               (push (dbear-make-database db-name conn) databases)))
+           (setf (dbear-connection-databases conn) (nreverse databases))
+           (setf (dbear-entity-loaded-p conn) t)
+           (setf (dbear-entity-loading-p conn) nil))))
      :error-callback
      (lambda (err)
+       (when (= gen (dbear-entity-load-generation conn))
+         (setf (dbear-entity-loading-p conn) nil))
        (message "Failed to load databases: %s" err)))))
 
 (cl-defmethod dbear-entity-refresh ((conn dbear-connection))
   "Refresh connection metadata."
   (setf (dbear-entity-loaded-p conn) nil)
+  (setf (dbear-entity-loading-p conn) nil)
   (setf (dbear-connection-databases conn) nil)
   (dbear-entity-load-children conn))
 
@@ -1039,27 +1065,33 @@
   (require 'dbear-core)
   (let* ((conn (dbear-entity-connection db))
          (conn-id (dbear-connection-id conn))
-         (catalog (dbear-entity-name db)))
+         (catalog (dbear-entity-name db))
+         (gen (dbear-entity-load-generation db)))
     (dbear-core-metadata
      conn-id "schemas"
      :catalog catalog
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (schema-list (alist-get 'schemas data))
-              (schemas nil))
-         (dolist (schema-data schema-list)
-           (let ((schema-name (alist-get 'name schema-data)))
-             (push (dbear-make-schema schema-name db) schemas)))
-         (setf (dbear-database-schemas db) (nreverse schemas))
-         (setf (dbear-entity-loaded-p db) t)))
+       (when (= gen (dbear-entity-load-generation db))
+         (let* ((data (alist-get 'data response))
+                (schema-list (alist-get 'schemas data))
+                (schemas nil))
+           (dolist (schema-data schema-list)
+             (let ((schema-name (alist-get 'name schema-data)))
+               (push (dbear-make-schema schema-name db) schemas)))
+           (setf (dbear-database-schemas db) (nreverse schemas))
+           (setf (dbear-entity-loaded-p db) t)
+           (setf (dbear-entity-loading-p db) nil))))
      :error-callback
      (lambda (err)
+       (when (= gen (dbear-entity-load-generation db))
+         (setf (dbear-entity-loading-p db) nil))
        (message "Failed to load schemas: %s" err)))))
 
 (cl-defmethod dbear-entity-refresh ((db dbear-database))
   "Refresh database metadata."
   (setf (dbear-entity-loaded-p db) nil)
+  (setf (dbear-entity-loading-p db) nil)
   (setf (dbear-database-schemas db) nil)
   ;; Clear cached lazy-loaded categories (extensions, roles, etc.)
   (setf (dbear-entity-metadata db)
@@ -1076,7 +1108,15 @@
          (conn-id (dbear-connection-id conn))
          (db (dbear-entity-parent schema))
          (catalog (dbear-entity-name db))
-         (schema-name (dbear-entity-name schema)))
+         (schema-name (dbear-entity-name schema))
+         (gen (dbear-entity-load-generation schema))
+         (pending (list 7))  ; mutable cell: 7 parallel requests
+         (complete-fn (lambda ()
+                        (cl-decf (car pending))
+                        (when (zerop (car pending))
+                          (when (= gen (dbear-entity-load-generation schema))
+                            (setf (dbear-entity-loaded-p schema) t)
+                            (setf (dbear-entity-loading-p schema) nil))))))
     
     ;; Load tables
     (dbear-core-metadata
@@ -1085,19 +1125,22 @@
      :schema schema-name
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (table-list (alist-get 'tables data))
-              (tables nil))
-         (dolist (table-data table-list)
-           (let ((table-name (alist-get 'name table-data))
-                 (table-type (alist-get 'type table-data)))
-             (push (dbear-make-table table-name schema
-                                     :table-type table-type)
-                   tables)))
-         (setf (dbear-schema-tables schema) (nreverse tables))))
+       (when (= gen (dbear-entity-load-generation schema))
+         (let* ((data (alist-get 'data response))
+                (table-list (alist-get 'tables data))
+                (tables nil))
+           (dolist (table-data table-list)
+             (let ((table-name (alist-get 'name table-data))
+                   (table-type (alist-get 'type table-data)))
+               (push (dbear-make-table table-name schema
+                                       :table-type table-type)
+                     tables)))
+           (setf (dbear-schema-tables schema) (nreverse tables))))
+       (funcall complete-fn))
      :error-callback
      (lambda (err)
-       (message "Failed to load tables: %s" err)))
+       (message "Failed to load tables: %s" err)
+       (funcall complete-fn)))
     
     ;; Load views
     (dbear-core-metadata
@@ -1106,16 +1149,19 @@
      :schema schema-name
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (view-list (alist-get 'views data))
-              (views nil))
-         (dolist (view-data view-list)
-           (let ((view-name (alist-get 'name view-data)))
-             (push (dbear-make-view view-name schema) views)))
-         (setf (dbear-schema-views schema) (nreverse views))))
+       (when (= gen (dbear-entity-load-generation schema))
+         (let* ((data (alist-get 'data response))
+                (view-list (alist-get 'views data))
+                (views nil))
+           (dolist (view-data view-list)
+             (let ((view-name (alist-get 'name view-data)))
+               (push (dbear-make-view view-name schema) views)))
+           (setf (dbear-schema-views schema) (nreverse views))))
+       (funcall complete-fn))
      :error-callback
      (lambda (err)
-       (message "Failed to load views: %s" err)))
+       (message "Failed to load views: %s" err)
+       (funcall complete-fn)))
     
     ;; Load procedures
     (dbear-core-metadata
@@ -1124,19 +1170,22 @@
      :schema schema-name
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (proc-list (alist-get 'procedures data))
-              (procedures nil))
-         (dolist (proc-data proc-list)
-           (let ((proc-name (alist-get 'name proc-data))
-                 (proc-type (alist-get 'type proc-data)))
-             (push (dbear-make-procedure proc-name schema
-                                         :procedure-type proc-type)
-                   procedures)))
-         (setf (dbear-schema-procedures schema) (nreverse procedures))))
+       (when (= gen (dbear-entity-load-generation schema))
+         (let* ((data (alist-get 'data response))
+                (proc-list (alist-get 'procedures data))
+                (procedures nil))
+           (dolist (proc-data proc-list)
+             (let ((proc-name (alist-get 'name proc-data))
+                   (proc-type (alist-get 'type proc-data)))
+               (push (dbear-make-procedure proc-name schema
+                                           :procedure-type proc-type)
+                     procedures)))
+           (setf (dbear-schema-procedures schema) (nreverse procedures))))
+       (funcall complete-fn))
      :error-callback
      (lambda (err)
-       (message "Failed to load procedures: %s" err)))
+       (message "Failed to load procedures: %s" err)
+       (funcall complete-fn)))
     
     ;; Load functions (separate metadata type, merged into procedures list)
     (dbear-core-metadata
@@ -1145,21 +1194,24 @@
      :schema schema-name
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (func-list (alist-get 'functions data)))
-         (when func-list
-           (dolist (func-data func-list)
-             (let ((func-name (alist-get 'name func-data))
-                   (func-type (or (alist-get 'type func-data) "FUNCTION")))
-               ;; Only add if not already present (procedures may include functions)
-               (unless (cl-find func-name (dbear-schema-procedures schema)
-                                :key #'dbear-entity-name
-                                :test #'string=)
-                 (push (dbear-make-procedure func-name schema
-                                             :procedure-type func-type)
-                       (dbear-schema-procedures schema))))))))
+       (when (= gen (dbear-entity-load-generation schema))
+         (let* ((data (alist-get 'data response))
+                (func-list (alist-get 'functions data)))
+           (when func-list
+             (dolist (func-data func-list)
+               (let ((func-name (alist-get 'name func-data))
+                     (func-type (or (alist-get 'type func-data) "FUNCTION")))
+                 ;; Only add if not already present (procedures may include functions)
+                 (unless (cl-find func-name (dbear-schema-procedures schema)
+                                  :key #'dbear-entity-name
+                                  :test #'string=)
+                   (push (dbear-make-procedure func-name schema
+                                               :procedure-type func-type)
+                         (dbear-schema-procedures schema))))))))
+       (funcall complete-fn))
      :error-callback
-     (lambda (_err) nil))
+     (lambda (_err)
+       (funcall complete-fn)))
     
     ;; Load sequences
     (dbear-core-metadata
@@ -1168,34 +1220,37 @@
      :schema schema-name
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (seq-list (alist-get 'sequences data))
-              (sequences nil))
-         (dolist (seq-data seq-list)
-           (let ((seq-name (alist-get 'name seq-data))
-                 (current (alist-get 'current_value seq-data))
-                 (increment (alist-get 'increment seq-data))
-                 (start-val (alist-get 'start_value seq-data))
-                 (min-val (alist-get 'min_value seq-data))
-                 (max-val (alist-get 'max_value seq-data))
-                 (data-type (alist-get 'data_type seq-data))
-                 (is-cyclic (alist-get 'is_cyclic seq-data)))
-             (push (dbear-make-sequence seq-name schema
-                                        :current-value current
-                                        :increment increment
-                                        :start-value start-val
-                                        :min-value min-val
-                                        :max-value max-val)
-                   sequences)
-             ;; Store extra fields in metadata
-             (let ((seq (car sequences)))
-               (when data-type
-                 (push (cons 'data-type data-type) (dbear-entity-metadata seq)))
-               (when is-cyclic
-                 (push (cons 'cyclic t) (dbear-entity-metadata seq))))))
-         (setf (dbear-schema-sequences schema) (nreverse sequences))))
+       (when (= gen (dbear-entity-load-generation schema))
+         (let* ((data (alist-get 'data response))
+                (seq-list (alist-get 'sequences data))
+                (sequences nil))
+           (dolist (seq-data seq-list)
+             (let ((seq-name (alist-get 'name seq-data))
+                   (current (alist-get 'current_value seq-data))
+                   (increment (alist-get 'increment seq-data))
+                   (start-val (alist-get 'start_value seq-data))
+                   (min-val (alist-get 'min_value seq-data))
+                   (max-val (alist-get 'max_value seq-data))
+                   (data-type (alist-get 'data_type seq-data))
+                   (is-cyclic (alist-get 'is_cyclic seq-data)))
+               (push (dbear-make-sequence seq-name schema
+                                          :current-value current
+                                          :increment increment
+                                          :start-value start-val
+                                          :min-value min-val
+                                          :max-value max-val)
+                     sequences)
+               ;; Store extra fields in metadata
+               (let ((seq (car sequences)))
+                 (when data-type
+                   (push (cons 'data-type data-type) (dbear-entity-metadata seq)))
+                 (when is-cyclic
+                   (push (cons 'cyclic t) (dbear-entity-metadata seq))))))
+           (setf (dbear-schema-sequences schema) (nreverse sequences))))
+       (funcall complete-fn))
      :error-callback
-     (lambda (_err) nil))
+     (lambda (_err)
+       (funcall complete-fn)))
     
     ;; Load materialized views (PostgreSQL specific)
     (dbear-core-metadata
@@ -1204,21 +1259,23 @@
      :schema schema-name
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (mv-list (alist-get 'materialized_views data)))
-         (when mv-list
-           (dolist (mv-data mv-list)
-             (let ((mv-name (alist-get 'name mv-data)))
-               (push (dbear-make-view mv-name schema :materialized-p t)
-                     (dbear-schema-views schema))))))
-       (setf (dbear-entity-loaded-p schema) t))
+       (when (= gen (dbear-entity-load-generation schema))
+         (let* ((data (alist-get 'data response))
+                (mv-list (alist-get 'materialized_views data)))
+           (when mv-list
+             (dolist (mv-data mv-list)
+               (let ((mv-name (alist-get 'name mv-data)))
+                 (push (dbear-make-view mv-name schema :materialized-p t)
+                       (dbear-schema-views schema)))))))
+       (funcall complete-fn))
      :error-callback
      (lambda (_err)
-       (setf (dbear-entity-loaded-p schema) t)))))
+       (funcall complete-fn)))))
 
 (cl-defmethod dbear-entity-refresh ((schema dbear-schema))
   "Refresh schema metadata."
   (setf (dbear-entity-loaded-p schema) nil)
+  (setf (dbear-entity-loading-p schema) nil)
   (setf (dbear-schema-tables schema) nil)
   (setf (dbear-schema-views schema) nil)
   (setf (dbear-schema-procedures schema) nil)
@@ -1240,7 +1297,15 @@
          (db (dbear-entity-parent schema))
          (catalog (dbear-entity-name db))
          (schema-name (dbear-entity-name schema))
-         (table-name (dbear-entity-name table)))
+         (table-name (dbear-entity-name table))
+         (gen (dbear-entity-load-generation table))
+         (pending (list 4))  ; mutable cell: 4 parallel requests
+         (complete-fn (lambda ()
+                        (cl-decf (car pending))
+                        (when (zerop (car pending))
+                          (when (= gen (dbear-entity-load-generation table))
+                            (setf (dbear-entity-loaded-p table) t)
+                            (setf (dbear-entity-loading-p table) nil))))))
     
     ;; Load columns
     (dbear-core-metadata
@@ -1250,26 +1315,28 @@
      :table table-name
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (column-list (alist-get 'columns data))
-              (columns nil))
-         (dolist (col-data column-list)
-           (let ((col-name (alist-get 'name col-data))
-                 (data-type (alist-get 'type col-data))
-                 (size (alist-get 'size col-data))
-                 (nullable (alist-get 'nullable col-data))
-                 (ordinal (alist-get 'ordinal col-data)))
-             (push (dbear-make-column col-name table
-                                      :data-type data-type
-                                      :size size
-                                      :nullable-p nullable
-                                      :ordinal ordinal)
-                   columns)))
-         (setf (dbear-table-columns table) (nreverse columns))
-         (setf (dbear-entity-loaded-p table) t)))
+       (when (= gen (dbear-entity-load-generation table))
+         (let* ((data (alist-get 'data response))
+                (column-list (alist-get 'columns data))
+                (columns nil))
+           (dolist (col-data column-list)
+             (let ((col-name (alist-get 'name col-data))
+                   (data-type (alist-get 'type col-data))
+                   (size (alist-get 'size col-data))
+                   (nullable (alist-get 'nullable col-data))
+                   (ordinal (alist-get 'ordinal col-data)))
+               (push (dbear-make-column col-name table
+                                        :data-type data-type
+                                        :size size
+                                        :nullable-p nullable
+                                        :ordinal ordinal)
+                     columns)))
+           (setf (dbear-table-columns table) (nreverse columns))))
+       (funcall complete-fn))
      :error-callback
      (lambda (err)
-       (message "Failed to load columns: %s" err)))
+       (message "Failed to load columns: %s" err)
+       (funcall complete-fn)))
     
     ;; Load indexes
     (dbear-core-metadata
@@ -1279,21 +1346,24 @@
      :table table-name
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (index-list (alist-get 'indexes data))
-              (indexes nil))
-         (dolist (idx-data index-list)
-           (let ((idx-name (alist-get 'name idx-data))
-                 (unique (alist-get 'unique idx-data))
-                 (columns (alist-get 'columns idx-data)))
-             (push (dbear-make-index idx-name table
-                                     :unique-p unique
-                                     :columns columns)
-                   indexes)))
-         (setf (dbear-table-indexes table) (nreverse indexes))))
+       (when (= gen (dbear-entity-load-generation table))
+         (let* ((data (alist-get 'data response))
+                (index-list (alist-get 'indexes data))
+                (indexes nil))
+           (dolist (idx-data index-list)
+             (let ((idx-name (alist-get 'name idx-data))
+                   (unique (alist-get 'unique idx-data))
+                   (columns (alist-get 'columns idx-data)))
+               (push (dbear-make-index idx-name table
+                                       :unique-p unique
+                                       :columns columns)
+                     indexes)))
+           (setf (dbear-table-indexes table) (nreverse indexes))))
+       (funcall complete-fn))
      :error-callback
      (lambda (err)
-       (message "Failed to load indexes: %s" err)))
+       (message "Failed to load indexes: %s" err)
+       (funcall complete-fn)))
     
     ;; Load primary keys
     (dbear-core-metadata
@@ -1303,18 +1373,21 @@
      :table table-name
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (pk-list (alist-get 'primary_keys data)))
-         (when pk-list
-           (let ((pk-name (alist-get 'pk_name (car pk-list)))
-                 (pk-columns (mapcar (lambda (pk) (alist-get 'column pk)) pk-list)))
-             (push (dbear-make-constraint (or pk-name "PRIMARY")
-                                          table
-                                          :constraint-type "PRIMARY KEY"
-                                          :columns pk-columns)
-                   (dbear-table-constraints table))))))
+       (when (= gen (dbear-entity-load-generation table))
+         (let* ((data (alist-get 'data response))
+                (pk-list (alist-get 'primary_keys data)))
+           (when pk-list
+             (let ((pk-name (alist-get 'pk_name (car pk-list)))
+                   (pk-columns (mapcar (lambda (pk) (alist-get 'column pk)) pk-list)))
+               (push (dbear-make-constraint (or pk-name "PRIMARY")
+                                            table
+                                            :constraint-type "PRIMARY KEY"
+                                            :columns pk-columns)
+                     (dbear-table-constraints table))))))
+       (funcall complete-fn))
      :error-callback
-     (lambda (_err) nil))
+     (lambda (_err)
+       (funcall complete-fn)))
     
     ;; Load foreign keys
     (dbear-core-metadata
@@ -1324,28 +1397,32 @@
      :table table-name
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (fk-list (alist-get 'foreign_keys data))
-              (fk-groups (make-hash-table :test 'equal)))
-         (dolist (fk fk-list)
-           (let ((fk-name (alist-get 'fk_name fk)))
-             (push fk (gethash fk-name fk-groups))))
-         (maphash
-          (lambda (fk-name fks)
-            (let ((ref-table (alist-get 'pk_table (car fks)))
-                  (columns (mapcar (lambda (fk) (alist-get 'fk_column fk)) fks)))
-              (push (dbear-make-constraint fk-name table
-                                           :constraint-type "FOREIGN KEY"
-                                           :columns columns
-                                           :ref-table ref-table)
-                    (dbear-table-constraints table))))
-          fk-groups)))
+       (when (= gen (dbear-entity-load-generation table))
+         (let* ((data (alist-get 'data response))
+                (fk-list (alist-get 'foreign_keys data))
+                (fk-groups (make-hash-table :test 'equal)))
+           (dolist (fk fk-list)
+             (let ((fk-name (alist-get 'fk_name fk)))
+               (push fk (gethash fk-name fk-groups))))
+           (maphash
+            (lambda (fk-name fks)
+              (let ((ref-table (alist-get 'pk_table (car fks)))
+                    (columns (mapcar (lambda (fk) (alist-get 'fk_column fk)) fks)))
+                (push (dbear-make-constraint fk-name table
+                                             :constraint-type "FOREIGN KEY"
+                                             :columns columns
+                                             :ref-table ref-table)
+                      (dbear-table-constraints table))))
+            fk-groups)))
+       (funcall complete-fn))
      :error-callback
-     (lambda (_err) nil))))
+     (lambda (_err)
+       (funcall complete-fn)))))
 
 (cl-defmethod dbear-entity-refresh ((table dbear-table))
   "Refresh table metadata."
   (setf (dbear-entity-loaded-p table) nil)
+  (setf (dbear-entity-loading-p table) nil)
   (setf (dbear-table-columns table) nil)
   (setf (dbear-table-indexes table) nil)
   (setf (dbear-table-constraints table) nil)
@@ -1399,7 +1476,8 @@
          (db (dbear-entity-parent schema))
          (catalog (dbear-entity-name db))
          (schema-name (dbear-entity-name schema))
-         (view-name (dbear-entity-name view)))
+         (view-name (dbear-entity-name view))
+         (gen (dbear-entity-load-generation view)))
     
     (dbear-core-metadata
      conn-id "columns"
@@ -1408,24 +1486,29 @@
      :table view-name
      :callback
      (lambda (response)
-       (let* ((data (alist-get 'data response))
-              (column-list (alist-get 'columns data))
-              (columns nil))
-         (dolist (col-data column-list)
-           (let ((col-name (alist-get 'name col-data))
-                 (data-type (alist-get 'type col-data)))
-             (push (dbear-make-column col-name view
-                                      :data-type data-type)
-                   columns)))
-         (setf (dbear-view-columns view) (nreverse columns))
-         (setf (dbear-entity-loaded-p view) t)))
+       (when (= gen (dbear-entity-load-generation view))
+         (let* ((data (alist-get 'data response))
+                (column-list (alist-get 'columns data))
+                (columns nil))
+           (dolist (col-data column-list)
+             (let ((col-name (alist-get 'name col-data))
+                   (data-type (alist-get 'type col-data)))
+               (push (dbear-make-column col-name view
+                                        :data-type data-type)
+                     columns)))
+           (setf (dbear-view-columns view) (nreverse columns))
+           (setf (dbear-entity-loaded-p view) t)
+           (setf (dbear-entity-loading-p view) nil))))
      :error-callback
      (lambda (err)
+       (when (= gen (dbear-entity-load-generation view))
+         (setf (dbear-entity-loading-p view) nil))
        (message "Failed to load view columns: %s" err)))))
 
 (cl-defmethod dbear-entity-refresh ((view dbear-view))
   "Refresh view metadata."
   (setf (dbear-entity-loaded-p view) nil)
+  (setf (dbear-entity-loading-p view) nil)
   (setf (dbear-view-columns view) nil)
   (dbear-entity-load-children view))
 
@@ -1516,143 +1599,152 @@
   (require 'dbear-core)
   (let* ((conn (dbear-entity-connection category))
          (conn-id (dbear-connection-id conn))
-         (category-type (dbear-category-type category)))
+         (category-type (dbear-category-type category))
+         (gen (dbear-entity-load-generation category))
+         (complete-fn (lambda ()
+                        (when (= gen (dbear-entity-load-generation category))
+                          (setf (dbear-entity-loaded-p category) t)
+                          (setf (dbear-entity-loading-p category) nil))))
+         (error-fn (lambda (err context)
+                     (when (= gen (dbear-entity-load-generation category))
+                       (setf (dbear-entity-loading-p category) nil))
+                     (message "Failed to load %s: %s" context err))))
     (pcase category-type
       ('extensions
        (dbear-core-metadata
         conn-id "extensions"
         :callback
         (lambda (response)
-          (let* ((data (alist-get 'data response))
-                 (ext-list (alist-get 'extensions data))
-                 (extensions nil))
-            (dolist (ext-data ext-list)
-              (let ((ext-name (alist-get 'name ext-data))
-                    (version (alist-get 'version ext-data))
-                    (ext-schema (alist-get 'schema ext-data))
-                    (relocatable (alist-get 'relocatable ext-data)))
-                (let ((ext (dbear-make-extension ext-name category
-                                                 :version version
-                                                 :schema ext-schema)))
-                  (when relocatable
-                    (push (cons 'relocatable t) (dbear-entity-metadata ext)))
-                  (push ext extensions))))
-            (setf (dbear-category-items category) (nreverse extensions))
-            (setf (dbear-entity-loaded-p category) t)))
+          (when (= gen (dbear-entity-load-generation category))
+            (let* ((data (alist-get 'data response))
+                   (ext-list (alist-get 'extensions data))
+                   (extensions nil))
+              (dolist (ext-data ext-list)
+                (let ((ext-name (alist-get 'name ext-data))
+                      (version (alist-get 'version ext-data))
+                      (ext-schema (alist-get 'schema ext-data))
+                      (relocatable (alist-get 'relocatable ext-data)))
+                  (let ((ext (dbear-make-extension ext-name category
+                                                   :version version
+                                                   :schema ext-schema)))
+                    (when relocatable
+                      (push (cons 'relocatable t) (dbear-entity-metadata ext)))
+                    (push ext extensions))))
+              (setf (dbear-category-items category) (nreverse extensions))))
+          (funcall complete-fn))
         :error-callback
-        (lambda (err)
-          (message "Failed to load extensions: %s" err))))
+        (lambda (err) (funcall error-fn err "extensions"))))
       ('roles
        (dbear-core-metadata
         conn-id "roles"
         :callback
         (lambda (response)
-          (let* ((data (alist-get 'data response))
-                 (role-list (alist-get 'roles data))
-                 (roles nil))
-            (dolist (role-data role-list)
-              (let ((role-name (alist-get 'name role-data))
-                    (superuser (alist-get 'superuser role-data))
-                    (can-login (alist-get 'can_login role-data))
-                    (can-create-db (alist-get 'can_create_db role-data))
-                    (can-create-role (alist-get 'can_create_role role-data))
-                    (is-replication (alist-get 'is_replication role-data))
-                    (conn-limit (alist-get 'connection_limit role-data)))
-                (let ((role (dbear-make-role role-name category
-                                            :superuser-p superuser
-                                            :can-login-p can-login
-                                            :create-db-p can-create-db
-                                            :create-role-p can-create-role
-                                            :connection-limit conn-limit)))
-                  (when is-replication
-                    (push (cons 'replication t) (dbear-entity-metadata role)))
-                  (push role roles))))
-            (setf (dbear-category-items category) (nreverse roles))
-            (setf (dbear-entity-loaded-p category) t)))
+          (when (= gen (dbear-entity-load-generation category))
+            (let* ((data (alist-get 'data response))
+                   (role-list (alist-get 'roles data))
+                   (roles nil))
+              (dolist (role-data role-list)
+                (let ((role-name (alist-get 'name role-data))
+                      (superuser (alist-get 'superuser role-data))
+                      (can-login (alist-get 'can_login role-data))
+                      (can-create-db (alist-get 'can_create_db role-data))
+                      (can-create-role (alist-get 'can_create_role role-data))
+                      (is-replication (alist-get 'is_replication role-data))
+                      (conn-limit (alist-get 'connection_limit role-data)))
+                  (let ((role (dbear-make-role role-name category
+                                              :superuser-p superuser
+                                              :can-login-p can-login
+                                              :create-db-p can-create-db
+                                              :create-role-p can-create-role
+                                              :connection-limit conn-limit)))
+                    (when is-replication
+                      (push (cons 'replication t) (dbear-entity-metadata role)))
+                    (push role roles))))
+              (setf (dbear-category-items category) (nreverse roles))))
+          (funcall complete-fn))
         :error-callback
-        (lambda (err)
-          (message "Failed to load roles: %s" err))))
+        (lambda (err) (funcall error-fn err "roles"))))
       ('tablespaces
        (dbear-core-metadata
         conn-id "tablespaces"
         :callback
         (lambda (response)
-          (let* ((data (alist-get 'data response))
-                 (ts-list (alist-get 'tablespaces data))
-                 (tablespaces nil))
-            (dolist (ts-data ts-list)
-              (let ((ts-name (alist-get 'name ts-data))
-                    (location (alist-get 'location ts-data)))
-                (push (dbear-make-tablespace ts-name category
-                                             :location location)
-                      tablespaces)))
-            (setf (dbear-category-items category) (nreverse tablespaces))
-            (setf (dbear-entity-loaded-p category) t)))
+          (when (= gen (dbear-entity-load-generation category))
+            (let* ((data (alist-get 'data response))
+                   (ts-list (alist-get 'tablespaces data))
+                   (tablespaces nil))
+              (dolist (ts-data ts-list)
+                (let ((ts-name (alist-get 'name ts-data))
+                      (location (alist-get 'location ts-data)))
+                  (push (dbear-make-tablespace ts-name category
+                                               :location location)
+                        tablespaces)))
+              (setf (dbear-category-items category) (nreverse tablespaces))))
+          (funcall complete-fn))
         :error-callback
-        (lambda (err)
-          (message "Failed to load tablespaces: %s" err))))
+        (lambda (err) (funcall error-fn err "tablespaces"))))
       ('sessions
        (dbear-core-metadata
         conn-id "sessions"
         :callback
         (lambda (response)
-          (let* ((data (alist-get 'data response))
-                 (session-list (alist-get 'sessions data))
-                 (sessions nil))
-            (dolist (sess-data session-list)
-              (let ((pid (alist-get 'pid sess-data))
-                    (user (alist-get 'user sess-data))
-                    (state (alist-get 'state sess-data))
-                    (database (alist-get 'database sess-data))
-                    (client-addr (alist-get 'client_addr sess-data))
-                    (query (alist-get 'query sess-data))
-                    (backend-start (alist-get 'backend_start sess-data)))
-                (push (dbear-make-session (format "PID %s" (or pid "?")) category
-                                          :pid pid
-                                          :user user
-                                          :state state
-                                          :database database
-                                          :client-addr client-addr
-                                          :query query
-                                          :backend-start backend-start)
-                      sessions)))
-            (setf (dbear-category-items category) (nreverse sessions))
-            (setf (dbear-entity-loaded-p category) t)))
+          (when (= gen (dbear-entity-load-generation category))
+            (let* ((data (alist-get 'data response))
+                   (session-list (alist-get 'sessions data))
+                   (sessions nil))
+              (dolist (sess-data session-list)
+                (let ((pid (alist-get 'pid sess-data))
+                      (user (alist-get 'user sess-data))
+                      (state (alist-get 'state sess-data))
+                      (database (alist-get 'database sess-data))
+                      (client-addr (alist-get 'client_addr sess-data))
+                      (query (alist-get 'query sess-data))
+                      (backend-start (alist-get 'backend_start sess-data)))
+                  (push (dbear-make-session (format "PID %s" (or pid "?")) category
+                                            :pid pid
+                                            :user user
+                                            :state state
+                                            :database database
+                                            :client-addr client-addr
+                                            :query query
+                                            :backend-start backend-start)
+                        sessions)))
+              (setf (dbear-category-items category) (nreverse sessions))))
+          (funcall complete-fn))
         :error-callback
-        (lambda (err)
-          (message "Failed to load sessions: %s" err))))
+        (lambda (err) (funcall error-fn err "sessions"))))
       ('locks
        (dbear-core-metadata
         conn-id "locks"
         :callback
         (lambda (response)
-          (let* ((data (alist-get 'data response))
-                 (lock-list (alist-get 'locks data))
-                 (locks nil))
-            (dolist (lock-data lock-list)
-              (let ((pid (alist-get 'pid lock-data))
-                    (lock-type (alist-get 'type lock-data))
-                    (mode (alist-get 'mode lock-data))
-                    (granted (alist-get 'granted lock-data))
-                    (relation (alist-get 'relation lock-data))
-                    (database (alist-get 'database lock-data)))
-                (push (dbear-make-lock (format "PID %s - %s" (or pid "?") (or mode "?"))
-                                       category
-                                       :pid pid
-                                       :lock-type lock-type
-                                       :mode mode
-                                       :granted-p granted
-                                       :relation relation)
-                      locks)
-                ;; Store database in metadata
-                (when database
-                  (push (cons 'database database)
-                        (dbear-entity-metadata (car locks))))))
-            (setf (dbear-category-items category) (nreverse locks))
-            (setf (dbear-entity-loaded-p category) t)))
+          (when (= gen (dbear-entity-load-generation category))
+            (let* ((data (alist-get 'data response))
+                   (lock-list (alist-get 'locks data))
+                   (locks nil))
+              (dolist (lock-data lock-list)
+                (let ((pid (alist-get 'pid lock-data))
+                      (lock-type (alist-get 'type lock-data))
+                      (mode (alist-get 'mode lock-data))
+                      (granted (alist-get 'granted lock-data))
+                      (relation (alist-get 'relation lock-data))
+                      (database (alist-get 'database lock-data)))
+                  (push (dbear-make-lock (format "PID %s - %s" (or pid "?") (or mode "?"))
+                                         category
+                                         :pid pid
+                                         :lock-type lock-type
+                                         :mode mode
+                                         :granted-p granted
+                                         :relation relation)
+                        locks)
+                  ;; Store database in metadata
+                  (when database
+                    (push (cons 'database database)
+                          (dbear-entity-metadata (car locks))))))
+              (setf (dbear-category-items category) (nreverse locks))))
+          (funcall complete-fn))
         :error-callback
-        (lambda (err)
-          (message "Failed to load locks: %s" err))))
+        (lambda (err) (funcall error-fn err "locks"))))
       ('triggers
        ;; Schema-level triggers: need catalog + schema from parent hierarchy
        (let* ((parent (dbear-entity-parent category))
@@ -1665,34 +1757,36 @@
           :schema schema-name
           :callback
            (lambda (response)
-             (let* ((data (alist-get 'data response))
-                    (trigger-list (alist-get 'triggers data))
-                    (triggers nil))
-               (dolist (trig-data trigger-list)
-                 (let ((trig-name (alist-get 'name trig-data))
-                       (event (or (alist-get 'event trig-data) ""))
-                       (timing (or (alist-get 'timing trig-data) ""))
-                       (tbl-name (alist-get 'table_name trig-data))
-                       (definition (alist-get 'definition trig-data)))
-                   (push (dbear-make-trigger trig-name category
-                                             :event event
-                                             :timing timing
-                                             :table-name tbl-name
-                                             :definition definition)
-                         triggers)))
-               (setf (dbear-category-items category) (nreverse triggers))
-               (setf (dbear-entity-loaded-p category) t)))
+             (when (= gen (dbear-entity-load-generation category))
+               (let* ((data (alist-get 'data response))
+                      (trigger-list (alist-get 'triggers data))
+                      (triggers nil))
+                 (dolist (trig-data trigger-list)
+                   (let ((trig-name (alist-get 'name trig-data))
+                         (event (or (alist-get 'event trig-data) ""))
+                         (timing (or (alist-get 'timing trig-data) ""))
+                         (tbl-name (alist-get 'table_name trig-data))
+                         (definition (alist-get 'definition trig-data)))
+                     (push (dbear-make-trigger trig-name category
+                                               :event event
+                                               :timing timing
+                                               :table-name tbl-name
+                                               :definition definition)
+                           triggers)))
+                 (setf (dbear-category-items category) (nreverse triggers))))
+             (funcall complete-fn))
           :error-callback
-          (lambda (err)
-            (message "Failed to load triggers: %s" err)))))
+          (lambda (err) (funcall error-fn err "triggers")))))
       (_
-       (setf (dbear-entity-loaded-p category) t)))))
+       (setf (dbear-entity-loaded-p category) t)
+       (setf (dbear-entity-loading-p category) nil)))))
 
 ;; Default refresh: just reload children
 
 (cl-defmethod dbear-entity-refresh ((entity dbear-entity))
   "Default refresh: reload children."
   (setf (dbear-entity-loaded-p entity) nil)
+  (setf (dbear-entity-loading-p entity) nil)
   (dbear-entity-load-children entity))
 
 ;;; Factory Functions

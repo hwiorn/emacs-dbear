@@ -346,13 +346,24 @@ public class ThriftRequestHandler {
         }
 
         String cursorId = UUID.randomUUID().toString();
-        QueryResultData queryResult = buildQueryResultData(rs, 1000, cursorId);
-        rs.close();
+        try {
+            QueryResultData queryResult = buildQueryResultData(rs, 1000, cursorId);
 
-        QueryResult result = new QueryResult();
-        result.setConnectionId(connectionId);
-        result.setQueryResult(queryResult);
-        return result;
+            QueryResult result = new QueryResult();
+            result.setConnectionId(connectionId);
+            result.setQueryResult(queryResult);
+            return result;
+        } finally {
+            // Close ResultSet and its parent Statement (if any) to prevent leaks.
+            // Custom metadata methods (triggers, sequences, etc.) create PreparedStatements
+            // that won't be auto-closed when only the ResultSet is closed.
+            Statement parentStmt = null;
+            try { parentStmt = rs.getStatement(); } catch (SQLException ignored) {}
+            rs.close();
+            if (parentStmt != null) {
+                try { parentStmt.close(); } catch (SQLException ignored) {}
+            }
+        }
     }
 
     private ResultSet getMetadataResultSet(DatabaseMetaData dbMeta, Connection conn, 

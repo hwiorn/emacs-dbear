@@ -90,6 +90,12 @@ Only effective when `dbear-result-grid-style' is `horizontal' or `full'.
                  (const :tag "Dotted line" dotted))
   :group 'dbear-result)
 
+(defcustom dbear-result-show-row-numbers t
+  "Whether to show row numbers as the first column.
+Like DataGrip/DBeaver, adds a read-only row number column."
+  :type 'boolean
+  :group 'dbear-result)
+
 (defcustom dbear-result-auto-load-enabled t
   "Whether to automatically load more rows when scrolling near the bottom.
 When enabled, reaching the last few rows triggers automatic data fetching
@@ -328,9 +334,21 @@ Debounced with idle timer to avoid excessive calls."
   (setq-local truncate-lines t)
   (setq-local buffer-read-only t)
   (setq-local header-line-format "")
+  (setq-local mode-line-format
+              '(:eval (dbear-result--mode-line)))
   ;; Auto-load hooks for infinite scroll
   (add-hook 'window-scroll-functions #'dbear-result--scroll-handler nil t)
   (add-hook 'post-command-hook #'dbear-result--check-auto-load nil t))
+
+(defun dbear-result--mode-line ()
+  "Generate mode-line for result buffer."
+  (let* ((row-count (length dbear-result--rows))
+         (col-count (length dbear-result--columns))
+         (conn-id (or dbear-result--connection-id "?"))
+         (loading (if dbear-result--loading " [loading...]" ""))
+         (has-more (if dbear-result--has-more "+" "")))
+    (format " DBear-Result  %d rows%s x %d cols  [%s]%s"
+            row-count has-more col-count conn-id loading)))
 
 ;;; Result Display
 
@@ -434,12 +452,14 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
           type-name))))))
 
 (defun dbear-result--current-position ()
-  "Get current cell position as (ROW . COL), or nil."
+  "Get current cell position as (ROW . COL) in data coordinates, or nil."
   (when-let* ((vtable dbear-result--vtable)
               (obj (vtable-current-object))
-              (col (vtable-current-column))
+              (raw-col (vtable-current-column))
+              (data-col (dbear-result--data-column-index raw-col))
               (row (cl-position obj dbear-result--rows :test #'equal)))
-    (cons row col)))
+    (when (>= data-col 0)
+      (cons row data-col))))
 
 (defun dbear-result--selection-text ()
   "Return compact selection status text."
@@ -455,10 +475,13 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
   "Update dynamic header line with current grid context." 
   (let* ((vtable dbear-result--vtable)
          (obj (and vtable (vtable-current-object)))
-         (col-idx (or (and vtable (vtable-current-column)) 0))
+         (raw-col (or (and vtable (vtable-current-column)) 0))
+         (data-col (dbear-result--data-column-index raw-col))
          (row-idx (and obj (cl-position obj dbear-result--rows :test #'equal)))
-         (col-name (dbear-result--column-name col-idx))
-         (col-type (dbear-result--column-type-name col-idx))
+         ;; When on row-number column, show "#" instead of data column name
+         (on-rownum (and dbear-result-show-row-numbers (= raw-col 0)))
+         (col-name (if on-rownum "#" (dbear-result--column-name data-col)))
+         (col-type (unless on-rownum (dbear-result--column-type-name data-col)))
          (col-display (if col-type
                           (format "%s(%s)" col-name col-type)
                         col-name))
@@ -468,12 +491,14 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
                                 (if (eq (cdr dbear-result--sort-state) 'ascend) "ASC" "DESC"))
                       "None"))
          (filter-text (or dbear-result--filter-query "-"))
-         (selection-text (dbear-result--selection-text)))
+         (selection-text (dbear-result--selection-text))
+         (col-count (length dbear-result--columns)))
     (setq header-line-format
-          (format " Row:%s/%d  Col:%s  Sort:%s  Filter:%s  Sel:%s  Grid:%s(%s)  [?]Help"
+          (format " Row:%s/%d  Col:%s [%d cols]  Sort:%s  Filter:%s  Sel:%s  Grid:%s(%s)  [?]Help"
                   (if row-idx (number-to-string (1+ row-idx)) "-")
                   (length dbear-result--rows)
                   col-display
+                  col-count
                   sort-text
                   filter-text
                   selection-text
@@ -550,7 +575,7 @@ sorting is deferred to page level for performance."
     (insert (propertize (or title "Query Results") 'face 'dbear-title))
     (insert "\n")
     ;; Info line
-    (insert (format "Rows: %d" row-count))
+    (insert (format "Rows: %d | Columns: %d" row-count (length dbear-result--columns)))
     (when is-large
       (insert (propertize " (large dataset — sort is page-scoped)" 'face 'warning)))
     (when dbear-result--sql
@@ -596,29 +621,42 @@ Applies grid style settings for row faces and column dividers."
     (when (eq dbear-result-grid-style 'full)
       (dbear-result--add-column-dividers))))
 
+(defun dbear-result--row-number-offset ()
+  "Return 1 if row numbers are shown (extra column 0), else 0."
+  (if dbear-result-show-row-numbers 1 0))
+
+(defun dbear-result--data-column-index (vtable-col)
+  "Convert VTABLE-COL index to data column index (accounting for row number)."
+  (- vtable-col (dbear-result--row-number-offset)))
+
 (defun dbear-result--make-vtable-columns ()
   "Create vtable column definitions from result columns."
-  (cl-loop for col in dbear-result--columns
-           for idx from 0
-           for width = (and dbear-result--column-width-overrides
-                            (gethash idx dbear-result--column-width-overrides))
-           for name = (if (stringp col) col (alist-get 'name col))
-           for type-name = (when (listp col) (alist-get 'type_name col))
-           for display-name = (if type-name
-                                  (format "%s [%s]" name (upcase type-name))
-                                name)
-           for numeric = (dbear-result--column-numeric-p idx)
-           for min-width = (if width
-                               (min dbear-result-min-column-width width)
-                             dbear-result-min-column-width)
-           for max-width = (if width
-                               (max dbear-result-max-column-width width)
-                             dbear-result-max-column-width)
-           collect (append (list :name display-name
-                                 :min-width min-width
-                                 :max-width max-width
-                                 :align (if numeric 'right 'left))
-                           (when width (list :width width)))))
+  (let ((data-cols
+         (cl-loop for col in dbear-result--columns
+                  for idx from 0
+                  for width = (and dbear-result--column-width-overrides
+                                   (gethash idx dbear-result--column-width-overrides))
+                  for name = (if (stringp col) col (alist-get 'name col))
+                  for type-name = (when (listp col) (alist-get 'type_name col))
+                  for display-name = (if type-name
+                                         (format "%s [%s]" name (upcase type-name))
+                                       name)
+                  for numeric = (dbear-result--column-numeric-p idx)
+                  for min-width = (if width
+                                      (min dbear-result-min-column-width width)
+                                    dbear-result-min-column-width)
+                  for max-width = (if width
+                                      (max dbear-result-max-column-width width)
+                                    dbear-result-max-column-width)
+                  collect (append (list :name display-name
+                                        :min-width min-width
+                                        :max-width max-width
+                                        :align (if numeric 'right 'left))
+                                  (when width (list :width width))))))
+    (if dbear-result-show-row-numbers
+        (cons (list :name "#" :min-width 3 :max-width 8 :align 'right)
+              data-cols)
+      data-cols)))
 
 (defun dbear-result--get-page-rows ()
   "Get rows for the current page.
@@ -634,16 +672,29 @@ For large datasets with active sort, sorting is applied per-page only."
       page-rows)))
 
 (defun dbear-result--vtable-getter (row column vtable)
-  "Get value from ROW at COLUMN index for VTABLE."
-  (if (listp row)
-      (nth column row)
-    (aref row column)))
+  "Get value from ROW at COLUMN index for VTABLE.
+When row numbers are enabled, column 0 returns the 1-based row number."
+  (if (and dbear-result-show-row-numbers (= column 0))
+      ;; Row number: find position in current page rows
+      (let* ((page-rows (dbear-result--get-page-rows))
+             (pos (cl-position row page-rows :test #'equal))
+             (page-offset (* dbear-result--current-page dbear-result-page-size)))
+        (if pos (+ page-offset pos 1) "?"))
+    ;; Data column
+    (let ((data-col (dbear-result--data-column-index column)))
+      (if (listp row)
+          (nth data-col row)
+        (aref row data-col)))))
 
 (defun dbear-result--vtable-formatter (value column vtable)
   "Format VALUE at COLUMN for display in VTABLE."
   (cond
+   ;; Row number column
+   ((and dbear-result-show-row-numbers (= column 0))
+    (propertize (format "%s" value) 'face 'dbear-result-row-number))
+   ;; NULL value — visually distinct
    ((null value)
-    (propertize dbear-result-null-string 'face 'dbear-null-value))
+    (propertize dbear-result-null-string 'face 'dbear-null-value-bg))
    ((numberp value)
     (propertize (number-to-string value) 'face 'dbear-number-value))
    ((stringp value)
@@ -732,11 +783,13 @@ If on the last page and more rows are available, auto-loads them first."
 ;;; Cell Operations
 
 (defun dbear-result--get-current-cell ()
-  "Get the value of the current cell."
+  "Get the value of the current data cell (skipping row-number column)."
   (when-let* ((vtable dbear-result--vtable)
-              (row-idx (vtable-current-object))
-              (col-idx (vtable-current-column)))
-    (dbear-result--vtable-getter row-idx col-idx vtable)))
+              (row (vtable-current-object))
+              (raw-col (vtable-current-column))
+              (data-col (dbear-result--data-column-index raw-col)))
+    (when (>= data-col 0)
+      (dbear-result--row-value row data-col))))
 
 (defun dbear-result--cell-selected-p ()
   "Return non-nil when point is on a valid result cell."
@@ -880,7 +933,11 @@ BOUNDS is (R1 C1 R2 C2). If INCLUDE-HEADER is non-nil, prepend headers."
 Cycle order: ascending -> descending -> none."
   (interactive)
   (when-let* ((vtable dbear-result--vtable)
-               (col-idx (vtable-current-column)))
+               (raw-col (vtable-current-column))
+               (col-idx (dbear-result--data-column-index raw-col)))
+    ;; Don't sort by row-number column
+    (when (and dbear-result-show-row-numbers (= raw-col 0))
+      (user-error "Cannot sort by row number column"))
     (setq dbear-result--sort-state
           (pcase dbear-result--sort-state
             (`(,existing-col . ascend)

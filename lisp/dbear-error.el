@@ -27,7 +27,7 @@
   :type 'boolean
   :group 'dbear-error)
 
-(defcustom dbear-error-show-suggestions nil
+(defcustom dbear-error-show-suggestions t
   "Whether to show recovery suggestions in error messages."
   :type 'boolean
   :group 'dbear-error)

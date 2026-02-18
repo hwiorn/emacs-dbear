@@ -140,6 +140,13 @@ Higher values reduce flickering but make the UI feel slower."
 (defvar-local dbear-browser--connection-entity nil
   "The dbear-connection entity for this browser buffer.")
 
+(defvar-local dbear-browser--refresh-timer nil
+  "Timer for pending async refresh, cancelled on new refresh.")
+
+(defvar-local dbear-browser--filter-string nil
+  "Current filter string for the browser tree.
+When non-nil, only entities matching this string are shown.")
+
 ;;; Mode Definition
 
 (defvar dbear-browser-mode-map
@@ -165,6 +172,9 @@ Higher values reduce flickering but make the UI feel slower."
     (define-key map "l" #'dbear-browser-list-connections)
     ;; Expand/collapse
     (define-key map (kbd "TAB") #'magit-section-toggle)
+    ;; Search/filter
+    (define-key map "/" #'dbear-browser-filter)
+    (define-key map (kbd "C-s") #'dbear-browser-filter)
     ;; Help & navigation
     (define-key map "?" #'dbear-browser-help)
     (define-key map "H" #'dbear-browser-go-home)
@@ -177,7 +187,24 @@ Higher values reduce flickering but make the UI feel slower."
 \\{dbear-browser-mode-map}"
   :group 'dbear-browser
   (setq-local revert-buffer-function #'dbear-browser--revert)
-  (setq-local bookmark-make-record-function #'dbear-browser--bookmark-make-record))
+  (setq-local bookmark-make-record-function #'dbear-browser--bookmark-make-record)
+  (setq-local mode-line-format
+              '(:eval (dbear-browser--mode-line))))
+
+(defun dbear-browser--mode-line ()
+  "Generate mode-line for browser buffer."
+  (let* ((conn-id (or (and (boundp 'dbear-browser--connection-id)
+                           dbear-browser--connection-id)
+                      "?"))
+         (info (and (not (equal conn-id "?"))
+                    (fboundp 'dbear-connect-get-active)
+                    (dbear-connect-get-active conn-id)))
+         (driver (or (alist-get 'driver info) "?"))
+         (database (or (alist-get 'database info) "?"))
+         (host (or (alist-get 'host info) "localhost"))
+         (status (propertize "●" 'face 'dbear-connected)))
+    (format " DBear-Browser  %s %s@%s/%s"
+            status (upcase driver) host database)))
 
 (defun dbear-browser-section-forward ()
   "Move to next section when available."
@@ -192,6 +219,23 @@ Higher values reduce flickering but make the UI feel slower."
   (if (magit-current-section)
       (magit-section-backward)
     (message "No section to move to")))
+
+;;; Refresh Timer Management
+
+(defun dbear-browser--schedule-refresh (delay)
+  "Schedule browser refresh after DELAY seconds.
+Cancels any pending refresh timer to prevent concurrent refreshes."
+  (when dbear-browser--refresh-timer
+    (cancel-timer dbear-browser--refresh-timer)
+    (setq dbear-browser--refresh-timer nil))
+  (let ((buf (current-buffer)))
+    (setq dbear-browser--refresh-timer
+          (run-with-timer delay nil
+                          (lambda ()
+                            (when (buffer-live-p buf)
+                              (with-current-buffer buf
+                                (setq dbear-browser--refresh-timer nil)
+                                (dbear-browser--refresh-content))))))))
 
 ;;; Buffer Management
 
@@ -257,12 +301,18 @@ Higher values reduce flickering but make the UI feel slower."
 (defun dbear-browser--load-databases (conn)
   "Load databases for connection entity CONN."
   (dbear-entity-load-children conn)
-  ;; Wait a bit for async load, then render
-  (run-with-timer
-   (+ dbear-browser-async-delay 0.2) nil
-   (lambda ()
-     (when (buffer-live-p (current-buffer))
-       (dbear-browser--render-databases conn)))))
+  ;; Wait a bit for async load, then render (cancels any pending timer)
+  (let ((buf (current-buffer)))
+    (when dbear-browser--refresh-timer
+      (cancel-timer dbear-browser--refresh-timer))
+    (setq dbear-browser--refresh-timer
+          (run-with-timer
+           (+ dbear-browser-async-delay 0.2) nil
+           (lambda ()
+             (when (buffer-live-p buf)
+               (with-current-buffer buf
+                 (setq dbear-browser--refresh-timer nil)
+                 (dbear-browser--render-databases conn))))))))
 
 (defun dbear-browser--render-databases (conn)
   "Render databases for connection entity CONN."
@@ -281,7 +331,7 @@ Higher values reduce flickering but make the UI feel slower."
           (insert (propertize "No databases found\n" 'face 'dbear-info))))
       ;; Help line
       (insert "\n")
-      (insert (propertize "[g]Refresh [c]Query [RET]Data [SPC]DDL [i]Info [d]Disconnect [H]Home [?]Help [q]Quit\n"
+      (insert (propertize "[g]Refresh [c]Query [/]Filter [RET]Data [SPC]DDL [i]Info [d]Disconnect [H]Home [?]Help [q]Quit\n"
                           'face 'dbear-info))
       (goto-char (point-min)))))
 
@@ -297,10 +347,7 @@ Higher values reduce flickering but make the UI feel slower."
       ;; Load schemas on expand
       (unless (dbear-entity-loaded-p db)
         (dbear-entity-load-children db)
-        (run-with-timer dbear-browser-async-delay nil
-                        (lambda ()
-                          (when (buffer-live-p (current-buffer))
-                            (dbear-browser-refresh)))))
+        (dbear-browser--schedule-refresh dbear-browser-async-delay))
       (let ((schemas (dbear-database-schemas db)))
         (if schemas
             (dolist (schema schemas)
@@ -322,10 +369,7 @@ Higher values reduce flickering but make the UI feel slower."
       ;; Load tables/views/procedures on expand
       (unless (dbear-entity-loaded-p schema)
         (dbear-entity-load-children schema)
-        (run-with-timer dbear-browser-async-delay nil
-                        (lambda ()
-                          (when (buffer-live-p (current-buffer))
-                            (dbear-browser-refresh)))))
+        (dbear-browser--schedule-refresh dbear-browser-async-delay))
       ;; Tables
       (dbear-browser--insert-tables-group schema)
       ;; Views
@@ -463,10 +507,7 @@ Categories are lazy-loaded: they fetch metadata on first expand."
           ;; Trigger lazy load on expand
           (unless (dbear-entity-loaded-p category)
             (dbear-entity-load-children category)
-            (run-with-timer dbear-browser-async-delay nil
-                            (lambda ()
-                              (when (buffer-live-p (current-buffer))
-                                (dbear-browser-refresh)))))
+            (dbear-browser--schedule-refresh dbear-browser-async-delay))
           (when items
             (dolist (item items)
               (dbear-browser--insert-db-category-item item cat-type))))))))
@@ -532,10 +573,7 @@ Categories are lazy-loaded: they fetch metadata on first expand."
       ;; Load columns on expand
       (unless (dbear-entity-loaded-p table)
         (dbear-entity-load-children table)
-        (run-with-timer dbear-browser-async-delay nil
-                        (lambda ()
-                          (when (buffer-live-p (current-buffer))
-                            (dbear-browser-refresh)))))
+        (dbear-browser--schedule-refresh dbear-browser-async-delay))
       (let ((columns (dbear-table-columns table)))
         (when columns
           (dolist (col columns)
@@ -582,14 +620,16 @@ Categories are lazy-loaded: they fetch metadata on first expand."
 ;;; Commands
 
 (defun dbear-browser-refresh ()
-  "Refresh the database browser."
+  "Refresh the database browser.
+Cancels any pending refresh timer to prevent concurrent buffer mutations."
   (interactive)
   (when dbear-browser--connection-entity
+    ;; Cancel pending timer first
+    (when dbear-browser--refresh-timer
+      (cancel-timer dbear-browser--refresh-timer)
+      (setq dbear-browser--refresh-timer nil))
     (dbear-entity-refresh dbear-browser--connection-entity)
-    (run-with-timer (+ dbear-browser-async-delay 0.2) nil
-                    (lambda ()
-                      (when (buffer-live-p (current-buffer))
-                        (dbear-browser--refresh-content))))))
+    (dbear-browser--schedule-refresh (+ dbear-browser-async-delay 0.2))))
 
 (defun dbear-browser-quit ()
   "Quit the database browser.
@@ -933,6 +973,52 @@ For views and procedures, shows the DDL (CREATE statement)."
         (dbear-browser-open conn-id)
       (message "Connection %s is not active" conn-id))))
 
+;;; Search / Filter
+
+(defun dbear-browser-filter ()
+  "Filter the browser tree by name.
+Only entities whose name matches the filter string (case-insensitive)
+will be shown.  Enter empty string to clear the filter."
+  (interactive)
+  (let ((filter (read-string
+                 (format "Filter%s: "
+                         (if dbear-browser--filter-string
+                             (format " [current: %s]" dbear-browser--filter-string)
+                           ""))
+                 nil nil "")))
+    (setq dbear-browser--filter-string
+          (if (string-empty-p filter) nil filter))
+    (if dbear-browser--filter-string
+        (dbear-browser--apply-filter)
+      (dbear-browser--refresh-content))))
+
+(defun dbear-browser--apply-filter ()
+  "Apply the current filter string to hide non-matching sections."
+  (when dbear-browser--filter-string
+    (let ((inhibit-read-only t)
+          (pattern (regexp-quote (downcase dbear-browser--filter-string)))
+          (hidden-count 0))
+      (save-excursion
+        (goto-char (point-min))
+        (magit-map-sections
+         (lambda (section)
+           (when (cl-typep section 'dbear-browser-entity-section)
+             (let* ((entity (oref section entity))
+                    (name (when entity (downcase (dbear-entity-name entity))))
+                    (match (and name (string-match-p pattern name))))
+               ;; Only filter leaf-level entity sections (tables, views, etc.)
+               ;; Skip connection/database/schema containers
+               (when (and (not match)
+                          (not (cl-typep section 'dbear-browser-connection-section))
+                          (not (cl-typep section 'dbear-browser-database-section))
+                          (not (cl-typep section 'dbear-browser-schema-section))
+                          (not (cl-typep section 'dbear-browser-category-section)))
+                 (magit-section-hide section)
+                 (cl-incf hidden-count)))))
+         (magit-current-section)))
+      (message "Filter: \"%s\" (%d hidden)"
+               dbear-browser--filter-string hidden-count))))
+
 ;;; Help & Navigation
 
 (defun dbear-browser-help ()
@@ -954,6 +1040,8 @@ For views and procedures, shows the DDL (CREATE statement)."
     (princ "  s            Switch to another connection\n")
     (princ "  d            Disconnect current connection\n")
     (princ "  l            List all active connections\n\n")
+    (princ "Search\n")
+    (princ "  / or C-s     Filter tree by name\n\n")
     (princ "Other\n")
     (princ "  H            Go to DBear home screen\n")
     (princ "  ?            Show this help\n")

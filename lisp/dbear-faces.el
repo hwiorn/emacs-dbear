@@ -415,5 +415,21 @@
   "Face for vertical column dividers in full grid mode."
   :group 'dbear-faces)
 
+(defface dbear-result-row-number
+  '((((class color) (background light))
+     :foreground "gray50" :weight light)
+    (((class color) (background dark))
+     :foreground "gray55" :weight light))
+  "Face for row number column in result grid."
+  :group 'dbear-faces)
+
+(defface dbear-null-value-bg
+  '((((class color) (background light))
+     :foreground "Gray60" :slant italic :background "LavenderBlush")
+    (((class color) (background dark))
+     :foreground "Gray50" :slant italic :background "gray18"))
+  "Face for NULL values with distinct background."
+  :group 'dbear-faces)
+
 (provide 'dbear-faces)
 ;;; dbear-faces.el ends here
