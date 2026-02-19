@@ -19,6 +19,9 @@
 (require 'dbear-faces)
 (require 'dbear-connect)
 
+(declare-function dbear-query-open "dbear-query")
+(declare-function dbear-query-execute-sql "dbear-query")
+
 ;;; Customization
 
 (defgroup dbear-tabledef nil
@@ -68,12 +71,34 @@
 \\{dbear-tabledef-mode-map}"
   :group 'dbear-tabledef
   (setq-local truncate-lines t)
-  (setq-local buffer-read-only t))
+  (setq-local buffer-read-only t)
+  (setq-local mode-line-format
+              '(:eval (dbear-tabledef--mode-line))))
+
+(defun dbear-tabledef--mode-line ()
+  "Generate mode-line for table definition buffer."
+  (let* ((conn-id (or dbear-tabledef--connection-id "?"))
+         (info (and (not (equal conn-id "?"))
+                    (fboundp 'dbear-connect-get-active)
+                    (dbear-connect-get-active conn-id)))
+         (driver (or (alist-get 'driver info) "?"))
+         (schema dbear-tabledef--schema-name)
+         (table (or dbear-tabledef--table-name "?"))
+         (col-count (length dbear-tabledef--columns))
+         (idx-count (length dbear-tabledef--indexes))
+         (con-count (length dbear-tabledef--constraints))
+         (loading (if (and (boundp 'dbear-tabledef--pending-fetches)
+                           (> dbear-tabledef--pending-fetches 0))
+                      " [loading...]" "")))
+    (format " DBear-TableDef  %s%s  [%s]  %d cols, %d idx, %d con%s"
+            (if schema (format "%s." schema) "")
+            table (upcase driver) col-count idx-count con-count loading)))
 
 ;;; Buffer Management
 
-(defun dbear-tabledef--buffer-name (conn-id schema table)
-  "Generate buffer name for table definition."
+(defun dbear-tabledef--buffer-name (_conn-id schema table)
+  "Generate buffer name for table definition.
+_CONN-ID is kept for API consistency but unused in the buffer name."
   (format "*DBear Table: %s.%s*"
           (or schema "")
           table))
@@ -105,7 +130,8 @@
   "Fetch table definition data (columns, indexes, primary keys, foreign keys)."
   (let ((conn-id dbear-tabledef--connection-id)
         (schema dbear-tabledef--schema-name)
-        (table dbear-tabledef--table-name))
+        (table dbear-tabledef--table-name)
+        (buf (current-buffer)))
     (setq dbear-tabledef--pending-fetches 4)
     ;; Fetch columns
     (dbear-core-metadata
@@ -113,70 +139,86 @@
      :schema schema
      :table table
      :callback (lambda (response)
-                 (let ((data (alist-get 'data response)))
-                   (setq dbear-tabledef--columns
-                         (or (alist-get 'columns data) data))
-                   (dbear-tabledef--fetch-complete)))
+                 (when (buffer-live-p buf)
+                   (with-current-buffer buf
+                     (let ((data (alist-get 'data response)))
+                       (setq dbear-tabledef--columns
+                             (or (alist-get 'columns data) data))
+                       (dbear-tabledef--fetch-complete)))))
      :error-callback (lambda (err)
                        (message "Failed to fetch columns: %s" err)
-                       (dbear-tabledef--fetch-complete)))
+                       (when (buffer-live-p buf)
+                         (with-current-buffer buf
+                           (dbear-tabledef--fetch-complete)))))
     ;; Fetch indexes
     (dbear-core-metadata
      conn-id "indexes"
      :schema schema
      :table table
      :callback (lambda (response)
-                 (let ((data (alist-get 'data response)))
-                   (setq dbear-tabledef--indexes
-                         (alist-get 'indexes data))
-                   (dbear-tabledef--fetch-complete)))
+                 (when (buffer-live-p buf)
+                   (with-current-buffer buf
+                     (let ((data (alist-get 'data response)))
+                       (setq dbear-tabledef--indexes
+                             (alist-get 'indexes data))
+                       (dbear-tabledef--fetch-complete)))))
      :error-callback (lambda (_err)
-                       (dbear-tabledef--fetch-complete)))
+                       (when (buffer-live-p buf)
+                         (with-current-buffer buf
+                           (dbear-tabledef--fetch-complete)))))
     ;; Fetch primary keys
     (dbear-core-metadata
      conn-id "primary_keys"
      :schema schema
      :table table
      :callback (lambda (response)
-                 (let* ((data (alist-get 'data response))
-                        (pk-list (alist-get 'primary_keys data)))
-                   (when pk-list
-                     (let ((pk-name (alist-get 'pk_name (car pk-list)))
-                           (pk-columns (mapcar (lambda (pk) (alist-get 'column pk))
-                                               pk-list)))
-                       (push `((name . ,(or pk-name "PRIMARY"))
-                               (type . "PRIMARY KEY")
-                               (columns . ,(string-join pk-columns ", ")))
-                             dbear-tabledef--constraints)))
-                   (dbear-tabledef--fetch-complete)))
+                 (when (buffer-live-p buf)
+                   (with-current-buffer buf
+                     (let* ((data (alist-get 'data response))
+                            (pk-list (alist-get 'primary_keys data)))
+                       (when pk-list
+                         (let ((pk-name (alist-get 'pk_name (car pk-list)))
+                               (pk-columns (mapcar (lambda (pk) (alist-get 'column pk))
+                                                   pk-list)))
+                           (push `((name . ,(or pk-name "PRIMARY"))
+                                   (type . "PRIMARY KEY")
+                                   (columns . ,(string-join pk-columns ", ")))
+                                 dbear-tabledef--constraints)))
+                       (dbear-tabledef--fetch-complete)))))
      :error-callback (lambda (_err)
-                       (dbear-tabledef--fetch-complete)))
+                       (when (buffer-live-p buf)
+                         (with-current-buffer buf
+                           (dbear-tabledef--fetch-complete)))))
     ;; Fetch foreign keys
     (dbear-core-metadata
      conn-id "foreign_keys"
      :schema schema
      :table table
      :callback (lambda (response)
-                 (let* ((data (alist-get 'data response))
-                        (fk-list (alist-get 'foreign_keys data))
-                        (fk-groups (make-hash-table :test 'equal)))
-                   (dolist (fk fk-list)
-                     (let ((fk-name (alist-get 'fk_name fk)))
-                       (push fk (gethash fk-name fk-groups))))
-                   (maphash
-                    (lambda (fk-name fks)
-                      (let ((ref-table (alist-get 'pk_table (car fks)))
-                            (columns (mapcar (lambda (fk) (alist-get 'fk_column fk))
-                                             fks)))
-                        (push `((name . ,fk-name)
-                                (type . "FOREIGN KEY")
-                                (columns . ,(string-join columns ", "))
-                                (ref-table . ,ref-table))
-                              dbear-tabledef--constraints)))
-                    fk-groups)
-                   (dbear-tabledef--fetch-complete)))
-     :error-callback (lambda (_err)
+                 (when (buffer-live-p buf)
+                   (with-current-buffer buf
+                     (let* ((data (alist-get 'data response))
+                            (fk-list (alist-get 'foreign_keys data))
+                            (fk-groups (make-hash-table :test 'equal)))
+                       (dolist (fk fk-list)
+                         (let ((fk-name (alist-get 'fk_name fk)))
+                           (push fk (gethash fk-name fk-groups))))
+                       (maphash
+                        (lambda (fk-name fks)
+                          (let ((ref-table (alist-get 'pk_table (car fks)))
+                                (columns (mapcar (lambda (fk) (alist-get 'fk_column fk))
+                                                 fks)))
+                            (push `((name . ,fk-name)
+                                    (type . "FOREIGN KEY")
+                                    (columns . ,(string-join columns ", "))
+                                    (ref-table . ,ref-table))
+                                  dbear-tabledef--constraints)))
+                        fk-groups)
                        (dbear-tabledef--fetch-complete)))))
+     :error-callback (lambda (_err)
+                       (when (buffer-live-p buf)
+                         (with-current-buffer buf
+                           (dbear-tabledef--fetch-complete)))))))
 
 (defun dbear-tabledef--fetch-complete ()
   "Decrement pending fetch counter and render when all complete."

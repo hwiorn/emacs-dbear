@@ -11,6 +11,9 @@
 (require 'dbear-session)
 (require 'dbear-faces)
 
+(declare-function dbear-connect "dbear-connect")
+(declare-function dbear-browser-open "dbear-browser")
+
 (defvar-local dbear-connections--refresh-timer nil)
 
 (defvar dbear-connections-mode-map
@@ -29,7 +32,14 @@
   :group 'dbear
   (setq buffer-read-only t)
   (setq truncate-lines t)
+  (setq-local mode-line-format
+              '(:eval (dbear-connections--mode-line)))
   (hl-line-mode 1))
+
+(defun dbear-connections--mode-line ()
+  "Generate mode-line for connections buffer."
+  (let ((count (length (dbear-session-list-connections))))
+    (format " DBear-Connections  %d active" count)))
 
 (defun dbear-connections ()
   "Open the DBear connections buffer."

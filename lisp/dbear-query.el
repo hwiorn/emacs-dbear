@@ -21,6 +21,14 @@
 (require 'dbear-notify)
 (require 'dbear-error)
 
+(declare-function dbear-result-display "dbear-result")
+(declare-function dbear-explain-display "dbear-explain")
+(declare-function eglot-format-buffer "eglot")
+(declare-function eglot-current-server "eglot")
+(declare-function lsp-format-buffer "lsp-mode")
+(declare-function lsp-workspaces "lsp-mode")
+(declare-function dbear-lsp-maybe-enable "dbear-lsp")
+
 ;;; Customization
 
 (defgroup dbear-query nil
@@ -77,6 +85,21 @@ Saved on first M-p so the user can return to their in-progress SQL.")
 (defvar-local dbear-query--progress-timer nil
   "Timer for updating query progress display.")
 
+(defconst dbear-query--dot-commands
+  '(".tables"
+    ".schema"
+    ".help"
+    ".databases"
+    ".headers"
+    ".mode"
+    ".nullvalue"
+    ".output"
+    ".print"
+    ".read"
+    ".show"
+    ".timeout")
+  "SQLite shell dot-commands for completion hints.")
+
 ;;; Mode Definition
 
 (defvar dbear-query-mode-map
@@ -108,6 +131,8 @@ Saved on first M-p so the user can return to their in-progress SQL.")
   :group 'dbear-query
   (setq-local comment-start "-- ")
   (setq-local comment-end "")
+  (setq-local mode-line-format
+              '(:eval (dbear-query--mode-line)))
   ;; Add completion support
   (add-hook 'completion-at-point-functions
             #'dbear-query--dot-command-completion-at-point nil t)
@@ -116,6 +141,25 @@ Saved on first M-p so the user can return to their in-progress SQL.")
   ;; Enable LSP if available (fboundp works with autoloads)
   (when (fboundp 'dbear-lsp-maybe-enable)
     (dbear-lsp-maybe-enable)))
+
+(defun dbear-query--mode-line ()
+  "Generate mode-line for query buffer."
+  (let* ((conn-id (or dbear-query--connection-id "?"))
+         (info (and (not (equal conn-id "?"))
+                    (fboundp 'dbear-connect-get-active)
+                    (dbear-connect-get-active conn-id)))
+         (driver (or (alist-get 'driver info) "?"))
+         (database (or (alist-get 'database info) "?"))
+         (host (or (alist-get 'host info) "localhost"))
+         (status (if dbear-query--executing
+                     (propertize "⏳" 'face 'dbear-connecting)
+                   (propertize "●" 'face 'dbear-connected)))
+         (modified (if (buffer-modified-p) " [+]" ""))
+         (elapsed (if (and dbear-query--executing dbear-query--start-time)
+                      (format " (%.1fs)" (- (float-time) dbear-query--start-time))
+                    "")))
+    (format " DBear-SQL  %s %s@%s/%s%s%s"
+            status (upcase driver) host database modified elapsed)))
 
 ;;; Buffer Management
 
@@ -448,16 +492,16 @@ QUERY-BUF is the source buffer, START-TIME the execution start."
                      (dbear-query--stop-progress)
                      (force-mode-line-update)))
                  (dbear-query--handle-result conn-id sql response duration query-buf)
-                 (when (not (eq (alist-get 'type response) "error"))
-                   (dbear-query--add-to-history sql))))
-   :error-callback (lambda (err)
-                     (when (buffer-live-p query-buf)
-                       (with-current-buffer query-buf
-                         (setq dbear-query--executing nil)
-                         (dbear-query--stop-progress)
-                         (force-mode-line-update)))
-                     (dbear-error-query-failed sql (format "%s" err))
-                     (dbear-notify-query-error sql (format "%s" err)))))
+                 (unless (equal (alist-get 'type response) "error")
+                    (dbear-query--add-to-history sql))))
+    :error-callback (lambda (err)
+                      (when (buffer-live-p query-buf)
+                        (with-current-buffer query-buf
+                          (setq dbear-query--executing nil)
+                          (dbear-query--stop-progress)
+                          (force-mode-line-update)))
+                      (dbear-error-query-failed sql (format "%s" err))
+                      (dbear-notify-query-error sql (format "%s" err)))))
 
 (defun dbear-query--execute-multiple (conn-id statements query-buf start-time)
   "Execute multiple STATEMENTS sequentially on CONN-ID.
@@ -484,17 +528,17 @@ Shows result of the last statement.  Stops on first error."
                          (setq dbear-query--executing nil)
                          (dbear-query--stop-progress)
                          (force-mode-line-update)))
-                     (dbear-query--handle-result conn-id sql response duration query-buf)
-                     (when (not (eq (alist-get 'type response) "error"))
-                       (dbear-query--add-to-history sql)))))
+                      (dbear-query--handle-result conn-id sql response duration query-buf)
+                      (unless (equal (alist-get 'type response) "error")
+                        (dbear-query--add-to-history sql)))))
      :error-callback (lambda (err)
-                       (when (buffer-live-p query-buf)
-                         (with-current-buffer query-buf
-                           (setq dbear-query--executing nil)
-                           (dbear-query--stop-progress)
-                           (force-mode-line-update)))
-                       (dbear-error-query-failed
-                        sql (format "Statement %d/%d failed: %s" index total err))
+                        (when (buffer-live-p query-buf)
+                          (with-current-buffer query-buf
+                            (setq dbear-query--executing nil)
+                            (dbear-query--stop-progress)
+                            (force-mode-line-update)))
+                        (dbear-error-query-failed
+                         sql (format "Statement %d/%d failed: %s" index total err))
                        (dbear-notify-query-error sql (format "%s" err))))))
 
 (defun dbear-query--handle-result (conn-id sql response &optional duration query-buf)
@@ -737,21 +781,6 @@ Uses LSP formatting when available, falls back to basic regex formatting."
       (buffer-string))))
 
 ;;; Completion
-
-(defconst dbear-query--dot-commands
-  '(".tables"
-    ".schema"
-    ".help"
-    ".databases"
-    ".headers"
-    ".mode"
-    ".nullvalue"
-    ".output"
-    ".print"
-    ".read"
-    ".show"
-    ".timeout")
-  "SQLite shell dot-commands for completion hints.")
 
 (defun dbear-query--dot-command-completion-at-point ()
   "Completion at point for SQLite dot-commands." 

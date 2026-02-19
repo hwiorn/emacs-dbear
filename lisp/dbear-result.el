@@ -18,6 +18,9 @@
 (require 'vtable)
 (require 'dbear-faces)
 
+(declare-function dbear-query-execute-sql "dbear-query")
+(declare-function dbear-home "dbear-home")
+
 ;;; Customization
 
 (defgroup dbear-result nil
@@ -318,6 +321,9 @@ Debounced with idle timer to avoid excessive calls."
     (define-key map "q" #'quit-window)
     ;; Lazy loading
     (define-key map "L" #'dbear-result-load-more)
+    ;; Copy-as (DBeaver/DataGrip style)
+    (define-key map "I" #'dbear-result-copy-as-insert)
+    (define-key map "V" #'dbear-result-copy-as-csv)
     ;; Grid style
     (define-key map "G" #'dbear-result-cycle-grid-style)
     (define-key map "|" #'dbear-result-cycle-grid-line-style)
@@ -671,7 +677,7 @@ For large datasets with active sort, sorting is applied per-page only."
         (dbear-result--sort-rows (copy-sequence page-rows))
       page-rows)))
 
-(defun dbear-result--vtable-getter (row column vtable)
+(defun dbear-result--vtable-getter (row column _vtable)
   "Get value from ROW at COLUMN index for VTABLE.
 When row numbers are enabled, column 0 returns the 1-based row number."
   (if (and dbear-result-show-row-numbers (= column 0))
@@ -686,7 +692,7 @@ When row numbers are enabled, column 0 returns the 1-based row number."
           (nth data-col row)
         (aref row data-col)))))
 
-(defun dbear-result--vtable-formatter (value column vtable)
+(defun dbear-result--vtable-formatter (value column _vtable)
   "Format VALUE at COLUMN for display in VTABLE."
   (cond
    ;; Row number column
@@ -1215,6 +1221,8 @@ current view or all original rows."
     (princ "  SPC/RET          View full cell value\n")
     (princ "  c                Copy cell\n")
     (princ "  C                Copy row (TSV)\n")
+    (princ "  I                Copy as INSERT statement(s)\n")
+    (princ "  V                Copy as CSV (with headers)\n")
     (princ "  m / M            Mark selection start/end\n")
     (princ "  w / W            Copy selection (TSV / +header)\n")
     (princ "  e                Export (CSV/TSV/JSON)\n")
@@ -1265,6 +1273,110 @@ current view or all original rows."
   (when (and dbear-result--connection-id dbear-result--sql)
     (require 'dbear-query)
     (dbear-query-execute-sql dbear-result--connection-id dbear-result--sql)))
+
+;;; Copy-As Commands (DBeaver/DataGrip style)
+
+(defun dbear-result--sql-escape-value (value)
+  "Format VALUE as a SQL literal for INSERT statements."
+  (cond
+   ((null value) "NULL")
+   ((numberp value) (number-to-string value))
+   ((stringp value)
+    (concat "'" (replace-regexp-in-string "'" "''" value) "'"))
+   (t (concat "'" (replace-regexp-in-string
+                    "'" "''"
+                    (format "%s" value)) "'"))))
+
+(defun dbear-result--plain-column-name (idx)
+  "Get the bare column name for IDX (without type annotation)."
+  (let ((col (nth idx dbear-result--columns)))
+    (if (stringp col) col (or (alist-get 'name col) (format "col%d" idx)))))
+
+(defun dbear-result--rows-as-insert (rows &optional table-name)
+  "Generate INSERT statement(s) for ROWS.
+TABLE-NAME defaults to the source table or \"table_name\"."
+  (let* ((tbl (or table-name dbear-result--source-table "table_name"))
+         (col-count (length dbear-result--columns))
+         (col-names (mapconcat
+                     (lambda (i) (dbear-result--plain-column-name i))
+                     (number-sequence 0 (1- col-count))
+                     ", ")))
+    (with-temp-buffer
+      (dolist (row rows)
+        (insert (format "INSERT INTO %s (%s) VALUES (" tbl col-names))
+        (let ((vals nil))
+          (dotimes (i col-count)
+            (push (dbear-result--sql-escape-value
+                   (dbear-result--row-value row i))
+                  vals))
+          (insert (mapconcat #'identity (nreverse vals) ", ")))
+        (insert ");\n"))
+      (buffer-string))))
+
+(defun dbear-result--rows-as-csv (rows &optional include-header separator)
+  "Generate CSV/TSV string for ROWS.
+When INCLUDE-HEADER is non-nil, prepend column headers.
+SEPARATOR defaults to \",\"."
+  (let ((sep (or separator ",")))
+    (with-temp-buffer
+      (when include-header
+        (insert (mapconcat
+                 (lambda (i)
+                   (if (string= sep ",")
+                       (dbear-result--csv-escape
+                        (dbear-result--plain-column-name i))
+                     (dbear-result--plain-column-name i)))
+                 (number-sequence 0 (1- (length dbear-result--columns)))
+                 sep))
+        (insert "\n"))
+      (dolist (row rows)
+        (insert (mapconcat
+                 (lambda (i)
+                   (let ((val (format "%s" (or (dbear-result--row-value row i) ""))))
+                     (if (string= sep ",")
+                         (dbear-result--csv-escape val)
+                       val)))
+                 (number-sequence 0 (1- (length dbear-result--columns)))
+                 sep))
+        (insert "\n"))
+      (buffer-string))))
+
+(defun dbear-result--target-rows-for-copy ()
+  "Return rows for copy-as commands.
+Uses selection if set, otherwise uses current row."
+  (if-let ((bounds (dbear-result--selection-bounds)))
+      (cl-subseq dbear-result--rows
+                 (car bounds)
+                 (1+ (nth 2 bounds)))
+    (when-let* ((vtable dbear-result--vtable)
+                (row (vtable-current-object)))
+      (list row))))
+
+(defun dbear-result-copy-as-insert ()
+  "Copy selected rows (or current row) as INSERT statements.
+Copies to the kill ring.  Uses source table name when available."
+  (interactive)
+  (if-let ((rows (dbear-result--target-rows-for-copy)))
+      (let ((text (dbear-result--rows-as-insert rows)))
+        (kill-new text)
+        (message "Copied %d INSERT statement%s (%d bytes)"
+                 (length rows)
+                 (if (= (length rows) 1) "" "s")
+                 (length text)))
+    (message "No row selected")))
+
+(defun dbear-result-copy-as-csv ()
+  "Copy selected rows (or current row) as CSV with headers.
+Copies to the kill ring."
+  (interactive)
+  (if-let ((rows (dbear-result--target-rows-for-copy)))
+      (let ((text (dbear-result--rows-as-csv rows t ",")))
+        (kill-new text)
+        (message "Copied %d row%s as CSV (%d bytes)"
+                 (length rows)
+                 (if (= (length rows) 1) "" "s")
+                 (length text)))
+    (message "No row selected")))
 
 (provide 'dbear-result)
 ;;; dbear-result.el ends here

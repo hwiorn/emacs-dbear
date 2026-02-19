@@ -83,7 +83,7 @@ If nil, uses the default logo in the assets directory."
 
 (defconst dbear-home--logo-colors
   '("#FF6B6B" "#FF8E53" "#FFC93C" "#6BCB77" "#4D96FF" "#9B59B6")
-  "Gradient colors for the ASCII logo (red -> orange -> yellow -> green -> blue -> purple).")
+  "Gradient colors for the ASCII logo.")
 
 (defconst dbear-home--logo-colors-dark
   '("#E74C3C" "#E67E22" "#F1C40F" "#2ECC71" "#3498DB" "#9B59B6")
@@ -177,7 +177,23 @@ If nil, uses the default logo in the assets directory."
   :group 'dbear-home
   (setq-local revert-buffer-function #'dbear-home--revert)
   (setq-local buffer-read-only t)
+  (setq-local mode-line-format
+              '(:eval (dbear-home--mode-line)))
   (setq truncate-lines t))
+
+(defun dbear-home--mode-line ()
+  "Generate mode-line for home screen."
+  (require 'dbear-connect)
+  (let* ((active (condition-case nil
+                     (length (dbear-connect-list-active))
+                   (error 0)))
+         (core-status (condition-case nil
+                          (if (dbear-core-running-p)
+                              (propertize "● Core" 'face 'dbear-connected)
+                            (propertize "○ Core" 'face 'dbear-disconnected))
+                        (error (propertize "○ Core" 'face 'dbear-disconnected)))))
+    (format " DBear  %s  %d connection%s"
+            core-status active (if (= active 1) "" "s"))))
 
 (defun dbear-home-section-forward ()
   "Move to next section when available."
@@ -594,13 +610,13 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
   "Show connection management transient."
   (interactive)
   (require 'dbear-connect)
-  (dbear-connect))
+  (call-interactively #'dbear-connect))
 
 (defun dbear-home-new-connection ()
   "Create a new database connection."
   (interactive)
   (require 'dbear-connect)
-  (dbear-connect))
+  (call-interactively #'dbear-connect))
 
 (defun dbear-home-open-connection ()
   "Open the selected connection in the browser or connect saved connection."
