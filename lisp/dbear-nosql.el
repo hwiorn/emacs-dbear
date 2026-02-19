@@ -22,6 +22,8 @@
 (require 'dbear-core)
 (require 'dbear-faces)
 
+(declare-function dbear-nosql-connect-form-open "dbear-nosql-connect-form")
+
 ;;; Customization
 
 (defgroup dbear-nosql nil
@@ -370,7 +372,7 @@ CALLBACK is called with keys, next cursor, and has-more flag."
   "Get the TTL of a key.
 CONNECTION-ID is the connection identifier.
 KEY is the key to check.
-CALLBACK is called with the TTL in seconds (-1 if no TTL, -2 if key doesn't exist)."
+CALLBACK is called with the TTL in seconds (-1 if no TTL, -2 if missing)."
   (dbear-core-request
    "nosql_kv_ttl"
    `((connectionId . ,connection-id)

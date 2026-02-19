@@ -177,8 +177,8 @@
 (defun dbear-plugin--all-plugins ()
   "Get combined list of backend plugins and local plugins."
   (let ((all (copy-sequence (or dbear-plugin--plugins '())))
-        (local-ids (mapcar (lambda (p) (alist-get 'plugin_id p))
-                           dbear-plugin--local-plugins)))
+        (_local-ids (mapcar (lambda (p) (alist-get 'plugin_id p))
+                            dbear-plugin--local-plugins)))
     (dolist (local dbear-plugin--local-plugins)
       (let ((id (alist-get 'plugin_id local)))
         (unless (cl-find-if (lambda (p) (equal (alist-get 'plugin_id p) id)) all)

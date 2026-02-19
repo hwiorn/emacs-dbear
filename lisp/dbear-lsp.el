@@ -68,19 +68,19 @@ Calls CALLBACK with list of tables with columns when done."
    conn-id
    "tables"
    :callback
-   (lambda (response)
-     (let* ((data (alist-get 'data response))
-            (rows (and data (alist-get 'rows data)))
-            (tables-info '()))
+    (lambda (response)
+      (let* ((data (alist-get 'data response))
+             (rows (and data (alist-get 'rows data)))
+             (_tables-info '()))
        ;; For each table, fetch columns
        (if (null rows)
            (funcall callback '())
          (let ((pending-count (length rows))
                (all-tables '()))
-           (dolist (row rows)
-             (let* ((table-name (nth 2 row))  ; TABLE_NAME is 3rd column
-                    (schema-name (nth 1 row)) ; TABLE_SCHEM is 2nd column
-                    (table-type (nth 3 row))) ; TABLE_TYPE is 4th column
+            (dolist (row rows)
+              (let* ((table-name (nth 2 row))  ; TABLE_NAME is 3rd column
+                     (schema-name (nth 1 row)) ; TABLE_SCHEM is 2nd column
+                     (_table-type (nth 3 row))) ; TABLE_TYPE is 4th column
                (dbear-core-metadata
                 conn-id
                 "columns"

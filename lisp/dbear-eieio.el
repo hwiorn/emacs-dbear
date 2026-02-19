@@ -125,11 +125,7 @@
               :initform nil
               :accessor dbear-connection-databases
               :documentation "List of dbear-database objects."))
-  "Represents a database connection/data source.")
-
-(defun dbear-connection-p (obj)
-  "Return non-nil if OBJ is a dbear-connection instance."
-  (object-of-class-p obj 'dbear-connection))
+   "Represents a database connection/data source.")
 
 (eval-and-compile
   (cl-deftype dbear-connection ()

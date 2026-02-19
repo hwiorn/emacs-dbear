@@ -57,8 +57,7 @@ If nil, searches in the project's references/dbeaver/plugins directory."
 ;;; Msgpack encoding/decoding
 
 (defun dbear-core--alistp (obj)
-  "Return t if OBJ is an alist (list of cons cells).
-An alist is a list where each element is a cons cell with a symbol or string key."
+  "Return t if OBJ is an alist (list of cons cells with symbol/string keys)."
   (and (listp obj)
        (consp obj)
        (cl-every (lambda (x)
@@ -479,7 +478,7 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
     (run-hooks 'dbear-core--stopped-hook)
     (message "DBear core process %s" (string-trim event))))
 
-(defun dbear-core--process-filter (process output)
+(defun dbear-core--process-filter (_process output)
   "Handle OUTPUT from PROCESS."
   (setq dbear-core--response-buffer
         (concat dbear-core--response-buffer output))
@@ -522,7 +521,7 @@ the response ID is not available when decoding fails."
 (defun dbear-core--handle-response (response)
   "Handle a decoded RESPONSE from the backend.
 RESPONSE can be either:
-- An alist with 'type key (JSON-style)
+- An alist with \\='type key (JSON-style)
 - A list/vector where first element is the type (msgpack internally-tagged enum)"
   (setq response (dbear-core--normalize-response response))
   (let* ((type (cond

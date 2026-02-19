@@ -96,7 +96,7 @@
 
 (cl-defstruct (dbear-plan-node (:constructor dbear-plan-node-create))
   "A node in the query execution plan tree."
-  (type nil :documentation "Node type (e.g., 'Seq Scan', 'Hash Join')")
+  (type nil :documentation "Node type (e.g., \\=`Seq Scan\\=', \\=`Hash Join\\=')")
   (relation nil :documentation "Table/relation name if applicable")
   (alias nil :documentation "Table alias if applicable")
   (index nil :documentation "Index name if applicable")
@@ -209,7 +209,7 @@ DRIVER is the database driver type."
     (_
      (dbear-explain--parse-generic columns rows))))
 
-(defun dbear-explain--parse-postgresql (columns rows)
+(defun dbear-explain--parse-postgresql (_columns rows)
   "Parse PostgreSQL EXPLAIN output."
   ;; PostgreSQL EXPLAIN returns a single column "QUERY PLAN" with text output
   ;; Each row is a line of the plan
@@ -222,7 +222,7 @@ DRIVER is the database driver type."
   "Parse PostgreSQL text-format EXPLAIN output from LINES."
   (let ((root nil)
         (stack nil)  ; Stack of (indent . node) pairs
-        (current-indent -1))
+        (_current-indent -1))
     (dolist (line lines)
       (when (and line (not (string-empty-p (string-trim line))))
         (let* ((indent (dbear-explain--count-leading-spaces line))
@@ -362,16 +362,16 @@ DRIVER is the database driver type."
         (puthash id node nodes-by-id)
         (setf (dbear-plan-node-extra node)
               (list (cons 'id id) (cons 'parent-id parent-id)))))
-    ;; Second pass: build tree
-    (maphash (lambda (id node)
-               (let* ((parent-id (alist-get 'parent-id (dbear-plan-node-extra node)))
-                      (parent (when (and parent-id (not (equal parent-id 0)))
-                                (gethash parent-id nodes-by-id))))
-                 (if parent
-                     (setf (dbear-plan-node-children parent)
-                           (append (dbear-plan-node-children parent) (list node)))
-                   (setq root node))))
-             nodes-by-id)
+     ;; Second pass: build tree
+     (maphash (lambda (_id node)
+                (let* ((parent-id (alist-get 'parent-id (dbear-plan-node-extra node)))
+                       (parent (when (and parent-id (not (equal parent-id 0)))
+                                 (gethash parent-id nodes-by-id))))
+                  (if parent
+                      (setf (dbear-plan-node-children parent)
+                            (append (dbear-plan-node-children parent) (list node)))
+                    (setq root node))))
+              nodes-by-id)
     root))
 
 (defun dbear-explain--parse-sqlite-detail (detail)
@@ -398,7 +398,7 @@ DRIVER is the database driver type."
     (dbear-plan-node-create
      :type detail))))
 
-(defun dbear-explain--parse-generic (columns rows)
+(defun dbear-explain--parse-generic (_columns rows)
   "Parse generic EXPLAIN output as a simple list."
   (let ((nodes nil))
     (dolist (row rows)
@@ -558,9 +558,9 @@ DRIVER is the database driver type."
   (interactive)
   (when (and dbear-explain--connection-id dbear-explain--sql)
     (require 'dbear-query)
-    (let ((explain-sql (if (string-match-p "^\\s-*EXPLAIN" dbear-explain--sql)
-                           dbear-explain--sql
-                         (format "EXPLAIN %s" dbear-explain--sql))))
+    (let ((_explain-sql (if (string-match-p "^\\s-*EXPLAIN" dbear-explain--sql)
+                            dbear-explain--sql
+                          (format "EXPLAIN %s" dbear-explain--sql))))
       (message "Re-running EXPLAIN...")
       ;; This would need to call back into the query system
       ;; For now, just show a message

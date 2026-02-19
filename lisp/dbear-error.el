@@ -202,7 +202,7 @@
         "Try the operation again"
         "Contact support if the issue persists")))
 
-(defun dbear-error-format-message (error-message &optional context)
+(defun dbear-error-format-message (error-message &optional _context)
   "Format ERROR-MESSAGE for display with optional CONTEXT."
   (let* ((category (dbear-error-categorize error-message))
          (category-name (alist-get category dbear-error-categories))

@@ -217,7 +217,7 @@ CONN-ID, DATABASE, and COLLECTION are for loading more."
 
 (defun dbear-nosql-result--insert-formatted-json (json-str)
   "Insert formatted JSON-STR with syntax highlighting."
-  (condition-case err
+  (condition-case _err
       (let ((parsed (json-read-from-string json-str)))
         (dbear-nosql-result--insert-json-value parsed 0))
     (error

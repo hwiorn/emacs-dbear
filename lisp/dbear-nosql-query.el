@@ -22,6 +22,11 @@
 (require 'dbear-nosql)
 (require 'dbear-nosql-completion)
 
+(declare-function dbear-nosql-result-show "dbear-nosql-result")
+(declare-function dbear-nosql-result-show-value "dbear-nosql-result")
+(declare-function dbear-nosql-result-show-keys "dbear-nosql-result")
+(declare-function dbear-nosql-result-show-graph "dbear-nosql-result")
+
 ;;; Customization
 
 (defgroup dbear-nosql-query nil
@@ -306,7 +311,7 @@ Optional DATABASE and COLLECTION for document stores."
 (defun dbear-nosql-query-format ()
   "Format the JSON query in the buffer."
   (interactive)
-  (when (eq dbear-nosql-query--category "DOCUMENT")
+  (when (equal dbear-nosql-query--category "DOCUMENT")
     (let ((query (dbear-nosql-query--get-query)))
       (when (and query (not (string-empty-p query)))
         (condition-case err

@@ -6,6 +6,12 @@
 (require 'json)
 (require 'dbear-core)
 
+;; Forward declarations for buffer-local variables from dbear-nosql-query
+(defvar dbear-nosql-query--database)
+(defvar dbear-nosql-query--collection)
+(defvar dbear-nosql-query--connection-id)
+(defvar dbear-nosql-query--category)
+
 (defvar-local dbear-nosql-completion--schema-cache nil
   "Cached schema for the current collection.")
 
@@ -90,7 +96,7 @@ Returns one of: operator, field, type, value, or nil."
     (let* ((bounds (dbear-nosql-completion--prefix-bounds))
            (start (car bounds))
            (end (cdr bounds))
-           (prefix (buffer-substring-no-properties start end))
+           (_prefix (buffer-substring-no-properties start end))
            (context (dbear-nosql-completion--get-context)))
       (when context
         (list start end
@@ -101,7 +107,7 @@ Returns one of: operator, field, type, value, or nil."
                 (_ '()))
               :exclusive 'no
               :annotation-function
-              (lambda (candidate)
+              (lambda (_candidate)
                 (pcase context
                   ('operator " [MQL op]")
                   ('type " [BSON type]")

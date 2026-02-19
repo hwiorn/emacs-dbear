@@ -41,6 +41,15 @@
 (require 'hierarchy)
 (require 'dbear-eieio) ; Our EIEIO classes
 
+;; Declare external functions
+(declare-function dbear-query-open "dbear-query")
+(declare-function dbear-browser--insert-entity-info "dbear-browser")
+(declare-function dbear-result-display "dbear-result")
+(declare-function dbear-core-query "dbear-core")
+(declare-function magit-section-expanded-p "magit-section")
+
+
+
 ;; ---------------------------------------------------------------------
 ;; 0. Icons for tree nodes
 ;; ---------------------------------------------------------------------
@@ -269,13 +278,13 @@ across `dbear-object-children' calls (preserving loaded items)."
             (cons (cons key existing) (dbear-entity-metadata parent))))
     existing))
 
-(cl-defgeneric dbear-object-children (object)
+(cl-defgeneric dbear-object-children (_object)
   "Return a list of child objects for a given DBear object."
   nil)
 
 (cl-defmethod dbear-object-children ((conn dbear-connection))
   "Return databases for CONNECTION."
-  (eieio-oref conn databases))
+  (oref conn databases))
 
 (cl-defmethod dbear-object-children ((database dbear-database))
   "Return schemas and database-level categories for DATABASE.
@@ -283,8 +292,8 @@ Categories (Extensions, Roles, Tablespaces, Sessions, Locks) are
 lazy-loaded virtual containers that fetch metadata on expand."
   (let ((children nil))
     ;; Schemas first
-    (when (eieio-oref database schemas)
-      (setq children (append children (eieio-oref database schemas))))
+    (when (oref database schemas)
+      (setq children (append children (oref database schemas))))
     ;; Database-level lazy-loaded categories
     (dolist (cat-type '(extensions roles tablespaces sessions locks))
       (push (dbear-tree--get-or-create-category database cat-type) children))
@@ -295,21 +304,21 @@ lazy-loaded virtual containers that fetch metadata on expand."
 Tables, Views, Procedures are populated from schema slots.
 Sequences and Triggers are lazy-loaded categories."
   (let ((categories nil))
-    (when (eieio-oref schema tables)
+    (when (oref schema tables)
       (push (dbear-make-category 'tables schema
-                                 :items (eieio-oref schema tables))
+                                 :items (oref schema tables))
             categories))
-    (when (eieio-oref schema views)
+    (when (oref schema views)
       (push (dbear-make-category 'views schema
-                                 :items (eieio-oref schema views))
+                                 :items (oref schema views))
             categories))
-    (when (eieio-oref schema procedures)
+    (when (oref schema procedures)
       (push (dbear-make-category 'procedures schema
-                                 :items (eieio-oref schema procedures))
+                                 :items (oref schema procedures))
             categories))
-    (when (eieio-oref schema sequences)
+    (when (oref schema sequences)
       (push (dbear-make-category 'sequences schema
-                                 :items (eieio-oref schema sequences))
+                                 :items (oref schema sequences))
             categories))
     ;; Triggers as a schema-level lazy-loaded category
     (push (dbear-tree--get-or-create-category schema 'triggers) categories)
@@ -317,32 +326,32 @@ Sequences and Triggers are lazy-loaded categories."
 
 (cl-defmethod dbear-object-children ((category dbear-category))
   "Return items in CATEGORY."
-  (eieio-oref category items))
+  (oref category items))
 
 (cl-defmethod dbear-object-children ((table dbear-table))
   "Return categories for TABLE (columns, indexes, constraints, triggers)."
   (let ((categories nil))
-    (when (eieio-oref table columns)
+    (when (oref table columns)
       (push (dbear-make-category 'columns table
-                                 :items (eieio-oref table columns))
+                                 :items (oref table columns))
             categories))
-    (when (eieio-oref table indexes)
+    (when (oref table indexes)
       (push (dbear-make-category 'indexes table
-                                 :items (eieio-oref table indexes))
+                                 :items (oref table indexes))
             categories))
-    (when (eieio-oref table constraints)
+    (when (oref table constraints)
       (push (dbear-make-category 'constraints table
-                                 :items (eieio-oref table constraints))
+                                 :items (oref table constraints))
             categories))
-    (when (eieio-oref table triggers)
+    (when (oref table triggers)
       (push (dbear-make-category 'triggers table
-                                 :items (eieio-oref table triggers))
+                                 :items (oref table triggers))
             categories))
     (nreverse categories)))
 
 (cl-defmethod dbear-object-children ((view dbear-view))
   "Return columns for VIEW."
-  (eieio-oref view columns))
+  (oref view columns))
 
 (cl-defmethod dbear-object-children ((_procedure dbear-procedure))
   nil)
@@ -381,7 +390,7 @@ Sequences and Triggers are lazy-loaded categories."
 ;; 3. Function to insert a DBear object as a magit-section
 ;; ---------------------------------------------------------------------
 
-(cl-defgeneric dbear-insert-object-section (object &optional hide)
+(cl-defgeneric dbear-insert-object-section (_object &optional _hide)
   "Insert a DBear object as a magit-section into the current buffer.
 If HIDE is non-nil, the section body will be hidden by default."
   nil)
@@ -392,9 +401,9 @@ If HIDE is non-nil, the section body will be hidden by default."
     (magit-insert-heading
       (format "%s %s %s\n"
               (dbear-tree-icon 'connection)
-              (eieio-oref conn name)
-              (propertize (format "[%s]" (eieio-oref conn state))
-                          'face (if (eq (eieio-oref conn state) 'connected)
+              (oref conn name)
+              (propertize (format "[%s]" (oref conn state))
+                          'face (if (eq (oref conn state) 'connected)
                                     'success
                                   'warning))))
     (when (or (not hide) (magit-section-expanded-p (magit-current-section)))
@@ -407,7 +416,7 @@ If HIDE is non-nil, the section body will be hidden by default."
     (magit-insert-heading
       (format "%s %s\n"
               (dbear-tree-icon 'database)
-              (eieio-oref database name)))
+              (oref database name)))
     (when (or (not hide) (magit-section-expanded-p (magit-current-section)))
       (dolist (child (dbear-object-children database))
         (dbear-insert-object-section child hide)))))
@@ -418,21 +427,21 @@ If HIDE is non-nil, the section body will be hidden by default."
     (magit-insert-heading
       (format "%s %s\n"
               (dbear-tree-icon 'schema)
-              (eieio-oref schema name)))
+              (oref schema name)))
     (when (or (not hide) (magit-section-expanded-p (magit-current-section)))
       (dolist (child (dbear-object-children schema))
         (dbear-insert-object-section child hide)))))
 
 ;; Category (folder)
 (cl-defmethod dbear-insert-object-section ((category dbear-category) &optional hide)
-  (let* ((cat-type (eieio-oref category category-type))
-         (items (eieio-oref category items))
+  (let* ((_category-type (oref category category-type))
+         (items (oref category items))
          (count (length items)))
     (magit-insert-section (dbear-category-section category)
       (magit-insert-heading
         (format "%s %s (%d)\n"
                 (dbear-tree-icon 'category)
-                (eieio-oref category name)
+                (oref category name)
                 count))
       (when (or (not hide) (magit-section-expanded-p (magit-current-section)))
         (dolist (item items)
@@ -444,8 +453,8 @@ If HIDE is non-nil, the section body will be hidden by default."
     (magit-insert-heading
       (format "%s %s%s\n"
               (dbear-tree-icon 'table)
-              (eieio-oref table name)
-              (if-let ((comment (eieio-oref table comment)))
+              (oref table name)
+              (if-let ((comment (oref table comment)))
                   (propertize (format " - %s" comment) 'face 'font-lock-comment-face)
                 "")))
     (when (or (not hide) (magit-section-expanded-p (magit-current-section)))
@@ -454,70 +463,70 @@ If HIDE is non-nil, the section body will be hidden by default."
 
 ;; View
 (cl-defmethod dbear-insert-object-section ((view dbear-view) &optional hide)
-  (let ((icon (if (eieio-oref view materialized-p)
+  (let ((icon (if (oref view materialized-p)
                   (dbear-tree-icon 'materialized)
                 (dbear-tree-icon 'view))))
     (magit-insert-section (dbear-view-section view)
       (magit-insert-heading
-        (format "%s %s\n" icon (eieio-oref view name)))
+        (format "%s %s\n" icon (oref view name)))
       (when (or (not hide) (magit-section-expanded-p (magit-current-section)))
         (dolist (child (dbear-object-children view))
           (dbear-insert-object-section child hide))))))
 
 ;; Column
 (cl-defmethod dbear-insert-object-section ((column dbear-column) &optional _hide)
-  (let* ((pk-p (eieio-oref column primary-key-p))
+  (let* ((pk-p (oref column primary-key-p))
          (icon (cond
                 (pk-p (dbear-tree-icon 'column-pk))
                 (t (dbear-tree-icon 'column))))
          (type-str (dbear-column-type-display column))
-         (nullable (if (eieio-oref column nullable-p) "" " NOT NULL")))
+         (nullable (if (oref column nullable-p) "" " NOT NULL")))
     (magit-insert-section (dbear-column-section column)
       (magit-insert-heading
         (format "%s %s %s%s\n"
                 icon
-                (propertize (eieio-oref column name)
+                (propertize (oref column name)
                             'face (if pk-p 'font-lock-keyword-face 'default))
                 (propertize type-str 'face 'font-lock-type-face)
                 (propertize nullable 'face 'font-lock-warning-face))))))
 
 ;; Index
 (cl-defmethod dbear-insert-object-section ((index dbear-index) &optional _hide)
-  (let ((unique-str (if (eieio-oref index unique-p) "UNIQUE " ""))
-        (cols (string-join (eieio-oref index columns) ", ")))
+  (let ((unique-str (if (oref index unique-p) "UNIQUE " ""))
+        (cols (string-join (oref index columns) ", ")))
     (magit-insert-section (dbear-index-section index)
       (magit-insert-heading
         (format "%s %s%s (%s)\n"
                 (dbear-tree-icon 'index)
                 unique-str
-                (eieio-oref index name)
+                (oref index name)
                 cols)))))
 
 ;; Constraint
 (cl-defmethod dbear-insert-object-section ((constraint dbear-constraint) &optional _hide)
-  (let* ((ctype (eieio-oref constraint constraint-type))
-         (cols (string-join (eieio-oref constraint columns) ", "))
-         (ref-table (eieio-oref constraint ref-table))
+  (let* ((ctype (oref constraint constraint-type))
+         (cols (string-join (oref constraint columns) ", "))
+         (ref-table (oref constraint ref-table))
          (ref-str (if ref-table (format " -> %s" ref-table) "")))
     (magit-insert-section (dbear-constraint-section constraint)
       (magit-insert-heading
         (format "%s %s [%s] (%s)%s\n"
                 (dbear-tree-icon 'constraint)
-                (eieio-oref constraint name)
+                (oref constraint name)
                 ctype
                 cols
                 ref-str)))))
 
 ;; Trigger
 (cl-defmethod dbear-insert-object-section ((trigger dbear-trigger) &optional _hide)
-  (let ((timing (eieio-oref trigger timing))
-        (event (eieio-oref trigger event))
-        (tbl-name (eieio-oref trigger table-name)))
+  (let ((timing (oref trigger timing))
+        (event (oref trigger event))
+        (tbl-name (oref trigger table-name)))
     (magit-insert-section (dbear-trigger-section trigger)
       (magit-insert-heading
         (format "%s %s (%s %s)%s\n"
                 (dbear-tree-icon 'trigger)
-                (eieio-oref trigger name)
+                (oref trigger name)
                 timing
                 event
                 (if tbl-name
@@ -527,40 +536,40 @@ If HIDE is non-nil, the section body will be hidden by default."
 
 ;; Procedure
 (cl-defmethod dbear-insert-object-section ((procedure dbear-procedure) &optional _hide)
-  (let* ((ptype (eieio-oref procedure procedure-type))
+  (let* ((ptype (oref procedure procedure-type))
          (icon (if (string= ptype "FUNCTION")
                    (dbear-tree-icon 'function)
                  (dbear-tree-icon 'procedure)))
-         (return-type (eieio-oref procedure return-type)))
+         (return-type (oref procedure return-type)))
     (magit-insert-section (dbear-procedure-section procedure)
       (magit-insert-heading
         (format "%s %s%s\n"
                 icon
-                (eieio-oref procedure name)
+                (oref procedure name)
                 (if return-type
                     (propertize (format " -> %s" return-type) 'face 'font-lock-type-face)
                   ""))))))
 
 ;; Sequence
 (cl-defmethod dbear-insert-object-section ((sequence dbear-sequence) &optional _hide)
-  (let ((current (eieio-oref sequence current-value)))
+  (let ((current (oref sequence current-value)))
     (magit-insert-section (dbear-sequence-section sequence)
       (magit-insert-heading
         (format "%s %s%s\n"
                 (dbear-tree-icon 'sequence)
-                (eieio-oref sequence name)
+                (oref sequence name)
                 (if current
                     (propertize (format " = %d" current) 'face 'font-lock-constant-face)
                   ""))))))
 
 ;; Extension
 (cl-defmethod dbear-insert-object-section ((extension dbear-extension) &optional _hide)
-  (let ((version (eieio-oref extension version)))
+  (let ((version (oref extension version)))
     (magit-insert-section (dbear-extension-section extension)
       (magit-insert-heading
         (format "%s %s%s\n"
                 (dbear-tree-icon 'extension)
-                (eieio-oref extension name)
+                (oref extension name)
                 (if version
                     (propertize (format " v%s" version) 'face 'font-lock-constant-face)
                   ""))))))
@@ -568,14 +577,14 @@ If HIDE is non-nil, the section body will be hidden by default."
 ;; Role
 (cl-defmethod dbear-insert-object-section ((role dbear-role) &optional _hide)
   (let ((flags nil))
-    (when (eieio-oref role superuser-p) (push "SUPERUSER" flags))
-    (when (eieio-oref role can-login-p) (push "LOGIN" flags))
-    (when (eieio-oref role create-db-p) (push "CREATEDB" flags))
+    (when (oref role superuser-p) (push "SUPERUSER" flags))
+    (when (oref role can-login-p) (push "LOGIN" flags))
+    (when (oref role create-db-p) (push "CREATEDB" flags))
     (magit-insert-section (dbear-role-section role)
       (magit-insert-heading
         (format "%s %s%s\n"
                 (dbear-tree-icon 'role)
-                (eieio-oref role name)
+                (oref role name)
                 (if flags
                     (propertize (format " [%s]" (string-join flags ", "))
                                 'face 'font-lock-keyword-face)
@@ -583,21 +592,21 @@ If HIDE is non-nil, the section body will be hidden by default."
 
 ;; Tablespace
 (cl-defmethod dbear-insert-object-section ((tablespace dbear-tablespace) &optional _hide)
-  (let ((location (eieio-oref tablespace location)))
+  (let ((location (oref tablespace location)))
     (magit-insert-section (dbear-tablespace-section tablespace)
       (magit-insert-heading
         (format "%s %s%s\n"
                 (dbear-tree-icon 'tablespace)
-                (eieio-oref tablespace name)
+                (oref tablespace name)
                 (if location
                     (propertize (format " @ %s" location) 'face 'font-lock-string-face)
                   ""))))))
 
 ;; Session
 (cl-defmethod dbear-insert-object-section ((session dbear-session) &optional _hide)
-  (let ((user (eieio-oref session user))
-        (state (eieio-oref session state))
-        (pid (eieio-oref session pid)))
+  (let ((user (oref session user))
+        (state (oref session state))
+        (pid (oref session pid)))
     (magit-insert-section (dbear-session-section session)
       (magit-insert-heading
         (format "%s PID %d - %s [%s]\n"
@@ -608,9 +617,9 @@ If HIDE is non-nil, the section body will be hidden by default."
 
 ;; Lock
 (cl-defmethod dbear-insert-object-section ((lock dbear-lock) &optional _hide)
-  (let ((mode (eieio-oref lock mode))
-        (relation (eieio-oref lock relation))
-        (granted (eieio-oref lock granted-p)))
+  (let ((mode (oref lock mode))
+        (relation (oref lock relation))
+        (granted (oref lock granted-p)))
     (magit-insert-section (dbear-lock-section lock)
       (magit-insert-heading
         (format "%s %s on %s %s\n"
@@ -719,20 +728,20 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
          (seq1 (dbear-make-sequence "users_id_seq" schema1
                                     :current-value 42
                                     :increment 1))
-         ;; Extensions (PostgreSQL)
-         (ext1 (dbear-make-extension "uuid-ossp" db1 :version "1.1"))
-         (ext2 (dbear-make-extension "pg_trgm" db1 :version "1.6")))
+          ;; Extensions (PostgreSQL)
+          (_ext1 (dbear-make-extension "uuid-ossp" db1 :version "1.1"))
+          (_ext2 (dbear-make-extension "pg_trgm" db1 :version "1.6")))
 
     ;; Link children to parents
-    (setf (eieio-oref table1 columns) (list col1 col2 col3 col4))
-    (setf (eieio-oref table1 indexes) (list idx1 idx2))
-    (setf (eieio-oref table1 constraints) (list pk1))
-    (setf (eieio-oref schema1 tables) (list table1 table2))
-    (setf (eieio-oref schema1 views) (list view1 mv1))
-    (setf (eieio-oref schema1 sequences) (list seq1))
-    (setf (eieio-oref schema2 procedures) (list proc1))
-    (setf (eieio-oref db1 schemas) (list schema1 schema2))
-    (setf (eieio-oref conn databases) (list db1))
+    (setf (oref table1 columns) (list col1 col2 col3 col4))
+    (setf (oref table1 indexes) (list idx1 idx2))
+    (setf (oref table1 constraints) (list pk1))
+    (setf (oref schema1 tables) (list table1 table2))
+    (setf (oref schema1 views) (list view1 mv1))
+    (setf (oref schema1 sequences) (list seq1))
+    (setf (oref schema2 procedures) (list proc1))
+    (setf (oref db1 schemas) (list schema1 schema2))
+    (setf (oref conn databases) (list db1))
 
     conn))
 

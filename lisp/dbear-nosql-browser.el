@@ -27,6 +27,11 @@
 (require 'dbear-faces)
 (require 'dbear-nosql)
 
+(declare-function dbear-nosql-query-open "dbear-nosql-query")
+(declare-function dbear-nosql-result-show-value "dbear-nosql-result")
+(declare-function dbear-nosql-result-show "dbear-nosql-result")
+(declare-function dbear-nosql-browser--view-document "dbear-nosql-browser")
+
 ;;; Customization
 
 (defgroup dbear-nosql-browser nil
@@ -121,6 +126,15 @@
 
 (defvar-local dbear-nosql-browser--category nil
   "The NoSQL category (document, key-value, etc.) for this buffer.")
+
+;;; Helper Macros
+
+(defmacro dbear-nosql-browser--with-buffer (&rest body)
+  "Execute BODY in the NoSQL browser buffer if it exists."
+  `(let ((buf (current-buffer)))
+     (when (buffer-live-p buf)
+       (with-current-buffer buf
+         ,@body))))
 
 ;;; Mode Definition
 
@@ -316,7 +330,7 @@
     (insert "\n")))
 
 (defun dbear-nosql-browser--insert-load-more-button (cursor pattern)
-  "Insert a 'Load More' button with CURSOR and PATTERN."
+  "Insert a Load More button with CURSOR and PATTERN."
   (insert "\n")
   (insert-text-button "    [Load More...]"
                       'action (lambda (_)
@@ -489,9 +503,9 @@
         pattern
         dbear-nosql-browser-key-scan-count
         "0"
-        (lambda (keys cursor has-more)
-          (message "Found %d keys%s" (length keys)
-                   (if has-more " (more available)" ""))))))
+         (lambda (keys _cursor has-more)
+           (message "Found %d keys%s" (length keys)
+                    (if has-more " (more available)" ""))))))
     (_ (message "Search not implemented for this database type"))))
 
 (defun dbear-nosql-browser-load-more ()
@@ -503,42 +517,9 @@
 
 ;;; Helper Functions
 
-(defmacro dbear-nosql-browser--with-buffer (&rest body)
-  "Execute BODY in the NoSQL browser buffer if it exists."
-  `(let ((buf (current-buffer)))
-     (when (buffer-live-p buf)
-       (with-current-buffer buf
-         ,@body))))
-
 (defun dbear-nosql-browser--revert (_ignore-auto _noconfirm)
   "Revert the NoSQL browser buffer."
   (dbear-nosql-browser--render))
-
-;;; Section Type Predicates
-
-(defun dbear-nosql-connection-section-p (section)
-  "Return t if SECTION is a connection section."
-  (cl-typep section 'dbear-nosql-connection-section))
-
-(defun dbear-nosql-database-section-p (section)
-  "Return t if SECTION is a database section."
-  (cl-typep section 'dbear-nosql-database-section))
-
-(defun dbear-nosql-collection-section-p (section)
-  "Return t if SECTION is a collection section."
-  (cl-typep section 'dbear-nosql-collection-section))
-
-(defun dbear-nosql-document-section-p (section)
-  "Return t if SECTION is a document section."
-  (cl-typep section 'dbear-nosql-document-section))
-
-(defun dbear-nosql-key-section-p (section)
-  "Return t if SECTION is a key section."
-  (cl-typep section 'dbear-nosql-key-section))
-
-(defun dbear-nosql-keys-section-p (section)
-  "Return t if SECTION is a keys section."
-  (cl-typep section 'dbear-nosql-keys-section))
 
 (provide 'dbear-nosql-browser)
 

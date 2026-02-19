@@ -21,6 +21,14 @@
 (require 'dbear-connect)
 (require 'dbear-eieio)
 
+(declare-function dbear-home "dbear-home")
+(declare-function dbear-query-open "dbear-query")
+(declare-function dbear-tree--show-ddl-buffer "dbear-tree")
+(declare-function dbear-tree--ddl-query "dbear-tree")
+(declare-function dbear-tabledef-open "dbear-tabledef")
+(declare-function dbear-result-display "dbear-result")
+(declare-function dbear-tree--get-or-create-category "dbear-tree")
+
 ;;; Customization
 
 (defgroup dbear-browser nil

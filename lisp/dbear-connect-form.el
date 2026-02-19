@@ -252,14 +252,14 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
 (defun dbear-connect-form--open-network ()
   "Open network path configuration from the widget form."
   (interactive)
-  (dbear-connect-form--sync-params)
-  (dbear-connect-network-path))
+   (dbear-connect-form--sync-params)
+   (call-interactively #'dbear-connect-network-path))
 
 (defun dbear-connect-form--open-pool ()
   "Open pool configuration from the widget form."
   (interactive)
-  (dbear-connect-form--sync-params)
-  (dbear-connect-pool))
+   (dbear-connect-form--sync-params)
+   (call-interactively #'dbear-connect-pool))
 
 (defun dbear-connect-form--on-submit (values)
   "Handle form submission with VALUES."

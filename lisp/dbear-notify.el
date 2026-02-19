@@ -19,6 +19,9 @@
 
 (require 'cl-lib)
 
+(declare-function dbus-call-method "dbus")
+(declare-function dbus-ping "dbus")
+
 ;;; Customization
 
 (defgroup dbear-notify nil

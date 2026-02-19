@@ -141,13 +141,13 @@ If multiple connections are active, prompts for selection."
     (cond
      ((null connections)
       (if (yes-or-no-p "No active connections. Open connection wizard? ")
-          (dbear-connect)
-        (user-error "No active connections")))
-     ((= (length connections) 1)
-      (dbear-browser-open (car connections)))
-     (t
-      (let ((conn-id (completing-read "Connection: " connections nil t)))
-        (dbear-browser-open conn-id))))))
+           (call-interactively #'dbear-connect)
+         (user-error "No active connections")))
+      ((= (length connections) 1)
+       (dbear-browser-open (car connections)))
+      (t
+       (let ((conn-id (completing-read "Connection: " connections nil t)))
+         (dbear-browser-open conn-id))))))
 
 ;;;###autoload
 (defun dbear-query ()
@@ -160,8 +160,8 @@ If multiple connections are active, prompts for selection."
     (cond
      ((null connections)
       (if (yes-or-no-p "No active connections. Open connection wizard? ")
-          (dbear-connect)
-        (user-error "No active connections")))
+           (call-interactively #'dbear-connect)
+         (user-error "No active connections")))
      ((= (length connections) 1)
       (dbear-query-open (car connections)))
      (t

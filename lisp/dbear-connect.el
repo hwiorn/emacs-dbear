@@ -16,6 +16,7 @@
 (declare-function dbear-session-connect "dbear-session")
 (declare-function dbear-session-disconnect "dbear-session")
 (declare-function dbear-session-request "dbear-session")
+(declare-function dbear-browser-open "dbear-browser")
 
 (defgroup dbear-connect nil
   "DBear connection settings."
@@ -35,12 +36,10 @@
   "Current proxy parameters (legacy).")
 
 (defvar dbear-connect--network-hops nil
-  "List of network hops for connection path.
-Each element is an alist with keys: type, host, port, user, password, auth-type, private-key-path, passphrase.")
+  "List of network hops for connection path.")
 
 (defvar dbear-connect--pool-params nil
-  "Current connection pool parameters.
-Keys: enabled, min-idle, max-size, connection-timeout, idle-timeout, max-lifetime, keepalive-time.")
+  "Current connection pool parameters.")
 
 (defconst dbear-connect--hop-types
   '(("ssh" . "SSH")
@@ -48,6 +47,13 @@ Keys: enabled, min-idle, max-size, connection-timeout, idle-timeout, max-lifetim
     ("socks5" . "SOCKS5 Proxy")
     ("http" . "HTTP Proxy"))
   "Supported hop types for network path.")
+
+(defconst dbear-connect--proxy-types
+  '(("none" . "None")
+    ("socks4" . "SOCKS4 Proxy")
+    ("socks5" . "SOCKS5 Proxy")
+    ("http" . "HTTP Proxy"))
+  "Supported proxy types for network configuration.")
 
 ;;; List display mode (for SSH jump hosts, network path)
 
@@ -784,8 +790,8 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
   "Configure network proxy."
   :description #'dbear-connect--proxy-status
   :transient nil
-  (interactive)
-  (dbear-connect-proxy))
+   (interactive)
+   (call-interactively #'dbear-connect-proxy))
 
 (defclass dbear-connect--proxy-option (transient-option)
   ((always-read :initform t)))
@@ -899,8 +905,8 @@ Proxy can be used for:
   "Configure network path (SSH/Proxy chain)."
   :description #'dbear-connect--network-path-status
   :transient nil
-  (interactive)
-  (dbear-connect-network-path))
+   (interactive)
+   (call-interactively #'dbear-connect-network-path))
 
 (transient-define-prefix dbear-connect-network-path ()
   "Network path configuration (SSH and Proxy chaining)."
@@ -1034,8 +1040,8 @@ Proxy can be used for:
   "Configure connection pool."
   :description #'dbear-connect--pool-status
   :transient nil
-  (interactive)
-  (dbear-connect-pool))
+   (interactive)
+   (call-interactively #'dbear-connect-pool))
 
 (defclass dbear-connect--pool-option (transient-option)
   ((always-read :initform t)))
@@ -1070,7 +1076,7 @@ Proxy can be used for:
 
 (cl-defmethod transient-format-value ((obj dbear-connect--pool-option))
   (let* ((arg (oref obj argument))
-         (key (intern (replace-regexp-in-string "^--pool-\\|=$" "" arg)))
+         (_key (intern (replace-regexp-in-string "^--pool-\\|=$" "" arg)))
          (value (oref obj value)))
     (if value
         (propertize (format "%s" value) 'face 'transient-value)
@@ -1273,8 +1279,8 @@ Proxy can be used for:
   "Configure SSH tunnel."
   :description #'dbear-connect--ssh-status
   :transient nil
-  (interactive)
-  (dbear-connect-ssh))
+   (interactive)
+   (call-interactively #'dbear-connect-ssh))
 
 ;;; PostgreSQL
 
@@ -1295,9 +1301,9 @@ Proxy can be used for:
 (defun dbear-connect-generic-driver (driver-info)
   "Open connection dialog for DRIVER-INFO."
   (let* ((driver-id (alist-get 'id driver-info))
-         (driver-name (alist-get 'name driver-info))
+         (_driver-name (alist-get 'name driver-info))
          (default-port (alist-get 'default_port driver-info))
-         (url-template (alist-get 'url_template driver-info)))
+         (_url-template (alist-get 'url_template driver-info)))
     (setq dbear-connect--current-params
           `((driver . ,driver-id)
             (name . "")
@@ -1336,11 +1342,11 @@ Proxy can be used for:
     ("sqlite" (format "jdbc:sqlite:%s" database))
     (_ (format "%s://%s:%s/%s" driver host port database))))
 
-(defun dbear-connect--handle-driver-required (data conn-id display-name)
+(defun dbear-connect--handle-driver-required (data _conn-id _display-name)
   "Handle driver_required response DATA for CONN-ID with DISPLAY-NAME."
   (let* ((driver-id (alist-get 'driver_id data))
          (driver-name (alist-get 'driver_name data))
-         (artifacts (alist-get 'maven_artifacts data)))
+         (_artifacts (alist-get 'maven_artifacts data)))
     (if (yes-or-no-p (format "Driver '%s' not installed. Download it? " driver-name))
         (progn
           (message "Downloading driver %s (this may take a moment)..." driver-name)
@@ -1364,7 +1370,7 @@ Proxy can be used for:
                              (message "Driver download failed: %s" err))))
       (message "Connection cancelled - driver not available"))))
 
-(defun dbear-connect--handle-driver-not-installed (driver-id conn-id display-name)
+(defun dbear-connect--handle-driver-not-installed (driver-id _conn-id _display-name)
   "Handle DRIVER_NOT_INSTALLED error for DRIVER-ID.
 CONN-ID and DISPLAY-NAME are used for retry after download."
   (if (yes-or-no-p (format "Driver '%s' not installed. Download it? " driver-id))
