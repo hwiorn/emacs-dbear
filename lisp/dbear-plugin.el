@@ -379,7 +379,8 @@
              (length dbear-plugin--local-plugins))))
 
 (defun dbear-plugin--reload-after-change (plugin-path)
-  "Hot reload plugin from PLUGIN-PATH after install/update."
+  "Hot reload plugin from PLUGIN-PATH after install/update.
+Refreshes the plugin list UI after successful reload."
   (when plugin-path
     (dbear-core-reload-plugin
      :plugin-path plugin-path
@@ -389,7 +390,9 @@
                           (success (alist-get 'success data))
                           (loaded-id (alist-get 'plugin_id data)))
                      (if success
-                         (message "Plugin %s hot-reloaded" (or loaded-id ""))
+                         (progn
+                           (message "Plugin %s hot-reloaded" (or loaded-id ""))
+                           (dbear-plugin-refresh))
                        (message "Hot reload failed: %s" (alist-get 'error_message data))))))
      :error-callback (lambda (err)
                        (message "Hot reload failed: %s" err)))))
@@ -414,8 +417,7 @@
                      (if success
                          (progn
                            (message "Plugin %s installed successfully" plugin-id)
-                           (dbear-plugin--reload-after-change installed-path)
-                           (dbear-plugin-refresh))
+                           (dbear-plugin--reload-after-change installed-path))
                        (message "Failed to install %s: %s" plugin-id
                                 (alist-get 'error_message data))))
                  (message "Failed to install %s" plugin-id)))
@@ -465,8 +467,9 @@
                            (progn
                              (message "Plugin %s uninstalled (backup created)" plugin-id)
                              (dbear-core-reload-all-plugins
-                              :callback (lambda (_) (message "Plugins reloaded")))
-                             (dbear-plugin-refresh))
+                              :callback (lambda (_)
+                                          (message "Plugins reloaded")
+                                          (dbear-plugin-refresh))))
                          (message "Failed to uninstall %s: %s" plugin-id
                                   (alist-get 'error_message data))))
                    (message "Failed to uninstall %s" plugin-id)))
@@ -495,8 +498,7 @@
                            (progn
                              (message "Plugin %s reinstalled to version %s"
                                       plugin-id (alist-get 'version data))
-                             (dbear-plugin--reload-after-change installed-path)
-                             (dbear-plugin-refresh))
+                             (dbear-plugin--reload-after-change installed-path))
                          (message "Failed to reinstall %s: %s" plugin-id
                                   (alist-get 'error_message data))))
                    (message "Failed to reinstall %s" plugin-id)))
@@ -535,8 +537,9 @@
                                                  (failure (alist-get 'failure_count d)))
                                             (message "Updated %d plugin(s), %d failed" success failure)
                                             (dbear-core-reload-all-plugins
-                                             :callback (lambda (_) (message "Plugins reloaded")))
-                                            (dbear-plugin-refresh))
+                                             :callback (lambda (_)
+                                                         (message "Plugins reloaded")
+                                                         (dbear-plugin-refresh))))
                                         (message "Update failed")))
                           :error-callback (lambda (err)
                                             (message "Update failed: %s" err))))))
@@ -566,8 +569,9 @@
                              (message "Plugin %s rolled back to version %s"
                                       plugin-id (alist-get 'restored_version data))
                              (dbear-core-reload-all-plugins
-                              :callback (lambda (_) (message "Plugins reloaded")))
-                             (dbear-plugin-refresh))
+                              :callback (lambda (_)
+                                          (message "Plugins reloaded")
+                                          (dbear-plugin-refresh))))
                          (message "Failed to rollback %s: %s" plugin-id
                                   (alist-get 'error_message data))))
                    (message "Failed to rollback %s" plugin-id)))

@@ -138,6 +138,8 @@ Saved on first M-p so the user can return to their in-progress SQL.")
             #'dbear-query--dot-command-completion-at-point nil t)
   (add-hook 'completion-at-point-functions
             #'dbear-query--completion-at-point nil t)
+  ;; Clean up timers on buffer kill
+  (add-hook 'kill-buffer-hook #'dbear-query--on-buffer-kill nil t)
   ;; Enable LSP if available (fboundp works with autoloads)
   (when (fboundp 'dbear-lsp-maybe-enable)
     (dbear-lsp-maybe-enable)))
@@ -242,6 +244,11 @@ Shows elapsed time in the echo area every second."
   (when dbear-query--progress-timer
     (cancel-timer dbear-query--progress-timer)
     (setq dbear-query--progress-timer nil)))
+
+(defun dbear-query--on-buffer-kill ()
+  "Clean up timers and state when query buffer is killed."
+  (dbear-query--stop-progress)
+  (setq dbear-query--executing nil))
 
 ;;; Query Cancellation
 
@@ -756,28 +763,48 @@ Uses LSP formatting when available, falls back to basic regex formatting."
       (erase-buffer)
       (insert (dbear-query--format-sql sql))))))
 
+(defun dbear-query--in-string-or-comment-p ()
+  "Return non-nil if point is inside a string literal, identifier, or comment."
+  (let ((state (parse-partial-sexp (point-min) (point))))
+    (or (nth 3 state)    ; inside string
+        (nth 4 state)))) ; inside comment
+
 (defun dbear-query--format-sql (sql)
-  "Basic SQL formatting for SQL string."
-  ;; Very basic formatting - uppercase keywords, add newlines
+  "Basic SQL formatting for SQL string.
+Skips keywords inside string literals, quoted identifiers, and comments."
   (let ((keywords '("SELECT" "FROM" "WHERE" "AND" "OR" "ORDER BY"
                     "GROUP BY" "HAVING" "LIMIT" "OFFSET" "JOIN"
                     "LEFT JOIN" "RIGHT JOIN" "INNER JOIN" "OUTER JOIN"
                     "ON" "AS" "INSERT INTO" "VALUES" "UPDATE" "SET"
-                    "DELETE FROM" "CREATE TABLE" "ALTER TABLE" "DROP TABLE")))
+                    "DELETE FROM" "CREATE TABLE" "ALTER TABLE" "DROP TABLE"))
+        (clauses '("FROM" "WHERE" "AND" "OR" "ORDER BY" "GROUP BY"
+                   "HAVING" "LIMIT" "JOIN" "LEFT JOIN" "RIGHT JOIN"
+                   "INNER JOIN" "ON")))
     (with-temp-buffer
       (insert sql)
-      ;; Uppercase keywords
+      ;; Use sql-mode syntax table for proper string/comment parsing
+      ;; Only set syntax table, avoid full mode activation and hook side effects
+      (set-syntax-table sql-mode-syntax-table)
+      ;; Uppercase keywords (skip those inside strings/comments)
       (dolist (kw keywords)
         (goto-char (point-min))
-        (while (re-search-forward (format "\\b%s\\b" (regexp-quote kw)) nil t)
-          (replace-match (upcase kw))))
-      ;; Add newlines before major clauses
-      (dolist (clause '("FROM" "WHERE" "AND" "OR" "ORDER BY" "GROUP BY"
-                        "HAVING" "LIMIT" "JOIN" "LEFT JOIN" "RIGHT JOIN"
-                        "INNER JOIN" "ON"))
+        (while (re-search-forward
+                (format "\\b%s\\b"
+                        (replace-regexp-in-string
+                         " " "\\\\s-+" (regexp-quote kw)))
+                nil t)
+          (unless (save-excursion
+                    (goto-char (match-beginning 0))
+                    (dbear-query--in-string-or-comment-p))
+            (replace-match (upcase kw)))))
+      ;; Add newlines before major clauses (skip those inside strings/comments)
+      (dolist (clause clauses)
         (goto-char (point-min))
         (while (re-search-forward (format "\\s-+\\(%s\\)\\b" clause) nil t)
-          (replace-match (format "\n%s" (match-string 1)))))
+          (unless (save-excursion
+                    (goto-char (match-beginning 1))
+                    (dbear-query--in-string-or-comment-p))
+            (replace-match (format "\n%s" (match-string 1))))))
       (buffer-string))))
 
 ;;; Completion

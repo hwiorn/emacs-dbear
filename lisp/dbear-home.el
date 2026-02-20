@@ -15,6 +15,7 @@
 (require 'cl-lib)
 (require 'magit-section)
 (require 'dbear-faces)
+(require 'dbear-error)
 
 (declare-function dbear-connect "dbear-connect")
 (declare-function dbear-connect-list-active "dbear-connect")
@@ -27,6 +28,10 @@
 (declare-function dbear-core-get-history "dbear-core")
 (declare-function dbear-query-open "dbear-query")
 (declare-function dbear-query-execute-sql "dbear-query")
+(declare-function dbear-async-barrier-create "dbear-async")
+(declare-function dbear-async-barrier-cb "dbear-async")
+(declare-function dbear-async-barrier-err "dbear-async")
+(declare-function dbear-async-barrier-report-errors "dbear-async")
 
 ;;; Customization
 
@@ -134,10 +139,10 @@ If nil, uses the default logo in the assets directory."
 (defvar-local dbear-home--refresh-timer nil
   "Timer for auto-refresh.")
 
-(defvar dbear-home--saved-connections-cache nil
+(defvar-local dbear-home--saved-connections-cache nil
   "Cache of saved connections from backend.")
 
-(defvar dbear-home--history-cache nil
+(defvar-local dbear-home--history-cache nil
   "Cache of query history from backend.")
 
 ;;; Mode Definition
@@ -558,8 +563,7 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
       (unless (eq major-mode 'dbear-home-mode)
         (dbear-home-mode))
       (dbear-home--render)
-      (dbear-home--load-saved-connections)
-      (dbear-home--load-query-history))
+      (dbear-home--load-data))
     (pop-to-buffer-same-window buf)))
 
 (defun dbear-home-refresh ()
@@ -571,38 +575,44 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
 (defun dbear-home-hard-refresh ()
   "Hard refresh - reload connections and history from backend."
   (interactive)
-  (dbear-home--load-saved-connections)
-  (dbear-home--load-query-history)
-  (message "Loading data from backend..."))
+  (message "Loading data from backend...")
+  (dbear-home--load-data))
 
-(defun dbear-home--load-saved-connections ()
-  "Load saved connections from Rust backend."
+(defun dbear-home--load-data ()
+  "Load saved connections and query history in parallel, render once when done."
   (require 'dbear-core)
+  (require 'dbear-async)
   (when (ignore-errors (dbear-core-running-p))
-    (dbear-core-list-saved-connections
-     :callback (lambda (response)
-                 (let ((data (alist-get 'data response)))
-                   (setq dbear-home--saved-connections-cache
-                         (alist-get 'connections data))
-                   (when (eq major-mode 'dbear-home-mode)
-                     (dbear-home-refresh))))
-     :error-callback (lambda (err)
-                       (message "Failed to load saved connections: %s" err)))))
-
-(defun dbear-home--load-query-history ()
-  "Load query history from Rust backend."
-  (require 'dbear-core)
-  (when (ignore-errors (dbear-core-running-p))
-    (dbear-core-get-history
-     :limit dbear-home-history-limit
-     :callback (lambda (response)
-                 (let ((data (alist-get 'data response)))
-                   (setq dbear-home--history-cache
-                         (alist-get 'history data))
-                   (when (eq major-mode 'dbear-home-mode)
-                     (dbear-home-refresh))))
-     :error-callback (lambda (err)
-                       (message "Failed to load query history: %s" err)))))
+    (let* ((buf (current-buffer))
+           (barrier (dbear-async-barrier-create
+                     :count 2
+                     :callback (lambda (_results errors)
+                                 (when errors
+                                   (dbear-async-barrier-report-errors errors "home-load"))
+                                 (dbear-home-refresh))
+                     :buffer buf
+                     :timeout 15)))
+      ;; Load saved connections
+      (dbear-core-list-saved-connections
+       :callback (lambda (response)
+                   (when (buffer-live-p buf)
+                     (with-current-buffer buf
+                       (let ((data (alist-get 'data response)))
+                         (setq dbear-home--saved-connections-cache
+                               (alist-get 'connections data)))))
+                   (funcall (dbear-async-barrier-cb barrier 'connections) response))
+       :error-callback (dbear-async-barrier-err barrier 'connections))
+      ;; Load query history
+      (dbear-core-get-history
+       :limit dbear-home-history-limit
+       :callback (lambda (response)
+                   (when (buffer-live-p buf)
+                     (with-current-buffer buf
+                       (let ((data (alist-get 'data response)))
+                         (setq dbear-home--history-cache
+                               (alist-get 'history data)))))
+                   (funcall (dbear-async-barrier-cb barrier 'history) response))
+       :error-callback (dbear-async-barrier-err barrier 'history)))))
 
 ;;; Commands
 
@@ -663,7 +673,7 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
                    (message "Deleted saved connection: %s" saved-id)
                    (dbear-home-refresh))
        :error-callback (lambda (err)
-                         (message "Failed to delete connection: %s" err))))))
+                         (dbear-error-handle err "Deleting connection"))))))
 
 (defun dbear-home-edit-connection ()
   "Edit the selected connection."

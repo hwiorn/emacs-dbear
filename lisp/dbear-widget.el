@@ -337,7 +337,7 @@ Returns an alist of (FIELD-ID . value) pairs."
     (with-current-buffer buffer
       (let ((result nil))
         (maphash (lambda (id widget)
-                   (when (and widget (widget-live-p widget))
+                   (when (and widget (dbear-widget-live-p widget))
                      (push (cons id (widget-value widget)) result)))
                  dbear-widget-form--fields)
         (nreverse result)))))
@@ -351,14 +351,14 @@ Keys are field-id symbols, values are the new values."
         (let* ((id (car pair))
                (val (cdr pair))
                (widget (gethash id dbear-widget-form--fields)))
-          (when (and widget (widget-live-p widget))
+          (when (and widget (dbear-widget-live-p widget))
             (widget-value-set widget (if val (format "%s" val) "")))))
       (widget-setup))))
 
 (defun dbear-widget-form-get (field-id)
   "Get the current value of FIELD-ID in the current form buffer."
   (let ((widget (gethash field-id dbear-widget-form--fields)))
-    (when (and widget (widget-live-p widget))
+    (when (and widget (dbear-widget-live-p widget))
       (widget-value widget))))
 
 (defun dbear-widget-form-submit ()
@@ -381,7 +381,7 @@ Keys are field-id symbols, values are the new values."
 
 ;;; Utility
 
-(defun widget-live-p (widget)
+(defun dbear-widget-live-p (widget)
   "Return non-nil if WIDGET is alive and usable."
   (and widget
        (widgetp widget)

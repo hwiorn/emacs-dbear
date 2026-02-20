@@ -63,56 +63,55 @@
   "Fetch schema information from database for CONN-ID.
 Calls CALLBACK with list of tables with columns when done."
   (require 'dbear-core)
+  (require 'dbear-async)
   ;; First, get list of tables
   (dbear-core-metadata
-   conn-id
-   "tables"
+   conn-id "tables"
    :callback
-    (lambda (response)
-      (let* ((data (alist-get 'data response))
-             (rows (and data (alist-get 'rows data)))
-             (_tables-info '()))
-       ;; For each table, fetch columns
+   (lambda (response)
+     (let* ((data (alist-get 'data response))
+            (rows (and data (alist-get 'rows data))))
        (if (null rows)
            (funcall callback '())
-         (let ((pending-count (length rows))
-               (all-tables '()))
-            (dolist (row rows)
-              (let* ((table-name (nth 2 row))  ; TABLE_NAME is 3rd column
-                     (schema-name (nth 1 row)) ; TABLE_SCHEM is 2nd column
-                     (_table-type (nth 3 row))) ; TABLE_TYPE is 4th column
-               (dbear-core-metadata
-                conn-id
-                "columns"
-                :schema schema-name
-                :table table-name
-                :callback
-                (lambda (col-response)
-                  (let* ((col-data (alist-get 'data col-response))
-                         (col-rows (and col-data (alist-get 'rows col-data)))
-                         (columns
-                          (mapcar
-                           (lambda (col-row)
-                             (list
-                              (cons 'name (nth 3 col-row))      ; COLUMN_NAME
-                              (cons 'data_type (nth 5 col-row)) ; TYPE_NAME
-                              (cons 'nullable
-                                    (equal (nth 10 col-row) "YES")))) ; IS_NULLABLE
-                           (or col-rows '()))))
-                    (push (list
-                           (cons 'name table-name)
-                           (cons 'schema schema-name)
-                           (cons 'columns (vconcat columns)))
-                          all-tables)
-                    (cl-decf pending-count)
-                    (when (zerop pending-count)
-                      (funcall callback all-tables))))
-                 :error-callback
-                 (lambda (err)
-                   (message "Failed to fetch columns for %s: %s" table-name err)
-                   (cl-decf pending-count)
-                   (when (zerop pending-count)
-                     (funcall callback all-tables))))))))))
+         ;; Create barrier for N parallel column fetches
+         (let ((barrier (dbear-async-barrier-create
+                         :count (length rows)
+                         :timeout 30
+                         :callback
+                         (lambda (results errors)
+                           (dbear-async-barrier-report-errors errors "schema-fetch")
+                           (funcall callback (mapcar #'cdr results))))))
+           (dolist (row rows)
+             (let ((table-name (nth 2 row))
+                   (schema-name (nth 1 row)))
+               (let ((key (format "%s.%s" schema-name table-name)))
+                 (dbear-core-metadata
+                  conn-id "columns"
+                  :schema schema-name
+                  :table table-name
+                  :callback
+                  (let ((tbl table-name)
+                        (sch schema-name)
+                        (cb (dbear-async-barrier-cb barrier key)))
+                    (lambda (col-response)
+                      (let* ((col-data (alist-get 'data col-response))
+                             (col-rows (and col-data (alist-get 'rows col-data)))
+                             (columns
+                              (mapcar
+                               (lambda (col-row)
+                                 (list
+                                  (cons 'name (nth 3 col-row))
+                                  (cons 'data_type (nth 5 col-row))
+                                  (cons 'nullable
+                                        (equal (nth 10 col-row) "YES"))))
+                               (or col-rows '())))
+                             (table-info
+                              (list (cons 'name tbl)
+                                    (cons 'schema sch)
+                                    (cons 'columns (vconcat columns)))))
+                        (funcall cb table-info))))
+                  :error-callback
+                  (dbear-async-barrier-err barrier key))))))))))
    :error-callback
    (lambda (err)
      (message "Failed to fetch tables: %s" err)

@@ -22,6 +22,7 @@
 (require 'cl-lib)
 (require 'magit-section)
 (require 'dbear-faces)
+(require 'dbear-error)
 
 ;;; Customization
 
@@ -134,7 +135,8 @@
 \\{dbear-explain-mode-map}"
   :group 'dbear-explain
   (setq-local truncate-lines t)
-  (setq-local buffer-read-only t))
+  (setq-local buffer-read-only t)
+  (setq-local mode-line-format '(:eval (dbear-explain--mode-line))))
 
 ;;; Variables
 
@@ -152,6 +154,20 @@
 
 (defvar-local dbear-explain--plan-tree nil
   "Parsed plan tree.")
+
+;;; Mode Line
+
+(defun dbear-explain--mode-line ()
+  "Generate mode-line for explain buffer."
+  (let* ((conn-id (or dbear-explain--connection-id "?"))
+         (driver (or dbear-explain--driver "?"))
+         (sql dbear-explain--sql)
+         (sql-summary (if (and sql (> (length sql) 40))
+                          (concat (substring sql 0 40) "...")
+                        (or sql ""))))
+    (format " DBear-Explain  [%s]  %s  %s"
+            (upcase driver) conn-id
+            (propertize sql-summary 'face 'font-lock-comment-face))))
 
 ;;; Section Classes
 
@@ -222,13 +238,16 @@ DRIVER is the database driver type."
   "Parse PostgreSQL text-format EXPLAIN output from LINES."
   (let ((root nil)
         (stack nil)  ; Stack of (indent . node) pairs
-        (_current-indent -1))
+        (_current-indent -1)
+        (planning-time nil)
+        (execution-time nil))
     (dolist (line lines)
       (when (and line (not (string-empty-p (string-trim line))))
         (let* ((indent (dbear-explain--count-leading-spaces line))
                (content (string-trim line))
                (node (dbear-explain--parse-pg-line content)))
-          (when node
+          (cond
+           (node
             ;; Pop stack until we find parent
             (while (and stack (>= (caar stack) indent))
               (pop stack))
@@ -239,7 +258,38 @@ DRIVER is the database driver type."
                         (append (dbear-plan-node-children parent) (list node))))
               (setq root node))
             ;; Push current node
-            (push (cons indent node) stack)))))
+            (push (cons indent node) stack))
+           ;; Info line: attach to the most recent node on the stack
+           (stack
+            (let ((current-node (cdar stack)))
+              (cond
+               ;; Filter line
+               ((string-match "^Filter:\\s-*\\(.+\\)" content)
+                (setf (dbear-plan-node-filter current-node)
+                      (match-string 1 content)))
+               ;; Sort key
+               ((string-match "^Sort Key:\\s-*\\(.+\\)" content)
+                (setf (dbear-plan-node-sort-key current-node)
+                      (match-string 1 content)))
+               ;; Planning Time (top-level metric)
+               ((string-match "^Planning Time:\\s-*\\(.+\\)" content)
+                (setq planning-time (match-string 1 content)))
+               ;; Execution Time (top-level metric)
+               ((string-match "^Execution Time:\\s-*\\(.+\\)" content)
+                (setq execution-time (match-string 1 content)))
+               ;; Rows Removed by Filter and other info -> store in extra
+               ((string-match "^\\([A-Za-z][A-Za-z ]*\\):\\s-*\\(.+\\)" content)
+                (push (cons (match-string 1 content)
+                            (match-string 2 content))
+                      (dbear-plan-node-extra current-node))))))))))
+    ;; Attach planning/execution times to root node's extra
+    (when root
+      (when execution-time
+        (push (cons "Execution Time" execution-time)
+              (dbear-plan-node-extra root)))
+      (when planning-time
+        (push (cons "Planning Time" planning-time)
+              (dbear-plan-node-extra root))))
     root))
 
 (defun dbear-explain--count-leading-spaces (line)
@@ -296,12 +346,9 @@ DRIVER is the database driver type."
                     (string-to-number (match-string 11 line)))
      :actual-loops (when (match-string 12 line)
                      (string-to-number (match-string 12 line)))))
-   ;; Filter line
-   ((string-match "^\\s-*Filter:\\s-*\\(.+\\)" line)
-    nil)  ; Will be handled as extra info
-   ;; Other info lines
-   ((string-match "^\\s-*\\([A-Za-z ]+\\):\\s-*\\(.+\\)" line)
-    nil)  ; Will be handled as extra info
+   ;; Filter and info lines -- return nil; handled by the text parser
+   ((string-match "^\\s-*[A-Za-z][A-Za-z ]*:\\s-*.+" line)
+    nil)
    (t nil)))
 
 (defun dbear-explain--parse-mysql (columns rows)
@@ -495,6 +542,24 @@ DRIVER is the database driver type."
                                 'face 'dbear-explain-timing)))
           (insert (propertize "]" 'face 'dbear-explain-timing)))
         (insert "\n")
+        ;; Filter condition
+        (when (dbear-plan-node-filter node)
+          (insert indent "  ")
+          (insert (propertize "Filter: " 'face 'font-lock-keyword-face))
+          (insert (propertize (dbear-plan-node-filter node) 'face 'font-lock-string-face))
+          (insert "\n"))
+        ;; Sort key
+        (when (dbear-plan-node-sort-key node)
+          (insert indent "  ")
+          (insert (propertize "Sort Key: " 'face 'font-lock-keyword-face))
+          (insert (propertize (dbear-plan-node-sort-key node) 'face 'font-lock-string-face))
+          (insert "\n"))
+        ;; Extra info (Rows Removed, Planning Time, Execution Time, etc.)
+        (dolist (info (dbear-plan-node-extra node))
+          (insert indent "  ")
+          (insert (propertize (format "%s: " (car info)) 'face 'font-lock-keyword-face))
+          (insert (propertize (cdr info) 'face 'dbear-info))
+          (insert "\n"))
         ;; Children
         (dolist (child (dbear-plan-node-children node))
           (dbear-explain--render-node child (1+ depth)))))))
@@ -556,15 +621,32 @@ DRIVER is the database driver type."
 (defun dbear-explain-refresh ()
   "Re-run EXPLAIN and refresh the display."
   (interactive)
-  (when (and dbear-explain--connection-id dbear-explain--sql)
-    (require 'dbear-query)
-    (let ((_explain-sql (if (string-match-p "^\\s-*EXPLAIN" dbear-explain--sql)
-                            dbear-explain--sql
-                          (format "EXPLAIN %s" dbear-explain--sql))))
-      (message "Re-running EXPLAIN...")
-      ;; This would need to call back into the query system
-      ;; For now, just show a message
-      (message "Use C-c C-e in query buffer to re-run EXPLAIN"))))
+  (unless (and dbear-explain--connection-id dbear-explain--sql)
+    (user-error "No connection or SQL available for refresh"))
+  (let ((explain-sql (if (string-match-p "^\\s-*EXPLAIN" dbear-explain--sql)
+                         dbear-explain--sql
+                       (format "EXPLAIN %s" dbear-explain--sql)))
+        (conn-id dbear-explain--connection-id)
+        (driver dbear-explain--driver)
+        (buf (current-buffer)))
+    (message "Re-running EXPLAIN...")
+    (require 'dbear-session)
+    (dbear-session-execute
+     conn-id explain-sql
+     :buffer buf
+     :callback (lambda (response)
+                 (let ((columns (alist-get 'columns response))
+                       (rows (alist-get 'rows response)))
+                   (when (buffer-live-p buf)
+                     (with-current-buffer buf
+                       (setq dbear-explain--raw-output
+                             (list :columns columns :rows rows))
+                       (setq dbear-explain--plan-tree
+                             (dbear-explain--parse-output columns rows driver))
+                       (dbear-explain--render)
+                       (message "EXPLAIN refreshed")))))
+     :error-callback (lambda (err)
+                       (dbear-error-handle err "EXPLAIN refresh")))))
 
 (defun dbear-explain-copy-plan ()
   "Copy the plan text to the kill ring."
@@ -576,7 +658,17 @@ DRIVER is the database driver type."
 (defun dbear-explain-help ()
   "Show help for explain mode."
   (interactive)
-  (message "TAB: Toggle section, RET: Show details, c: Copy, g: Refresh, q: Quit"))
+  (with-help-window "*DBear Explain Help*"
+    (princ "DBear Query Execution Plan Viewer\n\n")
+    (princ "Navigation\n")
+    (princ "  TAB          Toggle section expand/collapse\n")
+    (princ "  RET          Show detailed node properties\n\n")
+    (princ "Actions\n")
+    (princ "  g            Re-run EXPLAIN and refresh\n")
+    (princ "  c            Copy plan text to kill ring\n\n")
+    (princ "Other\n")
+    (princ "  ?            Show this help\n")
+    (princ "  q            Quit viewer\n")))
 
 ;;; Integration with dbear-query
 

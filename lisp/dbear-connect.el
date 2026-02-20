@@ -1627,7 +1627,13 @@ Otherwise prompts for password."
 ;;; Connection Switching
 
 (defvar dbear-connect--current-connection nil
-  "Currently active connection ID for the current buffer context.")
+  "The last-selected connection ID.
+Used as default for new operations (query, browser) when no
+buffer-local connection-id is available.  Set by `dbear-connect-switch'.")
+
+(defun dbear-connect-current-connection ()
+  "Return the current default connection ID, or nil."
+  dbear-connect--current-connection)
 
 (defun dbear-connect-switch ()
   "Switch to a different active connection."

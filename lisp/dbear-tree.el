@@ -40,6 +40,7 @@
 (require 'magit-section)
 (require 'hierarchy)
 (require 'dbear-eieio) ; Our EIEIO classes
+(require 'dbear-error)
 
 ;; Declare external functions
 (declare-function dbear-query-open "dbear-query")
@@ -800,13 +801,14 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
                 (cl-typep value 'dbear-view))
         (let* ((conn (dbear-entity-connection value))
                (conn-id (dbear-connection-id conn))
-               (full-name (dbear-entity-full-name value)))
+               (full-name (dbear-entity-full-name value))
+               (safe-name (dbear-entity-quoted-full-name value)))
           (require 'dbear-core)
           (require 'dbear-result)
           (message "Loading data from %s..." full-name)
           (dbear-core-query
            conn-id
-           (format "SELECT * FROM %s LIMIT 1000" full-name)
+           (format "SELECT * FROM %s LIMIT 1000" safe-name)
            :callback
            (lambda (response)
              (let* ((data (alist-get 'data response))
@@ -819,12 +821,12 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
                    (dbear-result-display
                     columns rows
                     :title (format "Data: %s" full-name)
-                    :sql (format "SELECT * FROM %s LIMIT 1000" full-name)
+                    :sql (format "SELECT * FROM %s LIMIT 1000" safe-name)
                     :connection-id conn-id)
                  (message "No data returned for %s" full-name))))
            :error-callback
            (lambda (err)
-             (message "Failed to load data: %s" err))))))))
+             (dbear-error-handle err "Loading data"))))))))
 
 (defun dbear-tree-show-ddl ()
   "Show DDL for entity at point."
@@ -861,21 +863,27 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
                        (message "No DDL returned for %s" entity-name))))
                  :error-callback
                  (lambda (err)
-                   (message "Failed to get DDL: %s" err))))
+                   (dbear-error-handle err "Getting DDL"))))
             (message "DDL retrieval not supported for driver: %s" driver)))))))
 
 (defun dbear-tree--ddl-query (driver entity full-name)
-  "Generate DDL query for ENTITY with FULL-NAME based on DRIVER."
-  (let ((driver-lower (downcase (or driver ""))))
+  "Generate DDL query for ENTITY with FULL-NAME based on DRIVER.
+FULL-NAME is used for display only; SQL uses safe quoting."
+  (require 'dbear-core)
+  (let* ((driver-lower (downcase (or driver "")))
+         (safe-name (dbear-entity-quoted-full-name entity))
+         (escaped-name (replace-regexp-in-string
+                        "'" "''" (dbear-entity-name entity)))
+         (escaped-full (replace-regexp-in-string "'" "''" full-name)))
     (cond
      ;; PostgreSQL
      ((string-match-p "postgres" driver-lower)
       (cond
        ((cl-typep entity 'dbear-table)
-        (format "SELECT 
+        (format "SELECT
   'CREATE TABLE ' || quote_ident(schemaname) || '.' || quote_ident(tablename) || ' (' ||
   string_agg(
-    quote_ident(attname) || ' ' || 
+    quote_ident(attname) || ' ' ||
     pg_catalog.format_type(atttypid, atttypmod) ||
     CASE WHEN attnotnull THEN ' NOT NULL' ELSE '' END ||
     CASE WHEN atthasdef THEN ' DEFAULT ' || pg_get_expr(adbin, adrelid) ELSE '' END,
@@ -887,53 +895,54 @@ JOIN pg_namespace n ON n.nspname = t.schemaname AND n.oid = c.relnamespace
 JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
 LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
 WHERE t.schemaname || '.' || t.tablename = '%s'
-GROUP BY schemaname, tablename" full-name))
+GROUP BY schemaname, tablename" escaped-full))
        ((cl-typep entity 'dbear-view)
-        (format "SELECT pg_get_viewdef('%s'::regclass, true)" full-name))
+        (format "SELECT pg_get_viewdef('%s'::regclass, true)" escaped-full))
        ((cl-typep entity 'dbear-procedure)
         (format "SELECT pg_get_functiondef(oid) FROM pg_proc WHERE proname = '%s'"
-                (dbear-entity-name entity)))))
+                escaped-name))))
      ;; MySQL/MariaDB
      ((or (string-match-p "mysql" driver-lower)
           (string-match-p "mariadb" driver-lower))
       (cond
        ((cl-typep entity 'dbear-table)
-        (format "SHOW CREATE TABLE %s" full-name))
+        (format "SHOW CREATE TABLE %s" safe-name))
        ((cl-typep entity 'dbear-view)
-        (format "SHOW CREATE VIEW %s" full-name))
+        (format "SHOW CREATE VIEW %s" safe-name))
        ((cl-typep entity 'dbear-procedure)
-        (format "SHOW CREATE PROCEDURE %s" (dbear-entity-name entity)))))
+        (format "SHOW CREATE PROCEDURE %s"
+                (dbear-core-quote-identifier (dbear-entity-name entity))))))
      ;; SQLite
      ((string-match-p "sqlite" driver-lower)
       (cond
        ((cl-typep entity 'dbear-table)
         (format "SELECT sql FROM sqlite_master WHERE type='table' AND name='%s'"
-                (dbear-entity-name entity)))
+                escaped-name))
        ((cl-typep entity 'dbear-view)
         (format "SELECT sql FROM sqlite_master WHERE type='view' AND name='%s'"
-                (dbear-entity-name entity)))))
+                escaped-name))))
      ;; SQL Server
      ((or (string-match-p "sqlserver" driver-lower)
           (string-match-p "mssql" driver-lower))
       (cond
        ((cl-typep entity 'dbear-table)
-        (format "EXEC sp_helptext '%s'" full-name))
+        (format "EXEC sp_helptext '%s'" escaped-full))
        ((cl-typep entity 'dbear-view)
-        (format "EXEC sp_helptext '%s'" full-name))
+        (format "EXEC sp_helptext '%s'" escaped-full))
        ((cl-typep entity 'dbear-procedure)
-        (format "EXEC sp_helptext '%s'" (dbear-entity-name entity)))))
+        (format "EXEC sp_helptext '%s'" escaped-name))))
      ;; H2
      ((string-match-p "h2" driver-lower)
-      (format "SCRIPT NODATA TABLE %s" full-name))
+      (format "SCRIPT NODATA TABLE %s" safe-name))
      ;; DuckDB
      ((string-match-p "duckdb" driver-lower)
       (cond
        ((cl-typep entity 'dbear-table)
         (format "SELECT sql FROM duckdb_tables() WHERE table_name = '%s'"
-                (dbear-entity-name entity)))
+                escaped-name))
        ((cl-typep entity 'dbear-view)
         (format "SELECT sql FROM duckdb_views() WHERE view_name = '%s'"
-                (dbear-entity-name entity)))))
+                escaped-name))))
      (t nil))))
 
 (defun dbear-tree--show-ddl-buffer (name ddl driver)

@@ -17,9 +17,12 @@
 (require 'json)
 (require 'vtable)
 (require 'dbear-faces)
+(require 'dbear-error)
 
 (declare-function dbear-query-execute-sql "dbear-query")
 (declare-function dbear-home "dbear-home")
+(declare-function dbear-core-quote-identifier "dbear-core")
+(declare-function dbear-core-fetch-more "dbear-core")
 
 ;;; Customization
 
@@ -169,6 +172,13 @@ COLUMN is a zero-based column index and DIRECTION is one of
 
 (defvar-local dbear-result--auto-load-timer nil
   "Debounce timer for auto-load scroll checks.")
+
+(defvar-local dbear-result--row-index-cache nil
+  "Hash table mapping row object (by eq) to index in `dbear-result--rows'.
+Rebuilt when rows change.  Provides O(1) row index lookup.")
+
+(defvar-local dbear-result--page-rows-cache nil
+  "Cached page rows as (PAGE-NUMBER . ROWS) to avoid repeated `cl-subseq'.")
 
 ;;; Grid Line Helpers
 
@@ -384,6 +394,7 @@ SOURCE-TABLE is the table name if viewing table data."
         (setq dbear-result--columns columns)
         (setq dbear-result--all-rows (copy-sequence rows))
         (setq dbear-result--rows rows)
+        (dbear-result--invalidate-caches)
         (setq dbear-result--sql sql)
         (setq dbear-result--connection-id connection-id)
         (setq dbear-result--current-page 0)
@@ -463,8 +474,8 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
               (obj (vtable-current-object))
               (raw-col (vtable-current-column))
               (data-col (dbear-result--data-column-index raw-col))
-              (row (cl-position obj dbear-result--rows :test #'equal)))
-    (when (>= data-col 0)
+              (row (dbear-result--row-index obj)))
+    (when (and row (>= data-col 0))
       (cons row data-col))))
 
 (defun dbear-result--selection-text ()
@@ -483,7 +494,7 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
          (obj (and vtable (vtable-current-object)))
          (raw-col (or (and vtable (vtable-current-column)) 0))
          (data-col (dbear-result--data-column-index raw-col))
-         (row-idx (and obj (cl-position obj dbear-result--rows :test #'equal)))
+         (row-idx (and obj (dbear-result--row-index obj)))
          ;; When on row-number column, show "#" instead of data column name
          (on-rownum (and dbear-result-show-row-numbers (= raw-col 0)))
          (col-name (if on-rownum "#" (dbear-result--column-name data-col)))
@@ -519,8 +530,39 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
     ('dotted "dotted")
     (_ "solid")))
 
+(defun dbear-result--rebuild-row-index-cache ()
+  "Rebuild the row index cache from `dbear-result--rows'."
+  (let ((ht (make-hash-table :test 'eq
+                             :size (max 16 (length dbear-result--rows)))))
+    (cl-loop for row in dbear-result--rows
+             for i from 0
+             do (puthash row i ht))
+    (setq dbear-result--row-index-cache ht)))
+
+(defun dbear-result--row-index (row)
+  "Return the index of ROW in `dbear-result--rows' using cached O(1) lookup."
+  (when row
+    (unless dbear-result--row-index-cache
+      (dbear-result--rebuild-row-index-cache))
+    (gethash row dbear-result--row-index-cache)))
+
+(defun dbear-result--get-page-rows-cached ()
+  "Return current page rows, using cache when possible."
+  (let ((page dbear-result--current-page))
+    (if (and dbear-result--page-rows-cache
+             (= (car dbear-result--page-rows-cache) page))
+        (cdr dbear-result--page-rows-cache)
+      (let ((rows (dbear-result--get-page-rows)))
+        (setq dbear-result--page-rows-cache (cons page rows))
+        rows))))
+
+(defun dbear-result--invalidate-caches ()
+  "Invalidate row index and page rows caches."
+  (setq dbear-result--row-index-cache nil)
+  (setq dbear-result--page-rows-cache nil))
+
 (defun dbear-result--row-value (row idx)
-  "Get value from ROW at IDX for both list/vector rows." 
+  "Get value from ROW at IDX for both list/vector rows."
   (if (vectorp row) (aref row idx) (nth idx row)))
 
 (defun dbear-result--row-matches-filter-p (row query)
@@ -550,6 +592,7 @@ sorting is deferred to page level for performance."
     (when (and dbear-result--sort-state (not is-large))
       (setq rows (dbear-result--sort-rows rows)))
     (setq dbear-result--rows rows)
+    (dbear-result--invalidate-caches)
     (let* ((total-pages (max 1 (ceiling (/ (float (max 1 (length dbear-result--rows)))
                                            dbear-result-page-size))))
            (max-page (1- total-pages)))
@@ -681,11 +724,9 @@ For large datasets with active sort, sorting is applied per-page only."
   "Get value from ROW at COLUMN index for VTABLE.
 When row numbers are enabled, column 0 returns the 1-based row number."
   (if (and dbear-result-show-row-numbers (= column 0))
-      ;; Row number: find position in current page rows
-      (let* ((page-rows (dbear-result--get-page-rows))
-             (pos (cl-position row page-rows :test #'equal))
-             (page-offset (* dbear-result--current-page dbear-result-page-size)))
-        (if pos (+ page-offset pos 1) "?"))
+      ;; Row number: use cached row index for O(1) lookup
+      (let ((idx (dbear-result--row-index row)))
+        (if idx (1+ idx) "?"))
     ;; Data column
     (let ((data-col (dbear-result--data-column-index column)))
       (if (listp row)
@@ -1092,6 +1133,12 @@ current view or all original rows."
       (concat "\"" (replace-regexp-in-string "\"" "\"\"" str) "\"")
     str))
 
+(defun dbear-result--tsv-escape (str)
+  "Escape STR for TSV output.  Replace tabs and newlines."
+  (setq str (replace-regexp-in-string "\t" "\\\\t" str))
+  (setq str (replace-regexp-in-string "\n" "\\\\n" str))
+  (replace-regexp-in-string "\r" "\\\\r" str))
+
 (defun dbear-result-export-tsv ()
   "Export results to TSV."
   (interactive)
@@ -1101,12 +1148,15 @@ current view or all original rows."
     (with-temp-file file
       ;; Header
       (insert (mapconcat (lambda (c)
-                           (if (stringp c) c (alist-get 'name c)))
+                           (dbear-result--tsv-escape
+                            (if (stringp c) c (alist-get 'name c))))
                          dbear-result--columns "\t"))
       (insert "\n")
       ;; Rows
       (dolist (row rows)
-        (insert (mapconcat (lambda (v) (format "%s" (or v "")))
+        (insert (mapconcat (lambda (v)
+                             (dbear-result--tsv-escape
+                              (format "%s" (or v ""))))
                            row "\t"))
         (insert "\n")))
     (message "Exported %d rows to %s" row-count file)))
@@ -1127,17 +1177,15 @@ current view or all original rows."
                for first = t then nil
                do (progn
                     (unless first (insert ",\n"))
-                    (insert "  {")
-                    (let ((first-col t))
-                      (cl-loop for col in dbear-result--columns
-                               for val in row
-                               do (progn
-                                    (unless first-col (insert ", "))
-                                    (setq first-col nil)
-                                    (insert (format "%S: %s"
-                                                    (if (stringp col) col (alist-get 'name col))
-                                                    (json-encode val))))))
-                    (insert "}")
+                    ;; Build row as alist and use json-encode for correct output
+                    (let ((row-alist nil))
+                      (cl-loop for col in (reverse dbear-result--columns)
+                               for val in (reverse row)
+                               do (push (cons (if (stringp col) col
+                                                (alist-get 'name col))
+                                              val)
+                                        row-alist))
+                      (insert "  " (json-encode row-alist)))
                     (when (and progress-reporter (zerop (mod i 1000)))
                       (progress-reporter-update progress-reporter i))))
       (insert "\n]\n"))
@@ -1185,7 +1233,7 @@ current view or all original rows."
                             (with-current-buffer result-buf
                               (setq dbear-result--loading nil)
                               (dbear-result--render)
-                              (message "Failed to load more rows: %s" err)))))))))
+                              (dbear-error-handle err "Loading more rows")))))))))
 
 (defun dbear-result-goto-source ()
   "Jump back to the source buffer (query editor or browser)."
@@ -1295,10 +1343,12 @@ current view or all original rows."
 (defun dbear-result--rows-as-insert (rows &optional table-name)
   "Generate INSERT statement(s) for ROWS.
 TABLE-NAME defaults to the source table or \"table_name\"."
-  (let* ((tbl (or table-name dbear-result--source-table "table_name"))
+  (let* ((tbl (dbear-core-quote-identifier
+               (or table-name dbear-result--source-table "table_name")))
          (col-count (length dbear-result--columns))
          (col-names (mapconcat
-                     (lambda (i) (dbear-result--plain-column-name i))
+                     (lambda (i) (dbear-core-quote-identifier
+                                  (dbear-result--plain-column-name i)))
                      (number-sequence 0 (1- col-count))
                      ", ")))
     (with-temp-buffer

@@ -43,7 +43,10 @@
 
 ;;; Connection Info Structure
 
-(cl-defstruct (dbear-connection (:constructor dbear-connection--create))
+(cl-defstruct (dbear-session-conn-info
+               (:constructor dbear-session-conn-info--create))
+  "Lightweight connection info for session tracking.
+Distinct from the EIEIO `dbear-connection' class in dbear-eieio.el."
   id
   name
   driver
@@ -91,6 +94,8 @@
   "Cancel all pending requests for BUFFER."
   (let ((request-ids (gethash buffer dbear-session--buffer-requests)))
     (dolist (request-id request-ids)
+      (dbear-core--cancel-request-timer request-id)
+      (remhash request-id dbear-core--chunked-responses)
       (remhash request-id dbear-core--pending-requests)
       (remhash request-id dbear-session--request-buffers))
     (remhash buffer dbear-session--buffer-requests)))
@@ -213,7 +218,7 @@ If BUFFER is nil, uses current buffer."
        (save_password . ,save-password))
      :buffer buffer
      :callback (lambda (response)
-                (let ((conn (dbear-connection--create
+                (let ((conn (dbear-session-conn-info--create
                              :id conn-id
                              :name (format "%s@%s" database (or host "localhost"))
                              :driver driver
@@ -244,12 +249,12 @@ If BUFFER is nil, uses current buffer."
   "Update last-used timestamp for CONNECTION-ID."
   (let ((conn (gethash connection-id dbear-session--connections)))
     (when conn
-      (setf (dbear-connection-last-used-at conn) (current-time)))))
+      (setf (dbear-session-conn-info-last-used-at conn) (current-time)))))
 
 ;;; Query with Session Tracking
 
-(cl-defun dbear-session-query (connection-id sql &key params fetch-size
-                                             callback error-callback buffer)
+(cl-defun dbear-session-execute (connection-id sql &key params fetch-size
+                                               callback error-callback buffer)
   "Execute SQL on CONNECTION-ID with session tracking."
   (dbear-session-connection-touch connection-id)
   (dbear-session-request
@@ -264,19 +269,19 @@ If BUFFER is nil, uses current buffer."
 
 ;;; Initialization
 
-(defun dbear-session-init ()
-  "Initialize session management."
-  (add-hook 'dbear-core--started-hook #'dbear-session-start-heartbeat)
-  (add-hook 'dbear-core--stopped-hook #'dbear-session-stop-heartbeat)
-  (when (dbear-core-running-p)
-    (dbear-session-start-heartbeat)))
+(defun dbear-session--on-core-started ()
+  "Handle core process start: begin heartbeat."
+  (dbear-session-start-heartbeat))
 
-(defun dbear-session-cleanup ()
-  "Clean up session state."
+(defun dbear-session--on-core-stopped ()
+  "Handle core process stop: clean up all session state."
   (dbear-session-stop-heartbeat)
   (clrhash dbear-session--connections)
   (clrhash dbear-session--buffer-requests)
   (clrhash dbear-session--request-buffers))
+
+(add-hook 'dbear-core--started-hook #'dbear-session--on-core-started)
+(add-hook 'dbear-core--stopped-hook #'dbear-session--on-core-stopped)
 
 (provide 'dbear-session)
 ;;; dbear-session.el ends here

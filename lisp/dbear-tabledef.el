@@ -16,6 +16,7 @@
 (require 'cl-lib)
 (require 'vtable)
 (require 'dbear-core)
+(require 'dbear-async)
 (require 'dbear-faces)
 (require 'dbear-connect)
 
@@ -127,104 +128,81 @@ _CONN-ID is kept for API consistency but unused in the buffer name."
   "Number of pending metadata fetches.")
 
 (defun dbear-tabledef--fetch-data ()
-  "Fetch table definition data (columns, indexes, primary keys, foreign keys)."
-  (let ((conn-id dbear-tabledef--connection-id)
-        (schema dbear-tabledef--schema-name)
-        (table dbear-tabledef--table-name)
-        (buf (current-buffer)))
+  "Fetch table definition data using async barrier for coordination."
+  (let* ((conn-id dbear-tabledef--connection-id)
+         (schema dbear-tabledef--schema-name)
+         (table dbear-tabledef--table-name)
+         (barrier (dbear-async-barrier-create
+                   :count 4
+                   :buffer (current-buffer)
+                   :timeout 30
+                   :callback #'dbear-tabledef--on-fetch-complete)))
     (setq dbear-tabledef--pending-fetches 4)
     ;; Fetch columns
     (dbear-core-metadata
-     conn-id "columns"
-     :schema schema
-     :table table
-     :callback (lambda (response)
-                 (when (buffer-live-p buf)
-                   (with-current-buffer buf
-                     (let ((data (alist-get 'data response)))
-                       (setq dbear-tabledef--columns
-                             (or (alist-get 'columns data) data))
-                       (dbear-tabledef--fetch-complete)))))
-     :error-callback (lambda (err)
-                       (message "Failed to fetch columns: %s" err)
-                       (when (buffer-live-p buf)
-                         (with-current-buffer buf
-                           (dbear-tabledef--fetch-complete)))))
+     conn-id "columns" :schema schema :table table
+     :callback (dbear-async-barrier-cb barrier 'columns)
+     :error-callback (dbear-async-barrier-err barrier 'columns))
     ;; Fetch indexes
     (dbear-core-metadata
-     conn-id "indexes"
-     :schema schema
-     :table table
-     :callback (lambda (response)
-                 (when (buffer-live-p buf)
-                   (with-current-buffer buf
-                     (let ((data (alist-get 'data response)))
-                       (setq dbear-tabledef--indexes
-                             (alist-get 'indexes data))
-                       (dbear-tabledef--fetch-complete)))))
-     :error-callback (lambda (_err)
-                       (when (buffer-live-p buf)
-                         (with-current-buffer buf
-                           (dbear-tabledef--fetch-complete)))))
+     conn-id "indexes" :schema schema :table table
+     :callback (dbear-async-barrier-cb barrier 'indexes)
+     :error-callback (dbear-async-barrier-err barrier 'indexes))
     ;; Fetch primary keys
     (dbear-core-metadata
-     conn-id "primary_keys"
-     :schema schema
-     :table table
-     :callback (lambda (response)
-                 (when (buffer-live-p buf)
-                   (with-current-buffer buf
-                     (let* ((data (alist-get 'data response))
-                            (pk-list (alist-get 'primary_keys data)))
-                       (when pk-list
-                         (let ((pk-name (alist-get 'pk_name (car pk-list)))
-                               (pk-columns (mapcar (lambda (pk) (alist-get 'column pk))
-                                                   pk-list)))
-                           (push `((name . ,(or pk-name "PRIMARY"))
-                                   (type . "PRIMARY KEY")
-                                   (columns . ,(string-join pk-columns ", ")))
-                                 dbear-tabledef--constraints)))
-                       (dbear-tabledef--fetch-complete)))))
-     :error-callback (lambda (_err)
-                       (when (buffer-live-p buf)
-                         (with-current-buffer buf
-                           (dbear-tabledef--fetch-complete)))))
+     conn-id "primary_keys" :schema schema :table table
+     :callback (dbear-async-barrier-cb barrier 'primary-keys)
+     :error-callback (dbear-async-barrier-err barrier 'primary-keys))
     ;; Fetch foreign keys
     (dbear-core-metadata
-     conn-id "foreign_keys"
-     :schema schema
-     :table table
-     :callback (lambda (response)
-                 (when (buffer-live-p buf)
-                   (with-current-buffer buf
-                     (let* ((data (alist-get 'data response))
-                            (fk-list (alist-get 'foreign_keys data))
-                            (fk-groups (make-hash-table :test 'equal)))
-                       (dolist (fk fk-list)
-                         (let ((fk-name (alist-get 'fk_name fk)))
-                           (push fk (gethash fk-name fk-groups))))
-                       (maphash
-                        (lambda (fk-name fks)
-                          (let ((ref-table (alist-get 'pk_table (car fks)))
-                                (columns (mapcar (lambda (fk) (alist-get 'fk_column fk))
-                                                 fks)))
-                            (push `((name . ,fk-name)
-                                    (type . "FOREIGN KEY")
-                                    (columns . ,(string-join columns ", "))
-                                    (ref-table . ,ref-table))
-                                  dbear-tabledef--constraints)))
-                        fk-groups)
-                       (dbear-tabledef--fetch-complete)))))
-     :error-callback (lambda (_err)
-                       (when (buffer-live-p buf)
-                         (with-current-buffer buf
-                           (dbear-tabledef--fetch-complete)))))))
+     conn-id "foreign_keys" :schema schema :table table
+     :callback (dbear-async-barrier-cb barrier 'foreign-keys)
+     :error-callback (dbear-async-barrier-err barrier 'foreign-keys))))
 
-(defun dbear-tabledef--fetch-complete ()
-  "Decrement pending fetch counter and render when all complete."
-  (cl-decf dbear-tabledef--pending-fetches)
-  (when (<= dbear-tabledef--pending-fetches 0)
-    (dbear-tabledef--maybe-render)))
+(defun dbear-tabledef--on-fetch-complete (results errors)
+  "Process fetched RESULTS and report ERRORS from barrier."
+  (dbear-async-barrier-report-errors errors "table-definition")
+  ;; Process columns
+  (when-let ((resp (alist-get 'columns results)))
+    (let ((data (alist-get 'data resp)))
+      (setq dbear-tabledef--columns (or (alist-get 'columns data) data))))
+  ;; Process indexes
+  (when-let ((resp (alist-get 'indexes results)))
+    (setq dbear-tabledef--indexes (alist-get 'indexes (alist-get 'data resp))))
+  ;; Process primary keys
+  (when-let ((resp (alist-get 'primary-keys results)))
+    (let* ((data (alist-get 'data resp))
+           (pk-list (alist-get 'primary_keys data)))
+      (when pk-list
+        (let ((pk-name (alist-get 'pk_name (car pk-list)))
+              (pk-columns (mapcar (lambda (pk) (alist-get 'column pk))
+                                  pk-list)))
+          (push `((name . ,(or pk-name "PRIMARY"))
+                  (type . "PRIMARY KEY")
+                  (columns . ,(string-join pk-columns ", ")))
+                dbear-tabledef--constraints)))))
+  ;; Process foreign keys
+  (when-let ((resp (alist-get 'foreign-keys results)))
+    (let* ((data (alist-get 'data resp))
+           (fk-list (alist-get 'foreign_keys data))
+           (fk-groups (make-hash-table :test 'equal)))
+      (dolist (fk fk-list)
+        (let ((fk-name (alist-get 'fk_name fk)))
+          (push fk (gethash fk-name fk-groups))))
+      (maphash
+       (lambda (fk-name fks)
+         (let ((ref-table (alist-get 'pk_table (car fks)))
+               (columns (mapcar (lambda (fk) (alist-get 'fk_column fk))
+                                fks)))
+           (push `((name . ,fk-name)
+                   (type . "FOREIGN KEY")
+                   (columns . ,(string-join columns ", "))
+                   (ref-table . ,ref-table))
+                 dbear-tabledef--constraints)))
+       fk-groups)))
+  ;; Render
+  (setq dbear-tabledef--pending-fetches 0)
+  (dbear-tabledef--maybe-render))
 
 (defun dbear-tabledef--maybe-render ()
   "Render if we have all the data we need."
@@ -288,50 +266,60 @@ _CONN-ID is kept for API consistency but unused in the buffer name."
   (insert "\n")
   (if (null dbear-tabledef--columns)
       (insert (propertize "  No column information available.\n" 'face 'dbear-info))
-    ;; Create a simple table display
-    (progn
+    ;; Compute dynamic column widths from data
+    (let* ((col-data
+            (mapcar
+             (lambda (col)
+               (list
+                (or (alist-get 'name col) (alist-get 'column_name col) "?")
+                (format "%s" (or (alist-get 'type col) (alist-get 'type_name col) "?"))
+                (format "%s" (or (alist-get 'size col) (alist-get 'column_size col) ""))
+                (if (alist-get 'nullable col) "YES" "NO")
+                (format "%s" (or (alist-get 'default col) (alist-get 'default_value col) ""))
+                (if (alist-get 'primary_key col) "✓" "")))
+             dbear-tabledef--columns))
+           (headers '("Name" "Type" "Size" "Nullable" "Default" "PK"))
+           ;; Compute max width for each column (min 4, max 60)
+           (widths (cl-loop for i from 0 below 6
+                            collect (min 60 (max 4
+                                                 (length (nth i headers))
+                                                 (cl-loop for row in col-data
+                                                          maximize (length (nth i row)))))))
+           (fmt (mapconcat (lambda (w) (format "%%-%ds" w)) widths " "))
+           (total-width (+ (apply #'+ widths) (* 5 1)))) ; 5 separators
       ;; Header
       (insert "  ")
-      (insert (propertize
-               (format "%-25s %-15s %-8s %-10s %-15s %-4s\n"
-                       "Name" "Type" "Size" "Nullable" "Default" "PK")
-               'face 'dbear-result-header))
-      (insert "  ")
-      (insert (make-string 80 ?-))
+      (insert (propertize (apply #'format fmt headers) 'face 'dbear-result-header))
+      (insert "\n  ")
+      (insert (make-string (min total-width 120) ?-))
       (insert "\n")
       ;; Rows
-      (dolist (col dbear-tabledef--columns)
-        (let ((name (or (alist-get 'name col)
-                        (alist-get 'column_name col)
-                        "?"))
-              (type (or (alist-get 'type col)
-                        (alist-get 'type_name col)
-                        "?"))
-              (size (or (alist-get 'size col)
-                        (alist-get 'column_size col)
-                        ""))
-              (nullable (if (alist-get 'nullable col) "YES" "NO"))
-              (default (or (alist-get 'default col)
-                           (alist-get 'default_value col)
-                           ""))
-              (pk (if (alist-get 'primary_key col) "✓" "")))
-          (insert "  ")
-          (insert (format "%-25s "
-                          (propertize (truncate-string-to-width name 25)
-                                      'face 'dbear-column-name)))
-          (insert (format "%-15s "
-                          (propertize (truncate-string-to-width (format "%s" type) 15)
-                                      'face 'dbear-column-type)))
-          (insert (format "%-8s " (truncate-string-to-width (format "%s" size) 8)))
-          (insert (format "%-10s "
-                          (propertize nullable
-                                      'face (if (string= nullable "NO")
-                                                'dbear-not-null
-                                              'dbear-nullable))))
-          (insert (format "%-15s " (truncate-string-to-width (format "%s" default) 15)))
-          (insert (format "%-4s"
-                          (propertize pk 'face 'dbear-primary-key)))
-          (insert "\n"))))))
+      (cl-loop for row in col-data
+               do (let ((name (nth 0 row))
+                        (type (nth 1 row))
+                        (size (nth 2 row))
+                        (nullable (nth 3 row))
+                        (default (nth 4 row))
+                        (pk (nth 5 row)))
+                    (insert "  ")
+                    (insert (format (format "%%-%ds " (nth 0 widths))
+                                    (propertize (truncate-string-to-width name (nth 0 widths))
+                                                'face 'dbear-column-name)))
+                    (insert (format (format "%%-%ds " (nth 1 widths))
+                                    (propertize (truncate-string-to-width type (nth 1 widths))
+                                                'face 'dbear-column-type)))
+                    (insert (format (format "%%-%ds " (nth 2 widths))
+                                    (truncate-string-to-width size (nth 2 widths))))
+                    (insert (format (format "%%-%ds " (nth 3 widths))
+                                    (propertize nullable
+                                                'face (if (string= nullable "NO")
+                                                          'dbear-not-null
+                                                        'dbear-nullable))))
+                    (insert (format (format "%%-%ds " (nth 4 widths))
+                                    (truncate-string-to-width default (nth 4 widths))))
+                    (insert (format (format "%%-%ds" (nth 5 widths))
+                                    (propertize pk 'face 'dbear-primary-key)))
+                    (insert "\n"))))))
 
 (defun dbear-tabledef--render-indexes ()
   "Render the indexes section."
@@ -383,12 +371,13 @@ _CONN-ID is kept for API consistency but unused in the buffer name."
   "View data for this table."
   (interactive)
   (require 'dbear-query)
+  (require 'dbear-core)
   (let ((sql (if dbear-tabledef--schema-name
                  (format "SELECT * FROM %s.%s LIMIT 100"
-                         dbear-tabledef--schema-name
-                         dbear-tabledef--table-name)
+                         (dbear-core-quote-identifier dbear-tabledef--schema-name)
+                         (dbear-core-quote-identifier dbear-tabledef--table-name))
                (format "SELECT * FROM %s LIMIT 100"
-                       dbear-tabledef--table-name))))
+                       (dbear-core-quote-identifier dbear-tabledef--table-name)))))
     (dbear-query-execute-sql dbear-tabledef--connection-id sql)))
 
 (defun dbear-tabledef-open-query ()
@@ -422,11 +411,12 @@ _CONN-ID is kept for API consistency but unused in the buffer name."
 
 (defun dbear-tabledef--generate-ddl ()
   "Generate a CREATE TABLE statement from the current table definition."
+  (require 'dbear-core)
   (let ((table-name (if dbear-tabledef--schema-name
                         (format "%s.%s"
-                                dbear-tabledef--schema-name
-                                dbear-tabledef--table-name)
-                      dbear-tabledef--table-name)))
+                                (dbear-core-quote-identifier dbear-tabledef--schema-name)
+                                (dbear-core-quote-identifier dbear-tabledef--table-name))
+                      (dbear-core-quote-identifier dbear-tabledef--table-name))))
     (with-temp-buffer
       (insert (format "CREATE TABLE %s (\n" table-name))
       (let ((first t))
@@ -442,7 +432,7 @@ _CONN-ID is kept for API consistency but unused in the buffer name."
                 (default (alist-get 'default col))
                 (pk (alist-get 'primary_key col)))
             (insert (format "    %s %s"
-                            name
+                            (dbear-core-quote-identifier name)
                             (if (and size (> size 0))
                                 (format "%s(%d)" type size)
                               type)))

@@ -20,6 +20,7 @@
 (require 'dbear-faces)
 (require 'dbear-connect)
 (require 'dbear-eieio)
+(require 'dbear-error)
 
 (declare-function dbear-home "dbear-home")
 (declare-function dbear-query-open "dbear-query")
@@ -35,16 +36,6 @@
   "DBear database browser settings."
   :group 'dbear
   :prefix "dbear-browser-")
-
-(defcustom dbear-browser-show-row-counts t
-  "Whether to show row counts for tables."
-  :type 'boolean
-  :group 'dbear-browser)
-
-(defcustom dbear-browser-default-schema-expanded t
-  "Whether to expand schemas by default."
-  :type 'boolean
-  :group 'dbear-browser)
 
 (defcustom dbear-browser-async-delay 0.3
   "Delay in seconds before refreshing after async load.
@@ -655,7 +646,8 @@ The database connection remains active."
      ((or (cl-typep entity 'dbear-table)
           (cl-typep entity 'dbear-view))
       (let* ((table-name (dbear-entity-full-name entity))
-             (sql (format "SELECT * FROM %s LIMIT 100" table-name))
+             (safe-name (dbear-entity-quoted-full-name entity))
+             (sql (format "SELECT * FROM %s LIMIT 100" safe-name))
              (conn-id dbear-browser--connection-id)
              (browser-buf (current-buffer)))
         (message "Loading %s..." table-name)
@@ -680,7 +672,7 @@ The database connection remains active."
                                               :source-buffer browser-buf
                                               :source-table table-name))))
          :error-callback (lambda (err)
-                           (message "Failed to load %s: %s" table-name err)))))
+                           (dbear-error-handle err (format "Loading %s" table-name))))))
      (t
       (message "Cannot show data for this object type")))))
 
@@ -731,7 +723,7 @@ For views and procedures, shows the DDL (CREATE statement)."
                      (message "No DDL returned for %s" entity-name))))
                :error-callback
                (lambda (err)
-                 (message "Failed to get DDL: %s" err))))
+                 (dbear-error-handle err "Getting DDL"))))
           (message "DDL retrieval not supported for driver: %s" driver))))
      (t
       (message "Cannot show definition for this object type")))))
