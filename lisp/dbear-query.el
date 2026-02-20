@@ -764,10 +764,23 @@ Uses LSP formatting when available, falls back to basic regex formatting."
       (insert (dbear-query--format-sql sql))))))
 
 (defun dbear-query--in-string-or-comment-p ()
-  "Return non-nil if point is inside a string literal, identifier, or comment."
+  "Return non-nil if point is inside a string literal, identifier, or comment.
+Also detects PostgreSQL dollar-quoted strings ($$...$$, $tag$...$tag$)."
   (let ((state (parse-partial-sexp (point-min) (point))))
     (or (nth 3 state)    ; inside string
-        (nth 4 state)))) ; inside comment
+        (nth 4 state)    ; inside comment
+        (dbear-query--in-dollar-quote-p))))
+
+(defun dbear-query--in-dollar-quote-p ()
+  "Return non-nil if point is inside a PostgreSQL dollar-quoted string."
+  (save-excursion
+    (let ((pos (point))
+          (count 0))
+      (goto-char (point-min))
+      (while (re-search-forward "\\$\\([A-Za-z_]*\\)\\$" pos t)
+        (cl-incf count))
+      ;; Odd count means we're inside an unclosed dollar-quote
+      (cl-oddp count))))
 
 (defun dbear-query--format-sql (sql)
   "Basic SQL formatting for SQL string.

@@ -38,6 +38,12 @@ If nil, searches in `exec-path' and the package directory."
   :type 'integer
   :group 'dbear-core)
 
+(defcustom dbear-core-max-message-size (* 64 1024 1024)
+  "Maximum IPC message size in bytes (default 64MB).
+Messages exceeding this limit are rejected to prevent DoS from corrupted streams."
+  :type 'integer
+  :group 'dbear-core)
+
 (defcustom dbear-core-dbeaver-plugins-path nil
   "Path to DBeaver plugins directory for loading driver definitions.
 If nil, searches in the project's references/dbeaver/plugins directory."
@@ -176,11 +182,20 @@ ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
                               (t (format "%s" k))))
                     collect (dbear-core--msgpack-encode v)))))
 
+(defvar dbear-core--msgpack-max-depth 128
+  "Maximum nesting depth for msgpack decode to prevent stack overflow.")
+
+(defvar dbear-core--msgpack-depth 0
+  "Current recursion depth during msgpack decoding.")
+
 (defun dbear-core--msgpack-decode (bytes)
   "Decode msgpack BYTES to Lisp object. Returns (value . remaining-bytes)."
   (when (= (length bytes) 0)
     (error "Empty msgpack data"))
-  (let ((byte (aref bytes 0))
+  (when (> dbear-core--msgpack-depth dbear-core--msgpack-max-depth)
+    (error "Msgpack nesting depth exceeded %d" dbear-core--msgpack-max-depth))
+  (let ((dbear-core--msgpack-depth (1+ dbear-core--msgpack-depth))
+        (byte (aref bytes 0))
         (rest (substring bytes 1)))
     (cond
      ((= byte #xc0) (cons nil rest))
@@ -601,13 +616,20 @@ request ID.  If that fails, log the error and let the timeout clean up."
       (if (null dbear-core--expected-length)
           (if (< (length dbear-core--response-buffer) 4)
               (setq done t)
-            (setq dbear-core--expected-length
-                  (logior (aref dbear-core--response-buffer 0)
-                          (ash (aref dbear-core--response-buffer 1) 8)
-                          (ash (aref dbear-core--response-buffer 2) 16)
-                          (ash (aref dbear-core--response-buffer 3) 24)))
-            (setq dbear-core--response-buffer
-                  (substring dbear-core--response-buffer 4))))
+            (let ((raw-len (logior (aref dbear-core--response-buffer 0)
+                                   (ash (aref dbear-core--response-buffer 1) 8)
+                                   (ash (aref dbear-core--response-buffer 2) 16)
+                                   (ash (aref dbear-core--response-buffer 3) 24))))
+              (if (or (<= raw-len 0) (> raw-len dbear-core-max-message-size))
+                  (progn
+                    (message "DBear: rejecting message with length %d (max %d)"
+                             raw-len dbear-core-max-message-size)
+                    (setq dbear-core--response-buffer nil)
+                    (setq dbear-core--expected-length nil)
+                    (setq done t))
+                (setq dbear-core--expected-length raw-len)
+                (setq dbear-core--response-buffer
+                      (substring dbear-core--response-buffer 4))))))
       (when (and (not done) dbear-core--expected-length)
         (if (< (length dbear-core--response-buffer) dbear-core--expected-length)
             (setq done t)

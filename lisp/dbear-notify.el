@@ -119,6 +119,14 @@ Queries completing faster than this won't trigger notifications."
   (replace-regexp-in-string "[\\\\\"]" "\\\\\\&"
                             (replace-regexp-in-string "'" "'\\\\''" str)))
 
+(defun dbear-notify--escape-xml (str)
+  "Escape STR for safe embedding in XML content."
+  (let ((s (replace-regexp-in-string "&" "&amp;" str)))
+    (setq s (replace-regexp-in-string "<" "&lt;" s))
+    (setq s (replace-regexp-in-string ">" "&gt;" s))
+    (setq s (replace-regexp-in-string "\"" "&quot;" s))
+    (replace-regexp-in-string "'" "&apos;" s)))
+
 (defun dbear-notify--send-osascript (title message)
   "Send notification using macOS osascript.
 TITLE is the notification title, MESSAGE is the body."
@@ -170,8 +178,10 @@ TITLE is the notification title, MESSAGE is the body."
 (defun dbear-notify--send-powershell (title message)
   "Send notification using PowerShell on Windows.
 TITLE is the notification title, MESSAGE is the body."
-  (let* ((escaped-title (dbear-notify--escape-string title))
-         (escaped-message (dbear-notify--escape-string message))
+  (let* ((xml-title (dbear-notify--escape-xml title))
+         (xml-message (dbear-notify--escape-xml message))
+         (escaped-title (dbear-notify--escape-string xml-title))
+         (escaped-message (dbear-notify--escape-string xml-message))
          (script (format
                   "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; \
