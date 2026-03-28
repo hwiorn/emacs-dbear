@@ -116,7 +116,7 @@ Calls CALLBACK with list of tables with columns when done."
                                     (cons 'columns (vconcat columns)))))
                         (funcall cb table-info))))
                   :error-callback
-                  (dbear-async-barrier-err barrier key))))))))))
+                  (dbear-async-barrier-err barrier key)))))))))
    :error-callback
    (lambda (err)
      (message "Failed to fetch tables: %s" err)
