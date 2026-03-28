@@ -110,7 +110,7 @@ URL is the connection URL.
 USER and PASSWORD are optional credentials.
 PROPERTIES is an alist of additional connection properties.
 CALLBACK is called with the connection info on success."
-  (let ((connection-id (format "nosql-%s" (md5 (format "%s%s%s" driver url (current-time))))))
+  (let ((connection-id (format "nosql-%s" (md5 (format "%s%s%s%d" driver url (format-time-string "%s.%N") (random 1000000))))))
     (dbear-core-request
      "nosql_connect"
      `((connectionId . ,connection-id)

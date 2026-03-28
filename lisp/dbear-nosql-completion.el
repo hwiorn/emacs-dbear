@@ -47,9 +47,11 @@ Call CALLBACK with the schema info."
      (database . ,database)
      (collection . ,collection)
      (sampleSize . 100))
-   (lambda (response)
-     (when callback
-       (funcall callback response)))))
+   :callback (lambda (response)
+               (when callback
+                 (funcall callback response)))
+   :error-callback (lambda (err)
+                     (message "DBear NoSQL: schema fetch failed: %s" err))))
 
 (defun dbear-nosql-completion--get-field-paths (schema-info)
   "Extract field paths from SCHEMA-INFO."

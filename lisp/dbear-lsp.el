@@ -52,6 +52,11 @@
 (defvar-local dbear-lsp--schema-synced nil
   "Whether schema has been synced for this buffer.")
 
+(defvar-local dbear-lsp--schema-cache nil
+  "Cached schema tables for this buffer.
+A list of table info alists, each with keys `name', `schema', and `columns'.
+Set by `dbear-lsp-sync-schema' when schema data arrives.")
+
 (defun dbear-lsp--get-connection-info ()
   "Get connection info for current query buffer."
   (when-let ((conn-id (and (boundp 'dbear-query--connection-id)
@@ -161,6 +166,7 @@ URI is the document URI, TABLES is a list of table info."
              conn-id
              (lambda (tables)
                (message "Fetched %d tables, syncing to LSP..." (length tables))
+               (setq dbear-lsp--schema-cache tables)
                (dbear-lsp--send-set-schema uri tables)
                (setq dbear-lsp--schema-synced t)
                (message "Schema synced successfully"))))
@@ -217,20 +223,47 @@ URI is the document URI, TABLES is a list of table info."
 Fallback when eglot is not available."
   (let ((bounds (bounds-of-thing-at-point 'symbol)))
     (when bounds
-      (list (car bounds)
-            (cdr bounds)
-            (dbear-lsp--get-completions)
-            :exclusive 'no
-            :company-docsig #'dbear-lsp--completion-docsig))))
+      (let ((prefix (buffer-substring-no-properties (car bounds) (cdr bounds))))
+        (list (car bounds)
+              (cdr bounds)
+              (dbear-lsp--get-completions prefix)
+              :exclusive 'no
+              :company-docsig #'dbear-lsp--completion-docsig)))))
 
-(defun dbear-lsp--get-completions ()
-  "Get completion candidates for current context.
-This is a keyword-only fallback used when the LSP server (eglot) is
-not connected.  When eglot is active, schema-aware completions are
-provided by the Rust LSP server instead."
+(defvar dbear-lsp--sql-keywords
   '("SELECT" "FROM" "WHERE" "JOIN" "LEFT" "RIGHT" "INNER" "OUTER"
     "GROUP" "BY" "ORDER" "HAVING" "LIMIT" "OFFSET" "INSERT" "UPDATE"
-    "DELETE" "CREATE" "DROP" "ALTER" "TABLE" "INDEX" "VIEW"))
+    "DELETE" "CREATE" "DROP" "ALTER" "TABLE" "INDEX" "VIEW")
+  "Base SQL keywords used in completion fallback.")
+
+(defun dbear-lsp--get-completions (prefix)
+  "Get completion candidates for PREFIX.
+Falls back to SQL keywords and cached schema when LSP is unavailable.
+When PREFIX is non-nil, filters candidates to those starting with PREFIX
+(case-insensitive)."
+  (let ((candidates (copy-sequence dbear-lsp--sql-keywords)))
+    ;; Add schema-based completions if available
+    (when dbear-lsp--schema-cache
+      (dolist (table dbear-lsp--schema-cache)
+        (let ((table-name (alist-get 'name table)))
+          (when table-name
+            (push table-name candidates))
+          ;; Add column names
+          (let ((columns (alist-get 'columns table)))
+            (when columns
+              (mapc (lambda (col)
+                      (let ((col-name (alist-get 'name col)))
+                        (when col-name
+                          (push col-name candidates))))
+                    (if (vectorp columns)
+                        (append columns nil)
+                      columns)))))))
+    ;; Filter by prefix
+    (if (and prefix (not (string-empty-p prefix)))
+        (cl-remove-if-not
+         (lambda (c) (string-prefix-p (upcase prefix) (upcase c)))
+         candidates)
+      candidates)))
 
 (defun dbear-lsp--completion-docsig (_candidate)
   "Return documentation signature for CANDIDATE.

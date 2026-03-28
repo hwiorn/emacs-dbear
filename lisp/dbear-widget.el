@@ -154,6 +154,12 @@ Returns the widget object."
          (w (widget-create 'editable-field
                            :size sz
                            :format "%v"
+                           :validate (lambda (widget)
+                                       (let ((value (widget-value widget)))
+                                         (unless (or (string-empty-p value)
+                                                     (string-match-p "\\`[0-9]+\\'" value))
+                                           (widget-put widget :error "Must be a number")
+                                           widget)))
                            :notify (lambda (widget &rest _args)
                                      (when notify-fn
                                        (funcall notify-fn id (widget-value widget))))

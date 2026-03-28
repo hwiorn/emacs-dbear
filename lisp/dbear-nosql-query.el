@@ -53,8 +53,8 @@
 (defvar-local dbear-nosql-query--collection nil
   "The current collection for document queries.")
 
-(defvar dbear-nosql-query--history nil
-  "Query history.")
+(defvar-local dbear-nosql-query--history nil
+  "Query history for this buffer (per-connection/category).")
 
 ;;; Mode Definition
 
@@ -164,6 +164,7 @@ Optional DATABASE and COLLECTION for document stores."
       (pcase dbear-nosql-query--category
         ("DOCUMENT" (dbear-nosql-query--execute-document-query query))
         ("KEY_VALUE" (dbear-nosql-query--execute-kv-command query))
+        ("GRAPH" (dbear-nosql-query--execute-graph-query query))
         (_ (message "Query execution not supported"))))))
 
 (defun dbear-nosql-query--get-query ()

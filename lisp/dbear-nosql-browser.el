@@ -122,6 +122,10 @@
 (defvar-local dbear-nosql-browser--connection-id nil
   "The NoSQL connection ID for this browser buffer.")
 
+(defvar-local dbear-nosql-browser--render-generation 0
+  "Monotonically increasing counter incremented on each render start.
+Async callbacks compare against this to avoid inserting stale content.")
+
 (defvar-local dbear-nosql-browser--connection nil
   "The NoSQL connection struct for this browser buffer.")
 
@@ -208,6 +212,7 @@
 
 (defun dbear-nosql-browser--render ()
   "Render the NoSQL browser content."
+  (cl-incf dbear-nosql-browser--render-generation)
   (let ((inhibit-read-only t))
     (erase-buffer)
     (magit-insert-section (root)
@@ -241,15 +246,19 @@
 (defun dbear-nosql-browser--render-document-store ()
   "Render document store (MongoDB, etc.) content."
   (insert (propertize "Databases\n" 'face 'magit-section-heading))
-  (dbear-nosql-list-databases
-   dbear-nosql-browser--connection-id
-   (lambda (databases)
-     (dbear-nosql-browser--with-buffer
-      (let ((inhibit-read-only t))
-        (save-excursion
-          (goto-char (point-max))
-          (dolist (db databases)
-            (dbear-nosql-browser--insert-database db))))))))
+  (let ((gen dbear-nosql-browser--render-generation)
+        (buf (current-buffer)))
+    (dbear-nosql-list-databases
+     dbear-nosql-browser--connection-id
+     (lambda (databases)
+       (when (and (buffer-live-p buf)
+                  (= gen (buffer-local-value 'dbear-nosql-browser--render-generation buf)))
+         (with-current-buffer buf
+           (let ((inhibit-read-only t))
+             (save-excursion
+               (goto-char (point-max))
+               (dolist (db databases)
+                 (dbear-nosql-browser--insert-database db))))))))))
 
 (defun dbear-nosql-browser--insert-database (db-name)
   "Insert a database section for DB-NAME."
@@ -336,12 +345,11 @@
 (defun dbear-nosql-browser--insert-load-more-button (cursor pattern)
   "Insert a Load More button with CURSOR and PATTERN."
   (insert "\n")
-  (insert-text-button "    [Load More...]"
-                      'action (lambda (_)
-                                (dbear-nosql-browser--load-more-keys cursor pattern))
-                      'cursor cursor
-                      'pattern pattern)
-  (insert "\n"))
+  (let ((start (point)))
+    (insert "    [Load More...]\n")
+    (put-text-property start (point) 'dbear-load-more t)
+    (put-text-property start (point) 'dbear-load-more-cursor cursor)
+    (put-text-property start (point) 'dbear-load-more-pattern pattern)))
 
 (defun dbear-nosql-browser--load-more-keys (cursor pattern)
   "Load more keys from CURSOR matching PATTERN."
@@ -354,9 +362,13 @@
      (dbear-nosql-browser--with-buffer
       (let ((inhibit-read-only t))
         (save-excursion
+          (goto-char (point-min))
+          (let ((btn-start (text-property-any (point-min) (point-max) 'dbear-load-more t)))
+            (when btn-start
+              (let ((btn-end (or (next-single-property-change btn-start 'dbear-load-more)
+                                 (point-max))))
+                (delete-region btn-start btn-end))))
           (goto-char (point-max))
-          (forward-line -2)
-          (delete-region (point) (point-max))
           (dolist (key keys)
             (dbear-nosql-browser--insert-key key))
           (when has-more
@@ -515,9 +527,13 @@
 (defun dbear-nosql-browser-load-more ()
   "Load more items if available."
   (interactive)
-  (let ((button (button-at (point))))
-    (when button
-      (button-activate button))))
+  (let* ((pos (point))
+         (load-more (get-text-property pos 'dbear-load-more)))
+    (if load-more
+        (let ((cursor (get-text-property pos 'dbear-load-more-cursor))
+              (pattern (get-text-property pos 'dbear-load-more-pattern)))
+          (dbear-nosql-browser--load-more-keys cursor pattern))
+      (message "No Load More button at point"))))
 
 (defun dbear-nosql-browser-help ()
   "Show keybindings for DBear NoSQL browser mode."

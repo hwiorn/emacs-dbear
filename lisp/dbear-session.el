@@ -164,10 +164,13 @@ If BUFFER is nil, uses current buffer."
          (format "Backend unresponsive for %.1f seconds" elapsed))))))
 
 (defun dbear-session--handle-backend-failure (reason)
-  "Handle backend failure with REASON."
-  (message "DBear: Backend failure - %s" reason)
-  (when (yes-or-no-p (format "DBear backend appears hung (%s). Restart? " reason))
-    (dbear-core-restart)))
+  "Handle backend failure with REASON.
+Uses non-blocking notification to avoid freezing Emacs in timer context."
+  (message "DBear: Backend failure - %s. Use M-x dbear-core-restart to restart." reason)
+  (run-with-timer 0 nil
+    (lambda ()
+      (when (y-or-n-p (format "DBear backend issue (%s). Restart? " reason))
+        (dbear-core-restart)))))
 
 (defun dbear-session-start-heartbeat ()
   "Start the heartbeat timer."

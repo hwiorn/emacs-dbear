@@ -85,6 +85,9 @@
 (defvar-local dbear-nosql-result--current-index 0
   "Index of currently displayed document.")
 
+(defvar-local dbear-nosql-result--current-filter "{}"
+  "The filter/query used for the current result set.")
+
 ;;; Mode Definition
 
 (defvar dbear-nosql-result-mode-map
@@ -119,11 +122,11 @@
 
 ;;;###autoload
 (defun dbear-nosql-result-show (documents total-count has-more
-                                          &optional conn-id database collection)
+                                          &optional conn-id database collection filter)
   "Show DOCUMENTS in a result buffer.
 TOTAL-COUNT is the total number of matching documents.
 HAS-MORE indicates if more documents are available.
-CONN-ID, DATABASE, and COLLECTION are for loading more."
+CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
   (let* ((buf-name "*DBear NoSQL Results*")
          (buf (get-buffer-create buf-name)))
     (with-current-buffer buf
@@ -134,6 +137,7 @@ CONN-ID, DATABASE, and COLLECTION are for loading more."
       (setq dbear-nosql-result--connection-id conn-id)
       (setq dbear-nosql-result--database database)
       (setq dbear-nosql-result--collection collection)
+      (setq dbear-nosql-result--current-filter (or filter "{}"))
       (setq dbear-nosql-result--current-index 0)
       (dbear-nosql-result--render))
     (pop-to-buffer buf)))
@@ -415,7 +419,7 @@ CONN-ID, DATABASE, and COLLECTION are for loading more."
          dbear-nosql-result--connection-id
          dbear-nosql-result--database
          dbear-nosql-result--collection
-         "{}" nil skip 100
+         dbear-nosql-result--current-filter nil skip 100
          (lambda (docs total has-more)
            (setq dbear-nosql-result--documents
                  (append dbear-nosql-result--documents docs))

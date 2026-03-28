@@ -67,7 +67,10 @@
                     :type integer
                     :initform 0
                     :accessor dbear-entity-load-generation
-                    :documentation "Generation counter to detect stale callbacks."))
+                    :documentation "Generation counter to detect stale callbacks.")
+   (load-started-at :initform nil
+                    :accessor dbear-entity-load-started-at
+                    :documentation "Timestamp when loading started, for timeout detection."))
   "Base class for all DBear database entities."
   :abstract t)
 
@@ -998,11 +1001,22 @@
 (cl-defmethod dbear-entity-load-children :around ((entity dbear-entity))
   "Guard against concurrent loads on ENTITY.
 Skips the load if already in progress.  Increments the generation counter
-so stale callbacks from previous loads can be detected and discarded."
-  (unless (dbear-entity-loading-p entity)
-    (setf (dbear-entity-loading-p entity) t)
-    (cl-incf (dbear-entity-load-generation entity))
-    (cl-call-next-method)))
+so stale callbacks from previous loads can be detected and discarded.
+If loading has been in progress for more than 60 seconds, resets the flag
+to allow retrying a stalled load."
+  (when (dbear-entity-loading-p entity)
+    ;; Check for stale loading state (timeout after 60 seconds)
+    (let ((started (dbear-entity-load-started-at entity)))
+      (if (and started (> (- (float-time) started) 60))
+          (progn
+            (oset entity loading-p nil)
+            (oset entity load-started-at nil)
+            (message "DBear: Loading timeout for %s, retrying..." (dbear-entity-name entity)))
+        (cl-return-from dbear-entity-load-children nil))))
+  (oset entity loading-p t)
+  (oset entity load-started-at (float-time))
+  (cl-incf (dbear-entity-load-generation entity))
+  (cl-call-next-method))
 
 (cl-defgeneric dbear-entity-refresh (entity)
   "Refresh ENTITY data from the database.")

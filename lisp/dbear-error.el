@@ -88,8 +88,8 @@
     ("Access denied for user" . permission)
     ("Insufficient privileges" . permission)
     ("ORA-01031" . permission)
-    ("SQLSTATE 42" . permission)
-    
+    ("SQLSTATE 42[^0-9]" . permission)
+
     ;; SQL syntax errors
     ("syntax error" . syntax)
     ("Syntax error" . syntax)
@@ -303,24 +303,9 @@ If SILENT is non-nil, don't display to user."
                                              (dbear-error-timestamp err))))))
     (message "No errors in history")))
 
-;;; Wrapper Functions
-
-(defun dbear-error-wrap-callback (callback context)
-  "Wrap CALLBACK to handle errors with CONTEXT."
-  (lambda (response)
-    (if (and (listp response)
-             (equal (alist-get 'type response) "error"))
-        (dbear-error-handle (alist-get 'message response) context)
-      (funcall callback response))))
-
-(defun dbear-error-wrap-error-callback (error-callback context)
-  "Wrap ERROR-CALLBACK to handle errors with CONTEXT."
-  (lambda (error-message)
-    (dbear-error-handle error-message context)
-    (when error-callback
-      (funcall error-callback error-message))))
-
 ;;; Connection-specific Helpers
+
+;; Error wrapping is handled inline by callers via dbear-error-handle
 
 (defun dbear-error-connection-failed (host port error-message)
   "Handle connection failure to HOST:PORT with ERROR-MESSAGE."

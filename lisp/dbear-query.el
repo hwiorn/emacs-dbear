@@ -20,6 +20,7 @@
 (require 'dbear-connect)
 (require 'dbear-notify)
 (require 'dbear-error)
+(require 'dbear-session)
 
 (declare-function dbear-result-display "dbear-result")
 (declare-function dbear-explain-display "dbear-explain")
@@ -28,6 +29,9 @@
 (declare-function lsp-format-buffer "lsp-mode")
 (declare-function lsp-workspaces "lsp-mode")
 (declare-function dbear-lsp-maybe-enable "dbear-lsp")
+(declare-function dbear-lsp-refresh-schema "dbear-lsp")
+(declare-function dbear-browser-refresh "dbear-browser")
+(declare-function dbear-session-request "dbear-session")
 
 ;;; Customization
 
@@ -385,6 +389,20 @@ Returns non-nil if execution should proceed."
                    (mapconcat #'identity (nreverse warnings) "\n")))
         t))))
 
+;;; DDL Detection
+
+(defconst dbear-query--ddl-patterns
+  '("\\`\\s-*CREATE\\b" "\\`\\s-*ALTER\\b" "\\`\\s-*DROP\\b" "\\`\\s-*RENAME\\b" "\\`\\s-*TRUNCATE\\b")
+  "Patterns that indicate DDL statements requiring schema refresh.")
+
+(defun dbear-query--ddl-p (sql)
+  "Return non-nil if SQL is a DDL statement."
+  (let ((upper (upcase sql)))
+    (cl-some (lambda (pat) (string-match-p pat upper)) dbear-query--ddl-patterns)))
+
+(defvar dbear-query--ddl-executed-hook nil
+  "Hook run after a DDL statement executes successfully.")
+
 ;;; Query Execution
 
 (defun dbear-query--get-sql ()
@@ -488,8 +506,10 @@ Supports multi-statement execution via semicolon splitting."
   "Execute a single SQL statement on CONN-ID.
 QUERY-BUF is the source buffer, START-TIME the execution start."
   (message "Executing query...")
-  (dbear-core-query
-   conn-id sql
+  (dbear-session-request
+   "query"
+   `((connection_id . ,conn-id) (sql . ,sql) (fetch_size . 1000))
+   :buffer query-buf
    :callback (lambda (response)
                (let ((duration (- (float-time) start-time)))
                  (when (buffer-live-p query-buf)
@@ -499,15 +519,19 @@ QUERY-BUF is the source buffer, START-TIME the execution start."
                      (force-mode-line-update)))
                  (dbear-query--handle-result conn-id sql response duration query-buf)
                  (unless (equal (alist-get 'type response) "error")
-                    (dbear-query--add-to-history sql))))
-    :error-callback (lambda (err)
-                      (when (buffer-live-p query-buf)
-                        (with-current-buffer query-buf
-                          (setq dbear-query--executing nil)
-                          (dbear-query--stop-progress)
-                          (force-mode-line-update)))
-                      (dbear-error-query-failed sql (format "%s" err))
-                      (dbear-notify-query-error sql (format "%s" err)))))
+                   (dbear-query--add-to-history sql)
+                   (when (dbear-query--ddl-p sql)
+                     (when (fboundp 'dbear-lsp-refresh-schema)
+                       (ignore-errors (dbear-lsp-refresh-schema)))
+                     (run-hooks 'dbear-query--ddl-executed-hook)))))
+   :error-callback (lambda (err)
+                     (when (buffer-live-p query-buf)
+                       (with-current-buffer query-buf
+                         (setq dbear-query--executing nil)
+                         (dbear-query--stop-progress)
+                         (force-mode-line-update)))
+                     (dbear-error-query-failed sql (format "%s" err))
+                     (dbear-notify-query-error sql (format "%s" err)))))
 
 (defun dbear-query--execute-multiple (conn-id statements query-buf start-time)
   "Execute multiple STATEMENTS sequentially on CONN-ID.
@@ -520,8 +544,10 @@ Shows result of the last statement.  Stops on first error."
   (let ((sql (car statements))
         (remaining (cdr statements)))
     (message "Executing statement %d/%d..." index total)
-    (dbear-core-query
-     conn-id sql
+    (dbear-session-request
+     "query"
+     `((connection_id . ,conn-id) (sql . ,sql) (fetch_size . 1000))
+     :buffer query-buf
      :callback (lambda (response)
                  (if remaining
                      ;; More statements to execute
@@ -534,17 +560,21 @@ Shows result of the last statement.  Stops on first error."
                          (setq dbear-query--executing nil)
                          (dbear-query--stop-progress)
                          (force-mode-line-update)))
-                      (dbear-query--handle-result conn-id sql response duration query-buf)
-                      (unless (equal (alist-get 'type response) "error")
-                        (dbear-query--add-to-history sql)))))
+                     (dbear-query--handle-result conn-id sql response duration query-buf)
+                     (unless (equal (alist-get 'type response) "error")
+                       (dbear-query--add-to-history sql)
+                       (when (dbear-query--ddl-p sql)
+                         (when (fboundp 'dbear-lsp-refresh-schema)
+                           (ignore-errors (dbear-lsp-refresh-schema)))
+                         (run-hooks 'dbear-query--ddl-executed-hook))))))
      :error-callback (lambda (err)
-                        (when (buffer-live-p query-buf)
-                          (with-current-buffer query-buf
-                            (setq dbear-query--executing nil)
-                            (dbear-query--stop-progress)
-                            (force-mode-line-update)))
-                        (dbear-error-query-failed
-                         sql (format "Statement %d/%d failed: %s" index total err))
+                       (when (buffer-live-p query-buf)
+                         (with-current-buffer query-buf
+                           (setq dbear-query--executing nil)
+                           (dbear-query--stop-progress)
+                           (force-mode-line-update)))
+                       (dbear-error-query-failed
+                        sql (format "Statement %d/%d failed: %s" index total err))
                        (dbear-notify-query-error sql (format "%s" err))))))
 
 (defun dbear-query--handle-result (conn-id sql response &optional duration query-buf)
@@ -896,6 +926,17 @@ fallback for use without LSP."
         (message "DBear: Connection %s lost" conn-id)))))
 
 (add-hook 'dbear-connect--connection-lost-hook #'dbear-query--on-connection-lost)
+
+;;; DDL Post-Execution Hooks
+
+(defun dbear-query--refresh-browsers-on-ddl ()
+  "Refresh all browser buffers after DDL execution."
+  (dolist (buf (buffer-list))
+    (with-current-buffer buf
+      (when (eq major-mode 'dbear-browser-mode)
+        (ignore-errors (dbear-browser-refresh))))))
+
+(add-hook 'dbear-query--ddl-executed-hook #'dbear-query--refresh-browsers-on-ddl)
 
 (provide 'dbear-query)
 ;;; dbear-query.el ends here

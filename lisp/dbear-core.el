@@ -454,6 +454,17 @@ starts dbear-core on the remote host via SSH."
       ;; Local execution
       (dbear-core--start-local))))
 
+(defun dbear-core--reset-state ()
+  "Reset IPC state for a fresh process start."
+  (setq dbear-core--response-buffer nil)
+  (setq dbear-core--expected-length nil)
+  (clrhash dbear-core--pending-requests)
+  (clrhash dbear-core--chunked-responses)
+  ;; Cancel any pending request timers
+  (maphash (lambda (_id timer) (when (timerp timer) (cancel-timer timer)))
+           dbear-core--request-timers)
+  (clrhash dbear-core--request-timers))
+
 (defun dbear-core--start-remote (ssh-args)
   "Start dbear-core remotely using SSH-ARGS.
 SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
@@ -469,12 +480,7 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
                 :sentinel #'dbear-core--process-sentinel
                 :stderr (get-buffer-create " *dbear-core-stderr*"))))
     (setq dbear-core--process proc)
-    (setq dbear-core--response-buffer nil)
-    (setq dbear-core--expected-length nil)
-    (clrhash dbear-core--pending-requests)
-    (clrhash dbear-core--chunked-responses)
-    (maphash (lambda (_id timer) (cancel-timer timer)) dbear-core--request-timers)
-    (clrhash dbear-core--request-timers)
+    (dbear-core--reset-state)
     (let ((host (and (fboundp 'dbear-remote-current-host)
                      (dbear-remote-current-host))))
       (message "DBear core started on %s (pid: %d)" (or host "remote") (process-id proc)))
@@ -527,12 +533,7 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
                   :sentinel #'dbear-core--process-sentinel
                   :stderr (get-buffer-create " *dbear-core-stderr*"))))
       (setq dbear-core--process proc)
-      (setq dbear-core--response-buffer nil)
-      (setq dbear-core--expected-length nil)
-      (clrhash dbear-core--pending-requests)
-      (clrhash dbear-core--chunked-responses)
-      (maphash (lambda (_id timer) (cancel-timer timer)) dbear-core--request-timers)
-      (clrhash dbear-core--request-timers)
+      (dbear-core--reset-state)
       (message "DBear core started (pid: %d)" (process-id proc))
       (run-hooks 'dbear-core--started-hook)
       proc)))
@@ -784,7 +785,10 @@ If SYNC is non-nil, wait synchronously for response.
 TIMEOUT overrides `dbear-core-request-timeout' for this request."
   (unless (dbear-core-running-p)
     (dbear-core-start)
-    (sit-for 0.1))
+    (let ((wait-count 0))
+      (while (and (not (dbear-core-running-p)) (< wait-count 50))
+        (accept-process-output nil 0.1)
+        (cl-incf wait-count))))
   (let* ((id (dbear-core--next-request-id))
          (request `((request_id . ,id) (type . ,type) ,@params))
          (timeout-secs (or timeout dbear-core-request-timeout)))
