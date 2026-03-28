@@ -56,6 +56,18 @@
 (defvar-local dbear-nosql-query--history nil
   "Query history for this buffer (per-connection/category).")
 
+;;; Cypher Keywords
+
+(defconst dbear-nosql-query--cypher-keywords
+  '("MATCH" "OPTIONAL" "WHERE" "RETURN" "WITH" "UNWIND" "ORDER" "BY"
+    "SKIP" "LIMIT" "CREATE" "MERGE" "DELETE" "DETACH" "SET" "REMOVE"
+    "FOREACH" "CALL" "YIELD" "UNION" "ALL" "AS" "ON" "CASE" "WHEN"
+    "THEN" "ELSE" "END" "AND" "OR" "NOT" "IN" "STARTS" "ENDS"
+    "CONTAINS" "IS" "NULL" "TRUE" "FALSE" "EXISTS" "COUNT" "COLLECT"
+    "DISTINCT" "ASC" "DESC" "ASCENDING" "DESCENDING" "NODE" "RELATIONSHIP"
+    "CONSTRAINT" "INDEX" "DROP" "USING" "PERIODIC" "COMMIT" "EXPLAIN" "PROFILE")
+  "Cypher query language keywords for Neo4j.")
+
 ;;; Mode Definition
 
 (defvar dbear-nosql-query-mode-map
@@ -109,7 +121,22 @@ Optional DATABASE and COLLECTION for document stores."
       (setq dbear-nosql-query--category category)
       (setq dbear-nosql-query--database database)
       (setq dbear-nosql-query--collection collection)
-      (dbear-nosql-query--insert-template))
+      (dbear-nosql-query--insert-template)
+      (when (equal category "GRAPH")
+        (font-lock-add-keywords nil
+          `((,(regexp-opt dbear-nosql-query--cypher-keywords 'symbols)
+             . font-lock-keyword-face)
+            ;; Node patterns (variable:Label)
+            ("\\b\\([a-zA-Z_][a-zA-Z0-9_]*\\)\\s-*:" 1 font-lock-variable-name-face)
+            ;; Relationship types [:TYPE]
+            ("\\[\\([a-zA-Z_:*][a-zA-Z0-9_:*]*\\)\\]" 1 font-lock-type-face)
+            ;; Properties in braces {key: value}
+            ("{\\([a-zA-Z_][a-zA-Z0-9_]*\\)\\s-*:" 1 font-lock-constant-face)
+            ;; String literals
+            ("'[^']*'" . font-lock-string-face)
+            ("\"[^\"]*\"" . font-lock-string-face))
+          t)
+        (font-lock-flush)))
     (pop-to-buffer buf)))
 
 (defun dbear-nosql-query--insert-template ()

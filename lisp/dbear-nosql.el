@@ -316,6 +316,35 @@ CALLBACK is called with the delete result."
    :error-callback (lambda (err)
                      (message "DBear NoSQL: nosql_document_delete failed: %s" err))))
 
+(defun dbear-nosql-aggregate (connection-id database collection pipeline &optional callback)
+  "Run an aggregation PIPELINE on COLLECTION in DATABASE.
+PIPELINE should be a JSON string representing the aggregation stages array."
+  (dbear-core-request
+   "nosql_document_aggregate"
+   `((connectionId . ,connection-id)
+     (database . ,database)
+     (collection . ,collection)
+     (pipeline . ,pipeline))
+   :callback (lambda (response)
+               (let ((data (alist-get 'data response)))
+                 (when callback
+                   (funcall callback data))))
+   :error-callback (lambda (err)
+                     (message "DBear NoSQL: aggregation failed: %s" err))))
+
+(defun dbear-nosql-list-indexes (connection-id database collection &optional callback)
+  "List indexes on COLLECTION in DATABASE."
+  (dbear-core-request
+   "nosql_list_indexes"
+   `((connectionId . ,connection-id)
+     (database . ,database)
+     (collection . ,collection))
+   :callback (lambda (response)
+               (when callback
+                 (funcall callback (alist-get 'indexes (alist-get 'data response)))))
+   :error-callback (lambda (err)
+                     (message "DBear NoSQL: list indexes failed: %s" err))))
+
 ;;; Key-Value Store Operations
 
 (defun dbear-nosql-kv-get (connection-id key &optional callback)
@@ -713,6 +742,38 @@ CALLBACK is called with the count."
    ((< bytes (* 1024 1024)) (format "%.1f KB" (/ bytes 1024.0)))
    ((< bytes (* 1024 1024 1024)) (format "%.1f MB" (/ bytes (* 1024.0 1024))))
    (t (format "%.1f GB" (/ bytes (* 1024.0 1024 1024))))))
+
+;;; Vector Database Operations
+
+(defun dbear-nosql-vector-list-collections (connection-id &optional callback)
+  "List vector collections for CONNECTION-ID.
+CALLBACK is called with the list of collection alists."
+  (dbear-core-request
+   "nosql_vector_list_collections"
+   `((connectionId . ,connection-id))
+   :callback (lambda (response)
+               (when callback
+                 (funcall callback (alist-get 'collections (alist-get 'data response)))))
+   :error-callback (lambda (err)
+                     (message "DBear NoSQL: vector list collections failed: %s" err))))
+
+(defun dbear-nosql-vector-search (connection-id collection-name vector
+                                                &optional limit callback)
+  "Search vectors in COLLECTION-NAME on CONNECTION-ID.
+VECTOR is the query vector (a list of floats).
+LIMIT is the maximum number of results (default 10).
+CALLBACK is called with the result data."
+  (dbear-core-request
+   "nosql_vector_search"
+   `((connectionId . ,connection-id)
+     (collectionName . ,collection-name)
+     (vector . ,vector)
+     (limit . ,(or limit 10)))
+   :callback (lambda (response)
+               (when callback
+                 (funcall callback (alist-get 'data response))))
+   :error-callback (lambda (err)
+                     (message "DBear NoSQL: vector search failed: %s" err))))
 
 ;;; Interactive Commands
 

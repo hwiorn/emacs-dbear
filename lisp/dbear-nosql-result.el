@@ -88,6 +88,9 @@
 (defvar-local dbear-nosql-result--current-filter "{}"
   "The filter/query used for the current result set.")
 
+(defvar-local dbear-nosql-result--view-mode 'single
+  "Current view mode: single or table.")
+
 ;;; Mode Definition
 
 (defvar dbear-nosql-result-mode-map
@@ -183,8 +186,12 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
     (dbear-nosql-result--insert-header)
     (if (null dbear-nosql-result--documents)
         (insert "\nNo documents found.\n")
-      (dbear-nosql-result--insert-document
-       (nth dbear-nosql-result--current-index dbear-nosql-result--documents)))
+      (pcase dbear-nosql-result--view-mode
+        ('single
+         (dbear-nosql-result--insert-document
+          (nth dbear-nosql-result--current-index dbear-nosql-result--documents)))
+        ('table
+         (dbear-nosql-result--render-table))))
     (goto-char (point-min))))
 
 (defun dbear-nosql-result--insert-header ()
@@ -428,8 +435,63 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
            (dbear-nosql-result--render)
            (message "Loaded %d more documents" (length docs))))))))
 
-(defvar-local dbear-nosql-result--view-mode 'single
-  "Current view mode: single or table.")
+(defun dbear-nosql-result--extract-all-keys (docs)
+  "Return a deduplicated ordered list of all top-level keys across DOCS.
+DOCS is a list of `dbear-nosql-document' structs."
+  (let ((seen (make-hash-table :test 'equal))
+        (keys nil))
+    (dolist (doc docs)
+      (let* ((json-str (dbear-nosql-document-json doc))
+             (parsed (condition-case nil
+                         (let ((json-object-type 'alist)
+                               (json-array-type 'list)
+                               (json-key-type 'string))
+                           (json-read-from-string json-str))
+                       (error nil))))
+        (when (and parsed (listp parsed))
+          (dolist (pair parsed)
+            (let ((k (car pair)))
+              (unless (gethash k seen)
+                (puthash k t seen)
+                (push k keys)))))))
+    (nreverse keys)))
+
+(defun dbear-nosql-result--render-table ()
+  "Render all documents as a vtable grid."
+  (let* ((docs dbear-nosql-result--documents)
+         (all-keys (dbear-nosql-result--extract-all-keys docs))
+         (columns (mapcar (lambda (key)
+                            (make-vtable-column
+                             :name key
+                             :width (min 30 (max 8 (+ 2 (length key))))))
+                          all-keys))
+         (rows (mapcar
+                (lambda (doc)
+                  (let* ((json-str (dbear-nosql-document-json doc))
+                         (parsed (condition-case nil
+                                     (let ((json-object-type 'alist)
+                                           (json-array-type 'list)
+                                           (json-key-type 'string))
+                                       (json-read-from-string json-str))
+                                   (error nil))))
+                    (mapcar (lambda (key)
+                              (let ((val (and parsed (cdr (assoc key parsed)))))
+                                (cond
+                                 ((null val) "—")
+                                 ((eq val :false) "false")
+                                 ((eq val t) "true")
+                                 (t (let ((s (format "%s" val)))
+                                      (if (> (length s) 30)
+                                          (concat (substring s 0 27) "...")
+                                        s))))))
+                            all-keys)))
+                docs)))
+    (if (null all-keys)
+        (insert "\n(No structured fields found — documents may not be JSON objects.)\n")
+      (make-vtable
+       :columns columns
+       :objects rows
+       :getter (lambda (row col _vtable) (nth col row))))))
 
 (defun dbear-nosql-result-toggle-view ()
   "Toggle between single document and table view."
