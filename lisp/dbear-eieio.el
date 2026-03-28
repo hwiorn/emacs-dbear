@@ -1462,16 +1462,40 @@ to allow retrying a stalled load."
   (setf (dbear-table-constraints table) nil)
   (dbear-entity-load-children table))
 
+(defun dbear-entity--paginated-sql (table-name driver &optional limit offset)
+  "Generate paginated SELECT SQL for TABLE-NAME appropriate for DRIVER.
+LIMIT and OFFSET default to 1000 and 0."
+  (let ((lim (or limit 1000))
+        (off (or offset 0))
+        (drv (downcase (or driver ""))))
+    (cond
+     ;; SQL Server / Sybase
+     ((string-match-p "mssql\\|sqlserver\\|sybase" drv)
+      (if (> off 0)
+          (format "SELECT * FROM %s ORDER BY 1 OFFSET %d ROWS FETCH NEXT %d ROWS ONLY"
+                  table-name off lim)
+        (format "SELECT TOP %d * FROM %s" lim table-name)))
+     ;; Oracle
+     ((string-match-p "oracle" drv)
+      (format "SELECT * FROM %s OFFSET %d ROWS FETCH NEXT %d ROWS ONLY"
+              table-name off lim))
+     ;; DB2
+     ((string-match-p "db2" drv)
+      (format "SELECT * FROM %s OFFSET %d ROWS FETCH FIRST %d ROWS ONLY"
+              table-name off lim))
+     ;; Default: PostgreSQL, MySQL, SQLite, etc.
+     (t
+      (format "SELECT * FROM %s LIMIT %d OFFSET %d"
+              table-name lim off)))))
+
 (cl-defmethod dbear-entity-get-data ((table dbear-table) &optional limit offset)
   "Get data from TABLE with optional LIMIT and OFFSET."
   (require 'dbear-core)
   (let* ((conn (dbear-entity-connection table))
          (conn-id (dbear-connection-id conn))
+         (driver (dbear-connection-driver conn))
          (safe-name (dbear-entity-quoted-full-name table))
-         (sql (format "SELECT * FROM %s%s%s"
-                      safe-name
-                      (if limit (format " LIMIT %d" limit) "")
-                      (if offset (format " OFFSET %d" offset) ""))))
+         (sql (dbear-entity--paginated-sql safe-name driver limit offset)))
     (dbear-core-query conn-id sql)))
 
 (cl-defmethod dbear-entity-get-ddl ((table dbear-table))
@@ -1553,11 +1577,9 @@ to allow retrying a stalled load."
   (require 'dbear-core)
   (let* ((conn (dbear-entity-connection view))
          (conn-id (dbear-connection-id conn))
+         (driver (dbear-connection-driver conn))
          (safe-name (dbear-entity-quoted-full-name view))
-         (sql (format "SELECT * FROM %s%s%s"
-                      safe-name
-                      (if limit (format " LIMIT %d" limit) "")
-                      (if offset (format " OFFSET %d" offset) ""))))
+         (sql (dbear-entity--paginated-sql safe-name driver limit offset)))
     (dbear-core-query conn-id sql)))
 
 (cl-defmethod dbear-entity-get-ddl ((view dbear-view))

@@ -20,12 +20,15 @@
 (declare-function dbear-connect--test-connection "dbear-connect")
 (declare-function dbear-connect--network-path-status "dbear-connect")
 (declare-function dbear-connect--pool-status "dbear-connect")
+(declare-function dbear-connect--ssl-status "dbear-connect")
 (declare-function dbear-connect-network-path "dbear-connect")
 (declare-function dbear-connect-pool "dbear-connect")
+(declare-function dbear-connect-ssl "dbear-connect")
 
 (defvar dbear-connect--current-params)
 (defvar dbear-connect--network-hops)
 (defvar dbear-connect--pool-params)
+(defvar dbear-connect--ssl-params)
 
 ;;; Driver Definitions
 
@@ -122,7 +125,7 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
   (dbear-widget-checkbox "Save connection" nil nil 'save-connection)
   (dbear-widget-checkbox "Save password" nil nil 'save-password)
   (dbear-widget-blank-line)
-  ;; Status lines for network and pool
+  ;; Status lines for network, pool, and SSL
   (dbear-widget-status-line "Network"
                             (if (bound-and-true-p dbear-connect--network-hops)
                                 (dbear-connect--network-path-status)
@@ -131,6 +134,10 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
                             (if (bound-and-true-p dbear-connect--pool-params)
                                 (dbear-connect--pool-status)
                               "disabled"))
+  (dbear-widget-status-line "SSL"
+                            (if (bound-and-true-p dbear-connect--ssl-params)
+                                (dbear-connect--ssl-status)
+                              "disabled"))
   (dbear-widget-blank-line)
   ;; Buttons
   (dbear-widget-button-row
@@ -138,6 +145,7 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
    (list "Test" #'dbear-connect-form--do-test)
    (list "Network" #'dbear-connect-form--open-network)
    (list "Pool" #'dbear-connect-form--open-pool)
+   (list "SSL" #'dbear-connect-form--open-ssl)
    (list "Cancel" #'dbear-connect-form--on-cancel))
   (dbear-widget-blank-line)
   ;; Key hints
@@ -260,6 +268,12 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
   (interactive)
    (dbear-connect-form--sync-params)
    (call-interactively #'dbear-connect-pool))
+
+(defun dbear-connect-form--open-ssl ()
+  "Open SSL/TLS configuration from the widget form."
+  (interactive)
+  (dbear-connect-form--sync-params)
+  (call-interactively #'dbear-connect-ssl))
 
 (defun dbear-connect-form--on-submit (values)
   "Handle form submission with VALUES."

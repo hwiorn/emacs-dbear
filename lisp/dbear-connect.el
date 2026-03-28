@@ -41,6 +41,9 @@
 (defvar dbear-connect--pool-params nil
   "Current connection pool parameters.")
 
+(defvar dbear-connect--ssl-params nil
+  "Current SSL/TLS parameters.")
+
 (defconst dbear-connect--hop-types
   '(("ssh" . "SSH")
     ("socks4" . "SOCKS4 Proxy")
@@ -379,6 +382,7 @@ Functions are called with the connection ID as argument.")
   (setq dbear-connect--ssh-params nil)
   (setq dbear-connect--ssh-jump-hosts nil)
   (setq dbear-connect--proxy-params nil)
+  (setq dbear-connect--ssl-params nil)
   (when props
     (let ((network-hops (dbear-connect--properties-to-network-hops props)))
       (if (and network-hops (> (length network-hops) 0))
@@ -1278,6 +1282,97 @@ Proxy can be used for:
    (interactive)
    (call-interactively #'dbear-connect-ssh))
 
+;;; SSL/TLS Configuration
+
+(defclass dbear-connect--ssl-option (transient-option)
+  ((always-read :initform t)))
+
+(cl-defmethod transient-init-value ((obj dbear-connect--ssl-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--ssl-\\|=$" "" arg))))
+    (oset obj value (alist-get key dbear-connect--ssl-params))))
+
+(cl-defmethod transient-infix-read ((obj dbear-connect--ssl-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--ssl-\\|=$" "" arg)))
+         (prompt (format "SSL %s: " (capitalize (symbol-name key))))
+         (default (alist-get key dbear-connect--ssl-params)))
+    (pcase key
+      ('mode
+       (completing-read prompt '("disable" "require" "verify-ca" "verify-full") nil t
+                        (or default "disable")))
+      ('ca
+       (read-file-name "CA certificate file: " "~/" nil nil (or default "")))
+      ('key
+       (read-file-name "Client key file: " "~/" nil nil (or default "")))
+      ('cert
+       (read-file-name "Client certificate file: " "~/" nil nil (or default "")))
+      (_ (read-string prompt (when default (format "%s" default)))))))
+
+(cl-defmethod transient-infix-set ((obj dbear-connect--ssl-option) value)
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--ssl-\\|=$" "" arg))))
+    (setf (alist-get key dbear-connect--ssl-params) value)
+    (oset obj value value)))
+
+(cl-defmethod transient-format-value ((obj dbear-connect--ssl-option))
+  (let* ((arg (oref obj argument))
+         (key (intern (replace-regexp-in-string "^--ssl-\\|=$" "" arg)))
+         (value (oref obj value)))
+    (if value
+        (pcase key
+          ((or 'ca 'key 'cert)
+           (propertize (abbreviate-file-name value) 'face 'transient-value))
+          (_ (propertize (format "%s" value) 'face 'transient-value)))
+      (propertize "unset" 'face 'transient-inactive-value))))
+
+(transient-define-prefix dbear-connect-ssl ()
+  "SSL/TLS configuration."
+  :value (lambda ()
+           (unless dbear-connect--ssl-params
+             (setq dbear-connect--ssl-params
+                   '((mode . "disable"))))
+           dbear-connect--ssl-params)
+  ["SSL/TLS Settings"
+   ("m" "SSL Mode" "--ssl-mode=" :class dbear-connect--ssl-option)
+   ("c" "CA Certificate" "--ssl-ca=" :class dbear-connect--ssl-option)
+   ("k" "Client Key" "--ssl-key=" :class dbear-connect--ssl-option)
+   ("t" "Client Certificate" "--ssl-cert=" :class dbear-connect--ssl-option)]
+  ["Actions"
+   ("RET" "Apply" dbear-connect-ssl--apply)
+   ("C" "Clear All" dbear-connect-ssl--clear)
+   ("q" "Back" transient-quit-one)])
+
+(transient-define-suffix dbear-connect-ssl--apply ()
+  "Apply SSL settings and return to previous transient."
+  :transient nil
+  (interactive)
+  (message "SSL settings applied (mode: %s)"
+           (or (alist-get 'mode dbear-connect--ssl-params) "disable"))
+  (transient-quit-one))
+
+(transient-define-suffix dbear-connect-ssl--clear ()
+  "Clear all SSL settings."
+  :transient t
+  (interactive)
+  (setq dbear-connect--ssl-params '((mode . "disable")))
+  (message "SSL settings cleared"))
+
+(defun dbear-connect--ssl-status ()
+  "Return SSL status string for display."
+  (let ((mode (and dbear-connect--ssl-params
+                   (alist-get 'mode dbear-connect--ssl-params))))
+    (if (and mode (not (equal mode "disable")))
+        (format "SSL: %s" mode)
+      "SSL: disabled")))
+
+(transient-define-suffix dbear-connect--ssl-suffix ()
+  "Configure SSL/TLS."
+  :description #'dbear-connect--ssl-status
+  :transient nil
+  (interactive)
+  (call-interactively #'dbear-connect-ssl))
+
 ;;; PostgreSQL
 
 (defun dbear-connect-postgresql ()
@@ -1493,6 +1588,17 @@ or from transient args if called from a transient context."
     (let ((pool-props (dbear-connect--build-pool-properties)))
       (when pool-props
         (setq props (append pool-props props))))
+    ;; SSL/TLS
+    (let ((ssl-mode (and dbear-connect--ssl-params
+                         (alist-get 'mode dbear-connect--ssl-params))))
+      (when (and ssl-mode (not (equal ssl-mode "disable")))
+        (push `("ssl.mode" . ,ssl-mode) props)
+        (when (alist-get 'ca dbear-connect--ssl-params)
+          (push `("ssl.ca" . ,(alist-get 'ca dbear-connect--ssl-params)) props))
+        (when (alist-get 'key dbear-connect--ssl-params)
+          (push `("ssl.key" . ,(alist-get 'key dbear-connect--ssl-params)) props))
+        (when (alist-get 'cert dbear-connect--ssl-params)
+          (push `("ssl.cert" . ,(alist-get 'cert dbear-connect--ssl-params)) props))))
     ;; Existing properties from saved connection
     (let ((existing (alist-get 'properties dbear-connect--current-params)))
       (when existing

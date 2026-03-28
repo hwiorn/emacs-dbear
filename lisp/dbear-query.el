@@ -62,6 +62,19 @@ statements require user confirmation."
   :type 'boolean
   :group 'dbear-query)
 
+(defcustom dbear-query-auto-save-interval 30
+  "Interval in seconds between auto-saves of query buffers.
+Set to nil to disable auto-save."
+  :type '(choice (const :tag "Disabled" nil)
+                 (integer :tag "Seconds"))
+  :group 'dbear-query)
+
+(defcustom dbear-query-auto-save-directory
+  (expand-file-name "query-recovery" (expand-file-name ".dbear" "~"))
+  "Directory for auto-saved query files."
+  :type 'directory
+  :group 'dbear-query)
+
 ;;; Variables
 
 (defvar-local dbear-query--history-cache nil
@@ -88,6 +101,12 @@ Saved on first M-p so the user can return to their in-progress SQL.")
 
 (defvar-local dbear-query--progress-timer nil
   "Timer for updating query progress display.")
+
+(defvar-local dbear-query--auto-save-timer nil
+  "Timer for periodic auto-save.")
+
+(defvar-local dbear-query--auto-save-file nil
+  "Path to the auto-save file for this buffer.")
 
 (defconst dbear-query--dot-commands
   '(".tables"
@@ -124,6 +143,8 @@ Saved on first M-p so the user can return to their in-progress SQL.")
     (define-key map (kbd "C-c C-q") #'dbear-query-quit)
     ;; Formatting
     (define-key map (kbd "C-c C-f") #'dbear-query-format)
+    ;; Auto-save
+    (define-key map (kbd "C-c C-s") #'dbear-query--auto-save-now)
     map)
   "Keymap for DBear query mode.")
 
@@ -143,6 +164,8 @@ Saved on first M-p so the user can return to their in-progress SQL.")
             #'dbear-query--completion-at-point nil t)
   ;; Clean up timers on buffer kill
   (add-hook 'kill-buffer-hook #'dbear-query--on-buffer-kill nil t)
+  ;; Start auto-save
+  (dbear-query--auto-save-start)
   ;; Enable LSP if available (fboundp works with autoloads)
   (when (fboundp 'dbear-lsp-maybe-enable)
     (dbear-lsp-maybe-enable)))
@@ -251,7 +274,62 @@ Shows elapsed time in the echo area every second."
 (defun dbear-query--on-buffer-kill ()
   "Clean up timers and state when query buffer is killed."
   (dbear-query--stop-progress)
-  (setq dbear-query--executing nil))
+  (setq dbear-query--executing nil)
+  (dbear-query--auto-save-cleanup))
+
+;;; Auto-Save
+
+(defun dbear-query--auto-save-start ()
+  "Start auto-save timer for current query buffer."
+  (when dbear-query-auto-save-interval
+    (dbear-query--auto-save-stop)
+    (let ((dir dbear-query-auto-save-directory))
+      (unless (file-directory-p dir)
+        (make-directory dir t))
+      (setq dbear-query--auto-save-file
+            (expand-file-name
+             (format "query-%s-%s.sql"
+                     (or dbear-query--connection-id "unknown")
+                     (format-time-string "%Y%m%d-%H%M%S"))
+             dir))
+      (let ((buf (current-buffer)))
+        (setq dbear-query--auto-save-timer
+              (run-with-timer
+               dbear-query-auto-save-interval
+               dbear-query-auto-save-interval
+               (lambda ()
+                 (when (buffer-live-p buf)
+                   (dbear-query--auto-save buf)))))))))
+
+(defun dbear-query--auto-save (buffer)
+  "Auto-save BUFFER contents to recovery file."
+  (with-current-buffer buffer
+    (when (and dbear-query--auto-save-file
+               (> (buffer-size) 0))
+      (let ((content (buffer-substring-no-properties (point-min) (point-max))))
+        (with-temp-file dbear-query--auto-save-file
+          (insert content))))))
+
+(defun dbear-query--auto-save-stop ()
+  "Stop auto-save timer."
+  (when dbear-query--auto-save-timer
+    (cancel-timer dbear-query--auto-save-timer)
+    (setq dbear-query--auto-save-timer nil)))
+
+(defun dbear-query--auto-save-cleanup ()
+  "Remove the auto-save file (called on clean buffer kill)."
+  (dbear-query--auto-save-stop)
+  (when (and dbear-query--auto-save-file
+             (file-exists-p dbear-query--auto-save-file))
+    (delete-file dbear-query--auto-save-file)))
+
+(defun dbear-query--auto-save-now ()
+  "Immediately auto-save the current query buffer and report."
+  (interactive)
+  (dbear-query--auto-save (current-buffer))
+  (if dbear-query--auto-save-file
+      (message "Query saved to %s" dbear-query--auto-save-file)
+    (message "Auto-save not active (set dbear-query-auto-save-interval to enable)")))
 
 ;;; Query Cancellation
 
@@ -937,6 +1015,29 @@ fallback for use without LSP."
         (ignore-errors (dbear-browser-refresh))))))
 
 (add-hook 'dbear-query--ddl-executed-hook #'dbear-query--refresh-browsers-on-ddl)
+
+;;; Recovery
+
+;;;###autoload
+(defun dbear-query-recover ()
+  "Recover auto-saved query files."
+  (interactive)
+  (let ((dir dbear-query-auto-save-directory))
+    (if (and (file-directory-p dir)
+             (directory-files dir nil "\\.sql$"))
+        (let* ((files (directory-files dir t "\\.sql$"))
+               (selection (completing-read "Recover query: "
+                                           (mapcar #'file-name-nondirectory files)
+                                           nil t)))
+          (when selection
+            (let ((path (expand-file-name selection dir))
+                  (buf (generate-new-buffer "*DBear Recovered Query*")))
+              (with-current-buffer buf
+                (insert-file-contents path)
+                (dbear-query-mode))
+              (pop-to-buffer buf)
+              (message "Recovered query from %s" selection))))
+      (message "No recovery files found in %s" dir))))
 
 (provide 'dbear-query)
 ;;; dbear-query.el ends here

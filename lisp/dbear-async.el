@@ -38,7 +38,8 @@ Collects results and errors, calls final callback when all complete."
   (callback nil :documentation "Function called with (RESULTS ERRORS) on completion.")
   (buffer nil :documentation "Buffer to check liveness before calling callback.")
   (timer nil :documentation "Timeout timer, if any.")
-  (completed-p nil :documentation "Whether the barrier has already fired."))
+  (completed-p nil :documentation "Whether the barrier has already fired.")
+  (cancelled-p nil :documentation "Non-nil when barrier has been cancelled."))
 
 (defun dbear-async-barrier-create (&rest args)
   "Create a new async barrier.
@@ -74,8 +75,20 @@ Keyword arguments:
       (dbear-async-barrier--fire barrier))
     barrier))
 
+(defun dbear-async-barrier-cancel (barrier)
+  "Cancel BARRIER, preventing future callbacks from firing.
+Also cancels the timeout timer if active."
+  (setf (dbear-async-barrier-cancelled-p barrier) t)
+  (setf (dbear-async-barrier-completed-p barrier) t)
+  (let ((timer (dbear-async-barrier-timer barrier)))
+    (when (and timer (timerp timer))
+      (cancel-timer timer)
+      (setf (dbear-async-barrier-timer barrier) nil))))
+
 (defun dbear-async-barrier--fire (barrier)
   "Fire the BARRIER callback if not already completed."
+  (when (dbear-async-barrier-cancelled-p barrier)
+    (cl-return-from dbear-async-barrier--fire nil))
   (unless (dbear-async-barrier-completed-p barrier)
     (setf (dbear-async-barrier-completed-p barrier) t)
     ;; Cancel timeout timer if still active
@@ -108,14 +121,16 @@ Keyword arguments:
 (defun dbear-async-barrier-cb (barrier key)
   "Return a success callback for BARRIER that stores result under KEY."
   (lambda (response)
-    (unless (dbear-async-barrier-completed-p barrier)
+    (unless (or (dbear-async-barrier-cancelled-p barrier)
+                (dbear-async-barrier-completed-p barrier))
       (push (cons key response) (dbear-async-barrier-results barrier))
       (dbear-async-barrier--decrement barrier))))
 
 (defun dbear-async-barrier-err (barrier key)
   "Return an error callback for BARRIER that stores error under KEY."
   (lambda (error-message)
-    (unless (dbear-async-barrier-completed-p barrier)
+    (unless (or (dbear-async-barrier-cancelled-p barrier)
+                (dbear-async-barrier-completed-p barrier))
       (push (cons key error-message) (dbear-async-barrier-errors barrier))
       (dbear-async-barrier--decrement barrier))))
 

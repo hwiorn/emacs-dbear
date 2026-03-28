@@ -51,6 +51,16 @@ If nil, searches in the project's references/dbeaver/plugins directory."
                  (directory :tag "Path"))
   :group 'dbear-core)
 
+(defcustom dbear-core-auto-restart t
+  "Whether to automatically restart dbear-core after unexpected termination."
+  :type 'boolean
+  :group 'dbear-core)
+
+(defcustom dbear-core-auto-restart-delay 2
+  "Delay in seconds before auto-restarting dbear-core."
+  :type 'number
+  :group 'dbear-core)
+
 (defvar dbear-core--process nil)
 (defvar dbear-core--request-id 0)
 (defvar dbear-core--pending-requests (make-hash-table :test 'equal))
@@ -61,6 +71,12 @@ If nil, searches in the project's references/dbeaver/plugins directory."
 (defvar dbear-core--expected-length nil)
 (defvar dbear-core--started-hook nil)
 (defvar dbear-core--stopped-hook nil)
+(defvar dbear-core--stopping nil
+  "Non-nil when user explicitly stops the core.")
+(defvar dbear-core--restart-count 0
+  "Number of consecutive auto-restarts.")
+(defvar dbear-core--max-restarts 3
+  "Maximum consecutive auto-restarts before giving up.")
 
 ;;; Msgpack encoding/decoding
 
@@ -481,6 +497,8 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
                 :stderr (get-buffer-create " *dbear-core-stderr*"))))
     (setq dbear-core--process proc)
     (dbear-core--reset-state)
+    (setq dbear-core--stopping nil)
+    (setq dbear-core--restart-count 0)
     (let ((host (and (fboundp 'dbear-remote-current-host)
                      (dbear-remote-current-host))))
       (message "DBear core started on %s (pid: %d)" (or host "remote") (process-id proc)))
@@ -534,6 +552,8 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
                   :stderr (get-buffer-create " *dbear-core-stderr*"))))
       (setq dbear-core--process proc)
       (dbear-core--reset-state)
+      (setq dbear-core--stopping nil)
+      (setq dbear-core--restart-count 0)
       (message "DBear core started (pid: %d)" (process-id proc))
       (run-hooks 'dbear-core--started-hook)
       proc)))
@@ -542,6 +562,7 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
   "Stop the dbear-core process."
   (interactive)
   (when (dbear-core-running-p)
+    (setq dbear-core--stopping t)
     (maphash (lambda (_id callbacks)
                (when (cdr callbacks)
                  (funcall (cdr callbacks) "Process stopped")))
@@ -575,7 +596,20 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
     (clrhash dbear-core--request-timers)
     (clrhash dbear-core--chunked-responses)
     (run-hooks 'dbear-core--stopped-hook)
-    (message "DBear core process %s" (string-trim event))))
+    (message "DBear core process %s" (string-trim event))
+    (when (and dbear-core-auto-restart
+               (not dbear-core--stopping)
+               (< dbear-core--restart-count dbear-core--max-restarts))
+      (cl-incf dbear-core--restart-count)
+      (message "DBear: Core process died. Auto-restarting in %ds... (%d/%d)"
+               dbear-core-auto-restart-delay
+               dbear-core--restart-count
+               dbear-core--max-restarts)
+      (run-with-timer dbear-core-auto-restart-delay nil
+        (lambda ()
+          (condition-case err
+              (dbear-core-start)
+            (error (message "DBear: Auto-restart failed: %s" err))))))))
 
 (defun dbear-core--process-filter (_process output)
   "Handle OUTPUT from PROCESS."
@@ -610,6 +644,34 @@ request ID.  If that fails, log the error and let the timeout clean up."
       (message "DBear: Failed to decode response: %s"
                (truncate-string-to-width err-msg 200 nil nil "...")))))
 
+(defun dbear-core--read-u32-le (buffer pos)
+  "Read a 4-byte little-endian unsigned integer from BUFFER at POS."
+  (logior (aref buffer pos)
+          (ash (aref buffer (+ pos 1)) 8)
+          (ash (aref buffer (+ pos 2)) 16)
+          (ash (aref buffer (+ pos 3)) 24)))
+
+(defun dbear-core--try-resync (buffer)
+  "Attempt to find the next valid message frame in BUFFER.
+Scans for a 4-byte length header that would indicate a reasonable message size.
+Returns the position of the next valid frame, or nil."
+  (let ((pos 0)
+        (len (length buffer)))
+    (while (< (+ pos 4) len)
+      (let ((msg-len (dbear-core--read-u32-le buffer pos)))
+        (when (and (> msg-len 0)
+                   (< msg-len dbear-core-max-message-size)
+                   (<= (+ pos 4 msg-len) len))
+          ;; Potential valid frame found - try to decode
+          (condition-case nil
+              (let ((msg-bytes (substring buffer (+ pos 4) (+ pos 4 msg-len))))
+                (dbear-core--msgpack-decode msg-bytes)
+                ;; If decode succeeds, this is likely a valid frame
+                (cl-return-from dbear-core--try-resync pos))
+            (error nil)))  ;; Decode failed, keep scanning
+        (cl-incf pos)))
+    nil))
+
 (defun dbear-core--process-pending-data ()
   "Process any complete messages in the response buffer."
   (let ((done nil))
@@ -625,8 +687,15 @@ request ID.  If that fails, log the error and let the timeout clean up."
                   (progn
                     (message "DBear: rejecting message with length %d (max %d)"
                              raw-len dbear-core-max-message-size)
-                    (setq dbear-core--response-buffer nil)
-                    (setq dbear-core--expected-length nil)
+                    (let ((resync-pos (dbear-core--try-resync dbear-core--response-buffer)))
+                      (if resync-pos
+                          (progn
+                            (message "DBear: IPC stream re-synchronized at offset %d" resync-pos)
+                            (setq dbear-core--response-buffer (substring dbear-core--response-buffer resync-pos))
+                            (setq dbear-core--expected-length nil))
+                        (message "DBear: IPC stream corruption - buffer discarded")
+                        (setq dbear-core--response-buffer nil)
+                        (setq dbear-core--expected-length nil)))
                     (setq done t))
                 (setq dbear-core--expected-length raw-len)
                 (setq dbear-core--response-buffer
