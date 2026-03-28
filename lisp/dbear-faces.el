@@ -423,6 +423,14 @@
   "Face for row number column in result grid."
   :group 'dbear-faces)
 
+(defface dbear-result-edited-cell
+  '((((class color) (background light))
+     :background "LightYellow" :underline (:color "orange" :style wave))
+    (((class color) (background dark))
+     :background "gray20" :underline (:color "goldenrod" :style wave)))
+  "Face applied to cells with pending (not yet submitted) edits."
+  :group 'dbear-faces)
+
 (defface dbear-null-value-bg
   '((((class color) (background light))
      :foreground "Gray60" :slant italic :background "LavenderBlush")

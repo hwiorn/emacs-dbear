@@ -7,7 +7,8 @@
 ;; Widget.el-based connection forms for NoSQL databases.
 ;; Replaces sequential minibuffer prompts with a proper form buffer.
 ;;
-;; Supported: MongoDB, Redis, Neo4j.
+;; Supported: MongoDB, Redis, Neo4j, Cassandra/ScyllaDB, Milvus, Qdrant,
+;; ArangoDB, CouchDB.
 
 ;;; Code:
 
@@ -20,24 +21,57 @@
 ;;; Driver Definitions
 
 (defconst dbear-nosql-connect-form--driver-defaults
-  '(("mongodb" . ((host . "localhost")
-                  (port . 27017)
-                  (database . "")
-                  (user . "")
-                  (password . "")))
-    ("redis"   . ((host . "localhost")
-                  (port . 6379)
-                  (password . "")))
-    ("neo4j"   . ((host . "localhost")
-                  (port . 7687)
-                  (user . "neo4j")
-                  (password . ""))))
+  '(("mongodb"   . ((host . "localhost")
+                    (port . 27017)
+                    (database . "")
+                    (user . "")
+                    (password . "")))
+    ("redis"     . ((host . "localhost")
+                    (port . 6379)
+                    (password . "")))
+    ("neo4j"     . ((host . "localhost")
+                    (port . 7687)
+                    (user . "neo4j")
+                    (password . "")))
+    ("cassandra" . ((host . "localhost")
+                    (port . 9042)
+                    (keyspace . "")
+                    (user . "")
+                    (password . "")
+                    (datacenter . "")))
+    ("milvus"    . ((host . "localhost")
+                    (port . 19530)
+                    (database . "default")
+                    (user . "")
+                    (password . "")
+                    (token . "")))
+    ("qdrant"    . ((host . "localhost")
+                    (port . 6333)
+                    (grpc-port . 6334)
+                    (api-key . "")
+                    (collection . "")))
+    ("arangodb"  . ((host . "localhost")
+                    (port . 8529)
+                    (database . "_system")
+                    (user . "root")
+                    (password . "")))
+    ("couchdb"   . ((host . "localhost")
+                    (port . 5984)
+                    (database . "")
+                    (user . "")
+                    (password . "")
+                    (ssl . "no"))))
   "Default NoSQL connection parameters per driver.")
 
 (defconst dbear-nosql-connect-form--driver-titles
-  '(("mongodb" . "MongoDB Connection")
-    ("redis"   . "Redis Connection")
-    ("neo4j"   . "Neo4j Connection"))
+  '(("mongodb"   . "MongoDB Connection")
+    ("redis"     . "Redis Connection")
+    ("neo4j"     . "Neo4j Connection")
+    ("cassandra" . "Cassandra / ScyllaDB Connection")
+    ("milvus"    . "Milvus Connection")
+    ("qdrant"    . "Qdrant Connection")
+    ("arangodb"  . "ArangoDB Connection")
+    ("couchdb"   . "CouchDB Connection"))
   "Form title per NoSQL driver.")
 
 ;;; Buffer-local State
@@ -66,10 +100,15 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
 (defun dbear-nosql-connect-form--insert-fields (driver)
   "Insert form fields for NoSQL DRIVER."
   (pcase driver
-    ("mongodb" (dbear-nosql-connect-form--insert-mongodb-fields))
-    ("redis"   (dbear-nosql-connect-form--insert-redis-fields))
-    ("neo4j"   (dbear-nosql-connect-form--insert-neo4j-fields))
-    (_         (dbear-nosql-connect-form--insert-generic-fields driver))))
+    ("mongodb"   (dbear-nosql-connect-form--insert-mongodb-fields))
+    ("redis"     (dbear-nosql-connect-form--insert-redis-fields))
+    ("neo4j"     (dbear-nosql-connect-form--insert-neo4j-fields))
+    ("cassandra" (dbear-nosql-connect-form--insert-cassandra-fields))
+    ("milvus"    (dbear-nosql-connect-form--insert-milvus-fields))
+    ("qdrant"    (dbear-nosql-connect-form--insert-qdrant-fields))
+    ("arangodb"  (dbear-nosql-connect-form--insert-arangodb-fields))
+    ("couchdb"   (dbear-nosql-connect-form--insert-couchdb-fields))
+    (_           (dbear-nosql-connect-form--insert-generic-fields driver))))
 
 (defun dbear-nosql-connect-form--insert-mongodb-fields ()
   "Insert MongoDB connection form fields."
@@ -125,6 +164,104 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
   (insert (propertize " cancel" 'face 'dbear-form-status))
   (insert "\n"))
 
+(defun dbear-nosql-connect-form--insert-cassandra-fields ()
+  "Insert Cassandra/ScyllaDB connection form fields."
+  (dbear-widget-text-field "Contact Points" "localhost" nil nil 'host)
+  (dbear-widget-number-field "Port" 9042 nil nil 'port)
+  (dbear-widget-text-field "Keyspace" "" nil nil 'keyspace)
+  (dbear-widget-text-field "User" "" nil nil 'user)
+  (dbear-widget-password-field "Password" nil nil 'password)
+  (dbear-widget-text-field "Local Datacenter" "" nil nil 'datacenter)
+  (dbear-widget-blank-line)
+  (dbear-widget-button-row
+   (list "Connect" #'dbear-nosql-connect-form--do-connect 'dbear-form-button-primary)
+   (list "Cancel" #'dbear-nosql-connect-form--on-cancel))
+  (dbear-widget-blank-line)
+  (dbear-widget--insert-label-spacer)
+  (insert (propertize "C-c C-c" 'face 'dbear-form-status))
+  (insert (propertize " connect  " 'face 'dbear-form-status))
+  (insert (propertize "C-c C-k" 'face 'dbear-form-status))
+  (insert (propertize " cancel" 'face 'dbear-form-status))
+  (insert "\n"))
+
+(defun dbear-nosql-connect-form--insert-milvus-fields ()
+  "Insert Milvus connection form fields."
+  (dbear-widget-text-field "Host" "localhost" nil nil 'host)
+  (dbear-widget-number-field "gRPC Port" 19530 nil nil 'port)
+  (dbear-widget-text-field "Database" "default" nil nil 'database)
+  (dbear-widget-text-field "User" "" nil nil 'user)
+  (dbear-widget-password-field "Password" nil nil 'password)
+  (dbear-widget-text-field "API Token (optional)" "" nil nil 'token)
+  (dbear-widget-blank-line)
+  (dbear-widget-button-row
+   (list "Connect" #'dbear-nosql-connect-form--do-connect 'dbear-form-button-primary)
+   (list "Cancel" #'dbear-nosql-connect-form--on-cancel))
+  (dbear-widget-blank-line)
+  (dbear-widget--insert-label-spacer)
+  (insert (propertize "C-c C-c" 'face 'dbear-form-status))
+  (insert (propertize " connect  " 'face 'dbear-form-status))
+  (insert (propertize "C-c C-k" 'face 'dbear-form-status))
+  (insert (propertize " cancel" 'face 'dbear-form-status))
+  (insert "\n"))
+
+(defun dbear-nosql-connect-form--insert-qdrant-fields ()
+  "Insert Qdrant connection form fields."
+  (dbear-widget-text-field "Host" "localhost" nil nil 'host)
+  (dbear-widget-number-field "REST Port" 6333 nil nil 'port)
+  (dbear-widget-number-field "gRPC Port" 6334 nil nil 'grpc-port)
+  (dbear-widget-text-field "API Key (optional)" "" nil nil 'api-key)
+  (dbear-widget-text-field "Default Collection (optional)" "" nil nil 'collection)
+  (dbear-widget-blank-line)
+  (dbear-widget-button-row
+   (list "Connect" #'dbear-nosql-connect-form--do-connect 'dbear-form-button-primary)
+   (list "Cancel" #'dbear-nosql-connect-form--on-cancel))
+  (dbear-widget-blank-line)
+  (dbear-widget--insert-label-spacer)
+  (insert (propertize "C-c C-c" 'face 'dbear-form-status))
+  (insert (propertize " connect  " 'face 'dbear-form-status))
+  (insert (propertize "C-c C-k" 'face 'dbear-form-status))
+  (insert (propertize " cancel" 'face 'dbear-form-status))
+  (insert "\n"))
+
+(defun dbear-nosql-connect-form--insert-arangodb-fields ()
+  "Insert ArangoDB connection form fields."
+  (dbear-widget-text-field "Host" "localhost" nil nil 'host)
+  (dbear-widget-number-field "Port" 8529 nil nil 'port)
+  (dbear-widget-text-field "Database" "_system" nil nil 'database)
+  (dbear-widget-text-field "User" "root" nil nil 'user)
+  (dbear-widget-password-field "Password" nil nil 'password)
+  (dbear-widget-blank-line)
+  (dbear-widget-button-row
+   (list "Connect" #'dbear-nosql-connect-form--do-connect 'dbear-form-button-primary)
+   (list "Cancel" #'dbear-nosql-connect-form--on-cancel))
+  (dbear-widget-blank-line)
+  (dbear-widget--insert-label-spacer)
+  (insert (propertize "C-c C-c" 'face 'dbear-form-status))
+  (insert (propertize " connect  " 'face 'dbear-form-status))
+  (insert (propertize "C-c C-k" 'face 'dbear-form-status))
+  (insert (propertize " cancel" 'face 'dbear-form-status))
+  (insert "\n"))
+
+(defun dbear-nosql-connect-form--insert-couchdb-fields ()
+  "Insert CouchDB connection form fields."
+  (dbear-widget-text-field "Host" "localhost" nil nil 'host)
+  (dbear-widget-number-field "Port" 5984 nil nil 'port)
+  (dbear-widget-text-field "Database" "" nil nil 'database)
+  (dbear-widget-text-field "User" "" nil nil 'user)
+  (dbear-widget-password-field "Password" nil nil 'password)
+  (dbear-widget-text-field "Use SSL (yes/no)" "no" nil nil 'ssl)
+  (dbear-widget-blank-line)
+  (dbear-widget-button-row
+   (list "Connect" #'dbear-nosql-connect-form--do-connect 'dbear-form-button-primary)
+   (list "Cancel" #'dbear-nosql-connect-form--on-cancel))
+  (dbear-widget-blank-line)
+  (dbear-widget--insert-label-spacer)
+  (insert (propertize "C-c C-c" 'face 'dbear-form-status))
+  (insert (propertize " connect  " 'face 'dbear-form-status))
+  (insert (propertize "C-c C-k" 'face 'dbear-form-status))
+  (insert (propertize " cancel" 'face 'dbear-form-status))
+  (insert "\n"))
+
 (defun dbear-nosql-connect-form--insert-generic-fields (driver)
   "Insert generic NoSQL connection form fields for DRIVER."
   (let ((defaults (cdr (assoc driver dbear-nosql-connect-form--driver-defaults))))
@@ -157,12 +294,11 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
          (host (or (alist-get 'host values) "localhost"))
          (port (let ((p (alist-get 'port values)))
                  (if (stringp p) (string-to-number p) (or p 0))))
-         (database (alist-get 'database values))
          (user (let ((u (alist-get 'user values)))
                  (when (and u (not (string-empty-p u))) u)))
          (password (let ((p (alist-get 'password values)))
                      (when (and p (not (string-empty-p p))) p)))
-         (url (dbear-nosql-connect-form--build-url driver host port database))
+         (url (dbear-nosql-connect-form--build-url driver host port values))
          (buf (current-buffer)))
     (require 'dbear-nosql)
     (dbear-nosql-connect driver url user password nil
@@ -173,19 +309,43 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
                            (when (buffer-live-p buf)
                              (kill-buffer buf))))))
 
-(defun dbear-nosql-connect-form--build-url (driver host port database)
-  "Build connection URL for DRIVER from HOST, PORT, DATABASE."
-  (pcase driver
-    ("mongodb"
-     (if (and database (not (string-empty-p database)))
-         (format "mongodb://%s:%d/%s" host port database)
-       (format "mongodb://%s:%d" host port)))
-    ("redis"
-     (format "redis://%s:%d" host port))
-    ("neo4j"
-     (format "bolt://%s:%d" host port))
-    (_
-     (format "%s://%s:%d" driver host port))))
+(defun dbear-nosql-connect-form--build-url (driver host port values)
+  "Build connection URL for DRIVER from HOST, PORT, and form VALUES alist."
+  (cl-flet ((db-path (key default)
+               (let ((v (alist-get key values)))
+                 (if (and v (not (string-empty-p v))) v default))))
+    (pcase driver
+      ("mongodb"
+       (let ((db (db-path 'database "")))
+         (if (string-empty-p db)
+             (format "mongodb://%s:%d" host port)
+           (format "mongodb://%s:%d/%s" host port db))))
+      ("redis"
+       (format "redis://%s:%d" host port))
+      ("neo4j"
+       (format "bolt://%s:%d" host port))
+      ("cassandra"
+       (let ((ks (db-path 'keyspace "")))
+         (if (string-empty-p ks)
+             (format "cassandra://%s:%d" host port)
+           (format "cassandra://%s:%d/%s" host port ks))))
+      ("milvus"
+       (let ((db (db-path 'database "default")))
+         (format "milvus://%s:%d/%s" host port db)))
+      ("qdrant"
+       (format "qdrant://%s:%d" host port))
+      ("arangodb"
+       (let ((db (db-path 'database "_system")))
+         (format "arangodb://%s:%d/%s" host port db)))
+      ("couchdb"
+       (let* ((ssl-val (alist-get 'ssl values))
+              (scheme (if (equal ssl-val "yes") "https" "http"))
+              (db (db-path 'database "")))
+         (if (string-empty-p db)
+             (format "%s://%s:%d" scheme host port)
+           (format "%s://%s:%d/%s" scheme host port db))))
+      (_
+       (format "%s://%s:%d" driver host port)))))
 
 (defun dbear-nosql-connect-form--on-submit (driver values)
   "Handle form submission for DRIVER with VALUES."

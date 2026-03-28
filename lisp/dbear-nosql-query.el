@@ -154,11 +154,12 @@ Optional DATABASE and COLLECTION for document stores."
     ("KEY_VALUE"
      (insert "// Redis Commands\n")
      (insert "// Press C-c C-c to execute\n\n")
-     (insert "// Examples:\n")
-     (insert "// GET key\n")
-     (insert "// SET key value\n")
-     (insert "// KEYS pattern\n")
-     (insert "// DEL key1 key2\n\n"))
+     (insert "// String:  GET key | SET key value | DEL key | EXISTS key | RENAME key newkey\n")
+     (insert "// Hash:    HGET key field | HSET key field value | HGETALL key | HKEYS key | HLEN key | HDEL key field\n")
+     (insert "// List:    LPUSH key val | RPUSH key val | LRANGE key 0 -1 | LPOP key | RPOP key | LLEN key\n")
+     (insert "// Set:     SADD key member | SMEMBERS key | SREM key member | SCARD key | SISMEMBER key member\n")
+     (insert "// ZSet:    ZADD key score member | ZRANGE key 0 -1 | ZREM key member | ZCARD key | ZSCORE key member | ZRANK key member\n")
+     (insert "// Util:    KEYS pattern | TTL key | EXPIRE key secs | PERSIST key | TYPE key | DBSIZE | INFO | PING\n\n"))
     ("GRAPH"
      (insert "// Cypher Query (Neo4j)\n")
      (insert "// Press C-c C-c to execute\n\n")
@@ -223,59 +224,171 @@ Optional DATABASE and COLLECTION for document stores."
                                 dbear-nosql-query--database
                                 dbear-nosql-query--collection)))))
 
+(defun dbear-nosql-query--kv-raw (conn-id command args callback)
+  "Send a raw Redis COMMAND with ARGS to CONN-ID, calling CALLBACK with response."
+  (dbear-core-request
+   "nosql_kv_execute"
+   `((connectionId . ,conn-id)
+     (command . ,command)
+     (args . ,(vconcat args)))
+   :callback callback
+   :error-callback (lambda (err)
+                     (message "Redis %s failed: %s" command err))))
+
 (defun dbear-nosql-query--execute-kv-command (command)
   "Execute Redis-style COMMAND."
   (let* ((parts (split-string (string-trim command)))
          (cmd (upcase (car parts)))
-         (args (cdr parts)))
+         (args (cdr parts))
+         (conn-id dbear-nosql-query--connection-id))
     (pcase cmd
+      ;; String / core operations
       ("GET"
-       (dbear-nosql-kv-get
-        dbear-nosql-query--connection-id
-        (car args)
+       (dbear-nosql-kv-get conn-id (car args)
         (lambda (value)
           (dbear-nosql-result-show-value (car args) value))))
       ("SET"
-       (dbear-nosql-kv-set
-        dbear-nosql-query--connection-id
-        (car args)
+       (dbear-nosql-kv-set conn-id (car args)
         (string-join (cdr args) " ")
         nil
         (lambda () (message "OK"))))
       ("DEL"
-       (dbear-nosql-kv-delete
-        dbear-nosql-query--connection-id
-        args
+       (dbear-nosql-kv-delete conn-id args
         (lambda (count) (message "Deleted %d key(s)" count))))
       ("KEYS"
-       (dbear-nosql-kv-scan
-        dbear-nosql-query--connection-id
-        (or (car args) "*")
+       (dbear-nosql-kv-scan conn-id (or (car args) "*")
         100 "0"
         (lambda (keys _cursor _has-more)
           (dbear-nosql-result-show-keys keys))))
       ("TTL"
-       (dbear-nosql-kv-ttl
-        dbear-nosql-query--connection-id
-        (car args)
+       (dbear-nosql-kv-ttl conn-id (car args)
         (lambda (ttl)
           (message "TTL: %s" (cond ((= ttl -2) "Key does not exist")
                                    ((= ttl -1) "No expiration")
                                    (t (format "%d seconds" ttl)))))))
       ("EXPIRE"
-       (dbear-nosql-kv-expire
-        dbear-nosql-query--connection-id
-        (car args)
+       (dbear-nosql-kv-expire conn-id (car args)
         (string-to-number (cadr args))
         (lambda (success)
           (message (if success "OK" "Key not found")))))
       ("TYPE"
-       (dbear-nosql-kv-type
-        dbear-nosql-query--connection-id
-        (car args)
+       (dbear-nosql-kv-type conn-id (car args)
         (lambda (type) (message "Type: %s" type))))
+      ("EXISTS"
+       (dbear-nosql-query--kv-raw conn-id "EXISTS" args
+        (lambda (res)
+          (message "EXISTS: %s" (if (alist-get 'data res) "1 (exists)" "0 (not found)")))))
+      ("PERSIST"
+       (dbear-nosql-query--kv-raw conn-id "PERSIST" args
+        (lambda (res)
+          (message (if (alist-get 'data res) "Timeout removed" "Key has no timeout or does not exist")))))
+      ("RENAME"
+       (dbear-nosql-query--kv-raw conn-id "RENAME" args
+        (lambda (_res) (message "OK"))))
+      ("DBSIZE"
+       (dbear-nosql-query--kv-raw conn-id "DBSIZE" nil
+        (lambda (res)
+          (message "DBSIZE: %s" (alist-get 'data res)))))
+      ("INFO"
+       (dbear-nosql-query--kv-raw conn-id "INFO" args
+        (lambda (res)
+          (let ((buf (get-buffer-create "*DBear Redis INFO*")))
+            (with-current-buffer buf
+              (let ((inhibit-read-only t))
+                (erase-buffer)
+                (insert (or (alist-get 'data res) ""))
+                (goto-char (point-min)))
+              (special-mode))
+            (pop-to-buffer buf)))))
+      ("PING"
+       (dbear-nosql-query--kv-raw conn-id "PING" nil
+        (lambda (res)
+          (message "PING: %s" (or (alist-get 'data res) "PONG")))))
+      ;; Hash operations
+      ("HGET"
+       (dbear-nosql-query--kv-raw conn-id "HGET" args
+        (lambda (res)
+          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
+      ("HSET"
+       (dbear-nosql-query--kv-raw conn-id "HSET" args
+        (lambda (_res) (message "OK"))))
+      ("HGETALL"
+       (dbear-nosql-query--kv-raw conn-id "HGETALL" args
+        (lambda (res)
+          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
+      ("HDEL"
+       (dbear-nosql-query--kv-raw conn-id "HDEL" args
+        (lambda (res)
+          (message "HDEL: %s field(s) removed" (or (alist-get 'data res) 0)))))
+      ("HKEYS"
+       (dbear-nosql-query--kv-raw conn-id "HKEYS" args
+        (lambda (res)
+          (dbear-nosql-result-show-keys (alist-get 'data res)))))
+      ("HLEN"
+       (dbear-nosql-query--kv-raw conn-id "HLEN" args
+        (lambda (res)
+          (message "HLEN: %s" (alist-get 'data res)))))
+      ;; List operations
+      ("LPUSH"
+       (dbear-nosql-query--kv-raw conn-id "LPUSH" args
+        (lambda (res) (message "List length: %s" (alist-get 'data res)))))
+      ("RPUSH"
+       (dbear-nosql-query--kv-raw conn-id "RPUSH" args
+        (lambda (res) (message "List length: %s" (alist-get 'data res)))))
+      ("LRANGE"
+       (dbear-nosql-query--kv-raw conn-id "LRANGE" args
+        (lambda (res)
+          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
+      ("LPOP"
+       (dbear-nosql-query--kv-raw conn-id "LPOP" args
+        (lambda (res)
+          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
+      ("RPOP"
+       (dbear-nosql-query--kv-raw conn-id "RPOP" args
+        (lambda (res)
+          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
+      ("LLEN"
+       (dbear-nosql-query--kv-raw conn-id "LLEN" args
+        (lambda (res) (message "LLEN: %s" (alist-get 'data res)))))
+      ;; Set operations
+      ("SADD"
+       (dbear-nosql-query--kv-raw conn-id "SADD" args
+        (lambda (res) (message "SADD: %s element(s) added" (or (alist-get 'data res) 0)))))
+      ("SMEMBERS"
+       (dbear-nosql-query--kv-raw conn-id "SMEMBERS" args
+        (lambda (res)
+          (dbear-nosql-result-show-keys (alist-get 'data res)))))
+      ("SREM"
+       (dbear-nosql-query--kv-raw conn-id "SREM" args
+        (lambda (res) (message "SREM: %s element(s) removed" (or (alist-get 'data res) 0)))))
+      ("SCARD"
+       (dbear-nosql-query--kv-raw conn-id "SCARD" args
+        (lambda (res) (message "SCARD: %s" (alist-get 'data res)))))
+      ("SISMEMBER"
+       (dbear-nosql-query--kv-raw conn-id "SISMEMBER" args
+        (lambda (res) (message "SISMEMBER: %s" (if (alist-get 'data res) "1 (member)" "0 (not member)")))))
+      ;; Sorted set operations
+      ("ZADD"
+       (dbear-nosql-query--kv-raw conn-id "ZADD" args
+        (lambda (res) (message "ZADD: %s element(s) added" (or (alist-get 'data res) 0)))))
+      ("ZRANGE"
+       (dbear-nosql-query--kv-raw conn-id "ZRANGE" args
+        (lambda (res)
+          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
+      ("ZREM"
+       (dbear-nosql-query--kv-raw conn-id "ZREM" args
+        (lambda (res) (message "ZREM: %s element(s) removed" (or (alist-get 'data res) 0)))))
+      ("ZCARD"
+       (dbear-nosql-query--kv-raw conn-id "ZCARD" args
+        (lambda (res) (message "ZCARD: %s" (alist-get 'data res)))))
+      ("ZSCORE"
+       (dbear-nosql-query--kv-raw conn-id "ZSCORE" args
+        (lambda (res) (message "ZSCORE: %s" (alist-get 'data res)))))
+      ("ZRANK"
+       (dbear-nosql-query--kv-raw conn-id "ZRANK" args
+        (lambda (res) (message "ZRANK: %s" (alist-get 'data res)))))
       (_
-       (message "Unknown command: %s" cmd)))))
+       (message "Unknown command: %s. Use PING to test connection." cmd)))))
 
 (defun dbear-nosql-query--execute-graph-query (query)
   "Execute Cypher QUERY."
@@ -420,6 +533,55 @@ Optional DATABASE and COLLECTION for document stores."
         (insert (propertize "Other\n" 'face 'underline))
         (insert "  ?          Show this help\n")
         (insert "  C-c C-q    Quit query editor\n")
+        (insert "\n")
+        (insert (propertize "Redis Commands (KEY_VALUE mode)\n" 'face 'underline))
+        (insert (propertize "  Strings\n" 'face 'italic))
+        (insert "  GET key                   Get value\n")
+        (insert "  SET key value             Set value\n")
+        (insert "  DEL key [key ...]         Delete key(s)\n")
+        (insert "  EXISTS key                Check if key exists\n")
+        (insert "  RENAME key newkey         Rename a key\n")
+        (insert "  TYPE key                  Get key type\n")
+        (insert "  TTL key                   Get time-to-live\n")
+        (insert "  EXPIRE key seconds        Set expiration\n")
+        (insert "  PERSIST key               Remove expiration\n")
+        (insert "  KEYS pattern              List matching keys\n")
+        (insert "\n")
+        (insert (propertize "  Hashes\n" 'face 'italic))
+        (insert "  HGET key field            Get hash field\n")
+        (insert "  HSET key field value      Set hash field\n")
+        (insert "  HGETALL key               Get all fields+values\n")
+        (insert "  HDEL key field            Delete hash field\n")
+        (insert "  HKEYS key                 List hash fields\n")
+        (insert "  HLEN key                  Hash field count\n")
+        (insert "\n")
+        (insert (propertize "  Lists\n" 'face 'italic))
+        (insert "  LPUSH key value           Push to list head\n")
+        (insert "  RPUSH key value           Push to list tail\n")
+        (insert "  LRANGE key start stop     Get list range\n")
+        (insert "  LPOP key                  Pop from list head\n")
+        (insert "  RPOP key                  Pop from list tail\n")
+        (insert "  LLEN key                  List length\n")
+        (insert "\n")
+        (insert (propertize "  Sets\n" 'face 'italic))
+        (insert "  SADD key member           Add to set\n")
+        (insert "  SMEMBERS key              Get all members\n")
+        (insert "  SREM key member           Remove from set\n")
+        (insert "  SCARD key                 Set cardinality\n")
+        (insert "  SISMEMBER key member      Check membership\n")
+        (insert "\n")
+        (insert (propertize "  Sorted Sets\n" 'face 'italic))
+        (insert "  ZADD key score member     Add with score\n")
+        (insert "  ZRANGE key start stop     Get range\n")
+        (insert "  ZREM key member           Remove member\n")
+        (insert "  ZCARD key                 Sorted set size\n")
+        (insert "  ZSCORE key member         Get member score\n")
+        (insert "  ZRANK key member          Get member rank\n")
+        (insert "\n")
+        (insert (propertize "  Server\n" 'face 'italic))
+        (insert "  DBSIZE                    Number of keys\n")
+        (insert "  INFO [section]            Server info\n")
+        (insert "  PING                      Test connection\n")
         (goto-char (point-min)))
       (special-mode))
     (pop-to-buffer buf)))

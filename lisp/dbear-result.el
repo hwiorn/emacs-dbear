@@ -23,6 +23,7 @@
 (declare-function dbear-home "dbear-home")
 (declare-function dbear-core-quote-identifier "dbear-core")
 (declare-function dbear-core-fetch-more "dbear-core")
+(declare-function dbear-core-request "dbear-core")
 
 ;;; Customization
 
@@ -180,6 +181,18 @@ Rebuilt when rows change.  Provides O(1) row index lookup.")
 (defvar-local dbear-result--page-rows-cache nil
   "Cached page rows as (PAGE-NUMBER . ROWS) to avoid repeated `cl-subseq'.")
 
+;;; Edit-in-place state
+
+(defvar-local dbear-result--pending-edits nil
+  "List of pending edits.
+Each entry is (row-index column-name old-value new-value).")
+
+(defvar-local dbear-result--edit-mode nil
+  "Non-nil when edit mode is active.")
+
+(defvar-local dbear-result--primary-keys nil
+  "List of primary key column names for the current table.")
+
 ;;; Grid Line Helpers
 
 (defun dbear-result--grid-line-color ()
@@ -312,7 +325,14 @@ Debounced with idle timer to avoid excessive calls."
     (define-key map "M" #'dbear-result-mark-selection-end)
     (define-key map "w" #'dbear-result-copy-selection)
     (define-key map "W" #'dbear-result-copy-selection-with-header)
-    (define-key map "e" #'dbear-result-export)
+    (define-key map "x" #'dbear-result-export)
+    ;; Edit in-place
+    (define-key map "e" #'dbear-result-edit-cell)
+    (define-key map "E" #'dbear-result-toggle-edit-mode)
+    (define-key map (kbd "C-c C-c") #'dbear-result-submit-changes)
+    (define-key map (kbd "C-c C-k") #'dbear-result-discard-changes)
+    (define-key map "i" #'dbear-result-insert-row)
+    (define-key map (kbd "M-d") #'dbear-result-delete-row)
     ;; Sorting
     (define-key map "s" #'dbear-result-sort-column)
     (define-key map "S" #'dbear-result-clear-sort)
@@ -641,7 +661,7 @@ sorting is deferred to page level for performance."
     (insert "\n")
     (dbear-result--insert-pagination)
     (insert "\n")
-    (insert (propertize (format "[n/p]Row [h/l,TAB]Col [SPC]View [c/C]Copy [s/S]Sort [/]Filter [G]Grid:%s [|]Line:%s [L]More%s [e]Export [?]Help [q]Quit\n"
+    (insert (propertize (format "[n/p]Row [h/l,TAB]Col [SPC]View [c/C]Copy [s/S]Sort [/]Filter [G]Grid:%s [|]Line:%s [L]More%s [e]Edit [x]Export [?]Help [q]Quit\n"
                                 dbear-result-grid-style
                                 (dbear-result--grid-line-style-name)
                                 (if dbear-result-auto-load-enabled "(auto)" ""))
@@ -1273,12 +1293,19 @@ current view or all original rows."
     (princ "  V                Copy as CSV (with headers)\n")
     (princ "  m / M            Mark selection start/end\n")
     (princ "  w / W            Copy selection (TSV / +header)\n")
-    (princ "  e                Export (CSV/TSV/JSON)\n")
+    (princ "  x                Export (CSV/TSV/JSON)\n")
     (princ "  L                Load more rows (auto-loads on scroll)\n")
     (princ "  b                Go to source (query editor/browser)\n")
     (princ "  H                Go to DBear home screen\n")
     (princ "  g                Refresh query\n")
-    (princ "  q                Quit\n")))
+    (princ "  q                Quit\n")
+    (princ "\nEdit Actions (requires primary key)\n")
+    (princ "  e                Edit cell at point (minibuffer)\n")
+    (princ "  E                Toggle edit mode reminder\n")
+    (princ "  i                Insert new row\n")
+    (princ "  M-d              Delete row at point\n")
+    (princ "  C-c C-c          Submit pending edits (generates UPDATE SQL)\n")
+    (princ "  C-c C-k          Discard all pending edits\n")))
 
 (defun dbear-result-go-home ()
   "Switch to the DBear home screen."
@@ -1427,6 +1454,239 @@ Copies to the kill ring."
                  (if (= (length rows) 1) "" "s")
                  (length text)))
     (message "No row selected")))
+
+;;; Edit In-Place
+
+(defun dbear-result--column-names ()
+  "Return list of bare column name strings."
+  (cl-loop for i from 0 below (length dbear-result--columns)
+           collect (dbear-result--plain-column-name i)))
+
+(defun dbear-result--current-row-index ()
+  "Return the data row index (into `dbear-result--rows') at point, or nil."
+  (when-let* ((vtable dbear-result--vtable)
+              (obj (vtable-current-object)))
+    (dbear-result--row-index obj)))
+
+(defun dbear-result--current-column-name ()
+  "Return the column name string at point, or nil."
+  (when-let* ((vtable dbear-result--vtable)
+              (raw-col (vtable-current-column))
+              (data-col (dbear-result--data-column-index raw-col)))
+    (when (>= data-col 0)
+      (dbear-result--plain-column-name data-col))))
+
+(defun dbear-result--cell-value (row-idx col-name)
+  "Return the value at ROW-IDX for COL-NAME, or nil."
+  (let* ((col-idx (cl-position col-name (dbear-result--column-names)
+                               :test #'equal))
+         (row (nth row-idx dbear-result--rows)))
+    (when (and col-idx row)
+      (dbear-result--row-value row col-idx))))
+
+(defun dbear-result--table-name ()
+  "Heuristically extract the table name from the current SQL query.
+Returns `dbear-result--source-table' if set, otherwise parses the SQL."
+  (or dbear-result--source-table
+      (when dbear-result--sql
+        (when (string-match "\\bFROM\\s-+\\([A-Za-z_][A-Za-z0-9_.]*\\)"
+                            (upcase dbear-result--sql))
+          ;; Extract from original (case-preserving) via match data
+          (when (string-match "\\bFROM\\s-+\\([A-Za-z_][A-Za-z0-9_.]*\\)"
+                              dbear-result--sql t)
+            (match-string 1 dbear-result--sql))))))
+
+(defun dbear-result--sql-escape (str)
+  "Escape single quotes in STR for use in SQL string literals."
+  (replace-regexp-in-string "'" "''" (format "%s" str)))
+
+(defun dbear-result--mark-cell-edited (row-idx col-name)
+  "Add a visual overlay on the cell at ROW-IDX / COL-NAME.
+Indicates a pending edit; falls back silently if the cell cannot be located."
+  (when-let* ((col-idx (cl-position col-name (dbear-result--column-names)
+                                    :test #'equal))
+              (vtable-col (+ col-idx (dbear-result--row-number-offset)))
+              (row (nth row-idx dbear-result--rows))
+              (pos (and row (save-excursion
+                              (vtable-goto-object row)
+                              (vtable-goto-column vtable-col)
+                              (point)))))
+    (let* ((end (save-excursion (goto-char pos) (end-of-line) (point)))
+           (ov (make-overlay pos (min (1+ pos) end))))
+      (overlay-put ov 'face 'dbear-result-edited-cell)
+      (overlay-put ov 'dbear-edit t))))
+
+(defun dbear-result--clear-edit-overlays ()
+  "Remove all edit-marker overlays from the buffer."
+  (dolist (ov (overlays-in (point-min) (point-max)))
+    (when (overlay-get ov 'dbear-edit)
+      (delete-overlay ov))))
+
+(defun dbear-result-edit-cell ()
+  "Edit the value of the cell at point via the minibuffer.
+The edit is recorded as a pending change; use `dbear-result-submit-changes'
+to send the UPDATE statement to the database."
+  (interactive)
+  (let* ((row-idx (dbear-result--current-row-index))
+         (col-name (dbear-result--current-column-name)))
+    (unless row-idx (user-error "No row at point"))
+    (unless col-name (user-error "Not on a data column"))
+    (let* ((old-value (dbear-result--cell-value row-idx col-name))
+           (new-value (read-string
+                       (format "Edit %s [%s]: " col-name
+                               (if old-value
+                                   (truncate-string-to-width (format "%s" old-value) 30)
+                                 "NULL"))
+                       (when old-value (format "%s" old-value)))))
+      (unless (equal (format "%s" old-value) new-value)
+        (push (list row-idx col-name old-value new-value) dbear-result--pending-edits)
+        (dbear-result--mark-cell-edited row-idx col-name)
+        (message "Edit recorded: %s.%s = '%s' (C-c C-c to submit, C-c C-k to discard)"
+                 (or (dbear-result--table-name) "?") col-name new-value)))))
+
+(defun dbear-result-toggle-edit-mode ()
+  "Toggle edit mode.  In edit mode a reminder is shown in the mode-line."
+  (interactive)
+  (setq dbear-result--edit-mode (not dbear-result--edit-mode))
+  (message "Edit mode %s" (if dbear-result--edit-mode "ON" "OFF")))
+
+(defun dbear-result-submit-changes ()
+  "Submit all pending edits as SQL UPDATE statements.
+Groups edits by row, generates one UPDATE per modified row, previews the SQL,
+and executes after confirmation."
+  (interactive)
+  (unless dbear-result--pending-edits
+    (user-error "No pending edits"))
+  (let ((table (dbear-result--table-name))
+        (pks dbear-result--primary-keys)
+        (conn-id dbear-result--connection-id))
+    (unless table
+      (user-error "Cannot determine table name (query results may not be editable)"))
+    (unless pks
+      (user-error "No primary key detected — cannot generate safe UPDATE"))
+    ;; Group edits by row index
+    (let ((edits-by-row (make-hash-table :test 'equal)))
+      (dolist (edit dbear-result--pending-edits)
+        (let ((row-idx (car edit)))
+          (push edit (gethash row-idx edits-by-row))))
+      (let ((sql-list nil))
+        (maphash
+         (lambda (row-idx edits)
+           (let* ((pk-values (mapcar (lambda (pk)
+                                       (cons pk (dbear-result--cell-value row-idx pk)))
+                                     pks))
+                  (set-clauses (mapcar (lambda (edit)
+                                         (format "%s = '%s'"
+                                                 (nth 1 edit)
+                                                 (dbear-result--sql-escape (nth 3 edit))))
+                                       edits))
+                  (where-clauses (mapcar (lambda (pkv)
+                                           (format "%s = '%s'"
+                                                   (car pkv)
+                                                   (dbear-result--sql-escape
+                                                    (format "%s" (cdr pkv)))))
+                                         pk-values)))
+             (push (format "UPDATE %s SET %s WHERE %s"
+                           table
+                           (string-join set-clauses ", ")
+                           (string-join where-clauses " AND "))
+                   sql-list)))
+         edits-by-row)
+        (let ((full-sql (string-join (nreverse sql-list) ";\n")))
+          (when (yes-or-no-p (format "Execute %d UPDATE(s)?\n%s\n"
+                                     (length sql-list) full-sql))
+            (require 'dbear-core)
+            (let ((result-buf (current-buffer)))
+              (dbear-core-request
+               "query"
+               `((connection_id . ,conn-id)
+                 (sql . ,full-sql))
+               :callback (lambda (_response)
+                           (when (buffer-live-p result-buf)
+                             (with-current-buffer result-buf
+                               (setq dbear-result--pending-edits nil)
+                               (dbear-result--clear-edit-overlays)
+                               (message "Changes submitted successfully")
+                               (dbear-result-refresh))))
+               :error-callback (lambda (err)
+                                  (message "Failed to submit changes: %s" err))))))))))
+
+(defun dbear-result-discard-changes ()
+  "Discard all pending edits."
+  (interactive)
+  (if (not dbear-result--pending-edits)
+      (message "No pending edits")
+    (when (yes-or-no-p (format "Discard %d pending edit(s)? "
+                               (length dbear-result--pending-edits)))
+      (setq dbear-result--pending-edits nil)
+      (dbear-result--clear-edit-overlays)
+      (dbear-result-refresh)
+      (message "All pending edits discarded"))))
+
+(defun dbear-result-insert-row ()
+  "Prompt for values for each column and execute an INSERT statement."
+  (interactive)
+  (let* ((columns (dbear-result--column-names))
+         (values (mapcar (lambda (col)
+                           (cons col (read-string (format "%s: " col))))
+                         columns))
+         (table (dbear-result--table-name))
+         (conn-id dbear-result--connection-id))
+    (unless table (user-error "Cannot determine table name"))
+    (let ((sql (format "INSERT INTO %s (%s) VALUES (%s)"
+                       table
+                       (string-join (mapcar #'car values) ", ")
+                       (string-join (mapcar (lambda (v)
+                                              (format "'%s'" (dbear-result--sql-escape (cdr v))))
+                                            values)
+                                    ", "))))
+      (when (yes-or-no-p (format "Execute INSERT?\n%s\n" sql))
+        (require 'dbear-core)
+        (let ((result-buf (current-buffer)))
+          (dbear-core-request
+           "query"
+           `((connection_id . ,conn-id) (sql . ,sql))
+           :callback (lambda (_)
+                       (when (buffer-live-p result-buf)
+                         (with-current-buffer result-buf
+                           (message "Row inserted")
+                           (dbear-result-refresh))))
+           :error-callback (lambda (err)
+                             (message "Insert failed: %s" err))))))))
+
+(defun dbear-result-delete-row ()
+  "Delete the row at point using a WHERE clause on the primary key(s)."
+  (interactive)
+  (let* ((row-idx (dbear-result--current-row-index))
+         (table (dbear-result--table-name))
+         (pks dbear-result--primary-keys)
+         (conn-id dbear-result--connection-id))
+    (unless row-idx (user-error "No row at point"))
+    (unless table (user-error "Cannot determine table name"))
+    (unless pks (user-error "No primary key — cannot generate safe DELETE"))
+    (let* ((pk-values (mapcar (lambda (pk)
+                                (cons pk (dbear-result--cell-value row-idx pk)))
+                              pks))
+           (where (string-join
+                   (mapcar (lambda (pkv)
+                             (format "%s = '%s'" (car pkv)
+                                     (dbear-result--sql-escape (format "%s" (cdr pkv)))))
+                           pk-values)
+                   " AND "))
+           (sql (format "DELETE FROM %s WHERE %s" table where)))
+      (when (yes-or-no-p (format "DELETE row where %s? " where))
+        (require 'dbear-core)
+        (let ((result-buf (current-buffer)))
+          (dbear-core-request
+           "query"
+           `((connection_id . ,conn-id) (sql . ,sql))
+           :callback (lambda (_)
+                       (when (buffer-live-p result-buf)
+                         (with-current-buffer result-buf
+                           (message "Row deleted")
+                           (dbear-result-refresh))))
+           :error-callback (lambda (err)
+                             (message "Delete failed: %s" err))))))))
 
 (provide 'dbear-result)
 ;;; dbear-result.el ends here

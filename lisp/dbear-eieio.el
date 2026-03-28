@@ -70,7 +70,10 @@
                     :documentation "Generation counter to detect stale callbacks.")
    (load-started-at :initform nil
                     :accessor dbear-entity-load-started-at
-                    :documentation "Timestamp when loading started, for timeout detection."))
+                    :documentation "Timestamp when loading started, for timeout detection.")
+   (detail-loaded-p :initform nil
+                    :accessor dbear-entity-detail-loaded-p
+                    :documentation "Non-nil when detailed children (columns, indexes) are loaded."))
   "Base class for all DBear database entities."
   :abstract t)
 
@@ -1036,6 +1039,36 @@ to allow retrying a stalled load."
 (cl-defgeneric dbear-entity-get-data (entity &optional limit offset)
   "Get data from ENTITY (for tables/views).")
 
+(cl-defgeneric dbear-entity-load-details (entity &optional callback)
+  "Load detailed information for ENTITY (columns, indexes, constraints).
+This is the second tier of loading — called when the user explicitly expands
+or selects an entity that was previously loaded with metadata only.")
+
+(cl-defmethod dbear-entity-load-details ((entity dbear-entity) &optional callback)
+  "Default: entities that do not support two-tier loading are already fully loaded."
+  (when callback (funcall callback entity)))
+
+(cl-defgeneric dbear-entity-unload (entity)
+  "Unload detailed children to free memory.
+Resets the entity to Tier 1 state (metadata only).")
+
+(cl-defmethod dbear-entity-unload ((entity dbear-entity))
+  "Clear children and reset loading state."
+  (oset entity loaded-p nil)
+  (oset entity loading-p nil)
+  (oset entity detail-loaded-p nil)
+  (oset entity load-started-at nil))
+
+;;; Memory monitoring
+
+(defvar dbear-entity--loaded-count 0
+  "Number of fully-loaded entities for memory monitoring.")
+
+(defun dbear-entity-memory-stats ()
+  "Display memory usage statistics for loaded entities."
+  (interactive)
+  (message "DBear: %d entities fully loaded" dbear-entity--loaded-count))
+
 ;;; CRUD Implementations
 
 (declare-function dbear-core-metadata "dbear-core")
@@ -1344,7 +1377,8 @@ to allow retrying a stalled load."
                      (dbear-async-barrier-report-errors errors "table-load")
                      (when (= gen (dbear-entity-load-generation table))
                        (setf (dbear-entity-loaded-p table) t)
-                       (setf (dbear-entity-loading-p table) nil))))))
+                       (setf (dbear-entity-loading-p table) nil)
+                       (dbear-entity--table-detail-finalize table))))))
 
     ;; Load columns
     (let ((cb (dbear-async-barrier-cb barrier 'columns)))
@@ -1457,10 +1491,44 @@ to allow retrying a stalled load."
   (cl-incf (dbear-entity-load-generation table))
   (setf (dbear-entity-loaded-p table) nil)
   (setf (dbear-entity-loading-p table) nil)
+  (setf (dbear-entity-detail-loaded-p table) nil)
   (setf (dbear-table-columns table) nil)
   (setf (dbear-table-indexes table) nil)
   (setf (dbear-table-constraints table) nil)
   (dbear-entity-load-children table))
+
+(cl-defmethod dbear-entity-load-details ((table dbear-table) &optional callback)
+  "Load columns, indexes, and constraints for TABLE (Tier 2).
+If detail is already loaded, immediately invoke CALLBACK."
+  (if (dbear-entity-detail-loaded-p table)
+      (when callback (funcall callback table))
+    (when callback
+      (push (cons :detail-callback callback)
+            (dbear-entity-metadata table)))
+    (dbear-entity-load-children table)))
+
+(defun dbear-entity--table-detail-finalize (table)
+  "Mark TABLE detail-loaded-p and fire any pending detail callback.
+Called after `dbear-entity-load-children' completes for TABLE."
+  (oset table detail-loaded-p t)
+  (cl-incf dbear-entity--loaded-count)
+  (let* ((meta (dbear-entity-metadata table))
+         (cb-pair (assq :detail-callback meta)))
+    (when cb-pair
+      (setf (dbear-entity-metadata table)
+            (cl-remove :detail-callback meta :key #'car))
+      (funcall (cdr cb-pair) table))))
+
+(defun dbear-entity--view-detail-finalize (view)
+  "Mark VIEW detail-loaded-p and fire any pending detail callback."
+  (oset view detail-loaded-p t)
+  (cl-incf dbear-entity--loaded-count)
+  (let* ((meta (dbear-entity-metadata view))
+         (cb-pair (assq :detail-callback meta)))
+    (when cb-pair
+      (setf (dbear-entity-metadata view)
+            (cl-remove :detail-callback meta :key #'car))
+      (funcall (cdr cb-pair) view))))
 
 (defun dbear-entity--paginated-sql (table-name driver &optional limit offset)
   "Generate paginated SELECT SQL for TABLE-NAME appropriate for DRIVER.
@@ -1557,7 +1625,8 @@ LIMIT and OFFSET default to 1000 and 0."
                      columns)))
            (setf (dbear-view-columns view) (nreverse columns))
            (setf (dbear-entity-loaded-p view) t)
-           (setf (dbear-entity-loading-p view) nil))))
+           (setf (dbear-entity-loading-p view) nil)
+           (dbear-entity--view-detail-finalize view))))
      :error-callback
      (lambda (err)
        (when (= gen (dbear-entity-load-generation view))
@@ -1569,8 +1638,19 @@ LIMIT and OFFSET default to 1000 and 0."
   (cl-incf (dbear-entity-load-generation view))
   (setf (dbear-entity-loaded-p view) nil)
   (setf (dbear-entity-loading-p view) nil)
+  (setf (dbear-entity-detail-loaded-p view) nil)
   (setf (dbear-view-columns view) nil)
   (dbear-entity-load-children view))
+
+(cl-defmethod dbear-entity-load-details ((view dbear-view) &optional callback)
+  "Load columns for VIEW (Tier 2).
+If detail is already loaded, immediately invoke CALLBACK."
+  (if (dbear-entity-detail-loaded-p view)
+      (when callback (funcall callback view))
+    (when callback
+      (push (cons :detail-callback callback)
+            (dbear-entity-metadata view)))
+    (dbear-entity-load-children view)))
 
 (cl-defmethod dbear-entity-get-data ((view dbear-view) &optional limit offset)
   "Get data from VIEW with optional LIMIT and OFFSET."

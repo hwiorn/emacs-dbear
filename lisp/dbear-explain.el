@@ -15,6 +15,8 @@
 ;; - PostgreSQL (EXPLAIN and EXPLAIN ANALYZE)
 ;; - MySQL (EXPLAIN and EXPLAIN ANALYZE)
 ;; - SQLite (EXPLAIN QUERY PLAN)
+;; - SQL Server / MSSQL (SET SHOWPLAN_TEXT ON text format)
+;; - Oracle (DBMS_XPLAN.DISPLAY tabular format)
 ;; - Generic tabular EXPLAIN output
 
 ;;; Code:
@@ -231,6 +233,16 @@ SOURCE-BUFFER is the buffer that originated this explain request."
      (dbear-explain--parse-mysql columns rows))
     ((or "sqlite" "libsql")
      (dbear-explain--parse-sqlite columns rows))
+    ((pred (lambda (d) (string-match-p "mssql\\|sqlserver\\|sybase" (or d ""))))
+     (dbear-explain--parse-mssql
+      (mapconcat (lambda (row)
+                   (if (listp row) (car row) (aref row 0)))
+                 rows "\n")))
+    ((pred (lambda (d) (string-match-p "oracle" (or d ""))))
+     (dbear-explain--parse-oracle
+      (mapconcat (lambda (row)
+                   (if (listp row) (car row) (aref row 0)))
+                 rows "\n")))
     (_
      (dbear-explain--parse-generic columns rows))))
 
@@ -468,6 +480,134 @@ SOURCE-BUFFER is the buffer that originated this explain request."
        :type "Query Plan"
        :children (nreverse nodes)))))
 
+(defun dbear-explain--parse-mssql (output)
+  "Parse SQL Server SHOWPLAN_TEXT output into plan nodes.
+OUTPUT is the raw text with lines separated by newlines.
+Each plan line starts with optional pipe/space chars followed by
+|-- and the node description.  Tree depth is derived from the
+prefix length before |--."
+  (let ((lines (split-string output "\n" t))
+        (nodes nil))
+    (dolist (line lines)
+      (when (string-match "^\\([ |]*\\)|--\\(.*\\)" line)
+        (let* ((indent (length (match-string 1 line)))
+               (content (match-string 2 line))
+               (node-type (if (string-match "\\([A-Za-z][A-Za-z ]*[A-Za-z]\\)(" content)
+                              (string-trim (match-string 1 content))
+                            (string-trim content)))
+               (details (if (string-match "(\\(.*\\))" content)
+                            (match-string 1 content)
+                          ""))
+               (node (dbear-plan-node-create
+                      :type node-type
+                      :extra (list (cons 'details details)
+                                   (cons 'indent indent)))))
+          (push node nodes))))
+    (let ((flat (nreverse nodes)))
+      (if (null flat)
+          (dbear-plan-node-create :type "Query Plan")
+        (if (= (length flat) 1)
+            (car flat)
+          ;; Build tree from indentation: root is the first node; nodes at
+          ;; greater indent become children of the nearest shallower ancestor.
+          (let* ((root (car flat))
+                 (stack (list (cons (alist-get 'indent
+                                               (dbear-plan-node-extra root)
+                                               0)
+                                    root))))
+            (dolist (node (cdr flat))
+              (let ((node-indent (alist-get 'indent
+                                            (dbear-plan-node-extra node)
+                                            0)))
+                ;; Pop until we find a node strictly shallower than current
+                (while (and (cdr stack)
+                            (>= (caar stack) node-indent))
+                  (pop stack))
+                ;; Attach as child of stack top
+                (let ((parent (cdar stack)))
+                  (setf (dbear-plan-node-children parent)
+                        (append (dbear-plan-node-children parent) (list node))))
+                (push (cons node-indent node) stack)))
+            root))))))
+
+(defun dbear-explain--parse-oracle (output)
+  "Parse Oracle DBMS_XPLAN.DISPLAY tabular output into plan nodes.
+OUTPUT is the raw text.  The function detects the header row containing
+\"Id\" and \"Operation\", then parses subsequent data rows.  Leading spaces
+in the Operation column encode tree depth (2 spaces per level)."
+  (let ((lines (split-string output "\n" t))
+        (nodes nil)
+        (in-table nil)
+        (finished nil))
+    (dolist (line lines)
+      (unless finished
+        (cond
+         ;; Detect table header
+         ((string-match-p "| Id.*| Operation" line)
+          (setq in-table t))
+         ;; Data rows: may start with |* (predicate) or | (normal)
+         ((and in-table
+               (string-match
+                "|\\(\\*\\)?\\s-*\\([0-9]+\\)\\s-*|\\s-*\\(.*?\\)\\s-*|\\s-*\\(.*?\\)\\s-*|\\s-*\\(.*?\\)\\s-*|\\s-*\\(.*?\\)\\s-*|\\s-*\\(.*?\\)\\s-*|\\s-*\\(.*?\\)\\s-*|"
+                line))
+          (let* ((predicate-p (and (match-string 1 line) t))
+                 (id (string-to-number (match-string 2 line)))
+                 (operation (match-string 3 line))
+                 (name (string-trim (match-string 4 line)))
+                 (rows (string-trim (match-string 5 line)))
+                 (bytes (string-trim (match-string 6 line)))
+                 (cost (string-trim (match-string 7 line)))
+                 (time-str (string-trim (match-string 8 line)))
+                 ;; Depth from leading spaces (2 spaces per level)
+                 (depth (if (string-match "^\\( +\\)" operation)
+                            (/ (length (match-string 1 operation)) 2)
+                          0))
+                 (op-name (string-trim operation))
+                 (node (dbear-plan-node-create
+                        :type op-name
+                        :relation (unless (string-empty-p name) name)
+                        :extra (delq nil
+                                     (list
+                                      (cons 'oracle-id id)
+                                      (cons 'depth depth)
+                                      (when predicate-p '(predicate . t))
+                                      (unless (string-empty-p rows)
+                                        (cons 'rows rows))
+                                      (unless (string-empty-p bytes)
+                                        (cons 'bytes bytes))
+                                      (unless (string-empty-p cost)
+                                        (cons 'cost cost))
+                                      (unless (string-empty-p time-str)
+                                        (cons 'time time-str)))))))
+            (push node nodes)))
+         ;; Separator line after data ends the table
+         ((and in-table (string-match-p "^-" line) nodes)
+          (setq in-table nil
+                finished t)))))
+    (let ((flat (nreverse nodes)))
+      (if (null flat)
+          (dbear-plan-node-create :type "Query Plan")
+        (if (= (length flat) 1)
+            (car flat)
+          ;; Build tree using depth stored in extra
+          (let* ((root (car flat))
+                 (stack (list (cons (alist-get 'depth
+                                               (dbear-plan-node-extra root)
+                                               0)
+                                    root))))
+            (dolist (node (cdr flat))
+              (let ((node-depth (alist-get 'depth
+                                           (dbear-plan-node-extra node)
+                                           0)))
+                (while (and (cdr stack)
+                            (>= (caar stack) node-depth))
+                  (pop stack))
+                (let ((parent (cdar stack)))
+                  (setf (dbear-plan-node-children parent)
+                        (append (dbear-plan-node-children parent) (list node))))
+                (push (cons node-depth node) stack)))
+            root))))))
+
 ;;; Rendering
 
 (defun dbear-explain--render ()
@@ -563,12 +703,35 @@ SOURCE-BUFFER is the buffer that originated this explain request."
           (insert (propertize "Sort Key: " 'face 'font-lock-keyword-face))
           (insert (propertize (dbear-plan-node-sort-key node) 'face 'font-lock-string-face))
           (insert "\n"))
+        ;; Oracle metadata: rows / bytes / cost / time stored in extra alist
+        (let ((oracle-rows  (alist-get 'rows  (dbear-plan-node-extra node)))
+              (oracle-bytes (alist-get 'bytes (dbear-plan-node-extra node)))
+              (oracle-cost  (alist-get 'cost  (dbear-plan-node-extra node)))
+              (oracle-time  (alist-get 'time  (dbear-plan-node-extra node))))
+          (when (or oracle-rows oracle-bytes oracle-cost oracle-time)
+            (insert indent "  ")
+            (when oracle-rows
+              (insert (propertize (format "rows=%s " oracle-rows)
+                                  'face 'dbear-explain-rows)))
+            (when oracle-bytes
+              (insert (propertize (format "bytes=%s " oracle-bytes)
+                                  'face 'dbear-explain-cost)))
+            (when oracle-cost
+              (insert (propertize (format "cost=%s " oracle-cost)
+                                  'face 'dbear-explain-cost)))
+            (when oracle-time
+              (insert (propertize (format "[%s]" oracle-time)
+                                  'face 'dbear-explain-timing)))
+            (insert "\n")))
         ;; Extra info (Rows Removed, Planning Time, Execution Time, etc.)
+        ;; Skip internal Oracle/MSSQL tracking keys used for tree building
         (dolist (info (dbear-plan-node-extra node))
-          (insert indent "  ")
-          (insert (propertize (format "%s: " (car info)) 'face 'font-lock-keyword-face))
-          (insert (propertize (cdr info) 'face 'dbear-info))
-          (insert "\n"))
+          (unless (memq (car info) '(oracle-id depth predicate rows bytes cost time
+                                     details indent))
+            (insert indent "  ")
+            (insert (propertize (format "%s: " (car info)) 'face 'font-lock-keyword-face))
+            (insert (propertize (format "%s" (cdr info)) 'face 'dbear-info))
+            (insert "\n")))
         ;; Children
         (dolist (child (dbear-plan-node-children node))
           (dbear-explain--render-node child (1+ depth)))))))

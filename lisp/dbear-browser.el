@@ -29,6 +29,7 @@
 (declare-function dbear-tabledef-open "dbear-tabledef")
 (declare-function dbear-result-display "dbear-result")
 (declare-function dbear-tree--get-or-create-category "dbear-tree")
+(declare-function dbear-session-request "dbear-session")
 
 ;;; Customization
 
@@ -160,7 +161,10 @@ When non-nil, only entities matching this string are shown.")
     (define-key map (kbd "RET") #'dbear-browser-show-data)
     (define-key map (kbd "SPC") #'dbear-browser-show-definition)
     (define-key map "c" #'dbear-browser-open-query)
-    (define-key map "C" #'dbear-browser-open-query-new)
+    (define-key map "C" #'dbear-browser-create-table)
+    (define-key map "D" #'dbear-browser-drop-table)
+    (define-key map "R" #'dbear-browser-rename-table)
+    (define-key map "T" #'dbear-browser-truncate-table)
     (define-key map "g" #'dbear-browser-refresh)
     (define-key map "q" #'dbear-browser-quit)
     ;; Info
@@ -948,6 +952,94 @@ For views and procedures, shows the DDL (CREATE statement)."
   (require 'dbear-query)
   (dbear-query-open dbear-browser--connection-id t))
 
+;;; DDL Operations
+
+(defun dbear-browser--current-schema ()
+  "Return the schema name for the current section hierarchy, or nil."
+  (let ((section (magit-current-section)))
+    (while (and section
+                (not (cl-typep section 'dbear-browser-schema-section)))
+      (setq section (oref section parent)))
+    (when (and section (cl-typep section 'dbear-browser-schema-section))
+      (oref section value))))
+
+(defun dbear-browser-create-table ()
+  "Create a new table using a template in the query editor."
+  (interactive)
+  (let* ((schema (dbear-browser--current-schema))
+         (conn-id dbear-browser--connection-id)
+         (template (format "CREATE TABLE %s.new_table (\n  id SERIAL PRIMARY KEY,\n  name VARCHAR(255) NOT NULL,\n  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n);" (or schema "public"))))
+    (require 'dbear-query)
+    (let ((buf (dbear-query-open conn-id)))
+      (when (buffer-live-p buf)
+        (with-current-buffer buf
+          (goto-char (point-max))
+          (insert template)
+          (goto-char (point-min))
+          (search-forward "new_table" nil t)
+          (replace-match "" t t))))))
+
+(defun dbear-browser-drop-table ()
+  "Drop the table at point after confirmation."
+  (interactive)
+  (let* ((section (magit-current-section))
+         (table-name (and section (oref section value)))
+         (schema (dbear-browser--current-schema))
+         (conn-id dbear-browser--connection-id))
+    (unless table-name
+      (user-error "No table at point"))
+    (let ((full-name (if schema (format "%s.%s" schema table-name) table-name)))
+      (when (yes-or-no-p (format "DROP TABLE %s? This cannot be undone! " full-name))
+        (require 'dbear-session)
+        (dbear-session-request "query"
+          `((connection_id . ,conn-id)
+            (sql . ,(format "DROP TABLE %s" full-name)))
+          :callback (lambda (_response)
+                      (message "Table %s dropped successfully" full-name)
+                      (dbear-browser-refresh))
+          :error-callback (lambda (err)
+                            (message "Failed to drop table: %s" err)))))))
+
+(defun dbear-browser-rename-table ()
+  "Rename the table at point."
+  (interactive)
+  (let* ((section (magit-current-section))
+         (table-name (and section (oref section value)))
+         (conn-id dbear-browser--connection-id))
+    (unless table-name
+      (user-error "No table at point"))
+    (let ((new-name (read-string (format "Rename '%s' to: " table-name) table-name)))
+      (when (and new-name (not (string-empty-p new-name))
+                 (not (equal new-name table-name)))
+        (require 'dbear-session)
+        (dbear-session-request "query"
+          `((connection_id . ,conn-id)
+            (sql . ,(format "ALTER TABLE %s RENAME TO %s" table-name new-name)))
+          :callback (lambda (_response)
+                      (message "Table renamed: %s -> %s" table-name new-name)
+                      (dbear-browser-refresh))
+          :error-callback (lambda (err)
+                            (message "Failed to rename table: %s" err)))))))
+
+(defun dbear-browser-truncate-table ()
+  "Truncate the table at point after confirmation."
+  (interactive)
+  (let* ((section (magit-current-section))
+         (table-name (and section (oref section value)))
+         (conn-id dbear-browser--connection-id))
+    (unless table-name
+      (user-error "No table at point"))
+    (when (yes-or-no-p (format "TRUNCATE TABLE %s? All data will be deleted! " table-name))
+      (require 'dbear-session)
+      (dbear-session-request "query"
+        `((connection_id . ,conn-id)
+          (sql . ,(format "TRUNCATE TABLE %s" table-name)))
+        :callback (lambda (_response)
+                    (message "Table %s truncated" table-name)
+                    (dbear-browser-refresh))
+        :error-callback (lambda (err)
+                          (message "Failed to truncate table: %s" err))))))
+
 ;;; Connection Management
 
 (defun dbear-browser-switch-connection ()
@@ -1044,7 +1136,10 @@ will be shown.  Enter empty string to clear the filter."
     (princ "  SPC          Show DDL definition\n")
     (princ "  i            Show entity properties/info\n")
     (princ "  c            Open SQL query editor\n")
-    (princ "  C            Open new SQL query editor\n")
+    (princ "  C            Create new table (opens template in query editor)\n")
+    (princ "  D            Drop table at point (with confirmation)\n")
+    (princ "  R            Rename table at point\n")
+    (princ "  T            Truncate table at point (with confirmation)\n")
     (princ "  g            Refresh browser\n\n")
     (princ "Connections\n")
     (princ "  s            Switch to another connection\n")

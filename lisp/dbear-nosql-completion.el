@@ -18,6 +18,15 @@
 (defvar-local dbear-nosql-completion--schema-timestamp nil
   "Timestamp of the cached schema.")
 
+(defconst dbear-nosql-completion--redis-commands
+  '("GET" "SET" "DEL" "EXISTS" "RENAME" "TYPE" "TTL" "EXPIRE" "PERSIST" "KEYS"
+    "HGET" "HSET" "HGETALL" "HDEL" "HKEYS" "HLEN"
+    "LPUSH" "RPUSH" "LRANGE" "LPOP" "RPOP" "LLEN"
+    "SADD" "SMEMBERS" "SREM" "SCARD" "SISMEMBER"
+    "ZADD" "ZRANGE" "ZREM" "ZCARD" "ZSCORE" "ZRANK"
+    "DBSIZE" "INFO" "PING")
+  "Redis commands supported by the DBear KV query editor.")
+
 (defconst dbear-nosql-completion--mql-operators
   '("$eq" "$ne" "$gt" "$gte" "$lt" "$lte" "$in" "$nin"
     "$and" "$or" "$not" "$nor"
@@ -91,6 +100,20 @@ Returns one of: operator, field, type, value, or nil."
       (skip-chars-backward "a-zA-Z0-9_.$")
       (cons (point) end))))
 
+(defun dbear-nosql-completion--redis-at-point ()
+  "Completion-at-point function for Redis KEY_VALUE queries.
+Completes command names at the start of a line."
+  (when (and (bound-and-true-p dbear-nosql-query--category)
+             (equal dbear-nosql-query--category "KEY_VALUE"))
+    (save-excursion
+      (let ((end (point)))
+        (skip-chars-backward "A-Za-z")
+        (when (bolp)
+          (list (point) end
+                dbear-nosql-completion--redis-commands
+                :exclusive 'no
+                :annotation-function (lambda (_) " [Redis]")))))))
+
 (defun dbear-nosql-completion-at-point ()
   "Completion-at-point function for MongoDB queries."
   (when (and (bound-and-true-p dbear-nosql-query--category)
@@ -144,6 +167,8 @@ Returns one of: operator, field, type, value, or nil."
 
 (defun dbear-nosql-completion-setup ()
   "Set up completion for NoSQL query buffers."
+  (add-hook 'completion-at-point-functions
+            #'dbear-nosql-completion--redis-at-point nil t)
   (add-hook 'completion-at-point-functions
             #'dbear-nosql-completion-at-point nil t))
 

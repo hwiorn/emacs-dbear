@@ -87,6 +87,22 @@ DBear will attempt to run on that remote host."
 (defvar dbear-remote--process nil
   "The SSH process for remote dbear-core.")
 
+(defvar dbear-remote--current-args nil
+  "Arguments used for last remote connection, for reconnection.")
+
+(defvar dbear-remote--reconnect-count 0
+  "Number of consecutive reconnection attempts.")
+
+(defcustom dbear-remote-max-reconnects 3
+  "Maximum number of auto-reconnection attempts."
+  :type 'integer
+  :group 'dbear-remote)
+
+(defcustom dbear-remote-reconnect-delay 3
+  "Delay in seconds between reconnection attempts."
+  :type 'number
+  :group 'dbear-remote)
+
 ;;; Host Detection
 
 (defun dbear-remote-detect-host ()
@@ -194,6 +210,8 @@ Returns the process object."
                        (cdr ssh-args))))
       (set-process-coding-system proc 'binary 'binary)
       (setq dbear-remote--current-host host)
+      (setq dbear-remote--current-args ssh-args)
+      (setq dbear-remote--reconnect-count 0)
       (setq dbear-remote--process proc)
       (message "DBear: Remote process started on %s (pid: %d)"
                host (process-id proc))
@@ -205,12 +223,45 @@ Returns the process object."
              (process-live-p dbear-remote--process))
     (delete-process dbear-remote--process))
   (setq dbear-remote--process nil)
-  (setq dbear-remote--current-host nil))
+  (setq dbear-remote--current-host nil)
+  (setq dbear-remote--current-args nil)
+  (setq dbear-remote--reconnect-count 0))
 
 (defun dbear-remote-process-live-p ()
   "Return non-nil if remote process is running."
   (and dbear-remote--process
        (process-live-p dbear-remote--process)))
+
+(defun dbear-remote--reconnect ()
+  "Attempt to reconnect to the remote host."
+  (when (and dbear-remote--current-host
+             dbear-remote--current-args
+             (< dbear-remote--reconnect-count dbear-remote-max-reconnects))
+    (cl-incf dbear-remote--reconnect-count)
+    (message "DBear: SSH connection lost. Reconnecting (%d/%d)..."
+             dbear-remote--reconnect-count
+             dbear-remote-max-reconnects)
+    (condition-case err
+        (dbear-remote-start-process)
+      (error
+       (if (< dbear-remote--reconnect-count dbear-remote-max-reconnects)
+           (run-with-timer dbear-remote-reconnect-delay nil
+                           #'dbear-remote--reconnect)
+         (message "DBear: SSH reconnection failed after %d attempts: %s"
+                  dbear-remote-max-reconnects err))))))
+
+(defun dbear-remote-process-sentinel (_process event)
+  "Sentinel for the remote SSH process.
+PROCESS is the SSH process (ignored); EVENT is the event string.
+Call this from the core process sentinel when running remotely."
+  (when (string-match-p "\\(?:finished\\|exited\\|failed\\|connection broken\\)"
+                        event)
+    ;; Only auto-reconnect when there is a known host and we are not
+    ;; stopping intentionally (dbear-remote--current-host is cleared by
+    ;; dbear-remote-stop-process before the sentinel fires on clean shutdown).
+    (when dbear-remote--current-host
+      (run-with-timer dbear-remote-reconnect-delay nil
+                      #'dbear-remote--reconnect))))
 
 ;;; Installation
 
@@ -282,6 +333,7 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
 
 (defun dbear-remote--scp-file (local-path host remote-path)
   "Copy LOCAL-PATH to REMOTE-PATH on HOST using scp."
+  ;; TODO: Convert to `start-process' for async transfer to avoid blocking the UI.
   (let ((args (list "scp")))
     ;; Add port if non-standard
     (unless (= dbear-remote-port 22)

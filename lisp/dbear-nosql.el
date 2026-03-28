@@ -798,6 +798,41 @@ CALLBACK is called with the result data."
   (require 'dbear-nosql-connect-form)
   (dbear-nosql-connect-form-open "neo4j"))
 
+;;;###autoload
+(defun dbear-nosql-connect-cassandra ()
+  "Connect to Cassandra/ScyllaDB via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "cassandra"))
+
+;;;###autoload
+(defun dbear-nosql-connect-milvus ()
+  "Connect to Milvus vector database via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "milvus"))
+
+;;;###autoload
+(defun dbear-nosql-connect-qdrant ()
+  "Connect to Qdrant vector database via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "qdrant"))
+
+;;;###autoload
+(defun dbear-nosql-connect-arangodb ()
+  "Connect to ArangoDB via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "arangodb"))
+
+;;;###autoload
+(defun dbear-nosql-connect-couchdb ()
+  "Connect to CouchDB via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "couchdb"))
+
 (provide 'dbear-nosql)
 
 ;;; dbear-nosql.el ends here

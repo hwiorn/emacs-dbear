@@ -107,6 +107,14 @@
 ;; NoSQL Support
 (autoload 'dbear-nosql-connect "dbear-nosql" "Connect to a NoSQL database." t)
 (autoload 'dbear-nosql-list-drivers "dbear-nosql" "List available NoSQL drivers.")
+(autoload 'dbear-nosql-connect-mongodb "dbear-nosql" "Connect to MongoDB." t)
+(autoload 'dbear-nosql-connect-redis "dbear-nosql" "Connect to Redis." t)
+(autoload 'dbear-nosql-connect-neo4j "dbear-nosql" "Connect to Neo4j." t)
+(autoload 'dbear-nosql-connect-cassandra "dbear-nosql" "Connect to Cassandra/ScyllaDB." t)
+(autoload 'dbear-nosql-connect-milvus "dbear-nosql" "Connect to Milvus." t)
+(autoload 'dbear-nosql-connect-qdrant "dbear-nosql" "Connect to Qdrant." t)
+(autoload 'dbear-nosql-connect-arangodb "dbear-nosql" "Connect to ArangoDB." t)
+(autoload 'dbear-nosql-connect-couchdb "dbear-nosql" "Connect to CouchDB." t)
 (autoload 'dbear-nosql-browser-open "dbear-nosql-browser" "Open NoSQL database browser." t)
 (autoload 'dbear-nosql-query-open "dbear-nosql-query" "Open NoSQL query editor." t)
 
