@@ -31,6 +31,7 @@
 (declare-function dbear-nosql-result-show-value "dbear-nosql-result")
 (declare-function dbear-nosql-result-show "dbear-nosql-result")
 (declare-function dbear-nosql-browser--view-document "dbear-nosql-browser")
+(declare-function dbear-home "dbear-home")
 
 ;;; Customization
 
@@ -156,6 +157,9 @@
     (define-key map "s" #'dbear-nosql-browser-search)
     (define-key map (kbd "TAB") #'magit-section-toggle)
     (define-key map "L" #'dbear-nosql-browser-load-more)
+    (define-key map "?" #'dbear-nosql-browser-help)
+    (define-key map "H" #'dbear-nosql-browser-go-home)
+    (define-key map "/" #'dbear-nosql-browser-filter)
     map)
   "Keymap for DBear NoSQL browser mode.")
 
@@ -200,7 +204,7 @@
       (setq dbear-nosql-browser--connection connection)
       (setq dbear-nosql-browser--category category)
       (dbear-nosql-browser--render))
-    (switch-to-buffer buf)))
+    (pop-to-buffer buf)))
 
 (defun dbear-nosql-browser--render ()
   "Render the NoSQL browser content."
@@ -514,6 +518,52 @@
   (let ((button (button-at (point))))
     (when button
       (button-activate button))))
+
+(defun dbear-nosql-browser-help ()
+  "Show keybindings for DBear NoSQL browser mode."
+  (interactive)
+  (let ((buf (get-buffer-create "*DBear NoSQL Browser Help*")))
+    (with-current-buffer buf
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (propertize "DBear NoSQL Browser Mode — Keybindings\n\n" 'face 'bold))
+        (insert (propertize "Navigation\n" 'face 'underline))
+        (insert "  n / j      Next section\n")
+        (insert "  p / k      Previous section\n")
+        (insert "  TAB        Toggle section expand/collapse\n")
+        (insert "\n")
+        (insert (propertize "Actions\n" 'face 'underline))
+        (insert "  RET        View item\n")
+        (insert "  SPC        Preview item\n")
+        (insert "  c          Open query editor\n")
+        (insert "  e          Edit item\n")
+        (insert "  i          Insert new item\n")
+        (insert "  d          Delete item (with confirmation)\n")
+        (insert "  L          Load more items\n")
+        (insert "\n")
+        (insert (propertize "Search / Filter\n" 'face 'underline))
+        (insert "  s          Search items\n")
+        (insert "  /          Filter items\n")
+        (insert "\n")
+        (insert (propertize "Other\n" 'face 'underline))
+        (insert "  g          Refresh browser\n")
+        (insert "  H          Go to DBear home\n")
+        (insert "  ?          Show this help\n")
+        (insert "  q          Quit browser\n")
+        (goto-char (point-min)))
+      (special-mode))
+    (pop-to-buffer buf)))
+
+(defun dbear-nosql-browser-go-home ()
+  "Go to the DBear home screen."
+  (interactive)
+  (require 'dbear-home)
+  (dbear-home))
+
+(defun dbear-nosql-browser-filter ()
+  "Filter/search items in the browser."
+  (interactive)
+  (dbear-nosql-browser-search))
 
 ;;; Helper Functions
 

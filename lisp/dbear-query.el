@@ -117,7 +117,6 @@ Saved on first M-p so the user can return to their in-progress SQL.")
     (define-key map (kbd "M-n") #'dbear-query-history-next)
     ;; Buffer management
     (define-key map (kbd "C-c C-k") #'dbear-query-clear)
-    (define-key map (kbd "C-c q") #'dbear-query-quit)
     (define-key map (kbd "C-c C-q") #'dbear-query-quit)
     ;; Formatting
     (define-key map (kbd "C-c C-f") #'dbear-query-format)
@@ -216,7 +215,7 @@ If NEW-BUFFER is non-nil, always create a new buffer."
                 (if dbear-query--start-time
                     (format " (%.1fs)" (- (float-time) dbear-query--start-time))
                   ""))
-      (format " %s %s@%s/%s | [C-c C-c]Exec [C-c C-e]Explain [C-c C-a]Analyze [C-c C-v]Result [M-p/n]History [C-c q]Quit"
+      (format " %s %s@%s/%s | [C-c C-c]Exec [C-c C-e]Explain [C-c C-a]Analyze [C-c C-v]Result [M-p/n]History [C-c C-q]Quit"
               (propertize "●" 'face 'dbear-connected)
               (or (alist-get 'user info) "?")
               (or (alist-get 'host info) "localhost")
@@ -576,7 +575,8 @@ DURATION is the query execution time in seconds."
               (dbear-explain-display columns rows
                                      :sql sql
                                      :connection-id conn-id
-                                     :driver driver))
+                                     :driver driver
+                                     :source-buffer query-buf))
             (dbear-notify-query-complete sql (length rows) duration))
         ;; Regular result display
         (require 'dbear-result)
@@ -739,7 +739,7 @@ Prompts before closing if the buffer has unsaved SQL content."
                  (buffer-live-p dbear-query--result-buffer)
                  (y-or-n-p "Also close result buffer? "))
         (kill-buffer dbear-query--result-buffer))
-      (kill-buffer))))
+      (quit-window t))))
 
 (defun dbear-query-format ()
   "Format the SQL in the buffer.
@@ -879,6 +879,23 @@ fallback for use without LSP."
     "SET" "DELETE" "CREATE" "TABLE" "ALTER" "DROP" "INDEX" "VIEW"
     "PRIMARY" "KEY" "FOREIGN" "REFERENCES" "UNIQUE" "NOT NULL"
     "DEFAULT" "AUTO_INCREMENT" "SERIAL"))
+
+;;; Connection Loss Awareness
+
+(defun dbear-query--on-connection-lost (conn-id)
+  "Handle connection loss for CONN-ID."
+  (dolist (buf (buffer-list))
+    (with-current-buffer buf
+      (when (and (eq major-mode 'dbear-query-mode)
+                 (equal dbear-query--connection-id conn-id))
+        (setq header-line-format
+              (format " %s Connection lost: %s"
+                      (propertize "✕" 'face 'dbear-disconnected)
+                      conn-id))
+        (force-mode-line-update)
+        (message "DBear: Connection %s lost" conn-id)))))
+
+(add-hook 'dbear-connect--connection-lost-hook #'dbear-query--on-connection-lost)
 
 (provide 'dbear-query)
 ;;; dbear-query.el ends here

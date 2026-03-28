@@ -93,14 +93,16 @@
     (define-key map "p" #'dbear-nosql-result-prev)
     (define-key map "j" #'dbear-nosql-result-next)
     (define-key map "k" #'dbear-nosql-result-prev)
-    (define-key map "g" #'dbear-nosql-result-first)
-    (define-key map "G" #'dbear-nosql-result-last)
+    (define-key map "g" #'dbear-nosql-result-refresh)
+    (define-key map (kbd "M-<") #'dbear-nosql-result-first)
+    (define-key map (kbd "M->") #'dbear-nosql-result-last)
     (define-key map (kbd "RET") #'dbear-nosql-result-expand-at-point)
     (define-key map "c" #'dbear-nosql-result-copy)
     (define-key map "C" #'dbear-nosql-result-copy-all)
     (define-key map "e" #'dbear-nosql-result-export-json)
     (define-key map "L" #'dbear-nosql-result-load-more)
     (define-key map "t" #'dbear-nosql-result-toggle-view)
+    (define-key map "?" #'dbear-nosql-result-help)
     (define-key map "q" #'dbear-nosql-result-quit)
     map)
   "Keymap for DBear NoSQL result mode.")
@@ -134,7 +136,7 @@ CONN-ID, DATABASE, and COLLECTION are for loading more."
       (setq dbear-nosql-result--collection collection)
       (setq dbear-nosql-result--current-index 0)
       (dbear-nosql-result--render))
-    (switch-to-buffer-other-window buf)))
+    (pop-to-buffer buf)))
 
 ;;;###autoload
 (defun dbear-nosql-result-show-value (key value)
@@ -153,7 +155,7 @@ CONN-ID, DATABASE, and COLLECTION are for loading more."
             (dbear-nosql-result--insert-formatted-value value)
           (insert (propertize "(nil)" 'face 'dbear-nosql-result-null-face)))
         (goto-char (point-min))))
-    (switch-to-buffer-other-window buf)))
+    (pop-to-buffer buf)))
 
 ;;;###autoload
 (defun dbear-nosql-result-show-keys (keys)
@@ -168,7 +170,7 @@ CONN-ID, DATABASE, and COLLECTION are for loading more."
         (dolist (key keys)
           (insert "  " key "\n"))
         (goto-char (point-min))))
-    (switch-to-buffer-other-window buf)))
+    (pop-to-buffer buf)))
 
 (defun dbear-nosql-result--render ()
   "Render the result buffer."
@@ -295,10 +297,75 @@ CONN-ID, DATABASE, and COLLECTION are for loading more."
 
 ;;; Actions
 
-(defun dbear-nosql-result-expand-at-point ()
-  "Expand or collapse JSON at point."
+(defun dbear-nosql-result-refresh ()
+  "Refresh / re-render the current result buffer."
   (interactive)
-  (message "Expand/collapse not yet implemented"))
+  (dbear-nosql-result--render)
+  (message "Refreshed"))
+
+(defun dbear-nosql-result-help ()
+  "Show keybindings for DBear NoSQL result mode."
+  (interactive)
+  (let ((buf (get-buffer-create "*DBear NoSQL Result Help*")))
+    (with-current-buffer buf
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (propertize "DBear NoSQL Result Mode — Keybindings\n\n" 'face 'bold))
+        (insert (propertize "Navigation\n" 'face 'underline))
+        (insert "  n / j      Next document\n")
+        (insert "  p / k      Previous document\n")
+        (insert "  M-<        First document\n")
+        (insert "  M->        Last document\n")
+        (insert "\n")
+        (insert (propertize "View\n" 'face 'underline))
+        (insert "  RET        View document details\n")
+        (insert "  t          Toggle single/table view\n")
+        (insert "  g          Refresh buffer\n")
+        (insert "  L          Load more documents\n")
+        (insert "\n")
+        (insert (propertize "Copy / Export\n" 'face 'underline))
+        (insert "  c          Copy current document\n")
+        (insert "  C          Copy all documents\n")
+        (insert "  e          Export to JSON file\n")
+        (insert "\n")
+        (insert (propertize "Other\n" 'face 'underline))
+        (insert "  ?          Show this help\n")
+        (insert "  q          Quit result viewer\n")
+        (goto-char (point-min)))
+      (special-mode))
+    (pop-to-buffer buf)))
+
+(defun dbear-nosql-result-expand-at-point ()
+  "View the current document in a dedicated detail buffer."
+  (interactive)
+  (if (null dbear-nosql-result--documents)
+      (message "No documents to view")
+    (let* ((doc (nth dbear-nosql-result--current-index dbear-nosql-result--documents))
+           (json-str (dbear-nosql-document-json doc))
+           (buf (get-buffer-create "*DBear NoSQL Document*")))
+      (with-current-buffer buf
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (insert (propertize
+                   (format "Document %d of %d\n\n"
+                           (1+ dbear-nosql-result--current-index)
+                           (length dbear-nosql-result--documents))
+                   'face 'bold))
+          (condition-case nil
+              (let ((json-object-type 'alist)
+                    (json-array-type 'list)
+                    (json-key-type 'string))
+                (insert
+                 (with-temp-buffer
+                   (insert json-str)
+                   (goto-char (point-min))
+                   (json-pretty-print (point-min) (point-max))
+                   (buffer-string))))
+            (error
+             (insert json-str)))
+          (goto-char (point-min)))
+        (special-mode))
+      (pop-to-buffer buf))))
 
 (defun dbear-nosql-result-copy ()
   "Copy current document to clipboard."
@@ -390,7 +457,7 @@ CONN-ID is the connection ID for further operations."
       (setq dbear-nosql-result--connection-id conn-id)
       (setq dbear-nosql-result--current-index 0)
       (dbear-nosql-result--render-graph))
-    (switch-to-buffer-other-window buf)))
+    (pop-to-buffer buf)))
 
 (defun dbear-nosql-result--render-graph ()
   "Render graph result buffer."

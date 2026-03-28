@@ -69,6 +69,7 @@
     (define-key map (kbd "M-p") #'dbear-nosql-query-history-prev)
     (define-key map (kbd "M-n") #'dbear-nosql-query-history-next)
     (define-key map (kbd "C-c C-q") #'dbear-nosql-query-quit)
+    (define-key map "?" #'dbear-nosql-query-help)
     map)
   "Keymap for DBear NoSQL query mode.")
 
@@ -109,7 +110,7 @@ Optional DATABASE and COLLECTION for document stores."
       (setq dbear-nosql-query--database database)
       (setq dbear-nosql-query--collection collection)
       (dbear-nosql-query--insert-template))
-    (switch-to-buffer buf)))
+    (pop-to-buffer buf)))
 
 (defun dbear-nosql-query--insert-template ()
   "Insert a query template based on the database category."
@@ -280,31 +281,24 @@ Optional DATABASE and COLLECTION for document stores."
 
 (defun dbear-nosql-query--get-databases ()
   "Get list of databases synchronously."
-  (let ((result nil)
-        (done nil))
-    (dbear-nosql-list-databases
-     dbear-nosql-query--connection-id
-     (lambda (dbs)
-       (setq result dbs)
-       (setq done t)))
-    (while (not done)
-      (sleep-for 0.1))
-    result))
+  (let ((response (dbear-core-request
+                   "nosql_list_databases"
+                   `((connectionId . ,dbear-nosql-query--connection-id))
+                   :sync t)))
+    (when (and response (equal (alist-get 'type response) "success"))
+      (alist-get 'databases (alist-get 'data response)))))
 
 (defun dbear-nosql-query--get-collections ()
   "Get list of collections synchronously."
   (when dbear-nosql-query--database
-    (let ((result nil)
-          (done nil))
-      (dbear-nosql-list-collections
-       dbear-nosql-query--connection-id
-       dbear-nosql-query--database
-       (lambda (colls)
-         (setq result (mapcar #'dbear-nosql-collection-name colls))
-         (setq done t)))
-      (while (not done)
-        (sleep-for 0.1))
-      result)))
+    (let ((response (dbear-core-request
+                     "nosql_list_collections"
+                     `((connectionId . ,dbear-nosql-query--connection-id)
+                       (database . ,dbear-nosql-query--database))
+                     :sync t)))
+      (when (and response (equal (alist-get 'type response) "success"))
+        (mapcar (lambda (c) (or (alist-get 'name c) c))
+                (alist-get 'collections (alist-get 'data response)))))))
 
 ;;; Query Formatting
 
@@ -368,6 +362,39 @@ Optional DATABASE and COLLECTION for document stores."
       (dbear-nosql-query--insert-template)
       (goto-char (point-max))
       (insert "\n" query))))
+
+;;; Help
+
+(defun dbear-nosql-query-help ()
+  "Show keybindings for DBear NoSQL query mode."
+  (interactive)
+  (let ((buf (get-buffer-create "*DBear NoSQL Query Help*")))
+    (with-current-buffer buf
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (propertize "DBear NoSQL Query Mode — Keybindings\n\n" 'face 'bold))
+        (insert (propertize "Execution\n" 'face 'underline))
+        (insert "  C-c C-c    Execute query\n")
+        (insert "  C-c C-e    Execute region\n")
+        (insert "\n")
+        (insert (propertize "Database / Collection\n" 'face 'underline))
+        (insert "  C-c C-d    Set database\n")
+        (insert "  C-c C-l    Set collection\n")
+        (insert "\n")
+        (insert (propertize "Formatting\n" 'face 'underline))
+        (insert "  C-c C-f    Format JSON query\n")
+        (insert "  C-c C-s    Refresh schema completion\n")
+        (insert "\n")
+        (insert (propertize "History\n" 'face 'underline))
+        (insert "  M-p        Previous query in history\n")
+        (insert "  M-n        Next query in history\n")
+        (insert "\n")
+        (insert (propertize "Other\n" 'face 'underline))
+        (insert "  ?          Show this help\n")
+        (insert "  C-c C-q    Quit query editor\n")
+        (goto-char (point-min)))
+      (special-mode))
+    (pop-to-buffer buf)))
 
 ;;; Quit
 

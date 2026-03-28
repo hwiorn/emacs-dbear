@@ -136,9 +136,6 @@ If nil, uses the default logo in the assets directory."
 
 ;;; Buffer Variables
 
-(defvar-local dbear-home--refresh-timer nil
-  "Timer for auto-refresh.")
-
 (defvar-local dbear-home--saved-connections-cache nil
   "Cache of saved connections from backend.")
 
@@ -709,10 +706,11 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
     (if conn-id
         (progn
           (require 'dbear-query)
-          (dbear-query-open conn-id)
-          (with-current-buffer (current-buffer)
-            (goto-char (point-max))
-            (insert sql)))
+          (let ((query-buf (dbear-query-open conn-id)))
+            (when (buffer-live-p query-buf)
+              (with-current-buffer query-buf
+                (goto-char (point-max))
+                (insert sql)))))
       (message "No connection associated with this query"))))
 
 (defun dbear-home-help ()

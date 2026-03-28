@@ -761,10 +761,6 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
            (index (cdr (assoc selection choices))))
       (when index
         (setq dbear-connect--ssh-jump-hosts
-              (cl-remove-if (lambda (_) nil)
-                            dbear-connect--ssh-jump-hosts
-                            :start index :end (1+ index) :count 1))
-        (setq dbear-connect--ssh-jump-hosts
               (append (cl-subseq dbear-connect--ssh-jump-hosts 0 index)
                       (cl-subseq dbear-connect--ssh-jump-hosts (1+ index))))
         (message "Deleted jump host %d" (1+ index))

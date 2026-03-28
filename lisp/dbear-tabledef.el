@@ -50,6 +50,9 @@
 (defvar-local dbear-tabledef--constraints nil
   "Constraint information for the table.")
 
+(defvar-local dbear-tabledef--source-buffer nil
+  "Buffer that originated this table definition view.")
+
 ;;; Mode Definition
 
 (defvar dbear-tabledef-mode-map
@@ -63,6 +66,9 @@
     (define-key map "g" #'dbear-tabledef-refresh)
     (define-key map "d" #'dbear-tabledef-show-ddl)
     (define-key map "q" #'quit-window)
+    (define-key map "b" #'dbear-tabledef-goto-source)
+    (define-key map "H" #'dbear-tabledef-go-home)
+    (define-key map "?" #'dbear-tabledef-help)
     map)
   "Keymap for DBear table definition mode.")
 
@@ -104,8 +110,9 @@ _CONN-ID is kept for API consistency but unused in the buffer name."
           (or schema "")
           table))
 
-(defun dbear-tabledef-open (conn-id schema-name table-name)
-  "Open table definition viewer for TABLE-NAME in SCHEMA-NAME."
+(defun dbear-tabledef-open (conn-id schema-name table-name &optional source-buffer)
+  "Open table definition viewer for TABLE-NAME in SCHEMA-NAME.
+Optional SOURCE-BUFFER is the buffer that originated this request."
   (let* ((buf-name (dbear-tabledef--buffer-name conn-id schema-name table-name))
          (buf (get-buffer-create buf-name)))
     (with-current-buffer buf
@@ -115,6 +122,7 @@ _CONN-ID is kept for API consistency but unused in the buffer name."
         (setq dbear-tabledef--connection-id conn-id)
         (setq dbear-tabledef--schema-name schema-name)
         (setq dbear-tabledef--table-name table-name)
+        (setq dbear-tabledef--source-buffer source-buffer)
         ;; Initial render with loading state
         (dbear-tabledef--render-loading)
         ;; Fetch data
@@ -254,7 +262,7 @@ _CONN-ID is kept for API consistency but unused in the buffer name."
       (dbear-tabledef--render-constraints))
     ;; Footer
     (insert "\n")
-    (insert (propertize "[V]View Data [c]Query [d]DDL [g]Refresh [q]Quit\n"
+    (insert (propertize "[V]View Data [c]Query [d]DDL [g]Refresh [b]Back [H]Home [?]Help [q]Quit\n"
                         'face 'dbear-info))
     (goto-char (point-min))))
 
@@ -444,6 +452,44 @@ _CONN-ID is kept for API consistency but unused in the buffer name."
               (insert " PRIMARY KEY")))))
       (insert "\n);\n")
       (buffer-string))))
+
+(defun dbear-tabledef-goto-source ()
+  "Go back to the source browser buffer."
+  (interactive)
+  (if (and dbear-tabledef--source-buffer
+           (buffer-live-p dbear-tabledef--source-buffer))
+      (pop-to-buffer dbear-tabledef--source-buffer)
+    (message "Source buffer no longer available")))
+
+(defun dbear-tabledef-go-home ()
+  "Navigate to DBear home screen."
+  (interactive)
+  (require 'dbear-home)
+  (dbear-home))
+
+(defun dbear-tabledef-help ()
+  "Show help for tabledef mode."
+  (interactive)
+  (let ((help-text "DBear Table Definition Viewer
+
+NAVIGATION
+  n, j      Next line
+  p, k      Previous line
+
+ACTIONS
+  V         View table data (SELECT * LIMIT 100)
+  c         Open query editor
+  d         Show DDL (CREATE TABLE statement)
+  g         Refresh
+  b         Go back to browser
+  H         Go to home screen
+  q         Quit
+
+OTHER
+  ?         Show this help
+"))
+    (with-help-window "*DBear Tabledef Help*"
+      (princ help-text))))
 
 (provide 'dbear-tabledef)
 ;;; dbear-tabledef.el ends here

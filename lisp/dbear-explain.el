@@ -126,6 +126,10 @@
     (define-key map "q" #'quit-window)
     (define-key map "c" #'dbear-explain-copy-plan)
     (define-key map "?" #'dbear-explain-help)
+    (define-key map "b" #'dbear-explain-goto-source)
+    (define-key map "H" #'dbear-explain-go-home)
+    (define-key map "j" #'magit-section-forward)
+    (define-key map "k" #'magit-section-backward)
     map)
   "Keymap for DBear explain mode.")
 
@@ -154,6 +158,9 @@
 
 (defvar-local dbear-explain--plan-tree nil
   "Parsed plan tree.")
+
+(defvar-local dbear-explain--source-buffer nil
+  "Buffer that originated this explain result.")
 
 ;;; Mode Line
 
@@ -186,11 +193,12 @@
 (defvar dbear-explain--buffer-counter 0
   "Counter for explain buffer names.")
 
-(cl-defun dbear-explain-display (columns rows &key sql connection-id driver)
+(cl-defun dbear-explain-display (columns rows &key sql connection-id driver source-buffer)
   "Display EXPLAIN results with COLUMNS and ROWS.
 SQL is the original query.
 CONNECTION-ID is the connection used.
-DRIVER is the database driver type."
+DRIVER is the database driver type.
+SOURCE-BUFFER is the buffer that originated this explain request."
   (let* ((buf-name (format "*DBear Explain %d*"
                            (cl-incf dbear-explain--buffer-counter)))
          (buf (get-buffer-create buf-name)))
@@ -203,6 +211,7 @@ DRIVER is the database driver type."
         (setq dbear-explain--connection-id connection-id)
         (setq dbear-explain--driver (or driver "generic"))
         (setq dbear-explain--raw-output (list :columns columns :rows rows))
+        (setq dbear-explain--source-buffer source-buffer)
         ;; Parse and render
         (setq dbear-explain--plan-tree
               (dbear-explain--parse-output columns rows driver))
@@ -487,7 +496,7 @@ DRIVER is the database driver type."
     (insert "\n")
     (insert (propertize (make-string 50 ?─) 'face 'dbear-info))
     (insert "\n")
-    (insert (propertize "[TAB]Toggle [RET]Details [c]Copy [g]Refresh [q]Quit\n"
+    (insert (propertize "[TAB]Toggle [RET]Details [j/k]Navigate [c]Copy [g]Refresh [b]Back [H]Home [q]Quit\n"
                         'face 'dbear-info))
     (goto-char (point-min))))
 
@@ -662,13 +671,31 @@ DRIVER is the database driver type."
     (princ "DBear Query Execution Plan Viewer\n\n")
     (princ "Navigation\n")
     (princ "  TAB          Toggle section expand/collapse\n")
-    (princ "  RET          Show detailed node properties\n\n")
+    (princ "  RET          Show detailed node properties\n")
+    (princ "  j            Next section\n")
+    (princ "  k            Previous section\n\n")
     (princ "Actions\n")
     (princ "  g            Re-run EXPLAIN and refresh\n")
-    (princ "  c            Copy plan text to kill ring\n\n")
+    (princ "  c            Copy plan text to kill ring\n")
+    (princ "  b            Go back to source query buffer\n")
+    (princ "  H            Go to DBear home screen\n\n")
     (princ "Other\n")
     (princ "  ?            Show this help\n")
     (princ "  q            Quit viewer\n")))
+
+(defun dbear-explain-goto-source ()
+  "Go back to the source query buffer."
+  (interactive)
+  (if (and dbear-explain--source-buffer
+           (buffer-live-p dbear-explain--source-buffer))
+      (pop-to-buffer dbear-explain--source-buffer)
+    (message "Source buffer no longer available")))
+
+(defun dbear-explain-go-home ()
+  "Navigate to DBear home screen."
+  (interactive)
+  (require 'dbear-home)
+  (dbear-home))
 
 ;;; Integration with dbear-query
 

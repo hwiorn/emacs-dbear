@@ -20,6 +20,10 @@
 (defvar dbear-connections-mode-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "g") #'dbear-connections-refresh)
+    (define-key map (kbd "n") #'forward-line)
+    (define-key map (kbd "p") #'previous-line)
+    (define-key map (kbd "j") #'forward-line)
+    (define-key map (kbd "k") #'previous-line)
     (define-key map (kbd "RET") #'dbear-connections-open)
     (define-key map (kbd "c") #'dbear-connect)
     (define-key map (kbd "d") #'dbear-connections-disconnect)

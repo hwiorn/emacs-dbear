@@ -768,6 +768,8 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
     (define-key map (kbd "r") #'dbear-tree-refresh)
     (define-key map (kbd "g") #'dbear-tree-refresh)
     (define-key map (kbd "?") #'dbear-tree-help)
+    (define-key map (kbd "j") #'magit-section-forward)
+    (define-key map (kbd "k") #'magit-section-backward)
     (define-key map (kbd "q") #'quit-window)
     map)
   "Keymap for `dbear-tree-mode'.")

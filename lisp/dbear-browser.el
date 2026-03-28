@@ -173,7 +173,6 @@ When non-nil, only entities matching this string are shown.")
     (define-key map (kbd "TAB") #'magit-section-toggle)
     ;; Search/filter
     (define-key map "/" #'dbear-browser-filter)
-    (define-key map (kbd "C-s") #'dbear-browser-filter)
     ;; Help & navigation
     (define-key map "?" #'dbear-browser-help)
     (define-key map "H" #'dbear-browser-go-home)
@@ -188,7 +187,14 @@ When non-nil, only entities matching this string are shown.")
   (setq-local revert-buffer-function #'dbear-browser--revert)
   (setq-local bookmark-make-record-function #'dbear-browser--bookmark-make-record)
   (setq-local mode-line-format
-              '(:eval (dbear-browser--mode-line))))
+              '(:eval (dbear-browser--mode-line)))
+  (add-hook 'kill-buffer-hook #'dbear-browser--on-buffer-kill nil t))
+
+(defun dbear-browser--on-buffer-kill ()
+  "Clean up timers when browser buffer is killed."
+  (when dbear-browser--refresh-timer
+    (cancel-timer dbear-browser--refresh-timer)
+    (setq dbear-browser--refresh-timer nil)))
 
 (defun dbear-browser--mode-line ()
   "Generate mode-line for browser buffer."
@@ -198,10 +204,13 @@ When non-nil, only entities matching this string are shown.")
          (info (and (not (equal conn-id "?"))
                     (fboundp 'dbear-connect-get-active)
                     (dbear-connect-get-active conn-id)))
+         (connected-p (not (null info)))
          (driver (or (alist-get 'driver info) "?"))
          (database (or (alist-get 'database info) "?"))
          (host (or (alist-get 'host info) "localhost"))
-         (status (propertize "●" 'face 'dbear-connected)))
+         (status (if connected-p
+                     (propertize "●" 'face 'dbear-connected)
+                   (propertize "○" 'face 'dbear-error))))
     (format " DBear-Browser  %s %s@%s/%s"
             status (upcase driver) host database)))
 
@@ -315,24 +324,25 @@ Cancels any pending refresh timer to prevent concurrent refreshes."
 
 (defun dbear-browser--render-databases (conn)
   "Render databases for connection entity CONN."
-  (with-current-buffer (dbear-browser--buffer-name (dbear-connection-id conn))
-    (let ((inhibit-read-only t))
-      ;; Remove loading message
-      (goto-char (point-min))
-      (when (search-forward "[Loading databases...]" nil t)
-        (delete-region (line-beginning-position) (1+ (line-end-position))))
-      ;; Insert databases
-      (goto-char (point-max))
-      (let ((databases (dbear-connection-databases conn)))
-        (if databases
-            (dolist (db databases)
-              (dbear-browser--insert-database db))
-          (insert (propertize "No databases found\n" 'face 'dbear-info))))
-      ;; Help line
-      (insert "\n")
-      (insert (propertize "[g]Refresh [c]Query [/]Filter [RET]Data [SPC]DDL [i]Info [d]Disconnect [H]Home [?]Help [q]Quit\n"
-                          'face 'dbear-info))
-      (goto-char (point-min)))))
+  (when-let ((buf (get-buffer (dbear-browser--buffer-name (dbear-connection-id conn)))))
+    (with-current-buffer buf
+      (let ((inhibit-read-only t))
+        ;; Remove loading message
+        (goto-char (point-min))
+        (when (search-forward "[Loading databases...]" nil t)
+          (delete-region (line-beginning-position) (1+ (line-end-position))))
+        ;; Insert databases
+        (goto-char (point-max))
+        (let ((databases (dbear-connection-databases conn)))
+          (if databases
+              (dolist (db databases)
+                (dbear-browser--insert-database db))
+            (insert (propertize "No databases found\n" 'face 'dbear-info))))
+        ;; Help line
+        (insert "\n")
+        (insert (propertize "[g]Refresh [c]Query [/]Filter [RET]Data [SPC]DDL [i]Info [d]Disconnect [H]Home [?]Help [q]Quit\n"
+                            'face 'dbear-info))
+        (goto-char (point-min))))))
 
 (defun dbear-browser--insert-database (db)
   "Insert a database section for entity DB."
@@ -1041,7 +1051,7 @@ will be shown.  Enter empty string to clear the filter."
     (princ "  d            Disconnect current connection\n")
     (princ "  l            List all active connections\n\n")
     (princ "Search\n")
-    (princ "  / or C-s     Filter tree by name\n\n")
+    (princ "  /            Filter tree by name\n\n")
     (princ "Other\n")
     (princ "  H            Go to DBear home screen\n")
     (princ "  ?            Show this help\n")
@@ -1052,6 +1062,19 @@ will be shown.  Enter empty string to clear the filter."
   (interactive)
   (require 'dbear-home)
   (dbear-home))
+
+;;; Connection Loss Awareness
+
+(defun dbear-browser--on-connection-lost (conn-id)
+  "Handle connection loss for CONN-ID."
+  (dolist (buf (buffer-list))
+    (with-current-buffer buf
+      (when (and (eq major-mode 'dbear-browser-mode)
+                 (equal dbear-browser--connection-id conn-id))
+        (force-mode-line-update)
+        (message "DBear: Connection %s lost" conn-id)))))
+
+(add-hook 'dbear-connect--connection-lost-hook #'dbear-browser--on-connection-lost)
 
 (provide 'dbear-browser)
 ;;; dbear-browser.el ends here

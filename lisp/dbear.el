@@ -104,6 +104,12 @@
 (autoload 'dbear-plugin-uninstall "dbear-plugin" "Uninstall a plugin." t)
 (autoload 'dbear-plugin-update-all "dbear-plugin" "Update all plugins." t)
 
+;; NoSQL Support
+(autoload 'dbear-nosql-connect "dbear-nosql" "Connect to a NoSQL database." t)
+(autoload 'dbear-nosql-list-drivers "dbear-nosql" "List available NoSQL drivers.")
+(autoload 'dbear-nosql-browser-open "dbear-nosql-browser" "Open NoSQL database browser." t)
+(autoload 'dbear-nosql-query-open "dbear-nosql-query" "Open NoSQL query editor." t)
+
 ;; LSP Integration
 (autoload 'dbear-lsp-setup "dbear-lsp" "Setup DBear LSP integration.")
 (autoload 'dbear-lsp-start "dbear-lsp" "Start LSP for query buffer." t)
@@ -167,6 +173,15 @@ If multiple connections are active, prompts for selection."
      (t
       (let ((conn-id (completing-read "Connection: " connections nil t)))
         (dbear-query-open conn-id))))))
+
+;;;###autoload
+(defun dbear-nosql ()
+  "Open a NoSQL database connection or browser.
+Prompts for connection selection if multiple active."
+  (interactive)
+  (require 'dbear-nosql)
+  (require 'dbear-nosql-browser)
+  (call-interactively #'dbear-nosql-connect))
 
 ;;; Utility Functions
 
