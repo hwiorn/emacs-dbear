@@ -1323,5 +1323,24 @@ Doubles any embedded double-quotes and wraps in double-quotes."
                (hash-table-count dbear-core--pending-requests))
     (message "DBear core: not running")))
 
+(cl-defun dbear-core-save-connection (params &key callback error-callback)
+  "Save a new connection without connecting.
+PARAMS is an alist of connection parameters.
+CALLBACK is called with the response on success.
+ERROR-CALLBACK is called with the error message on failure."
+  (dbear-core-request "save_connection" params
+                      :callback callback
+                      :error-callback error-callback))
+
+(cl-defun dbear-core-update-saved-connection (id params &key callback error-callback)
+  "Update an existing saved connection identified by ID.
+PARAMS is an alist of updated connection parameters.
+CALLBACK is called with the response on success.
+ERROR-CALLBACK is called with the error message on failure."
+  (dbear-core-request "update_saved_connection"
+                      (cons `(id . ,id) params)
+                      :callback callback
+                      :error-callback error-callback))
+
 (provide 'dbear-core)
 ;;; dbear-core.el ends here

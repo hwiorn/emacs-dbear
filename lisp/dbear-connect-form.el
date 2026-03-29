@@ -24,6 +24,10 @@
 (declare-function dbear-connect-network-path "dbear-connect")
 (declare-function dbear-connect-pool "dbear-connect")
 (declare-function dbear-connect-ssl "dbear-connect")
+(declare-function dbear-connect--load-saved-connections "dbear-connect")
+(declare-function dbear-connect--build-all-properties "dbear-connect")
+(declare-function dbear-core-save-connection "dbear-core")
+(declare-function dbear-core-update-saved-connection "dbear-core")
 
 (defvar dbear-connect--current-params)
 (defvar dbear-connect--network-hops)
@@ -151,6 +155,7 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
   ;; Buttons
   (dbear-widget-button-row
    (list "Connect" #'dbear-connect-form--do-connect 'dbear-form-button-primary)
+   (list "Save" #'dbear-connect-form--do-save)
    (list "Test" #'dbear-connect-form--do-test)
    (list "Network" #'dbear-connect-form--open-network)
    (list "Pool" #'dbear-connect-form--open-pool)
@@ -178,6 +183,7 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
   ;; Buttons
   (dbear-widget-button-row
    (list "Connect" #'dbear-connect-form--do-connect 'dbear-form-button-primary)
+   (list "Save" #'dbear-connect-form--do-save)
    (list "Test" #'dbear-connect-form--do-test)
    (list "Cancel" #'dbear-connect-form--on-cancel))
   (dbear-widget-blank-line)
@@ -244,6 +250,44 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
       (cons save-conn save-pass))))
 
 ;;; Actions
+
+(defun dbear-connect-form--do-save ()
+  "Save connection without connecting."
+  (interactive)
+  (dbear-connect-form--sync-params)
+  (dbear-connect-form--save-only))
+
+(defun dbear-connect-form--save-only ()
+  "Save or update the connection based on whether editing-id is set."
+  (let* ((params dbear-connect--current-params)
+         (editing-id (alist-get 'editing-id params))
+         (conn-params `((driver   . ,(alist-get 'driver params))
+                        (name     . ,(alist-get 'name params))
+                        (host     . ,(alist-get 'host params))
+                        (port     . ,(let ((p (alist-get 'port params)))
+                                       (if (stringp p) (string-to-number p) p)))
+                        (database . ,(alist-get 'database params))
+                        (user     . ,(alist-get 'user params))
+                        (password . ,(alist-get 'password params))
+                        (save_password . t)
+                        (properties . ,(dbear-connect--build-all-properties)))))
+    (if editing-id
+        (dbear-core-update-saved-connection
+         editing-id conn-params
+         :callback (lambda (response)
+                     (message "Connection updated: %s"
+                              (or (alist-get 'id (alist-get 'data response)) editing-id))
+                     (dbear-connect--load-saved-connections))
+         :error-callback (lambda (err)
+                           (message "Failed to update connection: %s" err)))
+      (dbear-core-save-connection
+       conn-params
+       :callback (lambda (response)
+                   (message "Connection saved: %s"
+                            (or (alist-get 'id (alist-get 'data response)) "ok"))
+                   (dbear-connect--load-saved-connections))
+       :error-callback (lambda (err)
+                         (message "Failed to save connection: %s" err))))))
 
 (defun dbear-connect-form--do-connect ()
   "Connect from the widget form."

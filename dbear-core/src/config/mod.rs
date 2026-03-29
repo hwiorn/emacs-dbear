@@ -143,6 +143,67 @@ impl ConfigStore {
         Ok(connections)
     }
 
+    /// Update an existing saved connection.  Merges provided fields into the
+    /// stored config and re-encrypts.  Fields that are `None` are left unchanged.
+    pub fn update_connection(
+        &self,
+        id: &str,
+        driver: Option<&str>,
+        name: Option<&str>,
+        host: Option<Option<&str>>,
+        port: Option<Option<u16>>,
+        database: Option<&str>,
+        user: Option<Option<&str>>,
+        password: Option<Option<&str>>,
+        save_password: Option<bool>,
+        properties: Option<Option<&HashMap<String, String>>>,
+    ) -> Result<()> {
+        // Load existing config + password
+        let (existing, existing_pwd) = self.load_connection_internal(id)?;
+        let mut config = existing.ok_or_else(|| anyhow::anyhow!("Connection {} not found", id))?;
+
+        // Merge fields
+        if let Some(d) = driver {
+            config.driver = d.to_string();
+        }
+        if let Some(n) = name {
+            config.name = n.to_string();
+        }
+        if let Some(h) = host {
+            config.host = h.map(|s| s.to_string());
+        }
+        if let Some(p) = port {
+            config.port = p;
+        }
+        if let Some(db) = database {
+            config.database = db.to_string();
+        }
+        if let Some(u) = user {
+            config.user = u.map(|s| s.to_string());
+        }
+        if let Some(props) = properties {
+            config.properties = props.map(|p| p.clone());
+        }
+
+        // Determine password to store
+        let pwd_to_save = if let Some(pwd_opt) = password {
+            // Caller explicitly provided a password value (or explicitly cleared it)
+            if save_password.unwrap_or(true) {
+                pwd_opt.map(|s| s.to_string())
+            } else {
+                None
+            }
+        } else if save_password == Some(false) {
+            // Caller explicitly said don't save password — clear it
+            None
+        } else {
+            // Keep whatever was stored before
+            existing_pwd
+        };
+
+        self.save_connection(&config, pwd_to_save.as_deref())
+    }
+
     pub fn delete_connection(&self, id: &str) -> Result<bool> {
         let rows_affected = self
             .conn

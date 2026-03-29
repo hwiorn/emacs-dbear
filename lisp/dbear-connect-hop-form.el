@@ -56,20 +56,28 @@ CALLBACK is called with the jump host alist on submit."
     (setq dbear-connect-hop-form--type 'ssh-jump)
     (setq dbear-connect-hop-form--callback callback)))
 
-(defun dbear-connect-hop-form--insert-ssh-fields ()
-  "Insert SSH hop form fields."
+(defun dbear-connect-hop-form--insert-ssh-fields (&optional auth-type-default)
+  "Insert SSH hop form fields.
+AUTH-TYPE-DEFAULT is the auth type to render fields for (default: \"password\")."
   (dbear-widget-text-field "Host" "" nil nil 'host)
   (dbear-widget-number-field "Port" 22 nil nil 'port)
   (dbear-widget-text-field "User" (user-login-name) nil nil 'user)
   (dbear-widget-dropdown "Auth Type"
                          '("password" "public-key" "agent")
-                         "password" nil 'auth-type)
-  (dbear-widget-password-field "Password" nil nil 'password)
-  (dbear-widget-file-field "Private Key" "~/.ssh/id_rsa" "~/.ssh/" nil 'private-key-path)
-  (dbear-widget-password-field "Passphrase" nil nil 'passphrase)
+                         (or auth-type-default "password") nil 'auth-type)
+  ;; Show auth fields conditionally based on auth-type
+  (pcase (or auth-type-default "password")
+    ("password"
+     (dbear-widget-password-field "Password" nil nil 'password))
+    ("public-key"
+     (dbear-widget-file-field "Private Key" "~/.ssh/id_rsa" "~/.ssh/" nil 'private-key-path)
+     (dbear-widget-password-field "Passphrase" nil nil 'passphrase))
+    ("agent"
+     (widget-insert "                (using SSH agent)\n")))
   (dbear-widget-blank-line)
   (dbear-widget-button-row
    (list "Add" #'dbear-connect-hop-form--do-submit 'dbear-form-button-primary)
+   (list "Update Fields" #'dbear-connect-hop-form--refresh-fields)
    (list "Cancel" #'dbear-connect-hop-form--on-cancel))
   (dbear-widget-blank-line)
   (dbear-widget--insert-label-spacer)
@@ -114,6 +122,34 @@ CALLBACK is called with the hop alist on submit."
   (insert (propertize "C-c C-k" 'face 'dbear-form-status))
   (insert (propertize " cancel" 'face 'dbear-form-status))
   (insert "\n"))
+
+;;; Field Refresh
+
+(defun dbear-connect-hop-form--refresh-fields ()
+  "Re-render SSH hop form fields based on the current auth-type selection."
+  (interactive)
+  (let* ((vals (dbear-widget-form-read (current-buffer)))
+         (auth-type (or (alist-get 'auth-type vals) "password"))
+         (buf (current-buffer))
+         (form-type dbear-connect-hop-form--type)
+         (callback dbear-connect-hop-form--callback)
+         (buf-name (buffer-name buf)))
+    ;; Re-create the form with the selected auth-type
+    (kill-buffer buf)
+    (dbear-widget-form-create
+     buf-name
+     (pcase form-type
+       ('ssh      "Add SSH Hop")
+       ('ssh-jump "Add SSH Jump Host")
+       (_         "Add SSH Hop"))
+     (lambda () (dbear-connect-hop-form--insert-ssh-fields auth-type))
+     (pcase form-type
+       ('ssh-jump #'dbear-connect-hop-form--ssh-jump-submit)
+       (_         #'dbear-connect-hop-form--ssh-submit))
+     #'dbear-connect-hop-form--on-cancel
+     16)
+    (setq dbear-connect-hop-form--type form-type)
+    (setq dbear-connect-hop-form--callback callback)))
 
 ;;; Submit Handlers
 

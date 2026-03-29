@@ -952,6 +952,11 @@ Proxy can be used for:
    ("p" "Add Proxy Hop" dbear-connect-network--add-proxy-hop)
    ("d" "Delete Hop" dbear-connect-network--delete-hop
     :if (lambda () dbear-connect--network-hops))]
+  ["Reorder"
+   ("^" "Move hop up" dbear-connect-network--move-hop-up
+    :if (lambda () (> (length dbear-connect--network-hops) 1)))
+   ("v" "Move hop down" dbear-connect-network--move-hop-down
+    :if (lambda () (> (length dbear-connect--network-hops) 1)))]
   ["Actions"
    ("RET" "Apply" dbear-connect-network--apply)
    ("c" "Clear All" dbear-connect-network--clear)
@@ -1043,6 +1048,57 @@ Proxy can be used for:
               (append (cl-subseq dbear-connect--network-hops 0 index)
                       (cl-subseq dbear-connect--network-hops (1+ index))))
         (message "Deleted hop %d (remaining: %d)" (1+ index) (length dbear-connect--network-hops))))))
+
+(transient-define-suffix dbear-connect-network--move-hop-up ()
+  "Move a selected network hop one position earlier in the chain."
+  :transient t
+  (interactive)
+  (if (< (length dbear-connect--network-hops) 2)
+      (message "Need at least 2 hops to reorder")
+    (let* ((choices (cl-loop for hop in dbear-connect--network-hops
+                             for i from 0
+                             collect (cons (format "%d: %s %s:%s"
+                                                   (1+ i)
+                                                   (upcase (alist-get 'type hop))
+                                                   (alist-get 'host hop)
+                                                   (alist-get 'port hop))
+                                           i)))
+           (selection (completing-read "Move up: " choices nil t))
+           (index (cdr (assoc selection choices))))
+      (when (and index (> index 0))
+        (let ((item (nth index dbear-connect--network-hops)))
+          (setq dbear-connect--network-hops
+                (append (cl-subseq dbear-connect--network-hops 0 (1- index))
+                        (list item)
+                        (list (nth (1- index) dbear-connect--network-hops))
+                        (cl-subseq dbear-connect--network-hops (1+ index))))
+          (message "Moved hop %d up" (1+ index)))))))
+
+(transient-define-suffix dbear-connect-network--move-hop-down ()
+  "Move a selected network hop one position later in the chain."
+  :transient t
+  (interactive)
+  (let ((count (length dbear-connect--network-hops)))
+    (if (< count 2)
+        (message "Need at least 2 hops to reorder")
+      (let* ((choices (cl-loop for hop in dbear-connect--network-hops
+                               for i from 0
+                               collect (cons (format "%d: %s %s:%s"
+                                                     (1+ i)
+                                                     (upcase (alist-get 'type hop))
+                                                     (alist-get 'host hop)
+                                                     (alist-get 'port hop))
+                                             i)))
+             (selection (completing-read "Move down: " choices nil t))
+             (index (cdr (assoc selection choices))))
+        (when (and index (< index (1- count)))
+          (let ((item (nth index dbear-connect--network-hops)))
+            (setq dbear-connect--network-hops
+                  (append (cl-subseq dbear-connect--network-hops 0 index)
+                          (list (nth (1+ index) dbear-connect--network-hops))
+                          (list item)
+                          (cl-subseq dbear-connect--network-hops (+ index 2))))
+            (message "Moved hop %d down" (1+ index))))))))
 
 (transient-define-suffix dbear-connect-network--apply ()
   "Apply network path settings."

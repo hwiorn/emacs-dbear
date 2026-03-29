@@ -47,6 +47,7 @@ pub enum Request {
         database: String,
         user: Option<String>,
         password: Option<String>,
+        properties: Option<HashMap<String, String>>,
     },
 
     // Connection history (stored in Rust backend)
@@ -56,6 +57,31 @@ pub enum Request {
     GetSavedConnection { id: String },
     #[serde(rename = "delete_saved_connection")]
     DeleteSavedConnection { id: String },
+    #[serde(rename = "save_connection")]
+    SaveConnection {
+        driver: String,
+        name: Option<String>,
+        host: Option<String>,
+        port: Option<u16>,
+        database: String,
+        user: Option<String>,
+        password: Option<String>,
+        save_password: Option<bool>,
+        properties: Option<HashMap<String, String>>,
+    },
+    #[serde(rename = "update_saved_connection")]
+    UpdateSavedConnection {
+        id: String,
+        driver: Option<String>,
+        name: Option<String>,
+        host: Option<String>,
+        port: Option<i32>,
+        database: Option<String>,
+        user: Option<String>,
+        password: Option<String>,
+        save_password: Option<bool>,
+        properties: Option<HashMap<String, String>>,
+    },
     #[serde(rename = "connection_ping")]
     ConnectionPing { connection_id: String },
 
@@ -906,8 +932,16 @@ async fn process_request(
             database,
             user,
             password,
+            properties,
         } => {
-            tracing::info!("Test connection: {} -> {}", driver, database);
+            let has_ssh = properties.as_ref()
+                .map(|p| p.get("ssh.enabled").map(|v| v == "true").unwrap_or(false))
+                .unwrap_or(false);
+            tracing::info!(
+                "Test connection: {} -> {}{}",
+                driver, database,
+                if has_ssh { " [SSH tunnel]" } else { "" }
+            );
 
             let bridge = {
                 let state_guard = state.read().await;
@@ -921,7 +955,10 @@ async fn process_request(
                     rand::random::<u16>()
                 );
                 let url = build_jdbc_url(&driver, host.as_deref(), port, &database);
-                let props = std::collections::BTreeMap::new();
+                let props: std::collections::BTreeMap<String, String> = properties
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect();
 
                 match bridge
                     .connect_with_url(
@@ -1042,6 +1079,112 @@ async fn process_request(
                     Err(e) => Response::Error {
                         id: None,
                         code: "DELETE_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_CONFIG_STORE".to_string(),
+                    message: "Config store not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::SaveConnection {
+            driver,
+            name,
+            host,
+            port,
+            database,
+            user,
+            password,
+            save_password,
+            properties,
+        } => {
+            let conn_id = format!(
+                "conn-{}-{}",
+                chrono::Utc::now().timestamp(),
+                rand::random::<u16>()
+            );
+            let display_name = name.unwrap_or_else(|| {
+                format!("{}@{}", database, host.as_deref().unwrap_or("localhost"))
+            });
+
+            tracing::info!("Save connection (no connect): {} -> {}", conn_id, display_name);
+
+            let state_guard = state.read().await;
+            if let Some(ref store) = state_guard.config_store {
+                let config = ConnectionConfig {
+                    id: conn_id.clone(),
+                    name: display_name,
+                    driver,
+                    host,
+                    port,
+                    database,
+                    user,
+                    properties,
+                };
+                let pwd_to_save = if save_password.unwrap_or(false) {
+                    password.as_deref()
+                } else {
+                    None
+                };
+                match store.save_connection(&config, pwd_to_save) {
+                    Ok(()) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "id": conn_id }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "SAVE_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_CONFIG_STORE".to_string(),
+                    message: "Config store not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::UpdateSavedConnection {
+            id,
+            driver,
+            name,
+            host,
+            port,
+            database,
+            user,
+            password,
+            save_password,
+            properties,
+        } => {
+            tracing::info!("Update saved connection: {}", id);
+
+            let state_guard = state.read().await;
+            if let Some(ref store) = state_guard.config_store {
+                match store.update_connection(
+                    &id,
+                    driver.as_deref(),
+                    name.as_deref(),
+                    Some(host.as_deref()),
+                    Some(port.map(|p| p as u16)),
+                    database.as_deref(),
+                    Some(user.as_deref()),
+                    Some(password.as_deref()),
+                    save_password,
+                    Some(properties.as_ref()),
+                ) {
+                    Ok(()) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "updated": true }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "UPDATE_ERROR".to_string(),
                         message: e.to_string(),
                     },
                 }
