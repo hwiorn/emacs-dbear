@@ -172,6 +172,10 @@ Saved on first M-p so the user can return to their in-progress SQL.")
     (define-key map (kbd "C-c n") #'dbear-query-new)
     ;; SELECT * expansion
     (define-key map (kbd "C-c *") #'dbear-query-expand-star)
+    ;; Goto definition (overrides xref default)
+    (define-key map (kbd "M-.") #'dbear-query-goto-definition)
+    ;; SQL templates
+    (define-key map (kbd "C-c i") #'dbear-query-templates)
     map)
   "Keymap for DBear query mode.")
 
@@ -208,8 +212,6 @@ Saved on first M-p so the user can return to their in-progress SQL.")
   ;; Flymake backend for basic SQL validation
   (add-hook 'flymake-diagnostic-functions #'dbear-query--flymake-backend nil t)
   (flymake-mode 1)
-  ;; Xref backend for table navigation
-  (add-hook 'xref-backend-functions #'dbear-query--xref-backend nil t)
   ;; Schema-aware font-lock (trigger after schema loads)
   (let ((buf (current-buffer)))
     (run-with-timer 3 nil
@@ -406,47 +408,30 @@ Shows table columns when on a table name, column type when on a column name."
                       diagnostics)))))))
     (funcall report-fn diagnostics)))
 
-;;; Xref Backend
+;;; Goto Definition
 
-(defun dbear-query--xref-backend ()
-  "Return xref backend identifier for DBear SQL."
-  'dbear-sql)
-
-(cl-defmethod xref-backend-identifier-at-point ((_backend (eql 'dbear-sql)))
-  "Return identifier at point for DBear SQL xref backend."
-  (thing-at-point 'symbol t))
-
-(cl-defmethod xref-backend-definitions ((_backend (eql 'dbear-sql)) identifier)
-  "Return xref definitions for IDENTIFIER in DBear SQL."
-  (when (and (boundp 'dbear-lsp--schema-cache) dbear-lsp--schema-cache)
-    (let ((found nil)
-          (cache (if (vectorp dbear-lsp--schema-cache)
-                     (append dbear-lsp--schema-cache nil)
-                   dbear-lsp--schema-cache)))
-      (dolist (table cache)
-        (when (equal (alist-get 'name table) identifier)
-          (setq found table)))
-      (when found
-        (list (xref-make
-               (format "Table: %s (%s)" identifier
-                       (or (alist-get 'schema found) "default"))
-               (xref-make-bogus-location
-                (format "dbear-tabledef:%s.%s"
-                        (or (alist-get 'schema found) "public")
-                        identifier))))))))
-
-(defun dbear-query--xref-goto-tabledef (identifier)
-  "Open table definition for IDENTIFIER."
-  (when (and (boundp 'dbear-lsp--schema-cache) dbear-lsp--schema-cache)
-    (let ((cache (if (vectorp dbear-lsp--schema-cache)
-                     (append dbear-lsp--schema-cache nil)
-                   dbear-lsp--schema-cache)))
-      (dolist (table cache)
-        (when (equal (alist-get 'name table) identifier)
+(defun dbear-query-goto-definition ()
+  "Jump to the definition of the table at point."
+  (interactive)
+  (let ((symbol (thing-at-point 'symbol t)))
+    (if (and symbol
+             (boundp 'dbear-lsp--schema-cache)
+             dbear-lsp--schema-cache
+             (cl-some (lambda (table) (equal (alist-get 'name table) symbol))
+                      (if (vectorp dbear-lsp--schema-cache)
+                          (append dbear-lsp--schema-cache nil)
+                        dbear-lsp--schema-cache)))
+        (progn
           (require 'dbear-tabledef)
-          (dbear-tabledef-open dbear-query--connection-id
-                               (or (alist-get 'schema table) "public")
-                               identifier))))))
+          (let ((cache (if (vectorp dbear-lsp--schema-cache)
+                           (append dbear-lsp--schema-cache nil)
+                         dbear-lsp--schema-cache)))
+            (dolist (table cache)
+              (when (equal (alist-get 'name table) symbol)
+                (dbear-tabledef-open dbear-query--connection-id
+                                     (or (alist-get 'schema table) "public")
+                                     symbol)))))
+      (user-error "No table '%s' found in schema" (or symbol "")))))
 
 ;;; SELECT * Expansion
 
@@ -563,7 +548,8 @@ If NEW-BUFFER is non-nil, always create a new buffer."
         (dbear-query-mode))
       (setq dbear-query--connection-id conn-id)
       (setq header-line-format
-            (dbear-query--header-line)))
+            (dbear-query--header-line))
+      (dbear-query--load-history))
     (pop-to-buffer buf)
     buf))
 
@@ -623,6 +609,13 @@ Shows elapsed time in the echo area every second."
 
 (defun dbear-query--on-buffer-kill ()
   "Clean up timers and state when query buffer is killed."
+  ;; Auto-rollback any active transaction
+  (when dbear-query--transaction-active
+    (ignore-errors
+      (dbear-session-request "query"
+        `((connection_id . ,dbear-query--connection-id) (sql . "ROLLBACK"))
+        :callback (lambda (_) (message "DBear: Auto-rolled back transaction on buffer kill"))
+        :error-callback (lambda (_) nil))))
   (dbear-query--stop-progress)
   (setq dbear-query--executing nil)
   (dbear-query--auto-save-cleanup))
@@ -1497,13 +1490,24 @@ If no parameters found, return SQL unchanged."
   (let ((connections (dbear-connect-list-active)))
     (if (null connections)
         (user-error "No active connections")
-      (let ((new-conn (completing-read "Switch to connection: " connections nil t)))
+      (let ((new-conn (completing-read "Switch to connection: " connections nil t))
+            (buf (current-buffer)))
         (setq dbear-query--connection-id new-conn)
         (setq header-line-format (dbear-query--header-line))
         (force-mode-line-update)
+        ;; Clear stale state from old connection
+        (setq dbear-query--transaction-active nil)
+        (setq dbear-query--history-cache nil)
+        (dbear-query--load-history)
         ;; Re-sync LSP schema for new connection
         (when (fboundp 'dbear-lsp-refresh-schema)
           (ignore-errors (dbear-lsp-refresh-schema)))
+        ;; Refresh schema-based font-lock
+        (run-with-timer 1 nil
+          (lambda ()
+            (when (buffer-live-p buf)
+              (with-current-buffer buf
+                (dbear-query--update-schema-font-lock)))))
         (message "Switched to connection: %s" new-conn)))))
 
 ;;; Transaction Management
@@ -1619,6 +1623,76 @@ If no parameters found, return SQL unchanged."
               (pop-to-buffer buf)
               (message "Recovered query from %s" selection))))
       (message "No recovery files found in %s" dir))))
+
+;;; SQL Templates
+
+(transient-define-prefix dbear-query-templates ()
+  "Insert SQL templates."
+  ["DML"
+   ("s" "SELECT" dbear-query--tpl-select)
+   ("i" "INSERT" dbear-query--tpl-insert)
+   ("u" "UPDATE" dbear-query--tpl-update)
+   ("d" "DELETE" dbear-query--tpl-delete)]
+  ["DDL"
+   ("c" "CREATE TABLE" dbear-query--tpl-create-table)
+   ("a" "ALTER TABLE" dbear-query--tpl-alter-table)
+   ("x" "CREATE INDEX" dbear-query--tpl-create-index)]
+  ["Joins & CTEs"
+   ("j" "JOIN" dbear-query--tpl-join)
+   ("w" "WITH (CTE)" dbear-query--tpl-cte)])
+
+(defun dbear-query--tpl-insert-and-position (text target)
+  "Insert TEXT and position cursor at TARGET."
+  (let ((start (point)))
+    (insert text)
+    (goto-char start)
+    (when (search-forward target nil t)
+      (replace-match "" t t))))
+
+(transient-define-suffix dbear-query--tpl-select ()
+  :transient nil (interactive)
+  (dbear-query--tpl-insert-and-position
+   "SELECT _\nFROM table_name\nWHERE condition\nORDER BY 1\nLIMIT 100;" "_"))
+
+(transient-define-suffix dbear-query--tpl-insert ()
+  :transient nil (interactive)
+  (dbear-query--tpl-insert-and-position
+   "INSERT INTO table_name (col1, col2)\nVALUES ('val1', 'val2');" "table_name"))
+
+(transient-define-suffix dbear-query--tpl-update ()
+  :transient nil (interactive)
+  (dbear-query--tpl-insert-and-position
+   "UPDATE table_name\nSET col1 = 'value'\nWHERE condition;" "table_name"))
+
+(transient-define-suffix dbear-query--tpl-delete ()
+  :transient nil (interactive)
+  (dbear-query--tpl-insert-and-position
+   "DELETE FROM table_name\nWHERE condition;" "table_name"))
+
+(transient-define-suffix dbear-query--tpl-create-table ()
+  :transient nil (interactive)
+  (dbear-query--tpl-insert-and-position
+   "CREATE TABLE table_name (\n  id SERIAL PRIMARY KEY,\n  name VARCHAR(255) NOT NULL,\n  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n);" "table_name"))
+
+(transient-define-suffix dbear-query--tpl-alter-table ()
+  :transient nil (interactive)
+  (dbear-query--tpl-insert-and-position
+   "ALTER TABLE table_name\n  ADD COLUMN col_name VARCHAR(255);" "table_name"))
+
+(transient-define-suffix dbear-query--tpl-create-index ()
+  :transient nil (interactive)
+  (dbear-query--tpl-insert-and-position
+   "CREATE INDEX idx_name\n  ON table_name (column1);" "idx_name"))
+
+(transient-define-suffix dbear-query--tpl-join ()
+  :transient nil (interactive)
+  (dbear-query--tpl-insert-and-position
+   "SELECT a.*, b.*\nFROM table_a a\n  INNER JOIN table_b b ON a.id = b.a_id\nWHERE a.condition = 'value';" "table_a"))
+
+(transient-define-suffix dbear-query--tpl-cte ()
+  :transient nil (interactive)
+  (dbear-query--tpl-insert-and-position
+   "WITH cte_name AS (\n  SELECT col1\n  FROM table_name\n  WHERE condition\n)\nSELECT * FROM cte_name;" "cte_name"))
 
 (provide 'dbear-query)
 ;;; dbear-query.el ends here

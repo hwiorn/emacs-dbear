@@ -1574,16 +1574,11 @@ or from transient args if called from a transient context."
                             err-str)))))))
 
 (defun dbear-connect--build-all-properties ()
-  "Build combined properties alist from network, SSH, proxy, and pool params."
+  "Build combined properties alist from pool and SSL params.
+Network path and SSH config are passed as dedicated arguments to
+`dbear-core-connect' and are intentionally excluded here to avoid
+duplication."
   (let ((props nil))
-    ;; Network path (new-style unified hops)
-    (let ((net-path (dbear-connect--build-network-path)))
-      (when net-path
-        (setq props (append (dbear-network-path-to-properties net-path) props))))
-    ;; Legacy SSH
-    (let ((ssh-config (dbear-connect--build-ssh-config)))
-      (when ssh-config
-        (setq props (append (dbear-ssh-config-to-properties ssh-config) props))))
     ;; Connection pool
     (let ((pool-props (dbear-connect--build-pool-properties)))
       (when pool-props

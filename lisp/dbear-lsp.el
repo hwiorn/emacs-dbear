@@ -17,6 +17,8 @@
 (require 'lsp-mode nil t)
 (require 'json)
 
+(declare-function dbear-query--update-schema-font-lock "dbear-query")
+
 (defgroup dbear-lsp nil
   "LSP integration for DBear."
   :group 'dbear
@@ -167,6 +169,9 @@ URI is the document URI, TABLES is a list of table info."
              (lambda (tables)
                (message "Fetched %d tables, syncing to LSP..." (length tables))
                (setq dbear-lsp--schema-cache tables)
+               ;; Refresh schema-aware font-lock in query buffers
+               (when (fboundp 'dbear-query--update-schema-font-lock)
+                 (dbear-query--update-schema-font-lock))
                (dbear-lsp--send-set-schema uri tables)
                (setq dbear-lsp--schema-synced t)
                (message "Schema synced successfully"))))
