@@ -371,7 +371,8 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
                       type))
       (insert (format "    Columns: %s\n" columns))
       (when ref-table
-        (insert (format "    References: %s\n" ref-table))))))
+        (insert (format "    References: %s\n"
+                        (propertize ref-table 'face 'dbear-foreign-key)))))))
 
 ;;; Commands
 

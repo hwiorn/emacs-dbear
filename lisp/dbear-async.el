@@ -87,9 +87,8 @@ Also cancels the timeout timer if active."
 
 (defun dbear-async-barrier--fire (barrier)
   "Fire the BARRIER callback if not already completed."
-  (when (dbear-async-barrier-cancelled-p barrier)
-    (cl-return-from dbear-async-barrier--fire nil))
-  (unless (dbear-async-barrier-completed-p barrier)
+  (unless (or (dbear-async-barrier-cancelled-p barrier)
+              (dbear-async-barrier-completed-p barrier))
     (setf (dbear-async-barrier-completed-p barrier) t)
     ;; Cancel timeout timer if still active
     (when-let ((timer (dbear-async-barrier-timer barrier)))

@@ -368,11 +368,20 @@ Keys are field-id symbols, values are the new values."
       (widget-value widget))))
 
 (defun dbear-widget-form-submit ()
-  "Submit the current form."
+  "Submit the current form after validating all fields."
   (interactive)
   (when dbear-widget-form--on-submit
-    (let ((values (dbear-widget-form-read (current-buffer))))
-      (funcall dbear-widget-form--on-submit values))))
+    (let ((errors nil))
+      (maphash (lambda (_id widget)
+                 (when (and (dbear-widget-live-p widget)
+                            (widget-get widget :validate)
+                            (widget-apply widget :validate))
+                   (push (or (widget-get widget :error) "Validation failed") errors)))
+               dbear-widget-form--fields)
+      (if errors
+          (message "Form has errors: %s" (string-join (nreverse errors) ", "))
+        (let ((values (dbear-widget-form-read (current-buffer))))
+          (funcall dbear-widget-form--on-submit values))))))
 
 (defun dbear-widget-form-cancel ()
   "Cancel the current form."

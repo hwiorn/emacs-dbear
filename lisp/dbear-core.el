@@ -12,6 +12,9 @@
 (require 'cl-lib)
 (require 'bindat)
 
+(declare-function dbear-remote-process-sentinel "dbear-remote")
+(declare-function dbear-remote-stop-process "dbear-remote")
+
 (defgroup dbear-core nil
   "DBear core IPC settings."
   :group 'dbear
@@ -571,6 +574,8 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
     (maphash (lambda (_id timer) (cancel-timer timer)) dbear-core--request-timers)
     (clrhash dbear-core--request-timers)
     (clrhash dbear-core--chunked-responses)
+    (when (fboundp 'dbear-remote-stop-process)
+      (ignore-errors (dbear-remote-stop-process)))
     (delete-process dbear-core--process)
     (setq dbear-core--process nil)
     (message "DBear core stopped")))
@@ -597,8 +602,14 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
     (clrhash dbear-core--chunked-responses)
     (run-hooks 'dbear-core--stopped-hook)
     (message "DBear core process %s" (string-trim event))
+    (when (and (fboundp 'dbear-remote-process-sentinel)
+               (boundp 'dbear-remote--current-host)
+               dbear-remote--current-host)
+      (dbear-remote-process-sentinel process event))
     (when (and dbear-core-auto-restart
                (not dbear-core--stopping)
+               (not (and (boundp 'dbear-remote--current-host)
+                         dbear-remote--current-host))
                (< dbear-core--restart-count dbear-core--max-restarts))
       (cl-incf dbear-core--restart-count)
       (message "DBear: Core process died. Auto-restarting in %ds... (%d/%d)"

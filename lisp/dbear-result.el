@@ -805,10 +805,11 @@ When row numbers are enabled, column 0 returns the 1-based row number."
     (propertize (number-to-string value) 'face 'dbear-number-value))
    ((stringp value)
     (let ((display-value (replace-regexp-in-string "[\n\r\t]" " " value)))
-      (if (> (length display-value) dbear-result-max-column-width)
-          (concat (substring display-value 0 (- dbear-result-max-column-width 3))
-                  dbear-result-truncate-string)
-        display-value)))
+      (propertize (if (> (length display-value) dbear-result-max-column-width)
+                      (concat (substring display-value 0 (- dbear-result-max-column-width 3))
+                              dbear-result-truncate-string)
+                    display-value)
+                  'face 'dbear-string-value)))
    (t
     (format "%s" value))))
 
