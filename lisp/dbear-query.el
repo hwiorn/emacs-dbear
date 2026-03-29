@@ -15,6 +15,7 @@
 (require 'cl-lib)
 (require 'sql)
 (require 'ring)
+(require 'transient)
 (require 'dbear-core)
 (require 'dbear-faces)
 (require 'dbear-connect)
@@ -108,6 +109,13 @@ Saved on first M-p so the user can return to their in-progress SQL.")
 (defvar-local dbear-query--auto-save-file nil
   "Path to the auto-save file for this buffer.")
 
+(defvar-local dbear-query--transaction-active nil
+  "Non-nil when a transaction is active in this buffer.")
+
+(defconst dbear-query--param-patterns
+  '("\\$\\([0-9]+\\)" ":\\([a-zA-Z_][a-zA-Z0-9_]*\\)" "\\?")
+  "Patterns for SQL parameters.")
+
 (defconst dbear-query--dot-commands
   '(".tables"
     ".schema"
@@ -145,6 +153,16 @@ Saved on first M-p so the user can return to their in-progress SQL.")
     (define-key map (kbd "C-c C-f") #'dbear-query-format)
     ;; Auto-save
     (define-key map (kbd "C-c C-s") #'dbear-query--auto-save-now)
+    ;; History search
+    (define-key map (kbd "M-r") #'dbear-query-history-search)
+    ;; Connection switching
+    (define-key map (kbd "C-c s") #'dbear-query-switch-connection)
+    ;; Transaction management
+    (define-key map (kbd "C-c t b") #'dbear-query-begin-transaction)
+    (define-key map (kbd "C-c t c") #'dbear-query-commit)
+    (define-key map (kbd "C-c t r") #'dbear-query-rollback)
+    ;; New query tab
+    (define-key map (kbd "C-c n") #'dbear-query-new)
     map)
   "Keymap for DBear query mode.")
 
@@ -232,21 +250,26 @@ If NEW-BUFFER is non-nil, always create a new buffer."
 
 (defun dbear-query--header-line ()
   "Generate the header line for the query buffer."
-  (let ((info (dbear-connect-get-active dbear-query--connection-id)))
+  (let* ((info (dbear-connect-get-active dbear-query--connection-id))
+         (txn-indicator (if dbear-query--transaction-active
+                            (concat " " (propertize "[TXN]" 'face 'warning))
+                          "")))
     (if dbear-query--executing
-        (format " %s %s@%s/%s | [C-c C-g]Cancel%s"
+        (format " %s %s@%s/%s%s | [C-c C-g]Cancel%s"
                 (propertize "⏳" 'face 'dbear-connecting)
                 (or (alist-get 'user info) "?")
                 (or (alist-get 'host info) "localhost")
                 (or (alist-get 'database info) "?")
+                txn-indicator
                 (if dbear-query--start-time
                     (format " (%.1fs)" (- (float-time) dbear-query--start-time))
                   ""))
-      (format " %s %s@%s/%s | [C-c C-c]Exec [C-c C-e]Explain [C-c C-a]Analyze [C-c C-v]Result [M-p/n]History [C-c C-q]Quit"
+      (format " %s %s@%s/%s%s | [C-c C-c]Exec [C-c C-e]Explain [C-c C-v]Result [M-p/n/r]History [C-c s]Conn [C-c n]New [C-c C-q]Quit"
               (propertize "●" 'face 'dbear-connected)
               (or (alist-get 'user info) "?")
               (or (alist-get 'host info) "localhost")
-              (or (alist-get 'database info) "?")))))
+              (or (alist-get 'database info) "?")
+              txn-indicator))))
 
 ;;; Progress Indicator
 
@@ -562,6 +585,8 @@ Supports multi-statement execution via semicolon splitting."
                 (dbear-error-query-failed sql hint)
                 (dbear-notify-query-error sql hint)
                 (user-error "%s" hint)))))))
+    ;; Prompt for parameter values if SQL contains placeholders
+    (setq sql (dbear-query--prompt-params sql))
     ;; Split into statements
     (let ((statements (dbear-query--split-statements sql)))
       (unless statements
@@ -611,14 +636,32 @@ QUERY-BUF is the source buffer, START-TIME the execution start."
                      (dbear-error-query-failed sql (format "%s" err))
                      (dbear-notify-query-error sql (format "%s" err)))))
 
+(defun dbear-query--select-p (sql)
+  "Return non-nil if SQL is a SELECT (or similar result-returning) statement."
+  (let ((upper (upcase (string-trim sql))))
+    (or (string-match-p "\\`\\s-*SELECT\\b" upper)
+        (string-match-p "\\`\\s-*WITH\\b" upper)
+        (string-match-p "\\`\\s-*EXPLAIN\\b" upper)
+        (string-match-p "\\`\\s-*SHOW\\b" upper)
+        (string-match-p "\\`\\s-*DESCRIBE\\b" upper)
+        (string-match-p "\\`\\s-*PRAGMA\\b" upper))))
+
 (defun dbear-query--execute-multiple (conn-id statements query-buf start-time)
   "Execute multiple STATEMENTS sequentially on CONN-ID.
-Shows result of the last statement.  Stops on first error."
-  (let ((total (length statements)))
-    (dbear-query--execute-chain conn-id statements 1 total query-buf start-time)))
+Accumulates results from all SELECT statements and shows them in
+separate result buffers.  DML affected-row counts are summarized.
+Stops on first error."
+  (let ((total (length statements))
+        (accum (list (cons 'result-index 0)
+                     (cons 'result-sets 0)
+                     (cons 'affected-rows 0)
+                     (cons 'last-result-buf nil)
+                     (cons 'dml-messages nil))))
+    (dbear-query--execute-chain conn-id statements 1 total query-buf start-time accum)))
 
-(defun dbear-query--execute-chain (conn-id statements index total query-buf start-time)
-  "Execute first of STATEMENTS (INDEX/TOTAL) on CONN-ID, then continue."
+(defun dbear-query--execute-chain (conn-id statements index total query-buf start-time accum)
+  "Execute first of STATEMENTS (INDEX/TOTAL) on CONN-ID, then continue.
+ACCUM is an alist tracking multi-result state across the chain."
   (let ((sql (car statements))
         (remaining (cdr statements)))
     (message "Executing statement %d/%d..." index total)
@@ -627,24 +670,81 @@ Shows result of the last statement.  Stops on first error."
      `((connection_id . ,conn-id) (sql . ,sql) (fetch_size . 1000))
      :buffer query-buf
      :callback (lambda (response)
-                 (if remaining
-                     ;; More statements to execute
-                     (dbear-query--execute-chain
-                      conn-id remaining (1+ index) total query-buf start-time)
-                   ;; Last statement - show results
-                   (let ((duration (- (float-time) start-time)))
-                     (when (buffer-live-p query-buf)
-                       (with-current-buffer query-buf
-                         (setq dbear-query--executing nil)
-                         (dbear-query--stop-progress)
-                         (force-mode-line-update)))
-                     (dbear-query--handle-result conn-id sql response duration query-buf)
-                     (unless (equal (alist-get 'type response) "error")
-                       (dbear-query--add-to-history sql)
-                       (when (dbear-query--ddl-p sql)
-                         (when (fboundp 'dbear-lsp-refresh-schema)
-                           (ignore-errors (dbear-lsp-refresh-schema)))
-                         (run-hooks 'dbear-query--ddl-executed-hook))))))
+                 ;; Process this statement's result
+                 (let* ((data (alist-get 'data response))
+                        (query-result (or (alist-get 'query_result data) data))
+                        (columns (alist-get 'columns query-result))
+                        (rows (alist-get 'rows query-result))
+                        (row-count (or (alist-get 'row_count query-result)
+                                       (and rows (length rows))
+                                       0))
+                        (has-more (alist-get 'has_more query-result)))
+                   (when (vectorp columns)
+                     (setq columns (append columns nil)))
+                   (cond
+                    ((vectorp rows)
+                     (setq rows (append rows nil)))
+                    ((and rows (not (listp rows)))
+                     (setq rows nil)))
+                   (cond
+                    ;; SELECT-like result with columns and rows
+                    ((and columns (listp rows))
+                     (let ((ridx (1+ (alist-get 'result-index accum))))
+                       (setf (alist-get 'result-index accum) ridx)
+                       (setf (alist-get 'result-sets accum)
+                             (1+ (alist-get 'result-sets accum)))
+                       (require 'dbear-result)
+                       (let* ((target (get-buffer-create
+                                       (format "*DBear Results %d: %s*"
+                                               ridx conn-id)))
+                              (result-buf
+                               (dbear-result-display
+                                columns rows
+                                :title (format "Results %d/%d (%d rows)"
+                                               ridx total (length rows))
+                                :target-buffer target
+                                :sql sql
+                                :connection-id conn-id
+                                :has-more has-more
+                                :source-buffer query-buf)))
+                         (setf (alist-get 'last-result-buf accum) result-buf)
+                         (when (and query-buf (buffer-live-p query-buf))
+                           (with-current-buffer query-buf
+                             (setq dbear-query--result-buffer result-buf))))))
+                    ;; DML result (affected rows)
+                    (row-count
+                     (setf (alist-get 'affected-rows accum)
+                           (+ (alist-get 'affected-rows accum) row-count))
+                     (push (format "Statement %d: %d rows affected" index row-count)
+                           (alist-get 'dml-messages accum))))
+                   ;; Track history and DDL
+                   (unless (equal (alist-get 'type response) "error")
+                     (dbear-query--add-to-history sql)
+                     (when (dbear-query--ddl-p sql)
+                       (when (fboundp 'dbear-lsp-refresh-schema)
+                         (ignore-errors (dbear-lsp-refresh-schema)))
+                       (run-hooks 'dbear-query--ddl-executed-hook)))
+                   (if remaining
+                       ;; More statements to execute
+                       (dbear-query--execute-chain
+                        conn-id remaining (1+ index) total query-buf start-time accum)
+                     ;; All done - finalize
+                     (let ((duration (- (float-time) start-time)))
+                       (when (buffer-live-p query-buf)
+                         (with-current-buffer query-buf
+                           (setq dbear-query--executing nil)
+                           (dbear-query--stop-progress)
+                           (force-mode-line-update)))
+                       ;; Focus the last result buffer if any
+                       (when-let ((last-buf (alist-get 'last-result-buf accum)))
+                         (when (buffer-live-p last-buf)
+                           (pop-to-buffer last-buf)))
+                       ;; Summary message
+                       (message "Executed %d statements: %d rows affected, %d result sets (%.2fs)"
+                                total
+                                (alist-get 'affected-rows accum)
+                                (alist-get 'result-sets accum)
+                                duration)))))
      :error-callback (lambda (err)
                        (when (buffer-live-p query-buf)
                          (with-current-buffer query-buf
@@ -664,7 +764,6 @@ DURATION is the query execution time in seconds."
          (rows (alist-get 'rows query-result))
          (row-count (or (alist-get 'row_count query-result) (length rows) 0))
          (has-more (alist-get 'has_more query-result))
-         (cursor-id (alist-get 'cursor_id query-result))
          (duration (or duration 0)))
     (when (vectorp columns)
       (setq columns (append columns nil)))
@@ -995,6 +1094,153 @@ fallback for use without LSP."
     "SET" "DELETE" "CREATE" "TABLE" "ALTER" "DROP" "INDEX" "VIEW"
     "PRIMARY" "KEY" "FOREIGN" "REFERENCES" "UNIQUE" "NOT NULL"
     "DEFAULT" "AUTO_INCREMENT" "SERIAL"))
+
+;;; Parameter Binding
+
+(defun dbear-query--detect-params (sql)
+  "Detect parameter placeholders in SQL.
+Return list of (PARAM-STRING . nil)."
+  (let ((params nil))
+    (dolist (pattern dbear-query--param-patterns)
+      (let ((start 0))
+        (while (string-match pattern sql start)
+          (let ((param (match-string 0 sql)))
+            (unless (assoc param params)
+              (push (cons param nil) params)))
+          (setq start (match-end 0)))))
+    (nreverse params)))
+
+(defun dbear-query--substitute-params (sql params)
+  "Substitute PARAMS into SQL.
+PARAMS is alist of (placeholder . value)."
+  (let ((result sql))
+    (dolist (param params)
+      (setq result (replace-regexp-in-string
+                    (regexp-quote (car param))
+                    (dbear-query--quote-value (cdr param))
+                    result t t)))
+    result))
+
+(defun dbear-query--quote-value (value)
+  "Quote VALUE for SQL insertion."
+  (if (or (null value) (equal value "NULL"))
+      "NULL"
+    (format "'%s'" (replace-regexp-in-string "'" "''" value))))
+
+(defun dbear-query--prompt-params (sql)
+  "If SQL contains parameters, prompt user for values and return substituted SQL.
+If no parameters found, return SQL unchanged."
+  (let ((params (dbear-query--detect-params sql)))
+    (if (null params)
+        sql
+      (dolist (param params)
+        (let ((value (read-string (format "Value for %s: " (car param)))))
+          (setcdr param value)))
+      (dbear-query--substitute-params sql params))))
+
+;;; History Search
+
+(defun dbear-query-history-search ()
+  "Search query history with completion."
+  (interactive)
+  (unless dbear-query--history-cache
+    (user-error "No query history loaded"))
+  (let* ((entries (mapcar (lambda (sql)
+                            (let* ((single-line (replace-regexp-in-string
+                                                 "[\n\r\t]+" " " sql))
+                                   (truncated (if (> (length single-line) 120)
+                                                  (concat (substring single-line 0 117) "...")
+                                                single-line)))
+                              (cons truncated sql)))
+                          dbear-query--history-cache))
+         (selection (completing-read "History: " entries nil t)))
+    (when-let ((sql (cdr (assoc selection entries))))
+      ;; Stash current content before replacing
+      (setq dbear-query--history-stash
+            (buffer-substring-no-properties (point-min) (point-max)))
+      (setq dbear-query--history-index 0)
+      (erase-buffer)
+      (insert sql))))
+
+;;; Connection Switching
+
+(defun dbear-query-switch-connection ()
+  "Switch this query buffer to a different database connection."
+  (interactive)
+  (let ((connections (dbear-connect-list-active)))
+    (if (null connections)
+        (user-error "No active connections")
+      (let ((new-conn (completing-read "Switch to connection: " connections nil t)))
+        (setq dbear-query--connection-id new-conn)
+        (setq header-line-format (dbear-query--header-line))
+        (force-mode-line-update)
+        ;; Re-sync LSP schema for new connection
+        (when (fboundp 'dbear-lsp-refresh-schema)
+          (ignore-errors (dbear-lsp-refresh-schema)))
+        (message "Switched to connection: %s" new-conn)))))
+
+;;; Transaction Management
+
+(defun dbear-query-begin-transaction ()
+  "Start a transaction on the current connection."
+  (interactive)
+  (when dbear-query--transaction-active
+    (user-error "Transaction already active"))
+  (let ((buf (current-buffer)))
+    (dbear-session-request "query"
+      `((connection_id . ,dbear-query--connection-id) (sql . "BEGIN"))
+      :buffer buf
+      :callback (lambda (_)
+                  (when (buffer-live-p buf)
+                    (with-current-buffer buf
+                      (setq dbear-query--transaction-active t)
+                      (setq header-line-format (dbear-query--header-line))
+                      (force-mode-line-update)))
+                  (message "Transaction started"))
+      :error-callback (lambda (err) (message "BEGIN failed: %s" err)))))
+
+(defun dbear-query-commit ()
+  "Commit the current transaction."
+  (interactive)
+  (unless dbear-query--transaction-active
+    (user-error "No active transaction"))
+  (let ((buf (current-buffer)))
+    (dbear-session-request "query"
+      `((connection_id . ,dbear-query--connection-id) (sql . "COMMIT"))
+      :buffer buf
+      :callback (lambda (_)
+                  (when (buffer-live-p buf)
+                    (with-current-buffer buf
+                      (setq dbear-query--transaction-active nil)
+                      (setq header-line-format (dbear-query--header-line))
+                      (force-mode-line-update)))
+                  (message "Transaction committed"))
+      :error-callback (lambda (err) (message "COMMIT failed: %s" err)))))
+
+(defun dbear-query-rollback ()
+  "Rollback the current transaction."
+  (interactive)
+  (unless dbear-query--transaction-active
+    (user-error "No active transaction"))
+  (let ((buf (current-buffer)))
+    (dbear-session-request "query"
+      `((connection_id . ,dbear-query--connection-id) (sql . "ROLLBACK"))
+      :buffer buf
+      :callback (lambda (_)
+                  (when (buffer-live-p buf)
+                    (with-current-buffer buf
+                      (setq dbear-query--transaction-active nil)
+                      (setq header-line-format (dbear-query--header-line))
+                      (force-mode-line-update)))
+                  (message "Transaction rolled back"))
+      :error-callback (lambda (err) (message "ROLLBACK failed: %s" err)))))
+
+;;; New Query Tab
+
+(defun dbear-query-new ()
+  "Open a new query editor tab for the current connection."
+  (interactive)
+  (dbear-query-open dbear-query--connection-id t))
 
 ;;; Connection Loss Awareness
 

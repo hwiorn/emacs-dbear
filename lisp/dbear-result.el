@@ -182,6 +182,14 @@ Rebuilt when rows change.  Provides O(1) row index lookup.")
 (defvar-local dbear-result--page-rows-cache nil
   "Cached page rows as (PAGE-NUMBER . ROWS) to avoid repeated `cl-subseq'.")
 
+;;; Execution statistics
+
+(defvar-local dbear-result--duration nil
+  "Query execution duration in seconds.")
+
+(defvar-local dbear-result--affected-rows nil
+  "Number of affected rows (for DML operations).")
+
 ;;; Edit-in-place state
 
 (defvar-local dbear-result--pending-edits nil
@@ -383,16 +391,19 @@ Debounced with idle timer to avoid excessive calls."
          (col-count (length dbear-result--columns))
          (conn-id (or dbear-result--connection-id "?"))
          (loading (if dbear-result--loading " [loading...]" ""))
-         (has-more (if dbear-result--has-more "+" "")))
-    (format " DBear-Result  %d rows%s x %d cols  [%s]%s"
-            row-count has-more col-count conn-id loading)))
+         (has-more (if dbear-result--has-more "+" ""))
+         (duration-str (if dbear-result--duration
+                           (format " (%.1fs)" dbear-result--duration)
+                         "")))
+    (format " DBear-Result  %d rows%s x %d cols  [%s]%s%s"
+            row-count has-more col-count conn-id loading duration-str)))
 
 ;;; Result Display
 
 (defvar dbear-result--buffer-counter 0
   "Counter for result buffer names.")
 
-(cl-defun dbear-result-display (columns rows &key title sql connection-id has-more total-available target-buffer source-buffer source-table)
+(cl-defun dbear-result-display (columns rows &key title sql connection-id has-more total-available target-buffer source-buffer source-table duration affected-rows)
   "Display query results with COLUMNS and ROWS.
 TITLE is the buffer title.
 SQL is the query that produced the results.
@@ -429,6 +440,8 @@ SOURCE-TABLE is the table name if viewing table data."
         (setq dbear-result--loading nil)
         (setq dbear-result--source-buffer source-buffer)
         (setq dbear-result--source-table source-table)
+        (setq dbear-result--duration duration)
+        (setq dbear-result--affected-rows affected-rows)
         ;; Auto-detect primary keys when viewing table data
         (when (and source-table connection-id)
           (dbear-result--fetch-primary-keys connection-id source-table))
@@ -551,9 +564,12 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
                       "None"))
          (filter-text (or dbear-result--filter-query "-"))
          (selection-text (dbear-result--selection-text))
-         (col-count (length dbear-result--columns)))
+         (col-count (length dbear-result--columns))
+         (duration-str (if dbear-result--duration
+                           (format "  Time:%.1fs" dbear-result--duration)
+                         "")))
     (setq header-line-format
-          (format " Row:%s/%d  Col:%s [%d cols]  Sort:%s  Filter:%s  Sel:%s  Grid:%s(%s)  [?]Help"
+          (format " Row:%s/%d  Col:%s [%d cols]  Sort:%s  Filter:%s  Sel:%s  Grid:%s(%s)%s  [?]Help"
                   (if row-idx (number-to-string (1+ row-idx)) "-")
                   (length dbear-result--rows)
                   col-display
@@ -562,7 +578,8 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
                   filter-text
                   selection-text
                   dbear-result-grid-style
-                  (dbear-result--grid-line-style-name)))))
+                  (dbear-result--grid-line-style-name)
+                  duration-str))))
 
 (defun dbear-result--grid-line-style-name ()
   "Return display name for current grid line style."
@@ -887,7 +904,8 @@ If on the last page and more rows are available, auto-loads them first."
        (numberp (vtable-current-column))))
 
 (defun dbear-result-view-cell ()
-  "View the full content of the current cell."
+  "View the full content of the current cell.
+Detects JSON, XML, and binary data for appropriate rendering."
   (interactive)
   (let ((value (dbear-result--get-current-cell)))
     (if (dbear-result--cell-selected-p)
@@ -900,26 +918,59 @@ If on the last page and more rows are available, auto-loads them first."
                   (insert (propertize "NULL" 'face 'dbear-null-value))
                 (let* ((raw (format "%s" value))
                        (trimmed (replace-regexp-in-string "\\`[ \t\n\r]+\\|[ \t\n\r]+\\'" "" raw)))
-                  (if (and (> (length trimmed) 1)
-                           (or (and (string-prefix-p "{" trimmed)
-                                    (string-suffix-p "}" trimmed))
-                               (and (string-prefix-p "[" trimmed)
-                                    (string-suffix-p "]" trimmed))))
-                      (condition-case nil
-                          (let ((json-object-type 'alist)
-                                (json-array-type 'list)
-                                (json-key-type 'string))
-                            (insert
-                             (with-temp-buffer
-                               (insert trimmed)
-                               (goto-char (point-min))
-                               (json-pretty-print (point-min) (point-max))
-                               (buffer-string))))
-                        (error
-                         (insert raw)))
-                    (insert raw))))
+                  (cond
+                   ;; Binary data — hex dump
+                   ((and (stringp value)
+                         (string-match-p "[[:nonascii:]]\\|[\x00-\x08\x0e-\x1f]" value))
+                    (insert (format "Binary data (%d bytes)\n\n" (length value)))
+                    (insert "Hex dump:\n")
+                    (let ((i 0) (len (length value)))
+                      (while (< i len)
+                        (let ((end (min (+ i 16) len)))
+                          (insert (format "%08x  " i))
+                          (cl-loop for j from i below end
+                                   do (insert (format "%02x " (aref value j))))
+                          (when (< (- end i) 16)
+                            (insert (make-string (* 3 (- 16 (- end i))) ?\s)))
+                          (insert " |")
+                          (cl-loop for j from i below end
+                                   do (let ((ch (aref value j)))
+                                        (insert (if (<= 32 ch 126)
+                                                    (char-to-string ch)
+                                                  "."))))
+                          (insert "|\n")
+                          (setq i end)))))
+                   ;; JSON detection
+                   ((and (> (length trimmed) 1)
+                         (or (and (string-prefix-p "{" trimmed)
+                                  (string-suffix-p "}" trimmed))
+                             (and (string-prefix-p "[" trimmed)
+                                  (string-suffix-p "]" trimmed))))
+                    (condition-case nil
+                        (let ((json-object-type 'alist)
+                              (json-array-type 'list)
+                              (json-key-type 'string))
+                          (insert
+                           (with-temp-buffer
+                             (insert trimmed)
+                             (goto-char (point-min))
+                             (json-pretty-print (point-min) (point-max))
+                             (buffer-string))))
+                      (error
+                       (insert raw))))
+                   ;; XML detection
+                   ((and (stringp value)
+                         (string-match-p "\\`\\s-*<" trimmed))
+                    (insert value)
+                    (when (fboundp 'nxml-mode)
+                      (nxml-mode)
+                      (indent-region (point-min) (point-max))))
+                   ;; Normal text
+                   (t
+                    (insert raw)))))
               (goto-char (point-min)))
-            (special-mode))
+            (unless (derived-mode-p 'nxml-mode)
+              (special-mode)))
           (pop-to-buffer buf))
       (message "No cell selected"))))
 
