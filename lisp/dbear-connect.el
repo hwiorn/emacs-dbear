@@ -1531,7 +1531,7 @@ or from transient args if called from a transient context."
      :save-password (or save-password editing-id)
      :network-path network-path
      :ssh-config ssh-config
-     :properties pool-props
+     :properties (dbear-connect--build-all-properties)
      :callback (lambda (response)
                  (let* ((data (alist-get 'data response))
                         (status (alist-get 'status data)))

@@ -380,7 +380,527 @@ impl ThriftBridgeManager {
         parse_response(&response_bytes)
     }
 
-    async fn send_database_request(&self, request_bytes: &[u8]) -> Result<Vec<u8>> {
+    // ========================================================================
+    // NoSQL Operations (type codes 100-199)
+    // ========================================================================
+
+    pub async fn nosql_connect(
+        &self,
+        connection_id: &str,
+        driver: &str,
+        url: &str,
+        user: Option<&str>,
+        password: Option<&str>,
+        properties: BTreeMap<String, String>,
+    ) -> Result<crate::generated::NoSqlConnectionInfo> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::NoSqlConnectRequest::new(
+            connection_id.to_string(),
+            driver.to_string(),
+            url.to_string(),
+            user.map(|s| s.to_string()),
+            password.map(|s| s.to_string()),
+            properties,
+            None::<bool>,
+            None::<String>,
+            None::<String>,
+            None::<i32>,
+            None::<i32>,
+            None::<String>,
+        );
+
+        let request_bytes = serialize_thrift_with_type(100, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn nosql_disconnect(&self, connection_id: &str) -> Result<()> {
+        self.ensure_started().await?;
+
+        let request = DisconnectRequest::new(connection_id.to_string());
+        let request_bytes = serialize_thrift_with_type(101, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_void_response(&response_bytes)
+    }
+
+    pub async fn nosql_ping(&self, connection_id: &str) -> Result<()> {
+        use super::nosql_thrift_helpers::parse_nosql_response_with;
+        use super::nosql_thrift_helpers::parse_void_result;
+        self.ensure_started().await?;
+
+        let request = DisconnectRequest::new(connection_id.to_string());
+        let request_bytes = serialize_thrift_with_type(102, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_void_result)
+    }
+
+    pub async fn nosql_list_drivers(&self) -> Result<Vec<crate::generated::NoSqlDriverInfo>> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_struct_list_result};
+        self.ensure_started().await?;
+
+        // listDrivers_args has no fields — use an empty struct
+        let request_bytes = serialize_thrift_with_type(103, &crate::generated::ListDriversRequest::default())?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_struct_list_result)
+    }
+
+    pub async fn nosql_list_databases(&self, connection_id: &str) -> Result<Vec<String>> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_string_list_result};
+        self.ensure_started().await?;
+
+        let request = DisconnectRequest::new(connection_id.to_string());
+        let request_bytes = serialize_thrift_with_type(110, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_string_list_result)
+    }
+
+    pub async fn nosql_list_collections(
+        &self,
+        connection_id: &str,
+        database: &str,
+    ) -> Result<Vec<crate::generated::CollectionInfo>> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_struct_list_result, ConnIdDatabaseRequest};
+        self.ensure_started().await?;
+
+        let request = ConnIdDatabaseRequest {
+            connection_id: connection_id.to_string(),
+            database: database.to_string(),
+        };
+        let request_bytes = serialize_thrift_with_type(111, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_struct_list_result)
+    }
+
+    pub async fn nosql_document_find(
+        &self,
+        connection_id: &str,
+        database: &str,
+        collection: &str,
+        filter: Option<&str>,
+        projection: Option<&str>,
+        skip: i32,
+        limit: i32,
+    ) -> Result<crate::generated::DocumentResult> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::DocumentFindRequest::new(
+            connection_id.to_string(),
+            database.to_string(),
+            collection.to_string(),
+            filter.map(|s| s.to_string()),
+            projection.map(|s| s.to_string()),
+            skip,
+            limit,
+        );
+
+        let request_bytes = serialize_thrift_with_type(120, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn nosql_document_insert(
+        &self,
+        connection_id: &str,
+        database: &str,
+        collection: &str,
+        documents: Vec<String>,
+    ) -> Result<crate::generated::InsertResult> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::DocumentInsertRequest::new(
+            connection_id.to_string(),
+            database.to_string(),
+            collection.to_string(),
+            documents,
+        );
+
+        let request_bytes = serialize_thrift_with_type(121, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn nosql_document_update(
+        &self,
+        connection_id: &str,
+        database: &str,
+        collection: &str,
+        filter: &str,
+        update: &str,
+        multi: bool,
+    ) -> Result<crate::generated::NoSqlUpdateResult> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::DocumentUpdateRequest::new(
+            connection_id.to_string(),
+            database.to_string(),
+            collection.to_string(),
+            filter.to_string(),
+            update.to_string(),
+            multi,
+        );
+
+        let request_bytes = serialize_thrift_with_type(122, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn nosql_document_delete(
+        &self,
+        connection_id: &str,
+        database: &str,
+        collection: &str,
+        filter: &str,
+        multi: bool,
+    ) -> Result<crate::generated::DeleteResult> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::DocumentDeleteRequest::new(
+            connection_id.to_string(),
+            database.to_string(),
+            collection.to_string(),
+            filter.to_string(),
+            multi,
+        );
+
+        let request_bytes = serialize_thrift_with_type(123, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn nosql_kv_get(
+        &self,
+        connection_id: &str,
+        key: &str,
+    ) -> Result<crate::generated::KeyValue> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::KeyValueGetRequest::new(
+            connection_id.to_string(),
+            key.to_string(),
+        );
+
+        let request_bytes = serialize_thrift_with_type(130, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn nosql_kv_set(
+        &self,
+        connection_id: &str,
+        key: &str,
+        value: &str,
+        ttl_seconds: Option<i64>,
+    ) -> Result<()> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::KeyValueSetRequest::new(
+            connection_id.to_string(),
+            key.to_string(),
+            value.to_string(),
+            ttl_seconds,
+        );
+
+        let request_bytes = serialize_thrift_with_type(131, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_void_response(&response_bytes)
+    }
+
+    pub async fn nosql_kv_delete(
+        &self,
+        connection_id: &str,
+        keys: Vec<String>,
+    ) -> Result<crate::generated::DeleteResult> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::KeyValueDeleteRequest::new(
+            connection_id.to_string(),
+            keys,
+        );
+
+        let request_bytes = serialize_thrift_with_type(132, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn nosql_kv_scan(
+        &self,
+        connection_id: &str,
+        cursor: &str,
+        pattern: Option<&str>,
+        count: i32,
+    ) -> Result<crate::generated::ScanResult> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::KeyValueScanRequest::new(
+            connection_id.to_string(),
+            cursor.to_string(),
+            pattern.map(|s| s.to_string()),
+            count,
+        );
+
+        let request_bytes = serialize_thrift_with_type(133, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn nosql_kv_ttl(
+        &self,
+        connection_id: &str,
+        key: &str,
+    ) -> Result<i64> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_i64_result};
+        self.ensure_started().await?;
+
+        // KeyValueGetRequest has (field1: connection_id, field2: key) — binary compatible
+        let request = crate::generated::KeyValueGetRequest::new(
+            connection_id.to_string(),
+            key.to_string(),
+        );
+
+        let request_bytes = serialize_thrift_with_type(134, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_i64_result)
+    }
+
+    pub async fn nosql_kv_expire(
+        &self,
+        connection_id: &str,
+        key: &str,
+        seconds: i64,
+    ) -> Result<bool> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_bool_result, KvExpireRequest};
+        self.ensure_started().await?;
+
+        let request = KvExpireRequest {
+            connection_id: connection_id.to_string(),
+            key: key.to_string(),
+            seconds,
+        };
+
+        let request_bytes = serialize_thrift_with_type(135, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_bool_result)
+    }
+
+    pub async fn nosql_kv_type(
+        &self,
+        connection_id: &str,
+        key: &str,
+    ) -> Result<String> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_string_result};
+        self.ensure_started().await?;
+
+        let request = crate::generated::KeyValueGetRequest::new(
+            connection_id.to_string(),
+            key.to_string(),
+        );
+
+        let request_bytes = serialize_thrift_with_type(136, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_string_result)
+    }
+
+    pub async fn nosql_graph_query(
+        &self,
+        connection_id: &str,
+        query: &str,
+        parameters: &str,
+    ) -> Result<crate::generated::GraphResult> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::GraphQueryRequest::new(
+            connection_id.to_string(),
+            query.to_string(),
+            parameters.to_string(),
+        );
+
+        let request_bytes = serialize_thrift_with_type(142, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn nosql_graph_list_labels(&self, connection_id: &str) -> Result<Vec<String>> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_string_list_result};
+        self.ensure_started().await?;
+
+        let request = DisconnectRequest::new(connection_id.to_string());
+        let request_bytes = serialize_thrift_with_type(140, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_string_list_result)
+    }
+
+    pub async fn nosql_graph_list_rel_types(&self, connection_id: &str) -> Result<Vec<String>> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_string_list_result};
+        self.ensure_started().await?;
+
+        let request = DisconnectRequest::new(connection_id.to_string());
+        let request_bytes = serialize_thrift_with_type(141, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_string_list_result)
+    }
+
+    pub async fn nosql_graph_list_property_keys(&self, connection_id: &str) -> Result<Vec<String>> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_string_list_result};
+        self.ensure_started().await?;
+
+        let request = DisconnectRequest::new(connection_id.to_string());
+        let request_bytes = serialize_thrift_with_type(147, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_string_list_result)
+    }
+
+    pub async fn nosql_graph_create_node(
+        &self,
+        connection_id: &str,
+        labels: Vec<String>,
+        properties: &str,
+    ) -> Result<crate::generated::GraphNode> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_struct_result, GraphCreateNodeRequest};
+        self.ensure_started().await?;
+
+        let request = GraphCreateNodeRequest {
+            connection_id: connection_id.to_string(),
+            labels,
+            properties: properties.to_string(),
+        };
+
+        let request_bytes = serialize_thrift_with_type(143, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_struct_result)
+    }
+
+    pub async fn nosql_graph_create_relationship(
+        &self,
+        connection_id: &str,
+        start_node_id: &str,
+        end_node_id: &str,
+        rel_type: &str,
+        properties: &str,
+    ) -> Result<crate::generated::GraphRelationship> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_struct_result, GraphCreateRelRequest};
+        self.ensure_started().await?;
+
+        let request = GraphCreateRelRequest {
+            connection_id: connection_id.to_string(),
+            start_node_id: start_node_id.to_string(),
+            end_node_id: end_node_id.to_string(),
+            rel_type: rel_type.to_string(),
+            properties: properties.to_string(),
+        };
+
+        let request_bytes = serialize_thrift_with_type(144, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_struct_result)
+    }
+
+    pub async fn nosql_graph_delete_node(
+        &self,
+        connection_id: &str,
+        node_id: &str,
+    ) -> Result<()> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_void_result};
+        self.ensure_started().await?;
+
+        // (field1: connection_id, field2: node_id) — same layout as KeyValueGetRequest
+        let request = crate::generated::KeyValueGetRequest::new(
+            connection_id.to_string(),
+            node_id.to_string(),
+        );
+
+        let request_bytes = serialize_thrift_with_type(145, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_void_result)
+    }
+
+    pub async fn nosql_graph_delete_relationship(
+        &self,
+        connection_id: &str,
+        relationship_id: &str,
+    ) -> Result<()> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_void_result};
+        self.ensure_started().await?;
+
+        let request = crate::generated::KeyValueGetRequest::new(
+            connection_id.to_string(),
+            relationship_id.to_string(),
+        );
+
+        let request_bytes = serialize_thrift_with_type(146, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_void_result)
+    }
+
+    pub async fn nosql_vector_list_collections(
+        &self,
+        connection_id: &str,
+    ) -> Result<Vec<crate::generated::VectorCollectionInfo>> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_struct_list_result};
+        self.ensure_started().await?;
+
+        let request = DisconnectRequest::new(connection_id.to_string());
+        let request_bytes = serialize_thrift_with_type(150, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_struct_list_result)
+    }
+
+    pub async fn nosql_vector_search(
+        &self,
+        connection_id: &str,
+        collection: &str,
+        query_vector: Vec<f64>,
+        top_k: i32,
+        filter: Option<&str>,
+    ) -> Result<crate::generated::VectorSearchResult> {
+        use thrift::OrderedFloat;
+        self.ensure_started().await?;
+
+        let ordered_vector: Vec<OrderedFloat<f64>> =
+            query_vector.into_iter().map(OrderedFloat::from).collect();
+
+        let request = crate::generated::VectorSearchRequest::new(
+            connection_id.to_string(),
+            collection.to_string(),
+            ordered_vector,
+            top_k,
+            filter.map(|s| s.to_string()),
+        );
+
+        let request_bytes = serialize_thrift_with_type(154, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
+    pub async fn nosql_vector_insert(
+        &self,
+        connection_id: &str,
+        collection: &str,
+        ids: Vec<String>,
+        vectors: Vec<Vec<f64>>,
+        metadata: Vec<String>,
+    ) -> Result<()> {
+        use thrift::OrderedFloat;
+        self.ensure_started().await?;
+
+        let ordered_vectors: Vec<Vec<OrderedFloat<f64>>> = vectors
+            .into_iter()
+            .map(|v| v.into_iter().map(OrderedFloat::from).collect())
+            .collect();
+
+        let request = crate::generated::VectorInsertRequest::new(
+            connection_id.to_string(),
+            collection.to_string(),
+            ids,
+            ordered_vectors,
+            metadata,
+        );
+
+        let request_bytes = serialize_thrift_with_type(153, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_void_response(&response_bytes)
+    }
+
+    pub async fn send_database_request(&self, request_bytes: &[u8]) -> Result<Vec<u8>> {
         let _permit = self.socket_semaphore.acquire().await?;
         let mut client = {
             let mut pool = self.socket_pool.lock().await;

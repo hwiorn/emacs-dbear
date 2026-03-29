@@ -56,12 +56,22 @@ mod request_types {
     pub const GRAPH_CREATE_REL: u8 = 144;
     pub const GRAPH_DELETE_NODE: u8 = 145;
     pub const GRAPH_DELETE_REL: u8 = 146;
+    pub const DOCUMENT_AGGREGATE: u8 = 124;
+    pub const LIST_INDEXES: u8 = 125;
+    pub const KV_EXECUTE: u8 = 137;
+    pub const GRAPH_LIST_PROPERTY_KEYS: u8 = 147;
+    pub const GRAPH_GET_NODE: u8 = 148;
+    pub const GRAPH_GET_RELATIONSHIP: u8 = 149;
     pub const VECTOR_LIST_COLLECTIONS: u8 = 150;
     pub const VECTOR_CREATE_COLLECTION: u8 = 151;
     pub const VECTOR_DROP_COLLECTION: u8 = 152;
     pub const VECTOR_INSERT: u8 = 153;
     pub const VECTOR_SEARCH: u8 = 154;
     pub const VECTOR_DELETE: u8 = 155;
+    pub const GRAPH_UPDATE_NODE: u8 = 156;
+    pub const GRAPH_UPDATE_RELATIONSHIP: u8 = 157;
+    pub const GRAPH_COUNT_NODES: u8 = 158;
+    pub const GRAPH_COUNT_RELATIONSHIPS: u8 = 159;
 }
 use request_types as rt;
 

@@ -663,6 +663,8 @@ DURATION is the query execution time in seconds."
          (columns (alist-get 'columns query-result))
          (rows (alist-get 'rows query-result))
          (row-count (or (alist-get 'row_count query-result) (length rows) 0))
+         (has-more (alist-get 'has_more query-result))
+         (cursor-id (alist-get 'cursor_id query-result))
          (duration (or duration 0)))
     (when (vectorp columns)
       (setq columns (append columns nil)))
@@ -693,6 +695,7 @@ DURATION is the query execution time in seconds."
                                      :title (format "Query Results (%d rows)" (length rows))
                                      :sql sql
                                      :connection-id conn-id
+                                     :has-more has-more
                                      :source-buffer query-buf
                                      :target-buffer (and query-buf
                                                          (buffer-live-p query-buf)
@@ -719,7 +722,12 @@ DURATION is the query execution time in seconds."
   "Explain the current SQL query."
   (interactive)
   (let* ((sql (string-trim (dbear-query--get-sql)))
-         (explain-sql (format "EXPLAIN %s" sql)))
+         (info (dbear-connect-get-active dbear-query--connection-id))
+         (driver (or (alist-get 'driver info) ""))
+         (explain-sql (pcase (downcase driver)
+                        ((or "sqlite" "libsql")
+                         (format "EXPLAIN QUERY PLAN %s" sql))
+                        (_ (format "EXPLAIN %s" sql)))))
     (when (string-empty-p sql)
       (user-error "No SQL to explain"))
     (dbear-query-execute-sql dbear-query--connection-id explain-sql)))

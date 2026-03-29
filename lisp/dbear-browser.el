@@ -679,12 +679,14 @@ The database connection remains active."
                         ((and rows (not (listp rows))) (setq rows nil)))
                        (when (and columns (listp rows))
                          (require 'dbear-result)
-                         (dbear-result-display columns rows
-                                              :title (format "%s (%d rows)" table-name (length rows))
-                                              :sql sql
-                                              :connection-id conn-id
-                                              :source-buffer browser-buf
-                                              :source-table table-name))))
+                         (let* ((has-more (alist-get 'has_more query-result)))
+                           (dbear-result-display columns rows
+                                                :title (format "%s (%d rows)" table-name (length rows))
+                                                :sql sql
+                                                :connection-id conn-id
+                                                :has-more has-more
+                                                :source-buffer browser-buf
+                                                :source-table table-name)))))
          :error-callback (lambda (err)
                            (dbear-error-handle err (format "Loading %s" table-name))))))
      (t

@@ -157,6 +157,8 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 121 -> handleNoSqlDocumentInsert(thriftBytes);
                 case 122 -> handleNoSqlDocumentUpdate(thriftBytes);
                 case 123 -> handleNoSqlDocumentDelete(thriftBytes);
+                case 124 -> handleNoSqlDocumentAggregate(thriftBytes);
+                case 125 -> handleNoSqlListIndexes(thriftBytes);
                 case 130 -> handleNoSqlKvGet(thriftBytes);
                 case 131 -> handleNoSqlKvSet(thriftBytes);
                 case 132 -> handleNoSqlKvDelete(thriftBytes);
@@ -164,6 +166,7 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 134 -> handleNoSqlKvTtl(thriftBytes);
                 case 135 -> handleNoSqlKvExpire(thriftBytes);
                 case 136 -> handleNoSqlKvType(thriftBytes);
+                case 137 -> handleNoSqlKvExecute(thriftBytes);
                 case 140 -> handleNoSqlGraphListLabels(thriftBytes);
                 case 141 -> handleNoSqlGraphListRelTypes(thriftBytes);
                 case 142 -> handleNoSqlGraphQuery(thriftBytes);
@@ -171,12 +174,19 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 144 -> handleNoSqlGraphCreateRel(thriftBytes);
                 case 145 -> handleNoSqlGraphDeleteNode(thriftBytes);
                 case 146 -> handleNoSqlGraphDeleteRel(thriftBytes);
+                case 147 -> handleNoSqlGraphListPropertyKeys(thriftBytes);
+                case 148 -> handleNoSqlGraphGetNode(thriftBytes);
+                case 149 -> handleNoSqlGraphGetRelationship(thriftBytes);
                 case 150 -> handleNoSqlVectorListCollections(thriftBytes);
                 case 151 -> handleNoSqlVectorCreateCollection(thriftBytes);
                 case 152 -> handleNoSqlVectorDropCollection(thriftBytes);
                 case 153 -> handleNoSqlVectorInsert(thriftBytes);
                 case 154 -> handleNoSqlVectorSearch(thriftBytes);
                 case 155 -> handleNoSqlVectorDelete(thriftBytes);
+                case 156 -> handleNoSqlGraphUpdateNode(thriftBytes);
+                case 157 -> handleNoSqlGraphUpdateRelationship(thriftBytes);
+                case 158 -> handleNoSqlGraphCountNodes(thriftBytes);
+                case 159 -> handleNoSqlGraphCountRelationships(thriftBytes);
                 default -> createErrorResponse("UNKNOWN_REQUEST", "Unknown request type: " + requestType);
             };
         } catch (Exception e) {
@@ -1058,6 +1068,178 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
             return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
             log.error("NoSQL vectorDelete error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlDocumentAggregate(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+
+        NoSqlService.documentAggregate_args args = ThriftTransport.deserialize(requestBytes, NoSqlService.documentAggregate_args.class);
+        try {
+            String result = noSqlHandler.documentAggregate(args.getRequest());
+            NoSqlService.documentAggregate_result res = new NoSqlService.documentAggregate_result();
+            res.success = result;
+            return wrapSuccess(ThriftTransport.serialize(res));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL documentAggregate error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlListIndexes(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+
+        NoSqlService.mongoListIndexes_args args = ThriftTransport.deserialize(requestBytes, NoSqlService.mongoListIndexes_args.class);
+        try {
+            List<MongoIndexInfo> indexes = noSqlHandler.mongoListIndexes(args.getConnectionId(), args.getDatabase(), args.getCollection());
+            NoSqlService.mongoListIndexes_result result = new NoSqlService.mongoListIndexes_result();
+            result.success = indexes;
+            return wrapSuccess(ThriftTransport.serialize(result));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL listIndexes error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlKvExecute(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+
+        return wrapError(ThriftTransport.serialize(ThriftTransport.createError(
+            "NOT_IMPLEMENTED", "kvExecute (raw Redis command passthrough) is not yet implemented", null)));
+    }
+
+    private byte[] handleNoSqlGraphListPropertyKeys(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+
+        NoSqlService.graphListPropertyKeys_args args = ThriftTransport.deserialize(requestBytes, NoSqlService.graphListPropertyKeys_args.class);
+        try {
+            List<String> keys = noSqlHandler.graphListPropertyKeys(args.getConnectionId());
+            NoSqlService.graphListPropertyKeys_result result = new NoSqlService.graphListPropertyKeys_result();
+            result.success = keys;
+            return wrapSuccess(ThriftTransport.serialize(result));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL graphListPropertyKeys error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlGraphGetNode(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+
+        NoSqlService.graphGetNode_args args = ThriftTransport.deserialize(requestBytes, NoSqlService.graphGetNode_args.class);
+        try {
+            GraphNode node = noSqlHandler.graphGetNode(args.getConnectionId(), args.getNodeId());
+            NoSqlService.graphGetNode_result result = new NoSqlService.graphGetNode_result();
+            result.success = node;
+            return wrapSuccess(ThriftTransport.serialize(result));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL graphGetNode error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlGraphGetRelationship(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+
+        NoSqlService.graphGetRelationship_args args = ThriftTransport.deserialize(requestBytes, NoSqlService.graphGetRelationship_args.class);
+        try {
+            GraphRelationship rel = noSqlHandler.graphGetRelationship(args.getConnectionId(), args.getRelationshipId());
+            NoSqlService.graphGetRelationship_result result = new NoSqlService.graphGetRelationship_result();
+            result.success = rel;
+            return wrapSuccess(ThriftTransport.serialize(result));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL graphGetRelationship error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlGraphUpdateNode(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+
+        NoSqlService.graphUpdateNode_args args = ThriftTransport.deserialize(requestBytes, NoSqlService.graphUpdateNode_args.class);
+        try {
+            GraphNode node = noSqlHandler.graphUpdateNode(args.getConnectionId(), args.getNodeId(), args.getProperties());
+            NoSqlService.graphUpdateNode_result result = new NoSqlService.graphUpdateNode_result();
+            result.success = node;
+            return wrapSuccess(ThriftTransport.serialize(result));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL graphUpdateNode error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlGraphUpdateRelationship(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+
+        NoSqlService.graphUpdateRelationship_args args = ThriftTransport.deserialize(requestBytes, NoSqlService.graphUpdateRelationship_args.class);
+        try {
+            GraphRelationship rel = noSqlHandler.graphUpdateRelationship(args.getConnectionId(), args.getRelationshipId(), args.getProperties());
+            NoSqlService.graphUpdateRelationship_result result = new NoSqlService.graphUpdateRelationship_result();
+            result.success = rel;
+            return wrapSuccess(ThriftTransport.serialize(result));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL graphUpdateRelationship error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlGraphCountNodes(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+
+        NoSqlService.graphCountNodes_args args = ThriftTransport.deserialize(requestBytes, NoSqlService.graphCountNodes_args.class);
+        try {
+            long count = noSqlHandler.graphCountNodes(args.getConnectionId(), args.getLabel());
+            NoSqlService.graphCountNodes_result result = new NoSqlService.graphCountNodes_result();
+            result.success = count;
+            result.setSuccessIsSet(true);
+            return wrapSuccess(ThriftTransport.serialize(result));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL graphCountNodes error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlGraphCountRelationships(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+
+        NoSqlService.graphCountRelationships_args args = ThriftTransport.deserialize(requestBytes, NoSqlService.graphCountRelationships_args.class);
+        try {
+            long count = noSqlHandler.graphCountRelationships(args.getConnectionId(), args.getType());
+            NoSqlService.graphCountRelationships_result result = new NoSqlService.graphCountRelationships_result();
+            result.success = count;
+            result.setSuccessIsSet(true);
+            return wrapSuccess(ThriftTransport.serialize(result));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL graphCountRelationships error", e);
             return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
         }
     }

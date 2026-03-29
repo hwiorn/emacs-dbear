@@ -24,6 +24,7 @@
 (declare-function dbear-core-quote-identifier "dbear-core")
 (declare-function dbear-core-fetch-more "dbear-core")
 (declare-function dbear-core-request "dbear-core")
+(declare-function dbear-core-metadata "dbear-core")
 
 ;;; Customization
 
@@ -428,14 +429,35 @@ SOURCE-TABLE is the table name if viewing table data."
         (setq dbear-result--loading nil)
         (setq dbear-result--source-buffer source-buffer)
         (setq dbear-result--source-table source-table)
+        ;; Auto-detect primary keys when viewing table data
+        (when (and source-table connection-id)
+          (dbear-result--fetch-primary-keys connection-id source-table))
         (dbear-result--apply-view)
         ;; Render
         (dbear-result--render title)))
     (pop-to-buffer buf)
     buf))
 
+(defun dbear-result--fetch-primary-keys (conn-id table-name)
+  "Fetch primary keys for TABLE-NAME and set `dbear-result--primary-keys'."
+  (let ((buf (current-buffer)))
+    (dbear-core-metadata
+     conn-id "primary_keys"
+     :table table-name
+     :callback (lambda (response)
+                 (when (buffer-live-p buf)
+                   (with-current-buffer buf
+                     (let* ((data (alist-get 'data response))
+                            (rows (alist-get 'rows data))
+                            (pk-names (mapcar (lambda (row) (nth 3 row)) rows)))
+                       (setq dbear-result--primary-keys pk-names)
+                       (when pk-names
+                         (message "DBear: Primary keys detected: %s"
+                                  (string-join pk-names ", ")))))))
+     :error-callback (lambda (_err) nil))))
+
 (defun dbear-result--capture-cursor ()
-  "Capture current vtable object/column cursor." 
+  "Capture current vtable object/column cursor."
   (when-let ((vtable dbear-result--vtable))
     (list :object (vtable-current-object)
           :column (vtable-current-column))))
