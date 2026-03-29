@@ -91,7 +91,16 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
     ;; Set buffer-local driver
     (setq dbear-connect-form--driver driver)
     ;; Pre-fill values from params
-    (dbear-connect-form--fill-values (current-buffer) dbear-connect--current-params driver)))
+    (dbear-connect-form--fill-values (current-buffer) dbear-connect--current-params driver)
+    ;; Check driver availability and show warning if missing
+    (when (fboundp 'dbear-core-check-driver)
+      (dbear-core-check-driver
+       driver
+       :callback (lambda (response)
+                   (let ((available (alist-get 'available (alist-get 'data response))))
+                     (unless available
+                       (message "Warning: Driver '%s' is not installed. It will be downloaded on connect." driver))))
+       :error-callback (lambda (_) nil)))))
 
 (defun dbear-connect-form--merge-defaults (params driver)
   "Merge PARAMS with default values for DRIVER."

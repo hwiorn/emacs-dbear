@@ -241,6 +241,8 @@ Functions are called with the connection ID as argument.")
   ["Actions"
    ("e" "Edit Connection" dbear-connect-edit)
    ("r" "Refresh" dbear-connect-refresh-all)
+   ("u" "Quick Connect (URL)" dbear-connect-url)
+   ("P" "Manage Plugins..." dbear-plugin-manager)
    ("q" "Quit" transient-quit-one)]
   (interactive)
   (dbear-connect--load-saved-connections)
@@ -592,6 +594,40 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
       ("mysql" (dbear-connect-mysql))
       ("sqlite" (dbear-connect-sqlite))
       (_ (dbear-connect-generic)))))
+
+(defun dbear-connect-clone (conn-id)
+  "Clone saved connection CONN-ID as a new connection."
+  (interactive
+   (list (let* ((saved (mapcar (lambda (c)
+                                 (cons (format "%s (%s)"
+                                               (alist-get 'name c)
+                                               (upcase (alist-get 'driver c)))
+                                       (alist-get 'id c)))
+                               (or dbear-connect--saved-connections-cache '())))
+                (selection (completing-read "Clone connection: " saved nil t)))
+           (cdr (assoc selection saved)))))
+  (dbear-core-get-saved-connection
+   conn-id
+   :callback (lambda (response)
+               (let* ((data (alist-get 'data response))
+                      (driver (alist-get 'driver data)))
+                 (setq dbear-connect--current-params
+                       `((driver . ,driver)
+                         (name . ,(format "%s (copy)" (or (alist-get 'name data) "")))
+                         (host . ,(alist-get 'host data))
+                         (port . ,(alist-get 'port data))
+                         (database . ,(alist-get 'database data))
+                         (user . ,(alist-get 'user data))
+                         (properties . ,(alist-get 'properties data))))
+                 (dbear-connect--apply-saved-properties (alist-get 'properties data))
+                 ;; Open the appropriate form WITHOUT editing-id (so it creates new)
+                 (pcase driver
+                   ("postgresql" (dbear-connect-postgresql))
+                   ("mysql" (dbear-connect-mysql))
+                   ("sqlite" (dbear-connect-sqlite))
+                   (_ (dbear-connect-generic)))))
+   :error-callback (lambda (err)
+                     (message "Failed to clone: %s" err))))
 
 (transient-define-suffix dbear-connect-select-driver ()
   "Select from available drivers."
@@ -1779,6 +1815,42 @@ buffer-local connection-id is available.  Set by `dbear-connect-switch'.")
           (goto-char (point-min))
           (special-mode))
         (pop-to-buffer (current-buffer))))))
+
+;;; URL-based Quick Connect
+
+(defun dbear-connect-url (url)
+  "Connect using a database URL.
+Supports formats: postgresql://user:pass@host:port/db
+                  mysql://user:pass@host:port/db
+                  sqlite:///path/to/db"
+  (interactive "sDatabase URL: ")
+  (let ((parsed (dbear-connect--parse-url url)))
+    (if parsed
+        (progn
+          (setq dbear-connect--current-params parsed)
+          (dbear-connect--do-connect))
+      (user-error "Could not parse URL: %s" url))))
+
+(defun dbear-connect--parse-url (url)
+  "Parse a database URL into connection parameters."
+  (when (string-match
+         "\\`\\([a-z]+\\)://\\(?:\\([^:@]+\\)\\(?::\\([^@]*\\)\\)?@\\)?\\([^/:]*\\)\\(?::\\([0-9]+\\)\\)?\\(?:/\\(.*\\)\\)?\\'"
+         url)
+    (let ((driver (match-string 1 url))
+          (user (match-string 2 url))
+          (password (match-string 3 url))
+          (host (match-string 4 url))
+          (port (match-string 5 url))
+          (database (match-string 6 url)))
+      `((driver . ,(pcase driver
+                     ("postgres" "postgresql")
+                     ("pg" "postgresql")
+                     (_ driver)))
+        (host . ,(or host "localhost"))
+        (port . ,(when port (string-to-number port)))
+        (database . ,(or database ""))
+        (user . ,(or user ""))
+        (password . ,(or password ""))))))
 
 (provide 'dbear-connect)
 ;;; dbear-connect.el ends here

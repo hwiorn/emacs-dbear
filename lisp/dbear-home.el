@@ -21,6 +21,7 @@
 (declare-function dbear-connect-list-active "dbear-connect")
 (declare-function dbear-connect-get-active "dbear-connect")
 (declare-function dbear-connect-disconnect "dbear-connect")
+(defvar dbear-connect--active-connections)
 (declare-function dbear-browser-open "dbear-browser")
 (declare-function dbear-core-running-p "dbear-core")
 (declare-function dbear-core-list-saved-connections "dbear-core")
@@ -400,14 +401,18 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
          (host (or (alist-get 'host conn) "localhost"))
          (port (alist-get 'port conn))
          (database (or (alist-get 'database conn) ""))
-         (url (dbear-home--build-display-url driver host port database)))
+         (url (dbear-home--build-display-url driver host port database))
+         (is-active (and (boundp 'dbear-connect--active-connections)
+                         (gethash id dbear-connect--active-connections)))
+         (icon (if is-active dbear-icon-connected dbear-icon-disconnected))
+         (icon-face (if is-active 'dbear-connected 'dbear-disconnected)))
     (magit-insert-section (dbear-home-saved-connection-section id nil
                             :saved-id id
                             :name name
                             :driver driver)
       (magit-insert-heading
         (format "  %s %s  %s  %s\n"
-                (propertize dbear-icon-disconnected 'face 'dbear-disconnected)
+                (propertize icon 'face icon-face)
                 (propertize name 'face 'dbear-database-name)
                 (propertize (format "[%s]" (upcase driver)) 'face 'dbear-driver-face)
                 (propertize url 'face 'dbear-info))))))
@@ -620,9 +625,14 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
   (call-interactively #'dbear-connect))
 
 (defun dbear-home-new-connection ()
-  "Create a new database connection."
+  "Create a new database connection (go directly to driver selection)."
   (interactive)
   (require 'dbear-connect)
+  ;; Reset params for a fresh connection
+  (setq dbear-connect--current-params nil)
+  (setq dbear-connect--network-hops nil)
+  (setq dbear-connect--ssh-params nil)
+  (setq dbear-connect--ssl-params nil)
   (call-interactively #'dbear-connect))
 
 (defun dbear-home-open-connection ()
@@ -649,13 +659,18 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
 (defun dbear-home-disconnect ()
   "Disconnect the selected connection."
   (interactive)
-  (when-let* ((section (magit-current-section))
-              (conn-id (and (cl-typep section 'dbear-home-connection-section)
-                            (oref section connection-id))))
-    (when (yes-or-no-p (format "Disconnect from %s? " conn-id))
-      (require 'dbear-connect)
-      (dbear-connect-disconnect conn-id)
-      (dbear-home-refresh))))
+  (let ((section (magit-current-section)))
+    (cond
+     ((and section (cl-typep section 'dbear-home-connection-section))
+      (let ((conn-id (oref section connection-id)))
+        (when (yes-or-no-p (format "Disconnect from %s? " conn-id))
+          (require 'dbear-connect)
+          (dbear-connect-disconnect conn-id)
+          (dbear-home-refresh))))
+     ((and section (cl-typep section 'dbear-home-saved-connection-section))
+      (message "This is a saved connection (not active). Use 'D' to delete it."))
+     (t
+      (message "No connection selected. Move cursor to a connection first.")))))
 
 (defun dbear-home-delete-saved ()
   "Delete the selected saved connection."

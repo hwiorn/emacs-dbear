@@ -141,6 +141,10 @@
 This is the main entry point for DBear.  It opens the home screen
 where you can manage connections and access database features."
   (interactive)
+  (require 'dbear-core)
+  (when (and dbear-auto-start-core
+             (not (dbear-core-running-p)))
+    (dbear-core-start))
   (require 'dbear-home)
   (dbear-home))
 

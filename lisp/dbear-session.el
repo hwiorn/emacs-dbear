@@ -286,5 +286,33 @@ Uses non-blocking notification to avoid freezing Emacs in timer context."
 (add-hook 'dbear-core--started-hook #'dbear-session--on-core-started)
 (add-hook 'dbear-core--stopped-hook #'dbear-session--on-core-stopped)
 
+;;; Sync from dbear-connect module
+
+(defun dbear-session--sync-from-connect (conn-id)
+  "Sync connection info from dbear-connect module."
+  (when (fboundp 'dbear-connect-get-active)
+    (let ((info (dbear-connect-get-active conn-id)))
+      (when info
+        (puthash conn-id
+                 (dbear-session-conn-info--create
+                  :id conn-id
+                  :name (or (alist-get 'name info) conn-id)
+                  :driver (alist-get 'driver info)
+                  :host (alist-get 'host info)
+                  :port (alist-get 'port info)
+                  :database (alist-get 'database info)
+                  :user (alist-get 'user info)
+                  :state 'connected
+                  :created-at (current-time)
+                  :last-used-at (current-time))
+                 dbear-session--connections)))))
+
+(defun dbear-session--remove-connection (conn-id)
+  "Remove connection from session tracking."
+  (remhash conn-id dbear-session--connections))
+
+(add-hook 'dbear-connect--connection-added-hook #'dbear-session--sync-from-connect)
+(add-hook 'dbear-connect--connection-removed-hook #'dbear-session--remove-connection)
+
 (provide 'dbear-session)
 ;;; dbear-session.el ends here

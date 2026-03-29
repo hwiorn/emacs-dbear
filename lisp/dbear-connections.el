@@ -8,6 +8,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'dbear-connect)
 (require 'dbear-session)
 (require 'dbear-async)
 (require 'dbear-faces)
@@ -43,7 +44,7 @@
 
 (defun dbear-connections--mode-line ()
   "Generate mode-line for connections buffer."
-  (let ((count (length (dbear-session-list-connections))))
+  (let ((count (length (dbear-connect-list-active))))
     (format " DBear-Connections  %d active" count)))
 
 (defun dbear-connections ()
@@ -63,8 +64,8 @@
     (erase-buffer)
     (insert (propertize "DBear Connections\n" 'face 'dbear-header-face))
     (insert (make-string 50 ?─) "\n\n")
-    (let ((connections (dbear-session-list-connections)))
-      (if (null connections)
+    (let ((conn-ids (dbear-connect-list-active)))
+      (if (null conn-ids)
           (insert (propertize "  No active connections.\n\n" 'face 'font-lock-comment-face))
         (insert (format "  %-20s %-15s %-20s %s\n"
                         (propertize "ID" 'face 'bold)
@@ -72,27 +73,17 @@
                         (propertize "Database" 'face 'bold)
                         (propertize "Status" 'face 'bold)))
         (insert "  " (make-string 70 ?─) "\n")
-        (dolist (conn connections)
-          (let* ((id (dbear-session-conn-info-id conn))
-                 (driver (dbear-session-conn-info-driver conn))
-                 (database (dbear-session-conn-info-database conn))
-                 (state (dbear-session-conn-info-state conn))
-                 (icon (pcase state
-                         ('connected dbear-icon-connected)
-                         ('connecting dbear-icon-connecting)
-                         (_ dbear-icon-disconnected)))
-                 (state-face (pcase state
-                               ('connected 'dbear-connected)
-                               ('connecting 'dbear-connecting)
-                               (_ 'dbear-disconnected)))
-                 (status-text (propertize (symbol-name state)
-                                          'face (if (eq state 'connected)
-                                                    'dbear-success-face
-                                                  'dbear-error-face))))
+        (dolist (conn-id conn-ids)
+          (let* ((info (dbear-connect-get-active conn-id))
+                 (driver (alist-get 'driver info))
+                 (database (alist-get 'database info))
+                 (icon dbear-icon-connected)
+                 (state-face 'dbear-connected)
+                 (status-text (propertize "connected" 'face 'dbear-success-face)))
             (insert (format "  %-20s %-15s %-20s %s %s\n"
-                            (propertize (truncate-string-to-width id 20)
+                            (propertize (truncate-string-to-width conn-id 20)
                                         'face 'dbear-connection-id-face
-                                        'dbear-connection-id id)
+                                        'dbear-connection-id conn-id)
                             (propertize (or driver "?") 'face 'dbear-driver-face)
                             (truncate-string-to-width (or database "?") 20)
                             (propertize icon 'face state-face)
@@ -133,12 +124,12 @@
 (defun dbear-connections-disconnect-all ()
   "Disconnect all connections."
   (interactive)
-  (let ((connections (dbear-session-list-connections)))
-    (when (and connections
+  (let ((conn-ids (dbear-connect-list-active)))
+    (when (and conn-ids
                (yes-or-no-p (format "Disconnect all %d connections? "
-                                    (length connections))))
+                                    (length conn-ids))))
       (let ((barrier (dbear-async-barrier-create
-                      :count (length connections)
+                      :count (length conn-ids)
                       :buffer (current-buffer)
                       :timeout 30
                       :callback (lambda (_results errors)
@@ -146,15 +137,13 @@
                                    errors "disconnect-all")
                                   (dbear-connections-refresh)
                                   (message "Disconnected %d connection(s)"
-                                           (length connections))))))
-        (dolist (conn connections)
+                                           (length conn-ids))))))
+        (dolist (conn-id conn-ids)
           (dbear-session-disconnect
-           (dbear-session-conn-info-id conn)
+           conn-id
            :buffer (current-buffer)
-           :callback (dbear-async-barrier-cb
-                      barrier (dbear-session-conn-info-id conn))
-           :error-callback (dbear-async-barrier-err
-                            barrier (dbear-session-conn-info-id conn))))))))
+           :callback (dbear-async-barrier-cb barrier conn-id)
+           :error-callback (dbear-async-barrier-err barrier conn-id)))))))
 
 (defun dbear-connections-help ()
   "Show help for connections buffer."
