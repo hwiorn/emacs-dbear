@@ -218,9 +218,176 @@ URI is the document URI, TABLES is a list of table info."
 
 ;;; Completion-at-point Fallback
 
+(defvar dbear-lsp--sql-keywords
+  '("SELECT" "FROM" "WHERE" "JOIN" "LEFT" "RIGHT" "INNER" "OUTER"
+    "GROUP" "BY" "ORDER" "HAVING" "LIMIT" "OFFSET" "INSERT" "UPDATE"
+    "DELETE" "CREATE" "DROP" "ALTER" "TABLE" "INDEX" "VIEW"
+    "DISTINCT" "AS" "ON" "UNION" "ALL" "INTERSECT" "EXCEPT"
+    "WITH" "RECURSIVE" "VALUES" "INTO" "SET" "RETURNING")
+  "Base SQL keywords used in completion fallback.")
+
+(defconst dbear-lsp--sql-functions
+  '("COUNT" "SUM" "AVG" "MIN" "MAX" "COALESCE" "NULLIF" "CAST"
+    "CONCAT" "SUBSTRING" "TRIM" "UPPER" "LOWER" "LENGTH" "REPLACE"
+    "NOW" "CURRENT_TIMESTAMP" "CURRENT_DATE" "EXTRACT" "DATE_TRUNC"
+    "ROW_NUMBER" "RANK" "DENSE_RANK" "LEAD" "LAG" "FIRST_VALUE" "LAST_VALUE"
+    "OVER" "PARTITION" "ARRAY_AGG" "STRING_AGG" "JSON_AGG"
+    "ABS" "CEIL" "FLOOR" "ROUND" "MOD" "POWER" "SQRT"
+    "CASE" "WHEN" "THEN" "ELSE" "END"
+    "EXISTS" "IN" "BETWEEN" "LIKE" "ILIKE" "SIMILAR" "IS" "NOT" "NULL"
+    "TRUE" "FALSE" "AND" "OR")
+  "Common SQL functions and operators.")
+
+(defun dbear-lsp--sql-context ()
+  "Determine the SQL context at point.
+Returns one of: table, column, keyword, function, alias."
+  (save-excursion
+    (let ((case-fold-search t))
+      (skip-chars-backward "a-zA-Z0-9_.")
+      (let ((prefix-start (point)))
+        (cond
+         ;; After table. -> column completion
+         ((and (> prefix-start (point-min))
+               (eq (char-before prefix-start) ?.))
+          'column)
+         ;; After FROM/JOIN/INTO/UPDATE/TABLE -> table completion
+         ((save-excursion
+            (skip-chars-backward " \t\n")
+            (looking-back "\\b\\(FROM\\|JOIN\\|INTO\\|UPDATE\\|TABLE\\|INNER\\s-+JOIN\\|LEFT\\s-+JOIN\\|RIGHT\\s-+JOIN\\|CROSS\\s-+JOIN\\|FULL\\s-+JOIN\\)\\s-*"
+                          (max (point-min) (- (point) 50))))
+          'table)
+         ;; After SELECT/WHERE/AND/OR/ON/SET/HAVING/GROUP BY/ORDER BY -> column or keyword
+         ((save-excursion
+            (skip-chars-backward " \t\n,")
+            (looking-back "\\b\\(SELECT\\|WHERE\\|AND\\|OR\\|ON\\|SET\\|HAVING\\|ORDER\\s-+BY\\|GROUP\\s-+BY\\)\\s-*"
+                          (max (point-min) (- (point) 50))))
+          'column-or-keyword)
+         ;; Default: keyword
+         (t 'keyword))))))
+
+(defun dbear-lsp--get-completions (prefix)
+  "Get completions for PREFIX with context awareness."
+  (let ((context (dbear-lsp--sql-context))
+        (candidates nil))
+    (pcase context
+      ('table
+       ;; Only table names
+       (when dbear-lsp--schema-cache
+         (dolist (table dbear-lsp--schema-cache)
+           (let ((name (alist-get 'name table)))
+             (when name
+               (push (propertize name 'dbear-kind 'table
+                                 'dbear-detail (format "(%d cols)"
+                                                       (length (alist-get 'columns table))))
+                     candidates))))))
+      ('column
+       ;; Columns of the table before the dot
+       (let* ((table-name (save-excursion
+                            (skip-chars-backward "a-zA-Z0-9_.")
+                            (when (looking-at "\\([a-zA-Z_][a-zA-Z0-9_]*\\)\\.")
+                              (match-string 1)))))
+         (when (and table-name dbear-lsp--schema-cache)
+           (dolist (table dbear-lsp--schema-cache)
+             (when (equal (alist-get 'name table) table-name)
+               (let ((cols (alist-get 'columns table)))
+                 (dolist (col (if (vectorp cols) (append cols nil) cols))
+                   (let* ((col-name (if (stringp col) col (alist-get 'name col)))
+                          (col-type (if (stringp col) nil (alist-get 'data_type col)))
+                          (nullable (if (stringp col) nil (alist-get 'nullable col))))
+                     (when col-name
+                       (push (propertize col-name
+                                         'dbear-kind 'column
+                                         'dbear-detail (or col-type "")
+                                         'dbear-nullable nullable)
+                             candidates))))))))))
+      ('column-or-keyword
+       ;; Both columns (all tables) and keywords
+       (when dbear-lsp--schema-cache
+         (dolist (table dbear-lsp--schema-cache)
+           (let ((cols (alist-get 'columns table)))
+             (dolist (col (if (vectorp cols) (append cols nil) cols))
+               (let ((col-name (if (stringp col) col (alist-get 'name col)))
+                     (col-type (if (stringp col) nil (alist-get 'data_type col))))
+                 (when col-name
+                   (push (propertize col-name
+                                     'dbear-kind 'column
+                                     'dbear-detail (or col-type ""))
+                         candidates)))))))
+       (dolist (kw dbear-lsp--sql-keywords)
+         (push (propertize kw 'dbear-kind 'keyword) candidates))
+       (dolist (fn dbear-lsp--sql-functions)
+         (push (propertize fn 'dbear-kind 'function) candidates)))
+      (_
+       ;; Keywords + functions + tables
+       (dolist (kw dbear-lsp--sql-keywords)
+         (push (propertize kw 'dbear-kind 'keyword) candidates))
+       (dolist (fn dbear-lsp--sql-functions)
+         (push (propertize fn 'dbear-kind 'function) candidates))
+       (when dbear-lsp--schema-cache
+         (dolist (table dbear-lsp--schema-cache)
+           (let ((name (alist-get 'name table)))
+             (when name
+               (push (propertize name 'dbear-kind 'table) candidates)))))))
+    ;; Filter by prefix
+    (when prefix
+      (setq candidates
+            (cl-remove-if-not
+             (lambda (c) (string-prefix-p prefix c t))
+             candidates)))
+    ;; Deduplicate
+    (delete-dups candidates)))
+
+(defun dbear-lsp--completion-annotation (candidate)
+  "Return annotation for completion CANDIDATE."
+  (let ((kind (get-text-property 0 'dbear-kind candidate))
+        (detail (get-text-property 0 'dbear-detail candidate)))
+    (pcase kind
+      ('table (if detail (format " [table %s]" detail) " [table]"))
+      ('column (if (and detail (not (string-empty-p detail)))
+                   (format " : %s" detail)
+                 " [col]"))
+      ('keyword " [SQL]")
+      ('function " [fn]")
+      (_ nil))))
+
+(defun dbear-lsp--completion-kind (candidate)
+  "Return company-kind for CANDIDATE."
+  (pcase (get-text-property 0 'dbear-kind candidate)
+    ('table 'class)
+    ('column 'field)
+    ('keyword 'keyword)
+    ('function 'function)
+    (_ 'text)))
+
+(defun dbear-lsp--completion-docsig (candidate)
+  "Return documentation signature for CANDIDATE."
+  (let ((kind (get-text-property 0 'dbear-kind candidate)))
+    (pcase kind
+      ('table
+       (when dbear-lsp--schema-cache
+         (let ((found nil))
+           (dolist (table dbear-lsp--schema-cache)
+             (when (equal (alist-get 'name table) candidate)
+               (setq found table)))
+           (when found
+             (let* ((cols (alist-get 'columns found))
+                    (cols-list (if (vectorp cols) (append cols nil) cols))
+                    (col-descs (mapcar
+                                (lambda (col)
+                                  (format "%s %s"
+                                          (if (stringp col) col (alist-get 'name col))
+                                          (if (stringp col) "?" (or (alist-get 'data_type col) "?"))))
+                                (seq-take cols-list 6))))
+               (string-join col-descs ", "))))))
+      ('column
+       (let ((nullable (get-text-property 0 'dbear-nullable candidate))
+             (detail (get-text-property 0 'dbear-detail candidate)))
+         (format "%s%s" (or detail "")
+                 (if nullable " nullable" " NOT NULL"))))
+      (_ nil))))
+
 (defun dbear-lsp--completion-at-point ()
-  "Completion-at-point function for DBear query buffers.
-Fallback when eglot is not available."
+  "Completion-at-point function for DBear SQL with context awareness."
   (let ((bounds (bounds-of-thing-at-point 'symbol)))
     (when bounds
       (let ((prefix (buffer-substring-no-properties (car bounds) (cdr bounds))))
@@ -228,48 +395,9 @@ Fallback when eglot is not available."
               (cdr bounds)
               (dbear-lsp--get-completions prefix)
               :exclusive 'no
+              :annotation-function #'dbear-lsp--completion-annotation
+              :company-kind #'dbear-lsp--completion-kind
               :company-docsig #'dbear-lsp--completion-docsig)))))
-
-(defvar dbear-lsp--sql-keywords
-  '("SELECT" "FROM" "WHERE" "JOIN" "LEFT" "RIGHT" "INNER" "OUTER"
-    "GROUP" "BY" "ORDER" "HAVING" "LIMIT" "OFFSET" "INSERT" "UPDATE"
-    "DELETE" "CREATE" "DROP" "ALTER" "TABLE" "INDEX" "VIEW")
-  "Base SQL keywords used in completion fallback.")
-
-(defun dbear-lsp--get-completions (prefix)
-  "Get completion candidates for PREFIX.
-Falls back to SQL keywords and cached schema when LSP is unavailable.
-When PREFIX is non-nil, filters candidates to those starting with PREFIX
-(case-insensitive)."
-  (let ((candidates (copy-sequence dbear-lsp--sql-keywords)))
-    ;; Add schema-based completions if available
-    (when dbear-lsp--schema-cache
-      (dolist (table dbear-lsp--schema-cache)
-        (let ((table-name (alist-get 'name table)))
-          (when table-name
-            (push table-name candidates))
-          ;; Add column names
-          (let ((columns (alist-get 'columns table)))
-            (when columns
-              (mapc (lambda (col)
-                      (let ((col-name (alist-get 'name col)))
-                        (when col-name
-                          (push col-name candidates))))
-                    (if (vectorp columns)
-                        (append columns nil)
-                      columns)))))))
-    ;; Filter by prefix
-    (if (and prefix (not (string-empty-p prefix)))
-        (cl-remove-if-not
-         (lambda (c) (string-prefix-p (upcase prefix) (upcase c)))
-         candidates)
-      candidates)))
-
-(defun dbear-lsp--completion-docsig (_candidate)
-  "Return documentation signature for CANDIDATE.
-Hover information is provided by the Rust LSP server when eglot is active.
-This fallback returns nil as keyword-only completions have no docs."
-  nil)
 
 ;;; Public API
 

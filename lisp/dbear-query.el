@@ -22,6 +22,9 @@
 (require 'dbear-notify)
 (require 'dbear-error)
 (require 'dbear-session)
+(require 'flymake)
+(require 'xref)
+(require 'eldoc)
 
 (declare-function dbear-result-display "dbear-result")
 (declare-function dbear-explain-display "dbear-explain")
@@ -33,6 +36,7 @@
 (declare-function dbear-lsp-refresh-schema "dbear-lsp")
 (declare-function dbear-browser-refresh "dbear-browser")
 (declare-function dbear-session-request "dbear-session")
+(declare-function dbear-tabledef-open "dbear-tabledef")
 
 ;;; Customization
 
@@ -112,6 +116,9 @@ Saved on first M-p so the user can return to their in-progress SQL.")
 (defvar-local dbear-query--transaction-active nil
   "Non-nil when a transaction is active in this buffer.")
 
+(defvar-local dbear-query--schema-font-lock-keywords nil
+  "Dynamic font-lock keywords from schema cache.")
+
 (defconst dbear-query--param-patterns
   '("\\$\\([0-9]+\\)" ":\\([a-zA-Z_][a-zA-Z0-9_]*\\)" "\\?")
   "Patterns for SQL parameters.")
@@ -163,6 +170,8 @@ Saved on first M-p so the user can return to their in-progress SQL.")
     (define-key map (kbd "C-c t r") #'dbear-query-rollback)
     ;; New query tab
     (define-key map (kbd "C-c n") #'dbear-query-new)
+    ;; SELECT * expansion
+    (define-key map (kbd "C-c *") #'dbear-query-expand-star)
     map)
   "Keymap for DBear query mode.")
 
@@ -175,11 +184,39 @@ Saved on first M-p so the user can return to their in-progress SQL.")
   (setq-local comment-end "")
   (setq-local mode-line-format
               '(:eval (dbear-query--mode-line)))
+  ;; Smart editing defaults
+  (electric-pair-local-mode 1)
+  (display-line-numbers-mode 1)
+  ;; Set SQL dialect based on connection driver
+  (when dbear-query--connection-id
+    (dbear-query--set-sql-product))
+  ;; Highlight parameter placeholders
+  (font-lock-add-keywords nil
+    '(("\\$[0-9]+" . 'dbear-completion-type)
+      (":[a-zA-Z_][a-zA-Z0-9_]*" . 'dbear-completion-type)
+      ("\\?" . 'dbear-completion-type))
+    t)
   ;; Add completion support
   (add-hook 'completion-at-point-functions
             #'dbear-query--dot-command-completion-at-point nil t)
   (add-hook 'completion-at-point-functions
             #'dbear-query--completion-at-point nil t)
+  ;; Auto-trigger completion after certain characters
+  (add-hook 'post-self-insert-hook #'dbear-query--post-self-insert nil t)
+  ;; Eldoc integration
+  (add-hook 'eldoc-documentation-functions #'dbear-query--eldoc-function nil t)
+  ;; Flymake backend for basic SQL validation
+  (add-hook 'flymake-diagnostic-functions #'dbear-query--flymake-backend nil t)
+  (flymake-mode 1)
+  ;; Xref backend for table navigation
+  (add-hook 'xref-backend-functions #'dbear-query--xref-backend nil t)
+  ;; Schema-aware font-lock (trigger after schema loads)
+  (let ((buf (current-buffer)))
+    (run-with-timer 3 nil
+                    (lambda ()
+                      (when (buffer-live-p buf)
+                        (with-current-buffer buf
+                          (dbear-query--update-schema-font-lock))))))
   ;; Clean up timers on buffer kill
   (add-hook 'kill-buffer-hook #'dbear-query--on-buffer-kill nil t)
   ;; Start auto-save
@@ -206,6 +243,296 @@ Saved on first M-p so the user can return to their in-progress SQL.")
                     "")))
     (format " DBear-SQL  %s %s@%s/%s%s%s"
             status (upcase driver) host database modified elapsed)))
+
+;;; SQL Dialect Detection
+
+(defun dbear-query--set-sql-product ()
+  "Set `sql-mode' product based on connection driver."
+  (when-let ((info (ignore-errors
+                     (dbear-connect-get-active dbear-query--connection-id))))
+    (let ((driver (downcase (or (alist-get 'driver info) ""))))
+      (ignore-errors
+        (sql-set-product
+         (cond
+          ((string-match-p "postgres\\|cockroach\\|timescale\\|yugabyte" driver) 'postgres)
+          ((string-match-p "mysql\\|maria\\|tidb\\|percona" driver) 'mysql)
+          ((string-match-p "sqlite" driver) 'sqlite)
+          ((string-match-p "mssql\\|sqlserver\\|sybase" driver) 'ms)
+          ((string-match-p "oracle" driver) 'oracle)
+          ((string-match-p "db2" driver) 'db2)
+          (t 'ansi)))))))
+
+;;; Schema-Aware Font-Lock
+
+(defun dbear-query--update-schema-font-lock ()
+  "Update font-lock keywords from LSP schema cache."
+  (when (and (boundp 'dbear-lsp--schema-cache) dbear-lsp--schema-cache)
+    ;; Remove old schema keywords
+    (when dbear-query--schema-font-lock-keywords
+      (font-lock-remove-keywords nil dbear-query--schema-font-lock-keywords))
+    ;; Build new keywords
+    (let ((table-names nil)
+          (column-names nil))
+      (dolist (table (if (vectorp dbear-lsp--schema-cache)
+                         (append dbear-lsp--schema-cache nil)
+                       dbear-lsp--schema-cache))
+        (when-let ((name (alist-get 'name table)))
+          (push name table-names))
+        (let ((cols (alist-get 'columns table)))
+          (dolist (col (if (vectorp cols) (append cols nil) cols))
+            (when-let ((col-name (if (stringp col) col (alist-get 'name col))))
+              (unless (member col-name column-names)
+                (push col-name column-names))))))
+      (when (or table-names column-names)
+        (setq dbear-query--schema-font-lock-keywords
+              (delq nil
+                    (list
+                     (when table-names
+                       (list (regexp-opt table-names 'symbols) 0 ''dbear-table-name))
+                     (when column-names
+                       (list (regexp-opt column-names 'symbols) 0 ''dbear-column-name 'prepend)))))
+        (font-lock-add-keywords nil dbear-query--schema-font-lock-keywords t)
+        (font-lock-flush)))))
+
+;;; Eldoc Integration
+
+(defun dbear-query--eldoc-function (callback &rest _)
+  "Eldoc function for DBear SQL editor.
+Shows table columns when on a table name, column type when on a column name."
+  (when (and (boundp 'dbear-lsp--schema-cache) dbear-lsp--schema-cache)
+    (let ((symbol (thing-at-point 'symbol t)))
+      (when symbol
+        (let ((doc nil)
+              (cache (if (vectorp dbear-lsp--schema-cache)
+                         (append dbear-lsp--schema-cache nil)
+                       dbear-lsp--schema-cache)))
+          ;; Check if it's a table name
+          (dolist (table cache)
+            (when (equal (alist-get 'name table) symbol)
+              (let* ((cols (let ((c (alist-get 'columns table)))
+                             (if (vectorp c) (append c nil) c)))
+                     (col-descs (mapcar
+                                 (lambda (col)
+                                   (let ((name (if (stringp col) col (alist-get 'name col)))
+                                         (type (if (stringp col) "?" (or (alist-get 'data_type col) "?"))))
+                                     (format "%s %s" name type)))
+                                 (seq-take cols 8)))
+                     (more (if (> (length cols) 8)
+                               (format " +%d more" (- (length cols) 8))
+                             "")))
+                (setq doc (format "%s (%s%s)" symbol (string-join col-descs ", ") more)))))
+          ;; Check if it's a column name (show table.column: type)
+          (unless doc
+            (dolist (table cache)
+              (let ((cols (let ((c (alist-get 'columns table)))
+                            (if (vectorp c) (append c nil) c))))
+                (dolist (col cols)
+                  (let ((col-name (if (stringp col) col (alist-get 'name col))))
+                    (when (equal col-name symbol)
+                      (let ((type (if (stringp col) "?" (or (alist-get 'data_type col) "?")))
+                            (nullable (if (stringp col) nil (alist-get 'nullable col)))
+                            (tname (alist-get 'name table)))
+                        (setq doc (format "%s.%s: %s%s" tname symbol type
+                                          (if nullable " (nullable)" " NOT NULL"))))))))))
+          (when doc
+            (funcall callback doc)))))))
+
+;;; Auto-Trigger Completion
+
+(defun dbear-query--post-self-insert ()
+  "Auto-trigger completion after certain characters."
+  (cond
+   ;; After typing '.', trigger column completion
+   ((eq last-command-event ?.)
+    (let ((buf (current-buffer)))
+      (run-with-idle-timer 0.1 nil
+        (lambda ()
+          (when (and (buffer-live-p buf)
+                     (not (minibufferp)))
+            (with-current-buffer buf
+              (completion-at-point)))))))
+   ;; After typing space following FROM/JOIN/INTO, trigger table completion
+   ((eq last-command-event ?\s)
+    (let ((case-fold-search t))
+      (save-excursion
+        (backward-char 1)
+        (skip-chars-backward " \t")
+        (when (looking-back "\\b\\(FROM\\|JOIN\\|INTO\\|UPDATE\\|TABLE\\)\\s-*" (line-beginning-position))
+          (let ((buf (current-buffer)))
+            (run-with-idle-timer 0.2 nil
+              (lambda ()
+                (when (and (buffer-live-p buf)
+                           (not (minibufferp)))
+                  (with-current-buffer buf
+                    (completion-at-point))))))))))))
+
+;;; Flymake Backend
+
+(defun dbear-query--flymake-backend (report-fn &rest _)
+  "Flymake backend for basic SQL validation."
+  (let ((diagnostics nil)
+        (source (current-buffer)))
+    (save-excursion
+      ;; Check for unclosed string literals
+      (let ((state (parse-partial-sexp (point-min) (point-max))))
+        (when (nth 3 state) ;; inside string
+          (push (flymake-make-diagnostic source (nth 8 state) (point-max)
+                                          :error "Unclosed string literal")
+                diagnostics)))
+      ;; Check for unbalanced parentheses
+      (goto-char (point-min))
+      (condition-case nil
+          (while (< (point) (point-max))
+            (forward-sexp))
+        (scan-error
+         (push (flymake-make-diagnostic source (point) (min (1+ (point)) (point-max))
+                                         :error "Unbalanced parentheses")
+               diagnostics)))
+      ;; Check for unknown table names (if schema available)
+      (when (and (boundp 'dbear-lsp--schema-cache) dbear-lsp--schema-cache)
+        (goto-char (point-min))
+        (let* ((cache (if (vectorp dbear-lsp--schema-cache)
+                          (append dbear-lsp--schema-cache nil)
+                        dbear-lsp--schema-cache))
+               (known-tables (mapcar (lambda (tbl) (downcase (alist-get 'name tbl)))
+                                     cache)))
+          (while (re-search-forward "\\bFROM\\s-+\\([a-zA-Z_][a-zA-Z0-9_.]*\\)" nil t)
+            (let ((table (downcase (match-string 1))))
+              (unless (or (member table known-tables)
+                          (string-match-p "\\." table)) ;; skip schema-qualified for now
+                (push (flymake-make-diagnostic source
+                                               (match-beginning 1) (match-end 1)
+                                               :warning (format "Unknown table: %s" (match-string 1)))
+                      diagnostics)))))))
+    (funcall report-fn diagnostics)))
+
+;;; Xref Backend
+
+(defun dbear-query--xref-backend ()
+  "Return xref backend identifier for DBear SQL."
+  'dbear-sql)
+
+(cl-defmethod xref-backend-identifier-at-point ((_backend (eql 'dbear-sql)))
+  "Return identifier at point for DBear SQL xref backend."
+  (thing-at-point 'symbol t))
+
+(cl-defmethod xref-backend-definitions ((_backend (eql 'dbear-sql)) identifier)
+  "Return xref definitions for IDENTIFIER in DBear SQL."
+  (when (and (boundp 'dbear-lsp--schema-cache) dbear-lsp--schema-cache)
+    (let ((found nil)
+          (cache (if (vectorp dbear-lsp--schema-cache)
+                     (append dbear-lsp--schema-cache nil)
+                   dbear-lsp--schema-cache)))
+      (dolist (table cache)
+        (when (equal (alist-get 'name table) identifier)
+          (setq found table)))
+      (when found
+        (list (xref-make
+               (format "Table: %s (%s)" identifier
+                       (or (alist-get 'schema found) "default"))
+               (xref-make-bogus-location
+                (format "dbear-tabledef:%s.%s"
+                        (or (alist-get 'schema found) "public")
+                        identifier))))))))
+
+(defun dbear-query--xref-goto-tabledef (identifier)
+  "Open table definition for IDENTIFIER."
+  (when (and (boundp 'dbear-lsp--schema-cache) dbear-lsp--schema-cache)
+    (let ((cache (if (vectorp dbear-lsp--schema-cache)
+                     (append dbear-lsp--schema-cache nil)
+                   dbear-lsp--schema-cache)))
+      (dolist (table cache)
+        (when (equal (alist-get 'name table) identifier)
+          (require 'dbear-tabledef)
+          (dbear-tabledef-open dbear-query--connection-id
+                               (or (alist-get 'schema table) "public")
+                               identifier))))))
+
+;;; SELECT * Expansion
+
+(defun dbear-query-expand-star ()
+  "Expand SELECT * to explicit column list using schema cache."
+  (interactive)
+  (save-excursion
+    (goto-char (point-min))
+    (let ((case-fold-search t))
+      (when (re-search-forward "SELECT\\s-+\\*\\s-+FROM\\s-+\\([a-zA-Z_][a-zA-Z0-9_.]*\\)" nil t)
+        (let* ((table-name (match-string 1))
+               (columns nil))
+          (when (and (boundp 'dbear-lsp--schema-cache) dbear-lsp--schema-cache)
+            (let ((cache (if (vectorp dbear-lsp--schema-cache)
+                             (append dbear-lsp--schema-cache nil)
+                           dbear-lsp--schema-cache)))
+              (dolist (table cache)
+                (when (equal (alist-get 'name table) table-name)
+                  (let ((cols (alist-get 'columns table)))
+                    (setq columns (mapcar (lambda (col)
+                                            (if (stringp col) col (alist-get 'name col)))
+                                          (if (vectorp cols) (append cols nil) cols))))))))
+          (if columns
+              (let ((col-str (string-join columns ",\n       ")))
+                (goto-char (match-beginning 0))
+                (delete-region (match-beginning 0) (match-end 0))
+                (insert (format "SELECT %s\n  FROM %s" col-str table-name))
+                (message "Expanded * to %d columns" (length columns)))
+            (message "No schema info for table: %s" table-name)))))))
+
+;;; Help
+
+(defun dbear-query-help ()
+  "Show help for DBear SQL query editor."
+  (interactive)
+  (let ((help-buf (get-buffer-create "*DBear Query Help*")))
+    (with-current-buffer help-buf
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (propertize "DBear SQL Query Editor\n" 'face 'dbear-title)
+                (propertize "━━━━━━━━━━━━━━━━━━━━━━\n\n" 'face 'dbear-subheader)
+
+                (propertize "Query Execution\n" 'face 'dbear-header)
+                "  C-c C-c    Execute query (or buffer)\n"
+                "  C-c C-r    Execute selected region\n"
+                "  C-c C-e    EXPLAIN query\n"
+                "  C-c C-a    EXPLAIN ANALYZE query\n"
+                "  C-c C-g    Cancel running query\n"
+                "  C-c C-v    Show last result buffer\n\n"
+
+                (propertize "History\n" 'face 'dbear-header)
+                "  M-p        Previous history entry\n"
+                "  M-n        Next history entry\n"
+                "  M-r        Search history\n\n"
+
+                (propertize "Editing\n" 'face 'dbear-header)
+                "  C-c C-f    Format SQL\n"
+                "  C-c *      Expand SELECT * to column list\n"
+                "  C-c C-k    Clear buffer\n"
+                "  C-c C-s    Save query to recovery file\n\n"
+
+                (propertize "Navigation\n" 'face 'dbear-header)
+                "  M-.        Jump to table definition (xref)\n"
+                "  M-,        Return from table definition\n\n"
+
+                (propertize "Connection & Buffer\n" 'face 'dbear-header)
+                "  C-c s      Switch connection\n"
+                "  C-c n      New query tab\n"
+                "  C-c C-q    Quit editor\n\n"
+
+                (propertize "Transactions\n" 'face 'dbear-header)
+                "  C-c t b    BEGIN transaction\n"
+                "  C-c t c    COMMIT transaction\n"
+                "  C-c t r    ROLLBACK transaction\n\n"
+
+                (propertize "IDE Features\n" 'face 'dbear-header)
+                "  - Schema-aware highlighting of table/column names\n"
+                "  - Parameter placeholder highlighting ($1, :name, ?)\n"
+                "  - Eldoc: hover on table/column for type info\n"
+                "  - Flymake: unclosed strings, unbalanced parens, unknown tables\n"
+                "  - Auto-completion after '.' and after FROM/JOIN keywords\n"
+                "  - SQL dialect detection from connection driver\n"
+                "  - Electric pairs and line numbers enabled by default\n")
+        (goto-char (point-min))
+        (special-mode)))
+    (pop-to-buffer help-buf)))
 
 ;;; Buffer Management
 
