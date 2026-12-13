@@ -101,6 +101,12 @@ pub enum Request {
     },
     #[serde(rename = "cancel_query")]
     CancelQuery { connection_id: String },
+    #[serde(rename = "begin_transaction")]
+    BeginTransaction { connection_id: String },
+    #[serde(rename = "commit_transaction")]
+    CommitTransaction { connection_id: String },
+    #[serde(rename = "rollback_transaction")]
+    RollbackTransaction { connection_id: String },
 
     // Metadata
     #[serde(rename = "metadata")]
@@ -1577,6 +1583,84 @@ async fn process_request(
                 Response::Success {
                     id: None,
                     data: serde_json::json!({ "cancelled": true }),
+                }
+            }
+        }
+
+        Request::BeginTransaction { connection_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.begin_transaction(&connection_id).await {
+                    Ok(_) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "in_transaction": true }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "TRANSACTION_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::CommitTransaction { connection_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.commit_transaction(&connection_id).await {
+                    Ok(_) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "committed": true, "in_transaction": false }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "TRANSACTION_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::RollbackTransaction { connection_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.rollback_transaction(&connection_id).await {
+                    Ok(_) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "rolled_back": true, "in_transaction": false }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "TRANSACTION_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
                 }
             }
         }

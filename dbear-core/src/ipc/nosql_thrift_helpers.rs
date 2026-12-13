@@ -27,7 +27,10 @@ pub struct KvExpireRequest {
 
 impl TSerializable for KvExpireRequest {
     fn read_from_in_protocol(_: &mut dyn TInputProtocol) -> thrift::Result<Self> {
-        unimplemented!("read not needed for request-only struct")
+        Err(thrift::Error::Protocol(thrift::ProtocolError::new(
+            thrift::ProtocolErrorKind::NotImplemented,
+            "read not needed for request-only struct",
+        )))
     }
     fn write_to_out_protocol(&self, o: &mut dyn TOutputProtocol) -> thrift::Result<()> {
         o.write_struct_begin(&TStructIdentifier::new("kvExpire_args"))?;
@@ -55,7 +58,10 @@ pub struct GraphCreateNodeRequest {
 
 impl TSerializable for GraphCreateNodeRequest {
     fn read_from_in_protocol(_: &mut dyn TInputProtocol) -> thrift::Result<Self> {
-        unimplemented!("read not needed for request-only struct")
+        Err(thrift::Error::Protocol(thrift::ProtocolError::new(
+            thrift::ProtocolErrorKind::NotImplemented,
+            "read not needed for request-only struct",
+        )))
     }
     fn write_to_out_protocol(&self, o: &mut dyn TOutputProtocol) -> thrift::Result<()> {
         o.write_struct_begin(&TStructIdentifier::new("graphCreateNode_args"))?;
@@ -89,7 +95,10 @@ pub struct GraphCreateRelRequest {
 
 impl TSerializable for GraphCreateRelRequest {
     fn read_from_in_protocol(_: &mut dyn TInputProtocol) -> thrift::Result<Self> {
-        unimplemented!("read not needed for request-only struct")
+        Err(thrift::Error::Protocol(thrift::ProtocolError::new(
+            thrift::ProtocolErrorKind::NotImplemented,
+            "read not needed for request-only struct",
+        )))
     }
     fn write_to_out_protocol(&self, o: &mut dyn TOutputProtocol) -> thrift::Result<()> {
         o.write_struct_begin(&TStructIdentifier::new("graphCreateRelationship_args"))?;
@@ -122,7 +131,10 @@ pub struct ConnIdDatabaseRequest {
 
 impl TSerializable for ConnIdDatabaseRequest {
     fn read_from_in_protocol(_: &mut dyn TInputProtocol) -> thrift::Result<Self> {
-        unimplemented!("read not needed for request-only struct")
+        Err(thrift::Error::Protocol(thrift::ProtocolError::new(
+            thrift::ProtocolErrorKind::NotImplemented,
+            "read not needed for request-only struct",
+        )))
     }
     fn write_to_out_protocol(&self, o: &mut dyn TOutputProtocol) -> thrift::Result<()> {
         o.write_struct_begin(&TStructIdentifier::new("request_args"))?;

@@ -103,6 +103,23 @@ For Redis, write commands:
   (setq-local comment-end "")
   (dbear-nosql-completion-setup))
 
+(defcustom dbear-nosql-query-auto-cypher-lsp t
+  "When non-nil, auto-attach `eglot' if `cypher-language-server' is on PATH."
+  :type 'boolean
+  :group 'dbear-nosql-query)
+
+(defun dbear-nosql-query--maybe-enable-cypher-lsp ()
+  "Attach `cypher-language-server' via `eglot' for GRAPH buffers when installed."
+  (when (and dbear-nosql-query-auto-cypher-lsp
+             (equal dbear-nosql-query--category "GRAPH")
+             (executable-find "cypher-language-server")
+             (require 'eglot nil t)
+             (boundp 'eglot-server-programs))
+    (add-to-list 'eglot-server-programs
+                 '(dbear-nosql-query-mode . ("cypher-language-server" "--stdio")))
+    (when (fboundp 'eglot-ensure)
+      (eglot-ensure))))
+
 ;;; Buffer Management
 
 (defun dbear-nosql-query--buffer-name (conn-id)
@@ -124,6 +141,7 @@ Optional DATABASE and COLLECTION for document stores."
       (setq dbear-nosql-query--collection collection)
       (dbear-nosql-query--insert-template)
       (when (equal category "GRAPH")
+        (dbear-nosql-query--maybe-enable-cypher-lsp)
         (font-lock-add-keywords nil
           `((,(regexp-opt dbear-nosql-query--cypher-keywords 'symbols)
              . font-lock-keyword-face)

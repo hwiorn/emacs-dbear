@@ -205,26 +205,28 @@ Completes command names at the start of a line."
      (t nil))))
 
 (defun dbear-nosql-completion--driver-at-point ()
-  "Completion at point for Graph (Cypher), Wide-Column (CQL), and driver ops."
-  (when (boundp 'dbear-nosql-query--category)
-    (let* ((cat dbear-nosql-query--category)
-           (candidates
-            (cond
-             ((equal cat "GRAPH") dbear-nosql-completion--cypher-keywords)
-             ((equal cat "WIDE_COLUMN") dbear-nosql-completion--cql-keywords)
-             ((equal cat "DOCUMENT") dbear-nosql-completion--mongodb-operators)
-             (t nil))))
-      (when candidates
-        (let ((bounds (bounds-of-thing-at-point 'symbol)))
-          (when bounds
-            (list (car bounds) (cdr bounds) candidates
-                  :exclusive 'no
-                  :annotation-function
-                  (lambda (_)
-                    (cond
-                     ((equal cat "GRAPH") " Cypher")
-                     ((equal cat "WIDE_COLUMN") " CQL")
-                     (t " MQL"))))))))))
+  "Completion at point for driver-specific ops, Graph (Cypher), and CQL."
+  (let* ((driver (and (boundp 'dbear-nosql-query--driver) dbear-nosql-query--driver))
+         (cat (and (boundp 'dbear-nosql-query--category) dbear-nosql-query--category))
+         (candidates
+          (or (and driver (dbear-nosql-completion-candidates-for-driver driver))
+              (cond
+               ((equal cat "GRAPH") dbear-nosql-completion--cypher-keywords)
+               ((equal cat "WIDE_COLUMN") dbear-nosql-completion--cql-keywords)
+               ((equal cat "DOCUMENT") dbear-nosql-completion--mongodb-operators)
+               (t nil)))))
+    (when candidates
+      (let ((bounds (bounds-of-thing-at-point 'symbol)))
+        (when bounds
+          (list (car bounds) (cdr bounds) candidates
+                :exclusive 'no
+                :annotation-function
+                (lambda (_)
+                  (cond
+                   ((equal cat "GRAPH") " Cypher")
+                   ((equal cat "WIDE_COLUMN") " CQL")
+                   ((equal cat "KEY_VALUE") " KV")
+                   (t " NoSQL")))))))))
 
 (defun dbear-nosql-completion-setup ()
   "Set up completion for NoSQL query buffers."

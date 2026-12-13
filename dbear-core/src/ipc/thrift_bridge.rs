@@ -9,14 +9,15 @@ use super::process::JavaBridge;
 use super::socket::SocketClient;
 use super::thrift_transport::{deserialize_thrift, serialize_thrift_with_type};
 use crate::generated::{
-    BridgeStatus, CancelQueryRequest, CheckDriverRequest, ConnectRequest, ConnectionInfo,
-    DBearError, DisconnectRequest, DownloadDriverRequest, DownloadPluginRequest,
-    DownloadPluginResponse, DriverInfo, ExecuteQueryRequest, FetchMoreRequest, FetchMoreResult,
-    GetMetadataRequest, ListDriversRequest, ListPluginsRequest, ListPluginsResponse, QueryResult,
-    UninstallPluginRequest, UninstallPluginResponse, ReinstallPluginRequest, ReinstallPluginResponse,
-    UpdateAllPluginsRequest, UpdateAllPluginsResponse, RollbackPluginRequest, RollbackPluginResponse,
-    ListPluginBackupsRequest, ListPluginBackupsResponse, ReloadPluginRequest, ReloadPluginResponse,
-    ReloadAllPluginsRequest, ReloadAllPluginsResponse,
+    BeginTransactionRequest, BridgeStatus, CancelQueryRequest, CheckDriverRequest, CommitRequest,
+    ConnectRequest, ConnectionInfo, DBearError, DisconnectRequest, DownloadDriverRequest,
+    DownloadPluginRequest, DownloadPluginResponse, DriverInfo, ExecuteQueryRequest,
+    FetchMoreRequest, FetchMoreResult, GetMetadataRequest, ListDriversRequest,
+    ListPluginBackupsRequest, ListPluginBackupsResponse, ListPluginsRequest, ListPluginsResponse,
+    QueryResult, ReinstallPluginRequest, ReinstallPluginResponse, ReloadAllPluginsRequest,
+    ReloadAllPluginsResponse, ReloadPluginRequest, ReloadPluginResponse, RollbackPluginRequest,
+    RollbackPluginResponse, RollbackRequest, UninstallPluginRequest, UninstallPluginResponse,
+    UpdateAllPluginsRequest, UpdateAllPluginsResponse,
 };
 
 pub struct ThriftBridgeManager {
@@ -232,6 +233,33 @@ impl ThriftBridgeManager {
 
         let request = CancelQueryRequest::new(connection_id.to_string());
         let request_bytes = serialize_thrift_with_type(6, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_void_response(&response_bytes)
+    }
+
+    pub async fn begin_transaction(&self, connection_id: &str) -> Result<()> {
+        self.ensure_started().await?;
+
+        let request = BeginTransactionRequest::new(connection_id.to_string());
+        let request_bytes = serialize_thrift_with_type(7, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_void_response(&response_bytes)
+    }
+
+    pub async fn commit_transaction(&self, connection_id: &str) -> Result<()> {
+        self.ensure_started().await?;
+
+        let request = CommitRequest::new(connection_id.to_string());
+        let request_bytes = serialize_thrift_with_type(8, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_void_response(&response_bytes)
+    }
+
+    pub async fn rollback_transaction(&self, connection_id: &str) -> Result<()> {
+        self.ensure_started().await?;
+
+        let request = RollbackRequest::new(connection_id.to_string());
+        let request_bytes = serialize_thrift_with_type(9, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
         parse_void_response(&response_bytes)
     }

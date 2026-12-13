@@ -3895,6 +3895,53 @@ static QUESTDB_FUNCTIONS: &[&str] = &[
     "VAR_SAMP",
 ];
 
+impl DialectType {
+    /// Return a friendly dialect-extension hint for valid database-specific
+    /// SQL constructs that generic `sqlparser` dialects may flag.
+    pub fn dialect_specific_syntax_hint(&self, sql: &str) -> Option<&'static str> {
+        let upper = sql.to_uppercase();
+        match self {
+            DialectType::Oracle => {
+                if upper.contains("CONNECT BY") || upper.contains("START WITH") {
+                    Some("Oracle hierarchical query (CONNECT BY / START WITH)")
+                } else if upper.contains("PIVOT") || upper.contains("UNPIVOT") {
+                    Some("Oracle PIVOT/UNPIVOT clause")
+                } else {
+                    None
+                }
+            }
+            DialectType::MsSql => {
+                if upper.contains("CROSS APPLY") || upper.contains("OUTER APPLY") {
+                    Some("T-SQL APPLY operator (CROSS APPLY / OUTER APPLY)")
+                } else if upper.contains("DECLARE @") {
+                    Some("T-SQL local variable declaration")
+                } else {
+                    None
+                }
+            }
+            DialectType::ClickHouse => {
+                if upper.contains("ARRAY JOIN") {
+                    Some("ClickHouse ARRAY JOIN clause")
+                } else if upper.contains(" FINAL") {
+                    Some("ClickHouse ReplacingMergeTree FINAL modifier")
+                } else {
+                    None
+                }
+            }
+            DialectType::DuckDb => {
+                if upper.contains("EXCLUDE (") || upper.contains("EXCLUDE(") {
+                    Some("DuckDB SELECT * EXCLUDE (...) syntax")
+                } else if upper.contains("REPLACE (") || upper.contains("REPLACE(") {
+                    Some("DuckDB SELECT * REPLACE (...) syntax")
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4128,5 +4175,21 @@ mod tests {
         assert_eq!(DialectType::PostgreSql.identifier_quote_char(), '"');
         assert_eq!(DialectType::MySql.identifier_quote_char(), '`');
         assert_eq!(DialectType::MsSql.identifier_quote_char(), '[');
+    }
+
+    #[test]
+    fn test_dialect_specific_syntax_hints() {
+        assert!(DialectType::Oracle
+            .dialect_specific_syntax_hint("SELECT * FROM emp CONNECT BY PRIOR id = mgr_id")
+            .is_some());
+        assert!(DialectType::MsSql
+            .dialect_specific_syntax_hint("SELECT * FROM a CROSS APPLY dbo.fn(a.id)")
+            .is_some());
+        assert!(DialectType::ClickHouse
+            .dialect_specific_syntax_hint("SELECT * FROM events FINAL ARRAY JOIN tags")
+            .is_some());
+        assert!(DialectType::DuckDb
+            .dialect_specific_syntax_hint("SELECT * EXCLUDE (secret) FROM users")
+            .is_some());
     }
 }

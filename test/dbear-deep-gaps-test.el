@@ -94,5 +94,42 @@
                                  dbear-deep-gaps-test--root)))
     (should (file-exists-p props))))
 
+(ert-deftest dbear-deep-test-p1-p3-remediation-seams ()
+  "Verifies P1-P3 additions: SCP ProxyJump, ERD pin, Result multi-set/BLOB, pkg."
+  (require 'dbear-result)
+  (require 'dbear-erd)
+  (let* ((dbear-remote-jump-hosts '("jump1.internal"))
+         (dbear-remote-port 2200)
+         (dbear-remote-identity-file nil)
+         (scp-args (dbear-remote--scp-args "/tmp/a" "dbhost" "/tmp/b")))
+    (should (member "ProxyJump=jump1.internal" scp-args))
+    (should (member "2200" scp-args)))
+  (with-temp-buffer
+    (dbear-erd-pin-node-position "users" 120 240)
+    (should (equal (gethash "users" dbear-erd--pinned-positions) '(120 . 240))))
+  (with-temp-buffer
+    (should (= 0 (dbear-result-register-resultset "Result 1" '("id") '((1)))))
+    (should (= 1 (dbear-result-register-resultset "Result 2" '("name") '(("alice")))))
+    (dbear-result-next-resultset)
+    (should (= dbear-result--active-resultset-index 1))
+    (let ((hex (dbear-result-inspect-blob "AB")))
+      (should (equal hex "41 42"))))
+  (let ((pkg-file (expand-file-name "lisp/dbear-pkg.el" dbear-deep-gaps-test--root))
+        (nosql-script (expand-file-name "scripts/test-nosql-e2e.sh" dbear-deep-gaps-test--root)))
+    (should (file-exists-p pkg-file))
+    (should (file-exists-p nosql-script))))
+
+(ert-deftest dbear-deep-test-seven-new-sql-plugins-xml ()
+  "Verifies all 7 newly added SQL plugins have valid plugin.xml with JDBC URL."
+  (dolist (slug '("cloudflare-d1" "greptime" "timeplus" "manticore"
+                  "polardbx" "tidblake" "yashandb"))
+    (let ((xml (expand-file-name
+                (format "dbear-plugins/dbear-plugin-%s/src/main/resources/plugin.xml" slug)
+                dbear-deep-gaps-test--root)))
+      (should (file-exists-p xml))
+      (with-temp-buffer
+        (insert-file-contents xml)
+        (should (string-match-p "sampleURL=" (buffer-string)))))))
+
 (provide 'dbear-deep-gaps-test)
 ;;; dbear-deep-gaps-test.el ends here

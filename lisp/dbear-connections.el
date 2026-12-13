@@ -100,7 +100,7 @@
 (defun dbear-connections-open ()
   "Open the connection at point."
   (interactive)
-  (if-let ((conn-id (dbear-connections--get-connection-at-point)))
+  (if-let* ((conn-id (dbear-connections--get-connection-at-point)))
       (progn
         (require 'dbear-browser)
         (dbear-browser-open conn-id))
@@ -109,7 +109,7 @@
 (defun dbear-connections-disconnect ()
   "Disconnect the connection at point."
   (interactive)
-  (if-let ((conn-id (dbear-connections--get-connection-at-point)))
+  (if-let* ((conn-id (dbear-connections--get-connection-at-point)))
       (when (yes-or-no-p (format "Disconnect %s? " conn-id))
         (dbear-session-disconnect
          conn-id

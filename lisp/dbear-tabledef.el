@@ -179,14 +179,14 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
   "Process fetched RESULTS and report ERRORS from barrier."
   (dbear-async-barrier-report-errors errors "table-definition")
   ;; Process columns
-  (when-let ((resp (alist-get 'columns results)))
+  (when-let* ((resp (alist-get 'columns results)))
     (let ((data (alist-get 'data resp)))
       (setq dbear-tabledef--columns (or (alist-get 'columns data) data))))
   ;; Process indexes
-  (when-let ((resp (alist-get 'indexes results)))
+  (when-let* ((resp (alist-get 'indexes results)))
     (setq dbear-tabledef--indexes (alist-get 'indexes (alist-get 'data resp))))
   ;; Process primary keys
-  (when-let ((resp (alist-get 'primary-keys results)))
+  (when-let* ((resp (alist-get 'primary-keys results)))
     (let* ((data (alist-get 'data resp))
            (pk-list (alist-get 'primary_keys data)))
       (when pk-list
@@ -198,7 +198,7 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
                   (columns . ,(string-join pk-columns ", ")))
                 dbear-tabledef--constraints)))))
   ;; Process foreign keys
-  (when-let ((resp (alist-get 'foreign-keys results)))
+  (when-let* ((resp (alist-get 'foreign-keys results)))
     (let* ((data (alist-get 'data resp))
            (fk-list (alist-get 'foreign_keys data))
            (fk-groups (make-hash-table :test 'equal)))

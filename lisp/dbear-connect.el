@@ -235,6 +235,7 @@ Functions are called with the connection ID as argument.")
    ("s" "SQLite" dbear-connect-sqlite)
    ("o" "Other..." dbear-connect-select-driver)]
   [:description "Saved Connections"
+   :class transient-column
    :if (lambda () dbear-connect--saved-connections-cache)
    :setup-children dbear-connect--setup-saved-children]
   ["Remote Execution"
@@ -410,7 +411,7 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
   (let ((children '())
         (index 0))
     (dolist (entry dbear-connect--saved-connections-cache)
-      (when-let ((key (dbear-connect--saved-key index)))
+      (when-let* ((key (dbear-connect--saved-key index)))
         (let ((idx index)
               (desc (dbear-connect--format-saved-entry entry)))
           (push (transient-parse-suffix
@@ -422,7 +423,7 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
 
 (defun dbear-connect--use-saved (index)
   "Use saved connection at INDEX."
-  (when-let ((entry (nth index dbear-connect--saved-connections-cache)))
+  (when-let* ((entry (nth index dbear-connect--saved-connections-cache)))
     (let ((id (alist-get 'id entry)))
       (dbear-core-get-saved-connection
        id

@@ -91,7 +91,7 @@ Also cancels the timeout timer if active."
               (dbear-async-barrier-completed-p barrier))
     (setf (dbear-async-barrier-completed-p barrier) t)
     ;; Cancel timeout timer if still active
-    (when-let ((timer (dbear-async-barrier-timer barrier)))
+    (when-let* ((timer (dbear-async-barrier-timer barrier)))
       (cancel-timer timer)
       (setf (dbear-async-barrier-timer barrier) nil))
     ;; Call callback, checking buffer liveness; protect against callback errors

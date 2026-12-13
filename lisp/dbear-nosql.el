@@ -574,7 +574,7 @@ CALLBACK is called with the created node."
   (dbear-nosql-graph-node-create
    :id (alist-get 'id data)
    :labels (alist-get 'labels data)
-   :properties (when-let ((props (alist-get 'properties data)))
+   :properties (when-let* ((props (alist-get 'properties data)))
                  (json-read-from-string props))))
 
 (defun dbear-nosql-graph-create-relationship (connection-id start-node-id end-node-id
@@ -607,7 +607,7 @@ CALLBACK is called with the created relationship."
    :type (alist-get 'type data)
    :start-node-id (alist-get 'startNodeId data)
    :end-node-id (alist-get 'endNodeId data)
-   :properties (when-let ((props (alist-get 'properties data)))
+   :properties (when-let* ((props (alist-get 'properties data)))
                  (json-read-from-string props))))
 
 (defun dbear-nosql-graph-get-node (connection-id node-id &optional callback)

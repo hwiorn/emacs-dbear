@@ -248,13 +248,13 @@
 
 (defun dbear-plugin--get-plugin-at-point ()
   "Get the plugin at point."
-  (when-let ((vtable (vtable-current-table)))
+  (when-let* ((vtable (vtable-current-table)))
     (vtable-current-object)))
 
 (defun dbear-plugin-install-at-point ()
   "Install the plugin at point."
   (interactive)
-  (when-let ((plugin (dbear-plugin--get-plugin-at-point)))
+  (when-let* ((plugin (dbear-plugin--get-plugin-at-point)))
     (if (alist-get 'local_build plugin)
         (dbear-plugin-install-local-at-point)
       (dbear-plugin-install (alist-get 'plugin_id plugin)))))
@@ -262,19 +262,19 @@
 (defun dbear-plugin-uninstall-at-point ()
   "Uninstall the plugin at point."
   (interactive)
-  (when-let ((plugin (dbear-plugin--get-plugin-at-point)))
+  (when-let* ((plugin (dbear-plugin--get-plugin-at-point)))
     (dbear-plugin-uninstall (alist-get 'plugin_id plugin))))
 
 (defun dbear-plugin-reinstall-at-point ()
   "Reinstall the plugin at point."
   (interactive)
-  (when-let ((plugin (dbear-plugin--get-plugin-at-point)))
+  (when-let* ((plugin (dbear-plugin--get-plugin-at-point)))
     (dbear-plugin-reinstall (alist-get 'plugin_id plugin))))
 
 (defun dbear-plugin-rollback-at-point ()
   "Rollback the plugin at point."
   (interactive)
-  (when-let ((plugin (dbear-plugin--get-plugin-at-point)))
+  (when-let* ((plugin (dbear-plugin--get-plugin-at-point)))
     (dbear-plugin-rollback (alist-get 'plugin_id plugin))))
 
 (defun dbear-plugin-install-local-at-point ()
@@ -287,7 +287,7 @@
 (defun dbear-plugin-show-details ()
   "Show details for the plugin at point."
   (interactive)
-  (when-let ((plugin (dbear-plugin--get-plugin-at-point)))
+  (when-let* ((plugin (dbear-plugin--get-plugin-at-point)))
     (let ((id (alist-get 'plugin_id plugin))
           (name (alist-get 'name plugin))
           (version (or (alist-get 'installed_version plugin) (alist-get 'version plugin)))

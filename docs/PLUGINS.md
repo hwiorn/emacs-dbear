@@ -5,7 +5,7 @@
 DBear uses a PF4J-based plugin architecture inspired by DBeaver, where **one plugin can support multiple database drivers**. This design reduces maintenance overhead and allows related databases to share common code.
 
 **Current Status**:
-- **Total Plugins**: 58 (42 SQL + 16 NoSQL)
+- **Total Plugins**: 65 (49 SQL + 16 NoSQL)
 - **Total SQL Drivers**: 130+
 - **Total NoSQL Drivers**: 16
 - **Successfully Building**: 58/58 (100%)
@@ -54,7 +54,7 @@ dbear-plugins/
 
 ## Build Status
 
-**All 42 SQL plugins build successfully.** (See also: [NoSQL Plugins](#nosql-plugins) below)
+**All 49 SQL plugins build successfully.** (See also: [NoSQL Plugins](#nosql-plugins) below)
 
 Following DBeaver's architecture:
 - JDBC drivers are **NOT** Maven dependencies

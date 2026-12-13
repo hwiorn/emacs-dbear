@@ -16,11 +16,24 @@
   (expand-file-name "../lisp" (file-name-directory (or load-file-name buffer-file-name))))
 (add-to-list 'load-path dbear-explain-test-load-path)
 
-;; Check if magit-section is available
+;; Provide a minimal magit-section shim when magit-section is not on load-path
+;; so all 17 EXPLAIN parsing and structure tests execute in headless CI.
 (defvar dbear-explain-test--magit-available
-  (condition-case nil
-      (progn (require 'magit-section) t)
-    (error nil)))
+  (or (condition-case nil
+          (progn (require 'magit-section) t)
+        (error nil))
+      (progn
+        (require 'eieio)
+        (unless (find-class 'magit-section nil)
+          (defclass magit-section () ()))
+        (unless (fboundp 'magit-section-mode)
+          (define-derived-mode magit-section-mode special-mode "Magit-Section"))
+        (unless (fboundp 'magit-insert-section)
+          (defmacro magit-insert-section (_type &rest body) `(progn ,@body)))
+        (unless (fboundp 'magit-insert-heading)
+          (defun magit-insert-heading (&rest args) (apply #'insert args)))
+        (provide 'magit-section)
+        t)))
 
 ;; Only load dbear-explain if magit-section is available
 ;; Otherwise, we'll test the parsing functions in isolation

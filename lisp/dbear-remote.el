@@ -343,19 +343,43 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
              (append (cdr (dbear-remote--ssh-command host chmod-cmd)))))
     (message "DBear installed on %s at %s" host remote-base)))
 
-(defun dbear-remote--scp-file (local-path host remote-path)
-  "Copy LOCAL-PATH to REMOTE-PATH on HOST using scp."
-  ;; TODO: Convert to `start-process' for async transfer to avoid blocking the UI.
+(defun dbear-remote--scp-args (local-path host remote-path)
+  "Build `scp' command arguments for LOCAL-PATH to HOST:REMOTE-PATH."
   (let ((args (list "scp")))
-    ;; Add port if non-standard
     (unless (= dbear-remote-port 22)
       (setq args (append args (list "-P" (number-to-string dbear-remote-port)))))
-    ;; Add identity file if specified
+    (when dbear-remote-jump-hosts
+      (setq args (append args (list "-o" (format "ProxyJump=%s"
+                                                 (mapconcat #'identity dbear-remote-jump-hosts ","))))))
     (when dbear-remote-identity-file
       (setq args (append args (list "-i" (expand-file-name dbear-remote-identity-file)))))
-    ;; Add source and destination
-    (setq args (append args (list local-path (format "%s:%s" host remote-path))))
-    (let ((exit-code (apply #'call-process (car args) nil nil nil (cdr args))))
+    (append args (list local-path (format "%s:%s" host remote-path)))))
+
+(defun dbear-remote--scp-file-async (local-path host remote-path &optional callback)
+  "Copy LOCAL-PATH to REMOTE-PATH on HOST asynchronously via `start-process'.
+Calls CALLBACK with exit status integer on completion."
+  (let* ((args (dbear-remote--scp-args local-path host remote-path))
+         (buf (get-buffer-create "*dbear-remote-scp*"))
+         (proc (apply #'start-process "dbear-remote-scp" buf (car args) (cdr args))))
+    (set-process-sentinel
+     proc
+     (lambda (p _event)
+       (when (memq (process-status p) '(exit signal))
+         (let ((code (process-exit-status p)))
+           (if (zerop code)
+               (message "DBear: transferred %s to %s:%s"
+                        (file-name-nondirectory local-path) host remote-path)
+             (message "DBear: scp failed (exit %d) for %s" code local-path))
+           (when callback (funcall callback code))))))
+    proc))
+
+(defun dbear-remote--scp-file (local-path host remote-path &optional async-callback)
+  "Copy LOCAL-PATH to REMOTE-PATH on HOST using scp.
+When ASYNC-CALLBACK is non-nil, transfers asynchronously via `start-process'."
+  (if async-callback
+      (dbear-remote--scp-file-async local-path host remote-path async-callback)
+    (let* ((args (dbear-remote--scp-args local-path host remote-path))
+           (exit-code (apply #'call-process (car args) nil nil nil (cdr args))))
       (unless (zerop exit-code)
         (error "scp failed with exit code %d" exit-code)))))
 

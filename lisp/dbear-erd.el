@@ -1374,7 +1374,7 @@ If PAN-ONLY is non-nil, reuse cached SVG (only viewBox changes)."
 
 (defun dbear-erd--center-on-entity (entity-name)
   "Center view on ENTITY-NAME."
-  (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph entity-name)))
+  (when-let* ((node (dbear-erd-graph-get-node dbear-erd--graph entity-name)))
     ;; Clear edge selection when selecting entity
     (setq dbear-erd--selected-edge nil)
     (if dbear-erd--ascii-mode
@@ -1437,7 +1437,7 @@ If PAN-ONLY is non-nil, reuse cached SVG (only viewBox changes)."
         (dbear-erd--render)
         (dbear-erd--ascii-show-edge-info edge))
     ;; In GUI mode, center on edge midpoint
-    (when-let ((points (dbear-erd-edge-points edge)))
+    (when-let* ((points (dbear-erd-edge-points edge)))
       (let* ((mid-idx (/ (length points) 2))
              (mid-point (nth mid-idx points))
              (x (car mid-point))
@@ -1493,7 +1493,7 @@ Otherwise, show entity information."
 
 (defun dbear-erd--show-entity-details (entity-name)
   "Show detailed information about ENTITY-NAME in a popup buffer."
-  (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph entity-name)))
+  (when-let* ((node (dbear-erd-graph-get-node dbear-erd--graph entity-name)))
     (let* ((data (dbear-erd-node-data node))
            (attrs (plist-get data :attributes))
            (incoming (dbear-erd-node-incoming node))
@@ -1544,7 +1544,7 @@ Otherwise, show entity information."
   "Show information about selected entity."
   (interactive)
   (if dbear-erd--selected-entity
-      (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph 
+      (when-let* ((node (dbear-erd-graph-get-node dbear-erd--graph 
                                                   dbear-erd--selected-entity)))
         (let* ((data (dbear-erd-node-data node))
                (attrs (plist-get data :attributes))
@@ -1592,7 +1592,7 @@ which uses track-mouse. This function serves as a fallback."
       ;; ASCII mode - try to find entity/edge at click line
       (dbear-erd--ascii-mouse-click event)
     ;; GUI mode - use coordinate-based detection
-    (when-let ((coords (dbear-erd--mouse-to-diagram-coords event)))
+    (when-let* ((coords (dbear-erd--mouse-to-diagram-coords event)))
       (dbear-erd--handle-click (car coords) (cdr coords)))))
 
 (defun dbear-erd--ascii-mouse-click (event)
@@ -1638,7 +1638,7 @@ which uses track-mouse. This function serves as a fallback."
                 dbear-erd--selected-edge nil)
           (when changed
             (dbear-erd--render-fast))
-          (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph found-node)))
+          (when-let* ((node (dbear-erd-graph-get-node dbear-erd--graph found-node)))
             (dbear-erd--ascii-show-entity-info node))))
        (found-edge
         (let ((changed (not (eq dbear-erd--selected-edge found-edge))))
@@ -1683,18 +1683,18 @@ which uses track-mouse. This function serves as a fallback."
                 (setq dbear-erd--selected-entity found-node)
                 (dbear-erd-open-entity found-node))))))
     ;; GUI mode
-    (when-let ((coords (dbear-erd--mouse-to-diagram-coords event)))
+    (when-let* ((coords (dbear-erd--mouse-to-diagram-coords event)))
       (let ((x (car coords))
             (y (cdr coords)))
         ;; Find entity at click position and open it
-        (when-let ((entity (dbear-erd--entity-at-position x y)))
+        (when-let* ((entity (dbear-erd--entity-at-position x y)))
           (setq dbear-erd--selected-entity entity)
           (dbear-erd-open-entity entity))))))
 
 (defun dbear-erd--handle-click (x y)
   "Handle click at diagram coordinates X, Y.
 Selects entity or edge at position, or clears selection if empty space."
-  (if-let ((entity (dbear-erd--entity-at-position x y)))
+  (if-let* ((entity (dbear-erd--entity-at-position x y)))
       (progn
         (setq dbear-erd--selected-entity entity
               dbear-erd--selected-edge nil
@@ -1702,7 +1702,7 @@ Selects entity or edge at position, or clears selection if empty space."
         (dbear-erd--render)
         (redisplay t)
         (message "Selected: %s" entity))
-    (if-let ((edge (dbear-erd--edge-at-position x y)))
+    (if-let* ((edge (dbear-erd--edge-at-position x y)))
         (progn
           (setq dbear-erd--selected-edge edge
                 dbear-erd--selected-entity nil
@@ -1896,17 +1896,38 @@ This includes both incoming and outgoing edges."
   (dolist (edge (dbear-erd-node-outgoing node))
     (dbear-erd-layout--route-edge edge)))
 
+(defvar-local dbear-erd--pinned-positions nil
+  "Hash table mapping node name to manually pinned (X . Y) coordinates.")
+
+(defun dbear-erd-pin-node-position (node-name x y)
+  "Pin NODE-NAME at diagram coordinates (X, Y) across re-renders."
+  (unless (hash-table-p dbear-erd--pinned-positions)
+    (setq dbear-erd--pinned-positions (make-hash-table :test 'equal)))
+  (puthash node-name (cons x y) dbear-erd--pinned-positions))
+
+(defun dbear-erd-reset-pinned-positions ()
+  "Clear all manually pinned ERD node positions and re-render."
+  (interactive)
+  (setq dbear-erd--pinned-positions nil)
+  (when (fboundp 'dbear-erd--render)
+    (dbear-erd--render))
+  (message "Cleared pinned ERD positions"))
+
 (defun dbear-erd-mouse-drag (event)
-  "Handle mouse drag EVENT - placeholder for compatibility."
+  "Handle mouse drag EVENT by updating the dragged node position."
   (interactive "e")
-  ;; Actual drag handling is done in dbear-erd-mouse-drag-start with track-mouse
-  nil)
+  (when (and (boundp 'dbear-erd--selected-entity) dbear-erd--selected-entity
+             (boundp 'dbear-erd--graph) dbear-erd--graph)
+    (let ((coords (dbear-erd--mouse-to-diagram-coords event)))
+      (when coords
+        (dbear-erd-pin-node-position dbear-erd--selected-entity (car coords) (cdr coords))))))
 
 (defun dbear-erd-mouse-drag-end (event)
-  "Handle mouse drag end EVENT - placeholder for compatibility."
+  "Handle mouse drag end EVENT by finalizing pinned node coordinates."
   (interactive "e")
-  ;; Actual drag end handling is done in dbear-erd-mouse-drag-start
-  nil)
+  (dbear-erd-mouse-drag event)
+  (when (fboundp 'dbear-erd--render)
+    (dbear-erd--render)))
 
 (defun dbear-erd-context-menu (event)
   "Show context menu at EVENT position."
@@ -1949,7 +1970,7 @@ This includes both incoming and outgoing edges."
 
 (defun dbear-erd--show-related (entity-name)
   "Show tables related to ENTITY-NAME."
-  (when-let ((node (dbear-erd-graph-get-node dbear-erd--graph entity-name)))
+  (when-let* ((node (dbear-erd-graph-get-node dbear-erd--graph entity-name)))
     (let ((related '()))
       (dolist (edge (dbear-erd-node-incoming node))
         (push (dbear-erd-node-name (dbear-erd-edge-source edge)) related))

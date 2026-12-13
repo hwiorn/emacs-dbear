@@ -838,7 +838,7 @@ Returns empty string when TTL is unavailable or not set."
     (_ (message "Insert not supported for this database type"))))
 
 (defun dbear-nosql-browser-search ()
-  "Search for items."
+  "Search for items across all NoSQL categories."
   (interactive)
   (pcase dbear-nosql-browser--category
     ("KEY_VALUE"
@@ -848,10 +848,65 @@ Returns empty string when TTL is unavailable or not set."
         pattern
         dbear-nosql-browser-key-scan-count
         "0"
-         (lambda (keys _cursor has-more)
-           (message "Found %d keys%s" (length keys)
-                    (if has-more " (more available)" ""))))))
-    (_ (message "Search not implemented for this database type"))))
+        (lambda (keys _cursor has-more)
+          (message "Found %d keys%s" (length keys)
+                   (if has-more " (more available)" ""))))))
+    ("DOCUMENT"
+     (let ((filter (read-string "MongoDB JSON filter (e.g., {\"status\":\"active\"}): " "{}")))
+       (dbear-nosql-browser-open-query)
+       (insert filter)
+       (message "Filter inserted in Document query editor")))
+    ("GRAPH"
+     (let ((label (read-string "Graph label or property filter: " "")))
+       (dbear-nosql-browser-open-query)
+       (insert (if (string-empty-p label)
+                   "MATCH (n) RETURN n LIMIT 25;"
+                 (format "MATCH (n:%s) RETURN n LIMIT 25;" label)))
+       (message "Cypher search template inserted")))
+    ("WIDE_COLUMN"
+     (let ((table (read-string "Table name to search: " "")))
+       (dbear-nosql-browser-open-query)
+       (insert (if (string-empty-p table)
+                   "SELECT keyspace_name, table_name FROM system_schema.tables;"
+                 (format "SELECT * FROM %s LIMIT 50;" table)))
+       (message "CQL search template inserted")))
+    ("VECTOR"
+     (let ((collection (read-string "Vector collection name: " "")))
+       (dbear-nosql-browser-open-query)
+       (insert (format "{\"collection\": \"%s\", \"top_k\": 10, \"vector\": []}" collection))
+       (message "Vector search template inserted")))
+    (_
+     (let ((term (read-string "Filter browser buffer: " "")))
+       (occur term)))))
+
+(defun dbear-nosql-browser-extended-actions ()
+  "Run a database-category-specific extended NoSQL action."
+  (interactive)
+  (let* ((cat (or dbear-nosql-browser--category "DOCUMENT"))
+         (actions
+          (pcase cat
+            ("KEY_VALUE" '(("Inspect Key TTL" . "TTL <key>")
+                           ("Check Key Type" . "TYPE <key>")
+                           ("Stream Info" . "XINFO STREAM <stream>")
+                           ("PubSub Channels" . "PUBSUB CHANNELS *")))
+            ("DOCUMENT" '(("List Indexes" . "db.collection.getIndexes()")
+                          ("Aggregation Pipeline" . "[{\"$match\": {}}, {\"$limit\": 25}]")
+                          ("Explain Query" . "{\"explain\": {\"find\": \"collection\", \"filter\": {}}}")))
+            ("GRAPH" '(("Profile Query" . "PROFILE MATCH (n) RETURN n LIMIT 10;")
+                       ("Show Indexes" . "SHOW INDEXES;")
+                       ("Show Constraints" . "SHOW CONSTRAINTS;")))
+            ("WIDE_COLUMN" '(("Show Keyspaces" . "SELECT * FROM system_schema.keyspaces;")
+                             ("Show Cluster" . "SELECT cluster_name, release_version FROM system.local;")))
+            ("VECTOR" '(("Collection Stats" . "{\"action\": \"stats\"}")
+                        ("Hybrid Search" . "{\"action\": \"hybrid_search\", \"top_k\": 10}")))
+            (_ '(("Ping" . "PING")))))
+         (choice (completing-read (format "Extended %s action: " cat)
+                                  (mapcar #'car actions) nil t))
+         (snippet (cdr (assoc choice actions))))
+    (when snippet
+      (dbear-nosql-browser-open-query)
+      (insert snippet)
+      (message "Inserted %s snippet" choice))))
 
 (defun dbear-nosql-browser-load-more ()
   "Load more items if available."

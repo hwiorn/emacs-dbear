@@ -83,11 +83,23 @@ impl SchemaProvider {
 
         let result = self.bridge.get_metadata(connection_id, "columns", schema, Some(table)).await?;
         
-        let columns = if let Some(query_result) = result.query_result {
+        let mut columns = if let Some(query_result) = result.query_result {
             self.parse_columns(&query_result.columns, &query_result.rows)
         } else {
             vec![]
         };
+
+        if !columns.is_empty() {
+            let pks = self
+                .get_primary_keys(connection_id, schema, table)
+                .await
+                .unwrap_or_default();
+            let fks = self
+                .get_foreign_keys(connection_id, schema, table)
+                .await
+                .unwrap_or_default();
+            Self::hydrate_column_keys(&mut columns, &pks, &fks);
+        }
 
         self.cache.set_columns(connection_id, schema, table, columns.clone()).await;
         Ok(columns)
@@ -222,6 +234,32 @@ impl SchemaProvider {
                 })
             })
             .collect()
+    }
+
+    /// Hydrate `is_primary_key` and `is_foreign_key` flags onto parsed columns
+    /// using primary-key and foreign-key constraints fetched for the same table.
+    pub fn hydrate_column_keys(
+        columns: &mut [ColumnInfo],
+        primary_keys: &[ConstraintInfo],
+        foreign_keys: &[ConstraintInfo],
+    ) {
+        let pk_set: std::collections::HashSet<String> = primary_keys
+            .iter()
+            .flat_map(|pk| pk.columns.iter().map(|c| c.to_lowercase()))
+            .collect();
+        let fk_set: std::collections::HashSet<String> = foreign_keys
+            .iter()
+            .flat_map(|fk| fk.columns.iter().map(|c| c.to_lowercase()))
+            .collect();
+        for col in columns.iter_mut() {
+            let lower = col.name.to_lowercase();
+            if pk_set.contains(&lower) {
+                col.is_primary_key = true;
+            }
+            if fk_set.contains(&lower) {
+                col.is_foreign_key = true;
+            }
+        }
     }
 
     fn find_column_indices<'a>(
@@ -1249,5 +1287,57 @@ mod tests {
         assert_eq!(fks[0]["fk_column"], "user_id");
         assert_eq!(fks[0]["pk_table"], "users");
         assert_eq!(fks[0]["pk_column"], "id");
+    }
+
+    #[test]
+    fn test_hydrate_column_keys_sets_pk_and_fk() {
+        let mut cols = vec![
+            ColumnInfo {
+                name: "id".to_string(),
+                data_type: "INTEGER".to_string(),
+                nullable: false,
+                ordinal_position: 1,
+                default_value: None,
+                is_primary_key: false,
+                is_foreign_key: false,
+                comment: None,
+            },
+            ColumnInfo {
+                name: "user_id".to_string(),
+                data_type: "INTEGER".to_string(),
+                nullable: false,
+                ordinal_position: 2,
+                default_value: None,
+                is_primary_key: false,
+                is_foreign_key: false,
+                comment: None,
+            },
+        ];
+        let pks = vec![ConstraintInfo {
+            name: "orders_pkey".to_string(),
+            schema: None,
+            table_name: "orders".to_string(),
+            constraint_type: ConstraintType::PrimaryKey,
+            columns: vec!["ID".to_string()],
+            ref_table: None,
+            ref_columns: vec![],
+            check_clause: None,
+        }];
+        let fks = vec![ConstraintInfo {
+            name: "fk_orders_user".to_string(),
+            schema: None,
+            table_name: "orders".to_string(),
+            constraint_type: ConstraintType::ForeignKey,
+            columns: vec!["USER_ID".to_string()],
+            ref_table: Some("users".to_string()),
+            ref_columns: vec!["id".to_string()],
+            check_clause: None,
+        }];
+
+        SchemaProvider::hydrate_column_keys(&mut cols, &pks, &fks);
+        assert!(cols[0].is_primary_key);
+        assert!(!cols[0].is_foreign_key);
+        assert!(!cols[1].is_primary_key);
+        assert!(cols[1].is_foreign_key);
     }
 }

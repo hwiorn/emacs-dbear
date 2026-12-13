@@ -266,7 +266,7 @@ Saved on first M-p so the user can return to their in-progress SQL.")
 
 (defun dbear-query--set-sql-product ()
   "Set `sql-mode' product based on connection driver."
-  (when-let ((info (ignore-errors
+  (when-let* ((info (ignore-errors
                      (dbear-connect-get-active dbear-query--connection-id))))
     (let ((driver (downcase (or (alist-get 'driver info) ""))))
       (ignore-errors
@@ -294,11 +294,11 @@ Saved on first M-p so the user can return to their in-progress SQL.")
       (dolist (table (if (vectorp dbear-lsp--schema-cache)
                          (append dbear-lsp--schema-cache nil)
                        dbear-lsp--schema-cache))
-        (when-let ((name (alist-get 'name table)))
+        (when-let* ((name (alist-get 'name table)))
           (push name table-names))
         (let ((cols (alist-get 'columns table)))
           (dolist (col (if (vectorp cols) (append cols nil) cols))
-            (when-let ((col-name (if (stringp col) col (alist-get 'name col))))
+            (when-let* ((col-name (if (stringp col) col (alist-get 'name col))))
               (unless (member col-name column-names)
                 (push col-name column-names))))))
       (when (or table-names column-names)
@@ -828,7 +828,7 @@ Returns non-nil if execution should proceed."
       t
     (let ((warnings nil))
       (dolist (sql statements)
-        (when-let ((label (dbear-query--destructive-label sql)))
+        (when-let* ((label (dbear-query--destructive-label sql)))
           (push (format "  %s: %s"
                         (propertize label 'face 'warning)
                         (truncate-string-to-width sql 60 nil nil "..."))
@@ -1274,7 +1274,7 @@ ACCUM is an alist tracking multi-result state across the chain."
                            (dbear-query--stop-progress)
                            (force-mode-line-update)))
                        ;; Focus the last result buffer if any
-                       (when-let ((last-buf (alist-get 'last-result-buf accum)))
+                       (when-let* ((last-buf (alist-get 'last-result-buf accum)))
                          (when (buffer-live-p last-buf)
                            (pop-to-buffer last-buf)))
                        ;; Summary message
@@ -1692,7 +1692,7 @@ If no parameters found, return SQL unchanged."
                               (cons truncated sql)))
                           dbear-query--history-cache))
          (selection (completing-read "History: " entries nil t)))
-    (when-let ((sql (cdr (assoc selection entries))))
+    (when-let* ((sql (cdr (assoc selection entries))))
       ;; Stash current content before replacing
       (setq dbear-query--history-stash
             (buffer-substring-no-properties (point-min) (point-max)))
@@ -1736,8 +1736,8 @@ If no parameters found, return SQL unchanged."
   (when dbear-query--transaction-active
     (user-error "Transaction already active"))
   (let ((buf (current-buffer)))
-    (dbear-session-request "query"
-      `((connection_id . ,dbear-query--connection-id) (sql . "BEGIN"))
+    (dbear-session-request "begin_transaction"
+      `((connection_id . ,dbear-query--connection-id))
       :buffer buf
       :callback (lambda (_)
                   (when (buffer-live-p buf)
@@ -1754,8 +1754,8 @@ If no parameters found, return SQL unchanged."
   (unless dbear-query--transaction-active
     (user-error "No active transaction"))
   (let ((buf (current-buffer)))
-    (dbear-session-request "query"
-      `((connection_id . ,dbear-query--connection-id) (sql . "COMMIT"))
+    (dbear-session-request "commit_transaction"
+      `((connection_id . ,dbear-query--connection-id))
       :buffer buf
       :callback (lambda (_)
                   (when (buffer-live-p buf)
@@ -1772,8 +1772,8 @@ If no parameters found, return SQL unchanged."
   (unless dbear-query--transaction-active
     (user-error "No active transaction"))
   (let ((buf (current-buffer)))
-    (dbear-session-request "query"
-      `((connection_id . ,dbear-query--connection-id) (sql . "ROLLBACK"))
+    (dbear-session-request "rollback_transaction"
+      `((connection_id . ,dbear-query--connection-id))
       :buffer buf
       :callback (lambda (_)
                   (when (buffer-live-p buf)

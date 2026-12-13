@@ -530,7 +530,7 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
 
 (defun dbear-home--on-core-started ()
   "Called when dbear-core starts."
-  (when-let ((buf (get-buffer (dbear-home--buffer-name))))
+  (when-let* ((buf (get-buffer (dbear-home--buffer-name))))
     (with-current-buffer buf
       (when (eq major-mode 'dbear-home-mode)
         (dbear-home--render)
@@ -539,14 +539,14 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
 
 (defun dbear-home--on-core-stopped ()
   "Called when dbear-core stops."
-  (when-let ((buf (get-buffer (dbear-home--buffer-name))))
+  (when-let* ((buf (get-buffer (dbear-home--buffer-name))))
     (with-current-buffer buf
       (when (eq major-mode 'dbear-home-mode)
         (dbear-home--render)))))
 
 (defun dbear-home--on-connection-changed (_conn-id)
   "Called when a connection is added or removed."
-  (when-let ((buf (get-buffer (dbear-home--buffer-name))))
+  (when-let* ((buf (get-buffer (dbear-home--buffer-name))))
     (with-current-buffer buf
       (when (eq major-mode 'dbear-home-mode)
         (dbear-home--render)))))
@@ -766,7 +766,7 @@ OTHER
   ?         Show this help
   q         Quit DBear
 
-For more information, visit: https://github.com/dbear/emacs-dbear"))
+For more information, visit: https://github.com/hwiorn/emacs-dbear"))
     (with-help-window "*DBear Help*"
       (princ help-text))))
 

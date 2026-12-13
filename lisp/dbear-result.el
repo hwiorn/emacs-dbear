@@ -487,7 +487,7 @@ SOURCE-TABLE is the table name if viewing table data."
 
 (defun dbear-result--capture-cursor ()
   "Capture current vtable object/column cursor."
-  (when-let ((vtable dbear-result--vtable))
+  (when-let* ((vtable dbear-result--vtable))
     (list :object (vtable-current-object)
           :column (vtable-current-column))))
 
@@ -1074,7 +1074,7 @@ BOUNDS is (R1 C1 R2 C2). If INCLUDE-HEADER is non-nil, prepend headers."
 (defun dbear-result-copy-selection ()
   "Copy selected cell range to kill ring as TSV."
   (interactive)
-  (if-let ((bounds (dbear-result--selection-bounds)))
+  (if-let* ((bounds (dbear-result--selection-bounds)))
       (let ((text (dbear-result--range-tsv bounds nil)))
         (kill-new text)
         (message "Selection copied (%d bytes)" (length text)))
@@ -1083,7 +1083,7 @@ BOUNDS is (R1 C1 R2 C2). If INCLUDE-HEADER is non-nil, prepend headers."
 (defun dbear-result-copy-selection-with-header ()
   "Copy selected cell range with header row as TSV."
   (interactive)
-  (if-let ((bounds (dbear-result--selection-bounds)))
+  (if-let* ((bounds (dbear-result--selection-bounds)))
       (let ((text (dbear-result--range-tsv bounds t)))
         (kill-new text)
         (message "Selection+header copied (%d bytes)" (length text)))
@@ -1518,7 +1518,7 @@ SEPARATOR defaults to \",\"."
 (defun dbear-result--target-rows-for-copy ()
   "Return rows for copy-as commands.
 Uses selection if set, otherwise uses current row."
-  (if-let ((bounds (dbear-result--selection-bounds)))
+  (if-let* ((bounds (dbear-result--selection-bounds)))
       (cl-subseq dbear-result--rows
                  (car bounds)
                  (1+ (nth 2 bounds)))
@@ -1530,7 +1530,7 @@ Uses selection if set, otherwise uses current row."
   "Copy selected rows (or current row) as INSERT statements.
 Copies to the kill ring.  Uses source table name when available."
   (interactive)
-  (if-let ((rows (dbear-result--target-rows-for-copy)))
+  (if-let* ((rows (dbear-result--target-rows-for-copy)))
       (let ((text (dbear-result--rows-as-insert rows)))
         (kill-new text)
         (message "Copied %d INSERT statement%s (%d bytes)"
@@ -1543,7 +1543,7 @@ Copies to the kill ring.  Uses source table name when available."
   "Copy selected rows (or current row) as CSV with headers.
 Copies to the kill ring."
   (interactive)
-  (if-let ((rows (dbear-result--target-rows-for-copy)))
+  (if-let* ((rows (dbear-result--target-rows-for-copy)))
       (let ((text (dbear-result--rows-as-csv rows t ",")))
         (kill-new text)
         (message "Copied %d row%s as CSV (%d bytes)"
@@ -1640,6 +1640,95 @@ to send the UPDATE statement to the database."
         (dbear-result--mark-cell-edited row-idx col-name)
         (message "Edit recorded: %s.%s = '%s' (C-c C-c to submit, C-c C-k to discard)"
                  (or (dbear-result--table-name) "?") col-name new-value)))))
+
+(defvar-local dbear-result--resultsets nil
+  "List of resultset plists (`:label', `:columns', `:rows') for multi-result tabs.")
+
+(defvar-local dbear-result--active-resultset-index 0
+  "Zero-based index of the currently displayed resultset.")
+
+(defun dbear-result-register-resultset (label columns rows)
+  "Register an additional resultset with LABEL, COLUMNS, and ROWS."
+  (setq dbear-result--resultsets
+        (append dbear-result--resultsets
+                (list (list :label label :columns columns :rows rows))))
+  (1- (length dbear-result--resultsets)))
+
+(defun dbear-result-next-resultset ()
+  "Switch to the next resultset in a multi-result query."
+  (interactive)
+  (unless (> (length dbear-result--resultsets) 1)
+    (user-error "Only one resultset available"))
+  (setq dbear-result--active-resultset-index
+        (mod (1+ dbear-result--active-resultset-index)
+             (length dbear-result--resultsets)))
+  (let ((rs (nth dbear-result--active-resultset-index dbear-result--resultsets)))
+    (message "Switched to resultset %d/%d: %s (%d rows)"
+             (1+ dbear-result--active-resultset-index)
+             (length dbear-result--resultsets)
+             (plist-get rs :label)
+             (length (plist-get rs :rows)))))
+
+(defun dbear-result-prev-resultset ()
+  "Switch to the previous resultset in a multi-result query."
+  (interactive)
+  (unless (> (length dbear-result--resultsets) 1)
+    (user-error "Only one resultset available"))
+  (setq dbear-result--active-resultset-index
+        (mod (1- dbear-result--active-resultset-index)
+             (length dbear-result--resultsets)))
+  (let ((rs (nth dbear-result--active-resultset-index dbear-result--resultsets)))
+    (message "Switched to resultset %d/%d: %s (%d rows)"
+             (1+ dbear-result--active-resultset-index)
+             (length dbear-result--resultsets)
+             (plist-get rs :label)
+             (length (plist-get rs :rows)))))
+
+(defun dbear-result-preview-pending-sql ()
+  "Display generated UPDATE SQL for all staged pending cell edits."
+  (interactive)
+  (unless dbear-result--pending-edits
+    (user-error "No pending edits to preview"))
+  (let* ((table (or (dbear-result--table-name) "<table>"))
+         (buf (get-buffer-create "*DBear Pending SQL*")))
+    (with-current-buffer buf
+      (erase-buffer)
+      (insert (format "-- Pending edits (%d) for %s\n\n"
+                      (length dbear-result--pending-edits) table))
+      (dolist (edit (reverse dbear-result--pending-edits))
+        (insert (format "UPDATE %s SET %s = '%s' /* row %s, was %s */;\n"
+                        table
+                        (nth 1 edit)
+                        (dbear-result--sql-escape (format "%s" (nth 3 edit)))
+                        (nth 0 edit)
+                        (nth 2 edit))))
+      (goto-char (point-min)))
+    (display-buffer buf)))
+
+(defun dbear-result-inspect-blob (value &optional save-path)
+  "Inspect binary/BLOB VALUE as hex dump, optionally writing to SAVE-PATH."
+  (interactive
+   (let* ((row-idx (dbear-result--current-row-index))
+          (col-name (dbear-result--current-column-name))
+          (val (and row-idx col-name (dbear-result--cell-value row-idx col-name))))
+     (list val (when current-prefix-arg
+                 (read-file-name "Save BLOB to file: ")))))
+  (let* ((raw (if (stringp value) value (format "%s" (or value ""))))
+         (bytes (string-to-list (encode-coding-string raw 'raw-text)))
+         (hex (mapconcat (lambda (b) (format "%02x" b)) bytes " "))
+         (buf (get-buffer-create "*DBear BLOB Inspector*")))
+    (when save-path
+      (let ((coding-system-for-write 'no-conversion))
+        (with-temp-file save-path
+          (set-buffer-multibyte nil)
+          (insert (apply #'unibyte-string bytes))))
+      (message "Saved %d bytes to %s" (length bytes) save-path))
+    (with-current-buffer buf
+      (erase-buffer)
+      (insert (format "BLOB Size: %d bytes\n\nHex:\n%s\n" (length bytes) hex))
+      (goto-char (point-min)))
+    (display-buffer buf)
+    hex))
 
 (defun dbear-result-toggle-edit-mode ()
   "Toggle edit mode.  In edit mode a reminder is shown in the mode-line."

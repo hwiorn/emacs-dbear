@@ -275,7 +275,7 @@ If SILENT is non-nil, don't display to user."
   "Clear the DBear error log."
   (interactive)
   (setq dbear-error--history nil)
-  (when-let ((buf (get-buffer dbear-error--buffer-name)))
+  (when-let* ((buf (get-buffer dbear-error--buffer-name)))
     (with-current-buffer buf
       (let ((inhibit-read-only t))
         (erase-buffer))))

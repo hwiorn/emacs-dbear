@@ -922,7 +922,7 @@ TIMEOUT overrides `dbear-core-request-timeout' for this request."
 
 (defun dbear-core--cancel-request-timer (id)
   "Cancel the timeout timer for request ID, if any."
-  (when-let ((timer (gethash id dbear-core--request-timers)))
+  (when-let* ((timer (gethash id dbear-core--request-timers)))
     (cancel-timer timer)
     (remhash id dbear-core--request-timers)))
 
@@ -930,7 +930,7 @@ TIMEOUT overrides `dbear-core-request-timeout' for this request."
   "Handle timeout for async request ID of TYPE."
   (remhash id dbear-core--request-timers)
   (remhash id dbear-core--chunked-responses)
-  (when-let ((callbacks (gethash id dbear-core--pending-requests)))
+  (when-let* ((callbacks (gethash id dbear-core--pending-requests)))
     (remhash id dbear-core--pending-requests)
     (when (cdr callbacks)
       (funcall (cdr callbacks)

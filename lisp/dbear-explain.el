@@ -315,17 +315,11 @@ SOURCE-BUFFER is the buffer that originated this explain request."
     root))
 
 (defun dbear-explain--count-leading-spaces (line)
-  "Count leading spaces in LINE, treating -> as indent marker."
-  (let ((count 0)
-        (i 0)
-        (len (length line)))
-    (while (and (< i len)
-                (or (eq (aref line i) ?\s)
-                    (eq (aref line i) ?-)))
-      (when (eq (aref line i) ?\s)
-        (cl-incf count))
-      (cl-incf i))
-    count))
+  "Count leading spaces in LINE, treating `->' as indent marker."
+  (if (string-match "^\\([ \t]*\\)\\(?:->\\([ \t]*\\)\\)?" line)
+      (+ (length (match-string 1 line))
+         (length (or (match-string 2 line) "")))
+    0))
 
 (defun dbear-explain--parse-pg-line (line)
   "Parse a single PostgreSQL EXPLAIN line."
@@ -333,45 +327,47 @@ SOURCE-BUFFER is the buffer that originated this explain request."
   ;; "Seq Scan on users  (cost=0.00..35.50 rows=2550 width=36)"
   ;; "->  Index Scan using users_pkey on users  (cost=0.29..8.30 rows=1 width=36)"
   ;; "      Filter: (age > 30)"
-  (cond
-   ;; Plan node line
-   ((string-match
-     (concat "^\\(?:->\\s-*\\)?"
-             "\\([A-Za-z][A-Za-z0-9 ]*[A-Za-z]\\)"  ; Node type
-             "\\(?:\\s-+\\(?:using\\s-+\\([^ ]+\\)\\s-+\\)?on\\s-+\\([^ ]+\\)"  ; Index and relation
-             "\\(?:\\s-+\\([^ ]+\\)\\)?\\)?"  ; Alias
-             "\\(?:\\s-*(cost=\\([0-9.]+\\)\\.\\.\\([0-9.]+\\)"  ; Cost
-             "\\s-+rows=\\([0-9]+\\)"  ; Rows
-             "\\s-+width=\\([0-9]+\\))\\)?"  ; Width
-             "\\(?:\\s-*(actual time=\\([0-9.]+\\)\\.\\.\\([0-9.]+\\)"  ; Actual time
-             "\\s-+rows=\\([0-9]+\\)"  ; Actual rows
-             "\\s-+loops=\\([0-9]+\\))\\)?")  ; Loops
-     line)
-    (dbear-plan-node-create
-     :type (match-string 1 line)
-     :index (match-string 2 line)
-     :relation (match-string 3 line)
-     :alias (match-string 4 line)
-     :cost-startup (when (match-string 5 line)
-                     (string-to-number (match-string 5 line)))
-     :cost-total (when (match-string 6 line)
-                   (string-to-number (match-string 6 line)))
-     :rows (when (match-string 7 line)
-             (string-to-number (match-string 7 line)))
-     :width (when (match-string 8 line)
-              (string-to-number (match-string 8 line)))
-     :actual-time-start (when (match-string 9 line)
-                          (string-to-number (match-string 9 line)))
-     :actual-time-total (when (match-string 10 line)
-                          (string-to-number (match-string 10 line)))
-     :actual-rows (when (match-string 11 line)
-                    (string-to-number (match-string 11 line)))
-     :actual-loops (when (match-string 12 line)
-                     (string-to-number (match-string 12 line)))))
-   ;; Filter and info lines -- return nil; handled by the text parser
-   ((string-match "^\\s-*[A-Za-z][A-Za-z ]*:\\s-*.+" line)
-    nil)
-   (t nil)))
+  (let ((trimmed (string-trim line)))
+    (cond
+     ;; Filter and info lines -- return nil; handled by the text parser
+     ((string-match "^[A-Za-z][A-Za-z ]*:\\s-*.+" trimmed)
+      nil)
+     ;; Plan node line
+     ((string-match
+       (concat "^\\(?:->\\s-*\\)?"
+               "\\([A-Za-z][A-Za-z0-9 ]*?\\)"  ; Node type (non-greedy)
+               "\\(?:\\s-+using\\s-+\\([^ ()]+\\)\\)?"  ; Optional index
+               "\\(?:\\s-+on\\s-+\\([^ ()]+\\)\\(?:\\s-+\\([^ ()]+\\)\\)?\\)?" ; Optional relation & alias
+               "\\(?:\\s-*(cost=\\([0-9.]+\\)\\.\\.\\([0-9.]+\\)"
+               "\\s-+rows=\\([0-9]+\\)"
+               "\\s-+width=\\([0-9]+\\))\\)?"
+               "\\(?:\\s-*(actual time=\\([0-9.]+\\)\\.\\.\\([0-9.]+\\)"
+               "\\s-+rows=\\([0-9]+\\)"
+               "\\s-+loops=\\([0-9]+\\))\\)?"
+               "\\s-*$")
+       trimmed)
+      (dbear-plan-node-create
+       :type (string-trim (match-string 1 trimmed))
+       :index (match-string 2 trimmed)
+       :relation (match-string 3 trimmed)
+       :alias (match-string 4 trimmed)
+       :cost-startup (when (match-string 5 trimmed)
+                       (string-to-number (match-string 5 trimmed)))
+       :cost-total (when (match-string 6 trimmed)
+                     (string-to-number (match-string 6 trimmed)))
+       :rows (when (match-string 7 trimmed)
+               (string-to-number (match-string 7 trimmed)))
+       :width (when (match-string 8 trimmed)
+                (string-to-number (match-string 8 trimmed)))
+       :actual-time-start (when (match-string 9 trimmed)
+                            (string-to-number (match-string 9 trimmed)))
+       :actual-time-total (when (match-string 10 trimmed)
+                            (string-to-number (match-string 10 trimmed)))
+       :actual-rows (when (match-string 11 trimmed)
+                      (string-to-number (match-string 11 trimmed)))
+       :actual-loops (when (match-string 12 trimmed)
+                       (string-to-number (match-string 12 trimmed)))))
+     (t nil))))
 
 (defun dbear-explain--parse-mysql (columns rows)
   "Parse MySQL EXPLAIN output."
@@ -417,7 +413,8 @@ SOURCE-BUFFER is the buffer that originated this explain request."
                              (downcase (if (stringp c) c (alist-get 'name c))))
                            columns))
         (nodes-by-id (make-hash-table :test 'equal))
-        (root nil))
+        (ordered-nodes nil)
+        (roots nil))
     ;; First pass: create all nodes
     (dolist (row rows)
       (let* ((row-list (if (listp row) row (append row nil)))
@@ -430,18 +427,24 @@ SOURCE-BUFFER is the buffer that originated this explain request."
              (node (dbear-explain--parse-sqlite-detail detail)))
         (puthash id node nodes-by-id)
         (setf (dbear-plan-node-extra node)
-              (list (cons 'id id) (cons 'parent-id parent-id)))))
-     ;; Second pass: build tree
-     (maphash (lambda (_id node)
-                (let* ((parent-id (alist-get 'parent-id (dbear-plan-node-extra node)))
-                       (parent (when (and parent-id (not (equal parent-id 0)))
-                                 (gethash parent-id nodes-by-id))))
-                  (if parent
-                      (setf (dbear-plan-node-children parent)
-                            (append (dbear-plan-node-children parent) (list node)))
-                    (setq root node))))
-              nodes-by-id)
-    root))
+              (list (cons 'id id) (cons 'parent-id parent-id)))
+        (push node ordered-nodes)))
+    ;; Second pass: build tree preserving row order
+    (dolist (node (nreverse ordered-nodes))
+      (let* ((id (alist-get 'id (dbear-plan-node-extra node)))
+             (parent-id (alist-get 'parent-id (dbear-plan-node-extra node)))
+             (parent (when (and parent-id (not (equal parent-id id))
+                                (not (equal parent-id 0)))
+                       (gethash parent-id nodes-by-id))))
+        (if parent
+            (setf (dbear-plan-node-children parent)
+                  (append (dbear-plan-node-children parent) (list node)))
+          (push node roots))))
+    (setq roots (nreverse roots))
+    (cond
+     ((= (length roots) 1) (car roots))
+     (roots (dbear-plan-node-create :type "Query Plan" :children roots))
+     (t nil))))
 
 (defun dbear-explain--parse-sqlite-detail (detail)
   "Parse SQLite EXPLAIN QUERY PLAN detail string."

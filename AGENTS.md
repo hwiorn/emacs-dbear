@@ -79,11 +79,11 @@ JDBC connectivity via:
 
 ### 4. Plugin System (dbear-plugins)
 
-**58 plugins supporting 130+ SQL databases + 16 NoSQL databases** using DBeaver-style architecture.
+**65 plugins supporting 140+ SQL databases + 16 NoSQL databases** using DBeaver-style architecture.
 
 | Plugin Type | Count | Examples |
 |-------------|-------|----------|
-| **SQL Plugins** | 42 | PostgreSQL, MySQL, Oracle, SQL Server, SQLite |
+| **SQL Plugins** | 49 | PostgreSQL, MySQL, Oracle, SQL Server, SQLite, Cloudflare D1, GreptimeDB |
 | **NoSQL Plugins** | 16 | MongoDB, Redis, Neo4j, Cassandra, Milvus, Turso, ScyllaDB, DataStax |
 
 **SQL Plugin Examples**:
@@ -107,7 +107,7 @@ JDBC connectivity via:
 | scylladb | Wide-Column | AWS SDK DynamoDB v2 (Alternator API) |
 | datastax | Document | Stargate SDK 2.3.7 (Document API) |
 
-**Build Status**: 58/58 plugins compile successfully (100%)
+**Build Status**: 65/65 plugins compile successfully (100%)
 
 > 📖 **Plugin Details**: See [docs/PLUGINS.md](docs/PLUGINS.md)
 
@@ -119,7 +119,7 @@ JDBC connectivity via:
 emacs-dbear/
 ├── AGENTS.md                    # This document (overview)
 ├── README.md                    # User documentation
-├── lisp/                        # Emacs Lisp (28 files)
+├── lisp/                        # Emacs Lisp (52 files)
 │   ├── dbear.el                 # Main entry point
 │   ├── dbear-core.el            # Rust core process management
 │   ├── dbear-eieio.el           # EIEIO class definitions
@@ -154,7 +154,7 @@ emacs-dbear/
 ├── dbear-jdbc/                  # Java bridge
 │   ├── pom.xml
 │   └── src/
-├── dbear-plugins/               # Database plugins (58 plugins: 42 SQL + 16 NoSQL)
+├── dbear-plugins/               # Database plugins (65 plugins: 49 SQL + 16 NoSQL)
 │   ├── pom.xml
 │   ├── dbear-plugin-api/        # Core plugin API
 │   ├── dbear-plugin-postgresql/
