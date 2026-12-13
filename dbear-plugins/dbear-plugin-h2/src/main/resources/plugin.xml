@@ -1,58 +1,42 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <dbear-plugin id="h2" version="0.1.0">
     <name>H2</name>
     <description>H2</description>
-
     <drivers>
-        <driver id="h2_server"
-                name="H2 Server"
-                class="org.h2.Driver"
-                url-template="jdbc:h2:tcp://{host}[:{port}]/{database}"
-                default-port="9092"
-                icon="platform:/plugin/org.jkiss.dbeaver.ext.generic/icons/h2_icon.png"
-                categories="sql"
-                description="H2 Server">
-            <maven group="com.h2database" artifact="h2" version="2.4.240"/>
+        <driver id="h2_server" name="H2 Server" class="org.h2.Driver" url-template="jdbc:h2:tcp://{host}[:{port}]/{database}" default-port="9092" icon="platform:/plugin/org.jkiss.dbeaver.ext.generic/icons/h2_icon.png" categories="sql" description="H2 Server">
+            <maven group="com.h2database" artifact="h2" version="2.4.240" />
             <parameters>
-                <parameter name="query-get-active-db" value="SELECT SCHEMA()"/>
-                <parameter name="query-set-active-db" value="SET SCHEMA = ?"/>
-                <parameter name="omit-catalog" value="true"/>
+                <parameter name="query-get-active-db" value="SELECT SCHEMA()" />
+                <parameter name="query-set-active-db" value="SET SCHEMA = ?" />
+                <parameter name="omit-catalog" value="true" />
             </parameters>
         </driver>
-
-        <driver id="h2_embedded"
-                name="H2 Embedded"
-                class="org.h2.Driver"
-                url-template="jdbc:h2:{file}"
-                icon="platform:/plugin/org.jkiss.dbeaver.ext.generic/icons/h2_icon.png"
-                embedded="true"
-                categories="sql,embedded"
-                description="H2 Embedded">
-            <maven group="com.h2database" artifact="h2" version="1.4.199"/>
+        <driver id="h2_embedded" name="H2 Embedded" class="org.h2.Driver" url-template="jdbc:h2:{file}" icon="platform:/plugin/org.jkiss.dbeaver.ext.generic/icons/h2_icon.png" embedded="true" categories="sql,embedded" description="H2 Embedded">
+            <maven group="com.h2database" artifact="h2" version="1.4.199" />
             <parameters>
-                <parameter name="query-get-active-db" value="SELECT SCHEMA()"/>
-                <parameter name="query-set-active-db" value="SET SCHEMA = ?"/>
-                <parameter name="query-shutdown" value="shutdown"/>
-                <parameter name="omit-catalog" value="true"/>
+                <parameter name="query-get-active-db" value="SELECT SCHEMA()" />
+                <parameter name="query-set-active-db" value="SET SCHEMA = ?" />
+                <parameter name="query-shutdown" value="shutdown" />
+                <parameter name="omit-catalog" value="true" />
             </parameters>
         </driver>
-
-        <driver id="h2_embedded_v2"
-                name="H2 Embedded V.2"
-                class="org.h2.Driver"
-                url-template="jdbc:h2:{file}"
-                icon="platform:/plugin/org.jkiss.dbeaver.ext.generic/icons/h2_icon.png"
-                embedded="true"
-                categories="sql,embedded"
-                description="H2 Embedded V.2">
-            <maven group="com.h2database" artifact="h2" version="2.4.240"/>
+        <driver id="h2_embedded_v2" name="H2 Embedded V.2" class="org.h2.Driver" url-template="jdbc:h2:{file}" icon="platform:/plugin/org.jkiss.dbeaver.ext.generic/icons/h2_icon.png" embedded="true" categories="sql,embedded" description="H2 Embedded V.2">
+            <maven group="com.h2database" artifact="h2" version="2.4.240" />
             <parameters>
-                <parameter name="query-get-active-db" value="SELECT SCHEMA()"/>
-                <parameter name="query-set-active-db" value="SET SCHEMA = ?"/>
-                <parameter name="query-shutdown" value="shutdown"/>
-                <parameter name="omit-catalog" value="true"/>
+                <parameter name="query-get-active-db" value="SELECT SCHEMA()" />
+                <parameter name="query-set-active-db" value="SET SCHEMA = ?" />
+                <parameter name="query-shutdown" value="shutdown" />
+                <parameter name="omit-catalog" value="true" />
             </parameters>
         </driver>
-
+        <driver id="h2_embedded_v3" label="H2 Embedded v2.3+" class="org.h2.Driver" sampleURL="jdbc:h2:{file}">
+            <maven group="com.h2database" artifact="h2" version="2.4.240" />
+        </driver>
+        <driver id="h2gis_embedded" label="H2GIS Embedded" class="org.h2.Driver" sampleURL="jdbc:h2:{file}">
+            <maven group="com.h2database" artifact="h2" version="2.4.240" />
+        </driver>
+        <driver id="h2gis_server" label="H2GIS Server" class="org.h2.Driver" defaultPort="9092" sampleURL="jdbc:h2:tcp://{host}[:{port}]/{database}">
+            <maven group="com.h2database" artifact="h2" version="2.4.240" />
+        </driver>
     </drivers>
 </dbear-plugin>

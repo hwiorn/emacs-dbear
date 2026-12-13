@@ -76,5 +76,18 @@
     (should (= (plist-get num-st :avg) 15.0))
     (should (= (plist-get txt-st :distinct) 2))))
 
+(ert-deftest dbear-result-pii-masking-and-fk-query ()
+  "Masks sensitive PII columns and builds safe FK follow SQL."
+  (should (dbear-result--sensitive-column-p "user_email"))
+  (should (dbear-result--sensitive-column-p "password_hash"))
+  (should-not (dbear-result--sensitive-column-p "order_count"))
+  (should (equal (dbear-result--mask-value "email" "alice@example.com")
+                 "a***@example.com"))
+  (should (equal (dbear-result--mask-value "token" "secret123456")
+                 "s***56"))
+  (should (equal (dbear-result--mask-value "id" 42) 42))
+  (should (equal (dbear-result--build-fk-query "users" "id" 42)
+                 "SELECT * FROM \"users\" WHERE \"id\" = 42 LIMIT 100;")))
+
 (provide 'dbear-result-test)
 ;;; dbear-result-test.el ends here

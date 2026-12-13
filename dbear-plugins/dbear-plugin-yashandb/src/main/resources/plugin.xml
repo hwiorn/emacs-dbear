@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<plugin id="dbear-plugin-yashandb" name="YashanDB" version="0.1.0">
+    <drivers>
+        <driver id="yashandb" label="YashanDB" class="com.yashandb.jdbc.Driver" defaultPort="1688" sampleURL="jdbc:yasdb://{host}:{port}/{database}">
+            <maven group="com.yashandb" artifact="yasdb-jdbc" version="1.6.1" />
+        </driver>
+    </drivers>
+</plugin>

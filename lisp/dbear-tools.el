@@ -378,5 +378,103 @@ Returns a plist with `:added-tables', `:removed-tables', `:modified-tables'."
               (message "Copied %s" choice)))))))
    :error-callback (lambda (err) (message "Object search failed: %s" err))))
 
+;;; 6. Row-Level Data Diff & Sync SQL Generator
+
+(defun dbear-tools--diff-rows (headers pk-col source-rows target-rows)
+  "Compare SOURCE-ROWS (desired) vs TARGET-ROWS (current) keyed by PK-COL.
+HEADERS is the list of column names; PK-COL is the primary-key column name.
+Returns plist with `:inserted', `:deleted', and `:updated' entries."
+  (let* ((pk-idx (or (cl-position pk-col headers :test #'equal)
+                     (user-error "Primary key column %s not found in headers" pk-col)))
+         (src-map (make-hash-table :test 'equal))
+         (tgt-map (make-hash-table :test 'equal))
+         (inserted nil)
+         (deleted nil)
+         (updated nil))
+    (dolist (r source-rows)
+      (puthash (nth pk-idx r) r src-map))
+    (dolist (r target-rows)
+      (puthash (nth pk-idx r) r tgt-map))
+    (dolist (r source-rows)
+      (let* ((pk (nth pk-idx r))
+             (tr (gethash pk tgt-map)))
+        (cond
+         ((null tr) (push r inserted))
+         ((not (equal r tr)) (push (list :pk pk :from tr :to r) updated)))))
+    (dolist (r target-rows)
+      (let ((pk (nth pk-idx r)))
+        (unless (gethash pk src-map)
+          (push r deleted))))
+    (list :inserted (nreverse inserted)
+          :deleted (nreverse deleted)
+          :updated (nreverse updated))))
+
+(defun dbear-tools--generate-row-sync-sql (table headers pk-col row-diff)
+  "Generate INSERT/UPDATE/DELETE SQL statements to sync TABLE from ROW-DIFF."
+  (let* ((pk-idx (cl-position pk-col headers :test #'equal))
+         (qtable (dbear-tools--quote-ident table))
+         (qpk (dbear-tools--quote-ident pk-col))
+         (stmts nil))
+    (dolist (r (plist-get row-diff :inserted))
+      (push (car (dbear-tools--build-insert-statements table headers (list r))) stmts))
+    (dolist (u (plist-get row-diff :updated))
+      (let* ((from (plist-get u :from))
+             (to (plist-get u :to))
+             (pk (plist-get u :pk))
+             (sets
+              (cl-loop for col in headers
+                       for old-v in from
+                       for new-v in to
+                       unless (equal old-v new-v)
+                       collect (format "%s = %s"
+                                       (dbear-tools--quote-ident col)
+                                       (dbear-tools--sql-literal new-v)))))
+        (when sets
+          (push (format "UPDATE %s SET %s WHERE %s = %s;"
+                        qtable (mapconcat #'identity sets ", ")
+                        qpk (dbear-tools--sql-literal pk))
+                stmts))))
+    (dolist (r (plist-get row-diff :deleted))
+      (push (format "DELETE FROM %s WHERE %s = %s;"
+                    qtable qpk (dbear-tools--sql-literal (nth pk-idx r)))
+            stmts))
+    (if stmts
+        (mapconcat #'identity (nreverse stmts) "\n")
+      "-- Tables have identical data; no sync statements needed.")))
+
+;;; 7. Full Schema DDL Exporter
+
+(defun dbear-tools--export-schema-ddl (schema-def)
+  "Generate complete CREATE TABLE DDL script from SCHEMA-DEF.
+SCHEMA-DEF is a list of plists:
+`(:name TABLE :columns ((:name C :type T :nullable B :pk B) ...)
+  :foreign-keys ((:name FK :column C :ref-table RT :ref-column RC) ...))'."
+  (mapconcat
+   (lambda (tbl)
+     (let* ((tname (dbear-tools--quote-ident (plist-get tbl :name)))
+            (cols (plist-get tbl :columns))
+            (fks (plist-get tbl :foreign-keys))
+            (pks (cl-loop for c in cols when (plist-get c :pk) collect (plist-get c :name)))
+            (lines
+             (append
+              (mapcar (lambda (c)
+                        (format "  %s %s%s"
+                                (dbear-tools--quote-ident (plist-get c :name))
+                                (or (plist-get c :type) "TEXT")
+                                (if (plist-get c :nullable) "" " NOT NULL")))
+                      cols)
+              (when pks
+                (list (format "  PRIMARY KEY (%s)"
+                              (mapconcat #'dbear-tools--quote-ident pks ", "))))
+              (mapcar (lambda (fk)
+                        (format "  CONSTRAINT %s FOREIGN KEY (%s) REFERENCES %s (%s)"
+                                (dbear-tools--quote-ident (plist-get fk :name))
+                                (dbear-tools--quote-ident (plist-get fk :column))
+                                (dbear-tools--quote-ident (plist-get fk :ref-table))
+                                (dbear-tools--quote-ident (plist-get fk :ref-column))))
+                      fks))))
+       (format "CREATE TABLE %s (\n%s\n);" tname (mapconcat #'identity lines ",\n"))))
+   schema-def "\n\n"))
+
 (provide 'dbear-tools)
 ;;; dbear-tools.el ends here

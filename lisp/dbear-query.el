@@ -1877,5 +1877,60 @@ If no parameters found, return SQL unchanged."
   (dbear-query--tpl-insert-and-position
    "WITH cte_name AS (\n  SELECT col1\n  FROM table_name\n  WHERE condition\n)\nSELECT * FROM cte_name;" "cte_name"))
 
+;;; Query Benchmark (min / median / p95 / max latency)
+
+(defun dbear-query--compute-benchmark-stats (samples-ms)
+  "Compute `:runs', `:min', `:median', `:p95', `:max', `:avg' from SAMPLES-MS."
+  (when (null samples-ms)
+    (user-error "No benchmark samples collected"))
+  (let* ((sorted (sort (mapcar #'float samples-ms) #'<))
+         (n (length sorted))
+         (mid (/ n 2))
+         (median (if (cl-oddp n)
+                     (nth mid sorted)
+                   (/ (+ (nth (1- mid) sorted) (nth mid sorted)) 2.0)))
+         (p95-idx (min (1- n) (max 0 (1- (ceiling (* 0.95 n))))))
+         (sum (apply #'+ sorted)))
+    (list :runs n
+          :min (car sorted)
+          :median median
+          :p95 (nth p95-idx sorted)
+          :max (car (last sorted))
+          :avg (/ sum (float n)))))
+
+;;;###autoload
+(defun dbear-query-benchmark (&optional iterations)
+  "Benchmark the current SQL query over ITERATIONS runs (default 5)."
+  (interactive "p")
+  (let ((runs (if (and iterations (> iterations 1)) iterations 5))
+        (sql (string-trim (dbear-query--get-sql)))
+        (conn-id dbear-query--connection-id))
+    (when (string-empty-p sql)
+      (user-error "No SQL to benchmark"))
+    (unless conn-id
+      (user-error "No active DBear connection in this buffer"))
+    (require 'dbear-safety)
+    (dbear-safety-check-execution conn-id sql)
+    (let ((samples nil)
+          (run-next nil))
+      (setq run-next
+            (lambda (remaining)
+              (if (<= remaining 0)
+                  (let ((st (dbear-query--compute-benchmark-stats (nreverse samples))))
+                    (message "Benchmark (%d runs): min=%.1fms median=%.1fms p95=%.1fms max=%.1fms avg=%.1fms"
+                             (plist-get st :runs) (plist-get st :min)
+                             (plist-get st :median) (plist-get st :p95)
+                             (plist-get st :max) (plist-get st :avg)))
+                (let ((t0 (float-time)))
+                  (dbear-core-query
+                   conn-id sql
+                   :callback (lambda (_resp)
+                               (push (* 1000.0 (- (float-time) t0)) samples)
+                               (funcall run-next (1- remaining)))
+                   :error-callback (lambda (err)
+                                     (message "Benchmark aborted: %s" err)))))))
+      (message "Benchmarking query (%d runs)..." runs)
+      (funcall run-next runs))))
+
 (provide 'dbear-query)
 ;;; dbear-query.el ends here

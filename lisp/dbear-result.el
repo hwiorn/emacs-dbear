@@ -367,6 +367,9 @@ Debounced with idle timer to avoid excessive calls."
     (define-key map "=" #'dbear-result-column-stats)
     (define-key map "*" #'dbear-result-filter-by-cell)
     (define-key map "a" #'dbear-result-insert-row)
+    (define-key map "G" #'dbear-result-follow-fk)
+    (define-key map "T" #'dbear-result-toggle-watch)
+    (define-key map "P" #'dbear-result-toggle-masking)
     ;; Grid style
     (define-key map "G" #'dbear-result-cycle-grid-style)
     (define-key map "|" #'dbear-result-cycle-grid-line-style)
@@ -1890,6 +1893,107 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
       (when (yes-or-no-p (format "Execute: %s ? " sql))
         (require 'dbear-query)
         (dbear-query-execute-sql dbear-result--connection-id sql)))))
+
+;;; FK Follow, Live Watch Mode, and PII Masking
+
+(defcustom dbear-result-sensitive-column-patterns
+  '("password" "passwd" "secret" "token" "api_key" "apikey" "ssn"
+    "social_security" "credit_card" "card_number" "cvv" "email" "phone" "mobile")
+  "Column name substrings automatically masked when PII masking is enabled."
+  :type '(repeat string)
+  :group 'dbear-result)
+
+(defvar-local dbear-result--masking-enabled nil
+  "When non-nil, mask values in sensitive PII columns.")
+
+(defvar-local dbear-result--watch-timer nil
+  "Active timer object for live auto-refresh watch mode.")
+
+(defvar-local dbear-result--watch-interval nil
+  "Current watch refresh interval in seconds.")
+
+(defun dbear-result--sensitive-column-p (col-name)
+  "Return non-nil if COL-NAME matches a sensitive PII pattern."
+  (let ((lower (downcase (or col-name ""))))
+    (cl-some (lambda (pat) (string-match-p (regexp-quote pat) lower))
+             dbear-result-sensitive-column-patterns)))
+
+(defun dbear-result--mask-value (col-name value)
+  "Mask VALUE for sensitive COL-NAME while preserving readability."
+  (cond
+   ((or (null value) (eq value :null) (equal value "NULL")) value)
+   ((not (dbear-result--sensitive-column-p col-name)) value)
+   (t
+    (let ((s (format "%s" value)))
+      (cond
+       ((string-match "\\`\\(.\\)[^@]*\\(@.+\\)\\'" s)
+        (concat (match-string 1 s) "***" (match-string 2 s)))
+       ((<= (length s) 4) "****")
+       (t (concat (substring s 0 1) "***" (substring s (- (length s) 2)))))))))
+
+(defun dbear-result-toggle-masking ()
+  "Toggle PII sensitive-column masking in the current result buffer."
+  (interactive)
+  (setq dbear-result--masking-enabled (not dbear-result--masking-enabled))
+  (dbear-result--render)
+  (message "PII masking %s" (if dbear-result--masking-enabled "ON" "OFF")))
+
+(defun dbear-result--build-fk-query (target-table target-column value)
+  "Build a safe SELECT query following a foreign key to TARGET-TABLE.TARGET-COLUMN."
+  (require 'dbear-tools)
+  (format "SELECT * FROM %s WHERE %s = %s LIMIT 100;"
+          (dbear-tools--quote-ident target-table)
+          (dbear-tools--quote-ident target-column)
+          (dbear-tools--sql-literal value)))
+
+(defun dbear-result-follow-fk (target-table target-column)
+  "Follow the foreign key value at point to TARGET-TABLE.TARGET-COLUMN."
+  (interactive
+   (let* ((col (or (dbear-result--column-name (cdr (dbear-result--current-position))) ""))
+          (guess-table (if (string-suffix-p "_id" (downcase col))
+                           (concat (substring col 0 -3) "s")
+                         "")))
+     (list (read-string "Target table: " guess-table)
+           (read-string "Target column: " "id"))))
+  (unless (dbear-result--cell-selected-p)
+    (user-error "No cell selected"))
+  (unless dbear-result--connection-id
+    (user-error "No active DBear connection"))
+  (let* ((val (dbear-result--get-current-cell))
+         (sql (dbear-result--build-fk-query target-table target-column val)))
+    (require 'dbear-query)
+    (dbear-query-execute-sql dbear-result--connection-id sql)))
+
+(defun dbear-result--stop-watch ()
+  "Cancel any active watch timer in the current result buffer."
+  (when (timerp dbear-result--watch-timer)
+    (cancel-timer dbear-result--watch-timer))
+  (setq dbear-result--watch-timer nil
+        dbear-result--watch-interval nil))
+
+(defun dbear-result-toggle-watch (&optional seconds)
+  "Toggle live auto-refresh watch mode every SECONDS (default 5)."
+  (interactive
+   (list (unless dbear-result--watch-timer
+           (read-number "Refresh interval (seconds): " 5))))
+  (if dbear-result--watch-timer
+      (progn
+        (dbear-result--stop-watch)
+        (message "DBear watch mode stopped"))
+    (let ((buf (current-buffer))
+          (interval (max 1 (or seconds 5))))
+      (add-hook 'kill-buffer-hook #'dbear-result--stop-watch nil t)
+      (setq dbear-result--watch-interval interval
+            dbear-result--watch-timer
+            (run-with-timer
+             interval interval
+             (lambda ()
+               (if (buffer-live-p buf)
+                   (with-current-buffer buf
+                     (when (fboundp 'dbear-result-refresh)
+                       (ignore-errors (dbear-result-refresh))))
+                 (cancel-timer dbear-result--watch-timer)))))
+      (message "DBear watch mode started (every %ds)" interval))))
 
 (provide 'dbear-result)
 ;;; dbear-result.el ends here

@@ -140,6 +140,12 @@
 (autoload 'dbear-import-dbeaver-connections "dbear-tools" "Import connections from DBeaver data-sources.json." t)
 (autoload 'dbear-monitor-open "dbear-monitor" "Open database session/activity monitor." t)
 (autoload 'dbear-query-attach-connection "dbear-query" "Attach active DBear connection to current .sql buffer." t)
+(autoload 'dbear-query-benchmark "dbear-query" "Benchmark current SQL query latency." t)
+(autoload 'dbear-erd-filter-neighborhood "dbear-erd" "Display sub-ERD within N FK hops of a table." t)
+(autoload 'dbear-backup-dump "dbear-backup" "Run native database dump backup." t)
+(autoload 'dbear-bookmark-save "dbear-bookmarks" "Save SQL bookmark." t)
+(autoload 'dbear-bookmark-insert "dbear-bookmarks" "Insert SQL bookmark." t)
+(autoload 'dbear-bookmark-delete "dbear-bookmarks" "Delete SQL bookmark." t)
 (autoload 'org-babel-execute:dbear "ob-dbear" "Execute Org-Babel dbear SQL block.")
 
 ;; NoSQL Support

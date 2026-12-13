@@ -83,6 +83,9 @@
         <module>dbear-plugin-greptime</module>
         <module>dbear-plugin-timeplus</module>
         <module>dbear-plugin-manticore</module>
+        <module>dbear-plugin-polardbx</module>
+        <module>dbear-plugin-tidblake</module>
+        <module>dbear-plugin-yashandb</module>
     </modules>
 
     <properties>

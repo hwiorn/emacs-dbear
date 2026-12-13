@@ -2509,6 +2509,52 @@ Optional SCHEMA-NAME and CATALOG-NAME filter the tables included."
      (lambda (err)
        (message "Failed to load tables for ERD: %s" err)))))
 
+;;; Neighborhood Depth Filter (Sub-ERD)
+
+(defun dbear-erd--subgraph-by-depth (entities associations root-table depth)
+  "Return `(:entities ... :associations ...)' within DEPTH FK hops of ROOT-TABLE."
+  (let ((adj (make-hash-table :test 'equal))
+        (visited (make-hash-table :test 'equal))
+        (frontier (list root-table)))
+    (dolist (a associations)
+      (let ((src (plist-get a :sourceTable))
+            (tgt (plist-get a :targetTable)))
+        (push tgt (gethash src adj))
+        (push src (gethash tgt adj))))
+    (puthash root-table 0 visited)
+    (dotimes (step (max 0 depth))
+      (let ((next-frontier nil))
+        (dolist (node frontier)
+          (dolist (nbr (gethash node adj))
+            (unless (gethash nbr visited)
+              (puthash nbr (1+ step) visited)
+              (push nbr next-frontier))))
+        (setq frontier next-frontier)))
+    (list :entities (cl-remove-if-not
+                     (lambda (e) (gethash (plist-get e :name) visited))
+                     entities)
+          :associations (cl-remove-if-not
+                         (lambda (a)
+                           (and (gethash (plist-get a :sourceTable) visited)
+                                (gethash (plist-get a :targetTable) visited)))
+                         associations))))
+
+;;;###autoload
+(defun dbear-erd-filter-neighborhood (root-table depth)
+  "Display a focused sub-ERD containing tables within DEPTH FK hops of ROOT-TABLE."
+  (interactive
+   (let ((names (mapcar (lambda (e) (plist-get e :name)) dbear-erd--entities)))
+     (unless names
+       (user-error "No ERD entities loaded in this buffer"))
+     (list (completing-read "Center table for sub-ERD: " names nil t)
+           (read-number "FK hop depth (1 or 2): " 1))))
+  (let ((sub (dbear-erd--subgraph-by-depth
+              dbear-erd--entities dbear-erd--associations root-table depth)))
+    (dbear-erd-show (plist-get sub :entities)
+                    (plist-get sub :associations)
+                    dbear-erd--connection-id
+                    (format "%s (%s +%d)" (or dbear-erd--schema-name "ERD") root-table depth))))
+
 ;;;###autoload
 (defun dbear-erd-demo ()
   "Show a demo ERD with mock e-commerce schema."

@@ -1,26 +1,21 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <dbear-plugin id="databricks" version="0.1.0">
     <name>Databricks</name>
     <description>Databricks Connector</description>
-
     <drivers>
-        <driver id="databricks-oss"
-                name="Databricks"
-                class="com.databricks.client.jdbc.Driver"
-                url-template="jdbc:databricks://{host}[:{port}][/{database}]"
-                icon="platform:/plugin/org.jkiss.dbeaver.ext.generic/icons/databricks_icon.png"
-                categories="sql,analytic,cloud"
-                description="Databricks OSS JDBC Driver">
-            <maven group="com.databricks" artifact="databricks-jdbc" version="1.0.9-oss"/>
+        <driver id="databricks-oss" name="Databricks" class="com.databricks.client.jdbc.Driver" url-template="jdbc:databricks://{host}[:{port}][/{database}]" icon="platform:/plugin/org.jkiss.dbeaver.ext.generic/icons/databricks_icon.png" categories="sql,analytic,cloud" description="Databricks OSS JDBC Driver">
+            <maven group="com.databricks" artifact="databricks-jdbc" version="1.0.9-oss" />
             <properties>
-                <property name="EnableComplexDatatypeSupport" value="1"/>
-                <property name="EnableGeoSpatialSupport" value="1"/>
+                <property name="EnableComplexDatatypeSupport" value="1" />
+                <property name="EnableGeoSpatialSupport" value="1" />
             </properties>
             <parameters>
-                <parameter name="supports-indexes" value="false"/>
-                <parameter name="supports-multi-insert" value="true"/>
+                <parameter name="supports-indexes" value="false" />
+                <parameter name="supports-multi-insert" value="true" />
             </parameters>
         </driver>
-
+        <driver id="databricks-native" label="Databricks Native JDBC" class="com.databricks.client.jdbc.Driver" defaultPort="443" sampleURL="jdbc:databricks://{host}:{port}/default;transportMode=http;ssl=1">
+            <maven group="com.databricks" artifact="databricks-jdbc" version="2.6.40" />
+        </driver>
     </drivers>
 </dbear-plugin>

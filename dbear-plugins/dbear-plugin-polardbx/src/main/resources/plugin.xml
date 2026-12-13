@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<plugin id="dbear-plugin-polardbx" name="PolarDB-X" version="0.1.0">
+    <drivers>
+        <driver id="polardbx" label="PolarDB-X" class="com.mysql.cj.jdbc.Driver" defaultPort="8527" sampleURL="jdbc:mysql://{host}[:{port}]/[{database}]">
+            <maven group="com.mysql" artifact="mysql-connector-j" version="9.1.0" />
+        </driver>
+    </drivers>
+</plugin>

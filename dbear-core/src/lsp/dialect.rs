@@ -75,10 +75,12 @@ impl DialectType {
             "bigquery" | "googlebigqueryjdbc" | "googlespanner" | "spanner" => DialectType::BigQuery,
             "snowflake" | "databend" => DialectType::Snowflake,
             "redshift" | "postgresredshiftjdbc" => DialectType::Redshift,
-            "cloudberry" | "greengage" => DialectType::PostgreSql,
+            "cloudberry" | "greengage" | "postgresyellowbrickjdbc" => DialectType::PostgreSql,
             "libsql" | "libsqljdbc" | "turso" | "cloudflared1" | "cloudflared1jdbc" => DialectType::SQLite,
-            "greptime" | "manticore" => DialectType::MySql,
+            "greptime" | "manticore" | "polardbx" | "tidblake" => DialectType::MySql,
             "babelfish" => DialectType::MsSql,
+            "yashandb" => DialectType::Oracle,
+            "databricksnative" => DialectType::Hive,
 
             // Big Data
             "hive" => DialectType::Hive,

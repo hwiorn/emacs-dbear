@@ -778,5 +778,20 @@
       (when (get-buffer "*DBear ERD*")
         (kill-buffer "*DBear ERD*")))))
 
+(ert-deftest dbear-erd-test-subgraph-neighborhood-depth ()
+  "Neighborhood filter extracts only tables within N FK hops."
+  (let* ((entities '((:name "a") (:name "b") (:name "c") (:name "d")))
+         (assocs '((:sourceTable "a" :targetTable "b")
+                   (:sourceTable "b" :targetTable "c")
+                   (:sourceTable "c" :targetTable "d")))
+         (hop1 (dbear-erd--subgraph-by-depth entities assocs "a" 1))
+         (hop2 (dbear-erd--subgraph-by-depth entities assocs "a" 2)))
+    (should (equal (sort (mapcar (lambda (e) (plist-get e :name)) (plist-get hop1 :entities)) #'string<)
+                   '("a" "b")))
+    (should (= (length (plist-get hop1 :associations)) 1))
+    (should (equal (sort (mapcar (lambda (e) (plist-get e :name)) (plist-get hop2 :entities)) #'string<)
+                   '("a" "b" "c")))
+    (should (= (length (plist-get hop2 :associations)) 2))))
+
 (provide 'dbear-erd-test)
 ;;; dbear-erd-test.el ends here

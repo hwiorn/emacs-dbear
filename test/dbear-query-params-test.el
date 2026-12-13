@@ -24,5 +24,15 @@
   (should (> (length dbear-query-snippets) 5))
   (should (assoc "CTE (WITH)" dbear-query-snippets)))
 
+(ert-deftest dbear-query-test-benchmark-stats ()
+  "Computes min, median, p95, max, and avg latency accurately."
+  (let ((st (dbear-query--compute-benchmark-stats '(50.0 10.0 30.0 20.0 100.0))))
+    (should (= (plist-get st :runs) 5))
+    (should (= (plist-get st :min) 10.0))
+    (should (= (plist-get st :median) 30.0))
+    (should (= (plist-get st :p95) 100.0))
+    (should (= (plist-get st :max) 100.0))
+    (should (= (plist-get st :avg) 42.0))))
+
 (provide 'dbear-query-params-test)
 ;;; dbear-query-params-test.el ends here

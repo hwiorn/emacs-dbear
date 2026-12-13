@@ -42,7 +42,11 @@
     ("i" "Import CSV -> SQL" dbear-import-csv)
     ("j" "Import JSON -> SQL" dbear-import-json)
     ("D" "Import DBeaver Connections" dbear-import-dbeaver-connections)
-    ("m" "Activity Monitor" dbear-monitor-open)]
+    ("m" "Activity Monitor" dbear-monitor-open)
+    ("B" "Native DB Backup Dump" dbear-backup-dump)
+    ("b" "Insert SQL Bookmark" dbear-bookmark-insert)
+    ("M" "Save SQL Bookmark" dbear-bookmark-save)
+    ("T" "Benchmark Current SQL" dbear-query-benchmark)]
    ["System & Plugins"
     ("p" "Plugin Manager" dbear-plugin-manager)
     ("S" "Setup / Download Binaries" dbear-setup)

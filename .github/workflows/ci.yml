@@ -89,6 +89,8 @@ jobs:
             test/dbear-tools-test.el \
             test/ob-dbear-test.el \
             test/dbear-monitor-test.el \
+            test/dbear-backup-test.el \
+            test/dbear-bookmarks-test.el \
             test/dbear-erd-layout-test.el \
             test/dbear-erd-render-test.el \
             test/dbear-erd-test.el; do

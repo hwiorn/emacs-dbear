@@ -144,5 +144,8 @@
                 <parameter name="serverType" value="questdb" />
             </parameters>
         </driver>
+        <driver id="postgres-yellowbrick-jdbc" label="Yellowbrick" class="org.postgresql.Driver" defaultPort="5432" sampleURL="jdbc:postgresql://{host}[:{port}]/[{database}]">
+            <maven group="org.postgresql" artifact="postgresql" version="42.7.15" />
+        </driver>
     </drivers>
 </dbear-plugin>
