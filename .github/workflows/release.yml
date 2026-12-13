@@ -64,7 +64,12 @@ jobs:
       - name: Collect Plugin JARs
         run: |
           mkdir -p dist/plugins
-          find dbear-plugins -name "dbear-plugin-*.jar" -path "*/target/*" ! -name "*-sources.jar" ! -name "*-javadoc.jar" -exec cp {} dist/plugins/ \;
+          find dbear-plugins -name "dbear-*.jar" -path "*/target/*" \
+            ! -name "dbear-plugin-api-*.jar" \
+            ! -name "*-sources.jar" \
+            ! -name "*-javadoc.jar" \
+            ! -name "original-*.jar" \
+            -exec cp {} dist/plugins/ \;
           ls -la dist/plugins/
           
       - name: Upload Plugin Artifacts
