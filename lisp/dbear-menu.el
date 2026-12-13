@@ -46,6 +46,7 @@
     ("B" "Native DB Backup Dump" dbear-backup-dump)
     ("b" "Insert SQL Bookmark" dbear-bookmark-insert)
     ("M" "Save SQL Bookmark" dbear-bookmark-save)
+    ("H" "Query History Browser" dbear-history-open)
     ("T" "Benchmark Current SQL" dbear-query-benchmark)]
    ["System & Plugins"
     ("p" "Plugin Manager" dbear-plugin-manager)

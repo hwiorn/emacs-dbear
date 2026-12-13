@@ -146,6 +146,7 @@
 (autoload 'dbear-bookmark-save "dbear-bookmarks" "Save SQL bookmark." t)
 (autoload 'dbear-bookmark-insert "dbear-bookmarks" "Insert SQL bookmark." t)
 (autoload 'dbear-bookmark-delete "dbear-bookmarks" "Delete SQL bookmark." t)
+(autoload 'dbear-history-open "dbear-history" "Open persistent SQL query history browser." t)
 (autoload 'org-babel-execute:dbear "ob-dbear" "Execute Org-Babel dbear SQL block.")
 
 ;; NoSQL Support

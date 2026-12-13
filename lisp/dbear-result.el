@@ -802,6 +802,11 @@ When row numbers are enabled, column 0 returns the 1-based row number."
 
 (defun dbear-result--vtable-formatter (value column _vtable)
   "Format VALUE at COLUMN for display in VTABLE."
+  (when (and dbear-result--masking-enabled
+             (not (and dbear-result-show-row-numbers (= column 0))))
+    (let* ((data-col (dbear-result--data-column-index column))
+           (col-name (dbear-result--column-name data-col)))
+      (setq value (dbear-result--mask-value col-name value))))
   (cond
    ;; Row number column
    ((and dbear-result-show-row-numbers (= column 0))
