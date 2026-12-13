@@ -282,5 +282,14 @@
     (should (equal (dbear-plan-node-relation (car (dbear-plan-node-children root))) "users"))
     (should (equal (dbear-plan-node-index (car (dbear-plan-node-children root))) "idx_email"))))
 
+(ert-deftest dbear-explain-test-parse-mysql-auto-json ()
+  "Test that `dbear-explain--parse-mysql' auto-detects FORMAT=JSON rows."
+  (skip-unless dbear-explain-test--magit-available)
+  (let* ((rows '(("{\"query_block\":{\"table\":{\"table_name\":\"orders\",\"access_type\":\"const\"}}}")))
+         (root (dbear-explain--parse-mysql '("EXPLAIN") rows)))
+    (should (dbear-plan-node-p root))
+    (should (equal (dbear-plan-node-type root) "Query Block"))
+    (should (equal (dbear-plan-node-relation (car (dbear-plan-node-children root))) "orders"))))
+
 (provide 'dbear-explain-test)
 ;;; dbear-explain-test.el ends here

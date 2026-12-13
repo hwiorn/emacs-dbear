@@ -371,40 +371,43 @@ SOURCE-BUFFER is the buffer that originated this explain request."
      (t nil))))
 
 (defun dbear-explain--parse-mysql (columns rows)
-  "Parse MySQL EXPLAIN output."
-  ;; MySQL EXPLAIN returns tabular output with columns:
-  ;; id, select_type, table, partitions, type, possible_keys, key, key_len,
-  ;; ref, rows, filtered, Extra
-  (let ((col-names (mapcar (lambda (c)
-                             (downcase (if (stringp c) c (alist-get 'name c))))
-                           columns))
-        (nodes nil))
-    (dolist (row rows)
-      (let* ((row-list (if (listp row) row (append row nil)))
-             (get-col (lambda (name)
-                        (let ((idx (cl-position name col-names :test #'string=)))
-                          (when idx (nth idx row-list)))))
-             (node (dbear-plan-node-create
-                    :type (or (funcall get-col "select_type") "SIMPLE")
-                    :relation (funcall get-col "table")
-                    :index (funcall get-col "key")
-                    :rows (let ((r (funcall get-col "rows")))
-                            (when r (if (numberp r) r (string-to-number r))))
-                    :extra (list
-                            (cons 'id (funcall get-col "id"))
-                            (cons 'access-type (funcall get-col "type"))
-                            (cons 'possible-keys (funcall get-col "possible_keys"))
-                            (cons 'key-len (funcall get-col "key_len"))
-                            (cons 'ref (funcall get-col "ref"))
-                            (cons 'filtered (funcall get-col "filtered"))
-                            (cons 'extra (funcall get-col "extra"))))))
-        (push node nodes)))
-    ;; Return as a single root with children
-    (if (= (length nodes) 1)
-        (car nodes)
-      (dbear-plan-node-create
-       :type "Query Plan"
-       :children (nreverse nodes)))))
+  "Parse MySQL EXPLAIN output (auto-detecting FORMAT=JSON or tabular rows)."
+  (let* ((first-cell (when (and rows (= (length columns) 1))
+                       (let ((r (car rows)))
+                         (if (listp r) (car r) (aref r 0)))))
+         (trimmed (when (stringp first-cell) (string-trim first-cell))))
+    (if (and trimmed (string-prefix-p "{" trimmed))
+        (dbear-explain-parse-json trimmed)
+      (let ((col-names (mapcar (lambda (c)
+                                 (downcase (if (stringp c) c (alist-get 'name c))))
+                               columns))
+            (nodes nil))
+        (dolist (row rows)
+          (let* ((row-list (if (listp row) row (append row nil)))
+                 (get-col (lambda (name)
+                            (let ((idx (cl-position name col-names :test #'string=)))
+                              (when idx (nth idx row-list)))))
+                 (node (dbear-plan-node-create
+                        :type (or (funcall get-col "select_type") "SIMPLE")
+                        :relation (funcall get-col "table")
+                        :index (funcall get-col "key")
+                        :rows (let ((r (funcall get-col "rows")))
+                                (when r (if (numberp r) r (string-to-number r))))
+                        :extra (list
+                                (cons 'id (funcall get-col "id"))
+                                (cons 'access-type (funcall get-col "type"))
+                                (cons 'possible-keys (funcall get-col "possible_keys"))
+                                (cons 'key-len (funcall get-col "key_len"))
+                                (cons 'ref (funcall get-col "ref"))
+                                (cons 'filtered (funcall get-col "filtered"))
+                                (cons 'extra (funcall get-col "extra"))))))
+            (push node nodes)))
+        ;; Return as a single root with children
+        (if (= (length nodes) 1)
+            (car nodes)
+          (dbear-plan-node-create
+           :type "Query Plan"
+           :children (nreverse nodes)))))))
 
 (defun dbear-explain--parse-sqlite (columns rows)
   "Parse SQLite EXPLAIN QUERY PLAN output."

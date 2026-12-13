@@ -1665,12 +1665,11 @@ to send the UPDATE statement to the database."
   (interactive)
   (unless (> (length dbear-result--resultsets) 1)
     (user-error "Only one resultset available"))
-  (setq dbear-result--active-resultset-index
-        (mod (1+ dbear-result--active-resultset-index)
-             (length dbear-result--resultsets)))
-  (let ((rs (nth dbear-result--active-resultset-index dbear-result--resultsets)))
+  (let* ((next-idx (mod (1+ dbear-result--active-resultset-index)
+                        (length dbear-result--resultsets)))
+         (rs (dbear-result-switch-resultset next-idx)))
     (message "Switched to resultset %d/%d: %s (%d rows)"
-             (1+ dbear-result--active-resultset-index)
+             (1+ next-idx)
              (length dbear-result--resultsets)
              (plist-get rs :label)
              (length (plist-get rs :rows)))))
@@ -1680,12 +1679,11 @@ to send the UPDATE statement to the database."
   (interactive)
   (unless (> (length dbear-result--resultsets) 1)
     (user-error "Only one resultset available"))
-  (setq dbear-result--active-resultset-index
-        (mod (1- dbear-result--active-resultset-index)
-             (length dbear-result--resultsets)))
-  (let ((rs (nth dbear-result--active-resultset-index dbear-result--resultsets)))
+  (let* ((prev-idx (mod (1- dbear-result--active-resultset-index)
+                        (length dbear-result--resultsets)))
+         (rs (dbear-result-switch-resultset prev-idx)))
     (message "Switched to resultset %d/%d: %s (%d rows)"
-             (1+ dbear-result--active-resultset-index)
+             (1+ prev-idx)
              (length dbear-result--resultsets)
              (plist-get rs :label)
              (length (plist-get rs :rows)))))

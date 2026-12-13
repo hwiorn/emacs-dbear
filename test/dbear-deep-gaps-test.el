@@ -226,5 +226,28 @@
     (should (equal (alist-get "[" res-binds nil nil #'equal) 'dbear-result-prev-resultset))
     (should (equal (alist-get "]" res-binds nil nil #'equal) 'dbear-result-next-resultset))))
 
+(ert-deftest dbear-deep-test-round6-convergence ()
+  "Verifies Round-6 fixes: next/prev resultset data sync and dbear.el autoloads."
+  (require 'dbear)
+  (require 'dbear-result)
+  (with-temp-buffer
+    (dbear-result-register-resultset "R1" '("a") '((1)))
+    (dbear-result-register-resultset "R2" '("b" "c") '((2 3) (4 5)))
+    (dbear-result-next-resultset)
+    (should (equal dbear-result--columns '("b" "c")))
+    (dbear-result-prev-resultset)
+    (should (equal dbear-result--columns '("a"))))
+  (dolist (sym '(dbear-query-execute-script
+                 dbear-query-toggle-autocommit
+                 dbear-query-set-isolation-level
+                 dbear-result-stage-insert-row
+                 dbear-result-stage-delete-row
+                 dbear-result-inspect-blob
+                 dbear-result-preview-pending-sql
+                 dbear-nosql-browser-extended-actions
+                 dbear-erd-save-pinned-positions
+                 dbear-connect-configure-jump-hosts))
+    (should (fboundp sym))))
+
 (provide 'dbear-deep-gaps-test)
 ;;; dbear-deep-gaps-test.el ends here

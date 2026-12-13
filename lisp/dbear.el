@@ -55,7 +55,7 @@
 
 ;;; Version
 
-(defconst dbear-version "0.1.0"
+(defconst dbear-version "0.2.0"
   "Version of DBear.")
 
 ;;; Autoloads
@@ -320,6 +320,17 @@ Prompts for connection selection if multiple active."
     (message "DBear stopped")))
 
 ;;; Provide
+
+(autoload 'dbear-query-execute-script "dbear-query" nil t)
+(autoload 'dbear-query-toggle-autocommit "dbear-query" nil t)
+(autoload 'dbear-query-set-isolation-level "dbear-query" nil t)
+(autoload 'dbear-result-stage-insert-row "dbear-result" nil t)
+(autoload 'dbear-result-stage-delete-row "dbear-result" nil t)
+(autoload 'dbear-result-inspect-blob "dbear-result" nil t)
+(autoload 'dbear-result-preview-pending-sql "dbear-result" nil t)
+(autoload 'dbear-nosql-browser-extended-actions "dbear-nosql-browser" nil t)
+(autoload 'dbear-erd-save-pinned-positions "dbear-erd" nil t)
+(autoload 'dbear-connect-configure-jump-hosts "dbear-connect" nil t)
 
 (provide 'dbear)
 ;;; dbear.el ends here
