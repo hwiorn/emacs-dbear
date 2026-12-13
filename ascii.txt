@@ -1,0 +1,83 @@
+ ERD: E-Commerce Demo  [ASCII]  [10 entities, 12 relations]
+ [n/p] navigate  [a] GUI mode  [R] reset layout  [?] help
+
+                                                                                                                                                                          
+                                                                                                                                                                          
+        ┌────────────────────────────┐                                                                                                                                    
+        │       user_profiles        │ 1                                                                                                                                  
+        ├────────────────────────────┤───────────────┐                                                                                                                    
+        │◆id:BIGINT                  │               │                                                                                                                    
+        │◇user_id:BIGINT             │               │                                                                                                                    
+        │─first_name:VARCHAR(100)    │               │                                                                                                                    
+        │─last_name:VARCHAR(100)     │               │                                                                                                                    
+        │─phone:VARCHAR(20)          │               │                                                                                                                    
+        │─avatar_url:TEXT            │               │                                                                                                                    
+        └────────────────────────────┘               │                                                                                                                    
+                                                     │                                                                                                                    
+                                                     │                                                                                                                    
+                                                     │                                                                                                                    
+                                                     │                                                                                                                    
+                                                     │                                                                                                                    
+                                                     │               ┌─────────────────────────────┐                                                                      
+        ┌────────────────────────────┐               │            1  │           orders            │                                                                      
+        │       product_images       │               │┌─────────────▶├─────────────────────────────┤                                                                      
+        ├────────────────────────────┤               ││           1  │◆id:BIGINT                   │                                                                      
+        │◆id:BIGINT                  │               │├─────────────▶│◇user_id:BIGINT              │                                                                      
+        │◇product_id:BIGINT          │               ││              │◇shipping_address_id:BIGINT  │                                                                      
+        │─url:TEXT                   │ N             ││              │─status:VARCHAR(20)          │                                                                      
+        │─alt_text:VARCHAR(255)      │───────────────┼┼              │─total_amount:DECIMAL(12,2)  │ N                                                                    
+        │─sort_order:INT             │               ││              │─created_at:TIMESTAMP        │─────────────────┐                                                    
+        └────────────────────────────┘               ││              │─shipped_at:TIMESTAMP        │                 │                 ┌────────────────────────────┐     
+                                                     ││items_orders  └─────────────────────────────┘                 │                 │         categories         │     
+                                                     ││                                             │                │                 ├────────────────────────────┤──┐  
+                                                     ││                                             │N               │                 │◆id:BIGINT                  │  │  
+                                                     ││rofiles_users                                │                │              1  │─name:VARCHAR(100)          │  │  
+                                                     ││                                             │               ┌┼────────────────▶│─slug:VARCHAR(100)          │  │  
+                                                     ││                                             │               ││                 │◇parent_id:BIGINT           │◀─┘  
+        ┌────────────────────────────┐               ││images_products                              │               ││                 │─description:TEXT           │     
+        │        order_items         │               ││                                             │               ││                 └────────────────────────────┘     
+        ├────────────────────────────┤───────────────┼┼              ┌────────────────────────────┐ │               ││                                                    
+        │◆id:BIGINT                  │───────────────┼┼┐             │          products          │ │               ││roducts_cate..                                      
+        │◇order_id:BIGINT            │               │││items_product├────────────────────────────┤ │               ││                                                    
+        │◇product_id:BIGINT          │               │││             │◆id:BIGINT                  │ │               ││orders_addres..                                     
+        │─quantity:INT               │               ││└────────────▶│─name:VARCHAR(200)          │ │               ││                                                    
+        │─unit_price:DECIMAL(10,2)   │               ││           1  │─slug:VARCHAR(200)          │ │               ││                                                    
+        │─subtotal:DECIMAL(12,2)     │               │├─────────────▶│─description:TEXT           │ │orders_users   ││                                                    
+        └────────────────────────────┘               ││              │─price:DECIMAL(10,2)        │─┼───────────────┘│                 ┌────────────────────────────┐     
+                                                     │┼─────────────▶│◇category_id:BIGINT         │ │                │                 │         addresses          │     
+                                                     ││           1  │─stock_quantity:INT         │ │                │                 ├────────────────────────────┤     
+                                                     ││              │─is_active:BOOLEAN          │ │                │                 │◆id:BIGINT                  │     
+                                                     ││              └────────────────────────────┘ │                ┼┬────────────────│◇user_id:BIGINT             │     
+                                                     ││                                             │                ││                │─street:VARCHAR(255)        │     
+                                                     ││                                             │                ││                │─city:VARCHAR(100)          │     
+        ┌──────────────────────────────┐             ││                                             │                ││                │─state:VARCHAR(50)          │     
+        │           payments           │             ││                                             │                ││                │─postal_code:VARCHAR(20)    │     
+        ├──────────────────────────────┤             ││                                             │                └┼───────────────▶│─country:VARCHAR(50)        │     
+        │◆id:BIGINT                    │             ││                                             │                 │addresses_users │─is_default:BOOLEAN         │     
+        │◇order_id:BIGINT              │─────────────┼┴                                             │1                │                └────────────────────────────┘     
+        │─method:VARCHAR(50)           │ 1           ││                                             ▼                 │                                                   
+        │─amount:DECIMAL(12,2)         │             ││              ┌─────────────────────────────┐                  │                                                   
+        │─status:VARCHAR(20)           │             ││reviews_produ.│            users            │                  │                                                   
+        │─transaction_id:VARCHAR(100)  │             └┼─────────────▶├─────────────────────────────┤                  │                                                   
+        │─paid_at:TIMESTAMP            │              │           1  │◆id:BIGINT                   │◀─────────────────├─                                                  
+        └──────────────────────────────┘              │              │─email:VARCHAR(255)          │                                                                      
+                                                      │           1  │─username:VARCHAR(50)        │                                                                      
+                                                      │┌────────────▶│─password_hash:VARCHAR(255)  │                                                                      
+                                                      ││             │─created_at:TIMESTAMP        │                                                                      
+                                                      ││             │─updated_at:TIMESTAMP        │                                                                      
+                                                      ││             └─────────────────────────────┘                                                                      
+                                                      ││                                                                                                                  
+        ┌────────────────────────────┐                ││reviews_users                                                                                                     
+        │          reviews           │                ││                                                                                                                  
+        ├────────────────────────────┤                ││                                                                                                                  
+        │◆id:BIGINT                  │                ││                                                                                                                  
+        │◇product_id:BIGINT          │                ││                                                                                                                  
+        │◇user_id:BIGINT             │────────────────┘│                                                                                                                  
+        │─rating:INT                 │─────────────────┘                                                                                                                  
+        │─title:VARCHAR(200)         │ N                                                                                                                                  
+        │─content:TEXT               │                                                                                                                                    
+        │─created_at:TIMESTAMP       │                                                                                                                                    
+        └────────────────────────────┘                                                                                                                                    
+                                                                                                                                                                          
+                                                                                                                                                                          
+                                                                                                                                                                          
