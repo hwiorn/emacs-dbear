@@ -2555,6 +2555,55 @@ Optional SCHEMA-NAME and CATALOG-NAME filter the tables included."
                     dbear-erd--connection-id
                     (format "%s (%s +%d)" (or dbear-erd--schema-name "ERD") root-table depth))))
 
+;;; ERD Layout Persistence (save/restore custom node positions per schema)
+
+(defcustom dbear-erd-layouts-dir (expand-file-name "~/.dbear/erd-layouts")
+  "Directory for persisted custom ERD node coordinates."
+  :type 'directory
+  :group 'dbear-erd)
+
+(defun dbear-erd--layout-file (schema-name)
+  "Return persisted layout file path for SCHEMA-NAME."
+  (let ((safe (replace-regexp-in-string "[^A-Za-z0-9._-]+" "_" (or schema-name "default"))))
+    (expand-file-name (concat safe ".eld") dbear-erd-layouts-dir)))
+
+(defun dbear-erd-save-layout (&optional schema-name)
+  "Save current ERD node coordinates for SCHEMA-NAME to `dbear-erd-layouts-dir'."
+  (interactive)
+  (unless dbear-erd--graph
+    (user-error "No ERD graph loaded"))
+  (let* ((sname (or schema-name dbear-erd--schema-name "default"))
+         (file (dbear-erd--layout-file sname))
+         (coords (mapcar (lambda (n)
+                           (list (dbear-erd-node-name n)
+                                 (dbear-erd-node-x n)
+                                 (dbear-erd-node-y n)))
+                         (dbear-erd-graph-nodes dbear-erd--graph))))
+    (make-directory (file-name-directory file) t)
+    (with-temp-file file
+      (prin1 coords (current-buffer))
+      (insert "\n"))
+    (message "Saved ERD layout (%d nodes) to %s" (length coords) file)
+    file))
+
+(defun dbear-erd-load-layout (&optional schema-name)
+  "Restore saved ERD node coordinates for SCHEMA-NAME if available."
+  (interactive)
+  (let* ((sname (or schema-name dbear-erd--schema-name "default"))
+         (file (dbear-erd--layout-file sname)))
+    (when (and dbear-erd--graph (file-exists-p file))
+      (let ((coords (with-temp-buffer
+                      (insert-file-contents file)
+                      (unless (zerop (buffer-size)) (read (current-buffer))))))
+        (dolist (entry coords)
+          (when-let* ((node (cl-find-if (lambda (n) (equal (dbear-erd-node-name n) (nth 0 entry)))
+                                        (dbear-erd-graph-nodes dbear-erd--graph))))
+            (setf (dbear-erd-node-x node) (nth 1 entry))
+            (setf (dbear-erd-node-y node) (nth 2 entry))))
+        (dbear-erd--render nil)
+        (message "Restored ERD layout from %s" file)
+        coords))))
+
 ;;;###autoload
 (defun dbear-erd-demo ()
   "Show a demo ERD with mock e-commerce schema."

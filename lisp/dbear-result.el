@@ -373,6 +373,7 @@ Debounced with idle timer to avoid excessive calls."
     (define-key map "z" #'dbear-result-chart)
     (define-key map "X" #'dbear-result-pivot)
     (define-key map "J" #'dbear-result-view-json)
+    (define-key map "v" #'dbear-result-view-record-vertical)
     ;; Grid style
     (define-key map "G" #'dbear-result-cycle-grid-style)
     (define-key map "|" #'dbear-result-cycle-grid-line-style)
@@ -2041,6 +2042,69 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
          (col (and pos (dbear-result--column-name (cdr pos)))))
     (require 'dbear-analytics)
     (dbear-analytics-show-json val col)))
+
+;;; Vertical Record View (\G style) & TSV/Org-Table Export
+
+(defun dbear-result--format-vertical-record (columns row &optional row-num)
+  "Format a single ROW vertically (`column: value' per line, like psql \\x / \\G)."
+  (let* ((col-names (mapcar (lambda (c) (or (alist-get 'name c) (format "%s" c))) columns))
+         (vals (if (vectorp row) (append row nil) row))
+         (max-w (if col-names (apply #'max (mapcar #'string-width col-names)) 10))
+         (hdr (format "*************************** %d. row ***************************\n"
+                      (or row-num 1))))
+    (concat
+     hdr
+     (mapconcat
+      (lambda (pair)
+        (let ((col (car pair))
+              (val (cdr pair)))
+          (format (format "%%%ds: %%s" max-w)
+                  col
+                  (if (or (null val) (eq val :null)) "NULL" val))))
+      (cl-mapcar #'cons col-names vals)
+      "\n")
+     "\n")))
+
+(defun dbear-result-view-record-vertical ()
+  "Display the row at point in vertical `\\G' single-record format."
+  (interactive)
+  (let* ((pos (dbear-result--current-position))
+         (row-idx (and pos (car pos)))
+         (rows (or dbear-result--filtered-rows dbear-result--rows)))
+    (unless (and row-idx (< row-idx (length rows)))
+      (user-error "No row selected"))
+    (let ((text (dbear-result--format-vertical-record
+                 dbear-result--columns (nth row-idx rows) (1+ row-idx)))
+          (buf (get-buffer-create "*DBear Record*")))
+      (with-current-buffer buf
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (insert text))
+        (special-mode)
+        (goto-char (point-min)))
+      (require 'dbear-layout)
+      (dbear-layout-pop-to-buffer buf 'bottom dbear-result--connection-id))))
+
+(defun dbear-result--format-tsv (columns rows)
+  "Format COLUMNS and ROWS as a tab-separated values (TSV) string."
+  (let* ((col-names (mapcar (lambda (c) (or (alist-get 'name c) (format "%s" c))) columns))
+         (clean (lambda (v)
+                  (replace-regexp-in-string "[\t\r\n]+" " "
+                                            (if (or (null v) (eq v :null)) "" (format "%s" v))))))
+    (concat
+     (mapconcat clean col-names "\t") "\n"
+     (mapconcat (lambda (r)
+                  (let ((vals (if (vectorp r) (append r nil) r)))
+                    (mapconcat clean vals "\t")))
+                rows "\n")
+     "\n")))
+
+(defun dbear-result-copy-as-tsv ()
+  "Copy current result table as TSV (Excel/Sheets paste friendly)."
+  (interactive)
+  (let ((rows (or dbear-result--filtered-rows dbear-result--rows)))
+    (kill-new (dbear-result--format-tsv dbear-result--columns rows))
+    (message "Copied %d rows as TSV" (length rows))))
 
 (provide 'dbear-result)
 ;;; dbear-result.el ends here

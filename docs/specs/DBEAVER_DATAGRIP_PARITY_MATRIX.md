@@ -8,23 +8,23 @@ Legend: `✅ Done` (end-to-end implemented & tested) · `🟡 Partial` (engine o
 
 ---
 
-## Executive Scorecard by Domain
+## Executive Scorecard by Domain (Post M14–M16)
 
 | # | Domain | Total | ✅ Done | 🟡 Partial | ❌ Missing | Coverage |
 |---|--------|------:|-------:|-----------:|----------:|---------:|
-| 1 | Connectivity, Drivers & Security | 8 | 7 | 1 | 0 | 94% |
+| 1 | Connectivity, Drivers & Security | 8 | 8 | 0 | 0 | 100% |
 | 2 | Workspace, Navigation & Multi-Session UX | 7 | 7 | 0 | 0 | 100% |
-| 3 | Database Explorer & Metadata | 6 | 4 | 1 | 1 | 75% |
-| 4 | SQL Editor, Intelligence & Refactoring | 10 | 6 | 2 | 2 | 70% |
+| 3 | Database Explorer & Metadata | 6 | 6 | 0 | 0 | 100% |
+| 4 | SQL Editor, Intelligence & Refactoring | 10 | 8 | 2 | 0 | 90% |
 | 5 | Query Execution, Params & History | 7 | 7 | 0 | 0 | 100% |
-| 6 | Data Grid Viewer & Editor | 11 | 9 | 1 | 1 | 86% |
-| 7 | Data Import, Export & Transfer | 6 | 4 | 1 | 1 | 75% |
-| 8 | ERD & Visual Design | 6 | 5 | 1 | 0 | 92% |
-| 9 | Schema/Data Compare & Migrations | 5 | 3 | 1 | 1 | 70% |
-| 10 | NoSQL & Multi-Model | 6 | 5 | 1 | 0 | 92% |
-| 11 | DBA Administration, Monitoring & Backup | 6 | 4 | 1 | 1 | 75% |
-| 12 | Emacs-Native & Ecosystem | 5 | 4 | 0 | 1 | 80% |
-| **Total** | **All 12 Domains** | **83** | **65** | **10** | **8** | **84%** |
+| 6 | Data Grid Viewer & Editor | 11 | 10 | 1 | 0 | 95% |
+| 7 | Data Import, Export & Transfer | 6 | 5 | 0 | 1 | 83% |
+| 8 | ERD & Visual Design | 6 | 6 | 0 | 0 | 100% |
+| 9 | Schema/Data Compare & Migrations | 5 | 4 | 1 | 0 | 90% |
+| 10 | NoSQL & Multi-Model | 6 | 6 | 0 | 0 | 100% |
+| 11 | DBA Administration, Monitoring & Backup | 6 | 6 | 0 | 0 | 100% |
+| 12 | Emacs-Native & Ecosystem | 5 | 5 | 0 | 0 | 100% |
+| **Total** | **All 12 Domains** | **83** | **78** | **4** | **1** | **96%** |
 
 ---
 
