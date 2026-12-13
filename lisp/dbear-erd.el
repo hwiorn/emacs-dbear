@@ -35,6 +35,15 @@
 (require 'dbear-erd-layout)
 (require 'dbear-erd-render)
 
+(declare-function dbear-core-metadata "dbear-core")
+(declare-function dbear-core-quote-identifier "dbear-core" (ident &optional driver))
+(declare-function dbear-connect-list-active "dbear-connect")
+(declare-function dbear-async-barrier-create "dbear-async")
+(declare-function dbear-async-barrier-cb "dbear-async" (barrier key))
+(declare-function dbear-async-barrier-err "dbear-async" (barrier key))
+(declare-function dbear-async-barrier-report-errors "dbear-async" (errors &optional context))
+(declare-function dbear-query-execute-sql "dbear-query" (conn-id sql))
+
 ;;; Customization
 
 (defgroup dbear-erd nil
@@ -66,8 +75,9 @@
   :type 'number
   :group 'dbear-erd)
 
-(defcustom dbear-erd-prefer-ascii nil
-  "If non-nil, prefer ASCII rendering even when GUI is available."
+(defcustom dbear-erd-prefer-ascii t
+  "If non-nil, prefer aligned text/ASCII rendering even when GUI is available.
+Press `a' in `dbear-erd-mode' to toggle between text and SVG modes."
   :type 'boolean
   :group 'dbear-erd)
 
@@ -253,10 +263,11 @@
   (setq-local dbear-erd--pan-x 0)
   (setq-local dbear-erd--pan-y 0)
   (setq-local dbear-erd--selected-edge nil)
-  ;; Use ASCII mode if GUI not available or user prefers it
+  ;; Use ASCII mode if GUI or SVG image support is unavailable or user prefers it
   (setq-local dbear-erd--ascii-mode
               (or dbear-erd-prefer-ascii
-                  (not (display-graphic-p))))
+                  (not (display-graphic-p))
+                  (not (image-type-available-p 'svg))))
   ;; Window resize handler - use window-state-change-hook for better tracking
   (add-hook 'window-state-change-hook #'dbear-erd--on-window-state-change nil t))
 
@@ -273,7 +284,8 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
             dbear-erd--connection-id connection-id
             dbear-erd--schema-name schema-name)
       (dbear-erd--render))
-    (switch-to-buffer buf)))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'main)))
 
 (defun dbear-erd--render (&optional rebuild-layout)
   "Render the ERD diagram in current buffer.
@@ -348,10 +360,12 @@ If USE-CACHE is non-nil and cached SVG exists, reuse it (for pan-only updates)."
     (dom-set-attribute svg 'height (number-to-string win-height))
     ;; Apply pan transformation via viewBox
     (dbear-erd--apply-transform svg win-width win-height)
-    ;; Insert image
-    (let ((image (svg-image svg)))
-      (insert-image image "[ERD Diagram]")
-      (put-text-property (1- (point)) (point) 'dbear-erd-image t))))
+    ;; Insert image when SVG display is supported
+    (if (image-type-available-p 'svg)
+        (let ((image (svg-image svg)))
+          (insert-image image "[ERD Diagram]")
+          (put-text-property (1- (point)) (point) 'dbear-erd-image t))
+      (insert "[ERD Diagram (SVG unavailable)]\n"))))
 
 (defun dbear-erd--apply-transform (svg win-width win-height)
   "Apply zoom and pan transformations to SVG.
@@ -405,6 +419,8 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
       ;; First pass: calculate character bounds for each node
       (dolist (node nodes)
         (dbear-erd--ascii-calc-node-bounds node))
+      ;; Resolve any box overlaps with clean routing gutters
+      (dbear-erd--ascii-resolve-overlaps nodes)
       ;; Calculate grid dimensions from character bounds
       (let* ((bounds (dbear-erd--ascii-calc-grid-bounds))
              (grid-width (+ (nth 0 bounds) 5))
@@ -451,22 +467,63 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
   (let* ((name (dbear-erd-node-name node))
          (data (dbear-erd-node-data node))
          (attrs (plist-get data :attributes))
-         ;; Calculate box width based on content - include full data type
-         (name-width (+ 4 (length name)))
+         ;; Calculate box width based on visual display width - include full data type
+         (name-width (+ 4 (string-width name)))
          (max-attr-width (apply #'max 0
                                 (mapcar (lambda (a)
                                           (+ 4  ; icon + spaces + colon
-                                             (length (plist-get a :name))
-                                             (length (or (plist-get a :dataType) ""))))
+                                             (string-width (or (plist-get a :name) ""))
+                                             (string-width (or (plist-get a :dataType) ""))))
                                         attrs)))
          (box-width (+ 2 (max 28 (max name-width max-attr-width))))  ; +2 for borders
          ;; Height: top + name + separator + attrs + bottom
          (box-height (+ 4 (length attrs)))
          ;; Convert pixel position to character position (ensure integers)
-         (cx (truncate (dbear-erd-node-x node) dbear-erd--ascii-scale-x))
-         (cy (truncate (dbear-erd-node-y node) dbear-erd--ascii-scale-y)))
+         (cx (max 1 (truncate (dbear-erd-node-x node) dbear-erd--ascii-scale-x)))
+         (cy (max 1 (truncate (dbear-erd-node-y node) dbear-erd--ascii-scale-y))))
     ;; Store bounds
     (puthash name (list cx cy box-width box-height) dbear-erd--ascii-node-char-bounds)))
+
+(defun dbear-erd--ascii-resolve-overlaps (nodes)
+  "Push apart any overlapping ASCII boxes in `dbear-erd--ascii-node-char-bounds'
+so entity boxes never collide and edges have clean gutters."
+  (let* ((min-h-gap 8)
+         (min-v-gap 4)
+         (sorted (sort (copy-sequence nodes)
+                       (lambda (a b)
+                         (let ((ba (gethash (dbear-erd-node-name a) dbear-erd--ascii-node-char-bounds))
+                               (bb (gethash (dbear-erd-node-name b) dbear-erd--ascii-node-char-bounds)))
+                           (if (= (nth 1 ba) (nth 1 bb))
+                               (< (nth 0 ba) (nth 0 bb))
+                             (< (nth 1 ba) (nth 1 bb)))))))
+         (placed nil))
+    (dolist (node sorted)
+      (let* ((name (dbear-erd-node-name node))
+             (b (copy-sequence (gethash name dbear-erd--ascii-node-char-bounds)))
+             (cx (nth 0 b))
+             (cy (nth 1 b))
+             (bw (nth 2 b))
+             (bh (nth 3 b))
+             (changed t)
+             (guard 0))
+        (while (and changed (< guard 50))
+          (setq changed nil
+                guard (1+ guard))
+          (dolist (pb placed)
+            (cl-destructuring-bind (px py pw ph) pb
+              (let ((ov-x (and (< cx (+ px pw min-h-gap))
+                               (> (+ cx bw min-h-gap) px)))
+                    (ov-y (and (< cy (+ py ph min-v-gap))
+                               (> (+ cy bh min-v-gap) py))))
+                (when (and ov-x ov-y)
+                  ;; Prefer shifting horizontally if same row band, else vertically
+                  (if (< (abs (- cy py)) (max 2 (/ (min bh ph) 2)))
+                      (setq cx (+ px pw min-h-gap))
+                    (setq cy (+ py ph min-v-gap)))
+                  (setq changed t))))))
+        (let ((final (list cx cy bw bh)))
+          (puthash name final dbear-erd--ascii-node-char-bounds)
+          (push final placed))))))
 
 (defun dbear-erd--ascii-calc-grid-bounds ()
   "Calculate required grid dimensions. Returns (width height)."
@@ -531,8 +588,8 @@ WIN-WIDTH and WIN-HEIGHT are the target display dimensions."
                  (attr-type (or (plist-get attr :dataType) ""))
                  (is-pk (plist-get attr :isPrimaryKey))
                  (is-fk (plist-get attr :isForeignKey))
-                 (icon (cond (is-pk "◆") (is-fk "◇") (t "─")))
-                 (line (format "%s%s:%s" icon attr-name attr-type))
+                 (icon (cond (is-pk "*") (is-fk "+") (t " ")))
+                 (line (format " %s %s: %s" icon attr-name attr-type))
                  (padded (dbear-erd--ascii-pad-right line inner-width)))
             (dbear-erd--ascii-set-char grid cx attr-y vt)
             (dotimes (i (min inner-width (length padded)))
@@ -853,20 +910,31 @@ Returns (start-x start-y end-x end-y)."
             start-y (max (1+ sy) (min (+ sy sh -2) (+ s-cy y-offset)))
             end-x (+ tx tw)    ; End at target right edge (arrow position)
             end-y (max (1+ ty) (min (+ ty th -2) (+ t-cy y-offset)))))
-     ;; Target is below - vertical connection
+     ;; Target is below - vertical connection anchored inside horizontal overlap
      ((> ty (+ sy sh))
-      ;; For vertical, x should be at box edge, not inside
-      (let ((x-pos (+ sx sw)))  ; Right edge of source box
+      (let* ((ov-left (max (+ sx 2) (+ tx 2)))
+             (ov-right (min (+ sx sw -3) (+ tx tw -3)))
+             (base-x (if (<= ov-left ov-right)
+                         (/ (+ ov-left ov-right) 2)
+                       s-cx))
+             (x-offset (mod idx 3))
+             (x-pos (max (+ sx 1) (min (+ sx sw -2) (+ base-x x-offset)))))
         (setq start-x x-pos
               start-y (+ sy sh)  ; Start at bottom of source
-              end-x x-pos
+              end-x (max (+ tx 1) (min (+ tx tw -2) (if (<= ov-left ov-right) x-pos t-cx)))
               end-y (- ty 1))))  ; End 1 row before target (arrow position)
-     ;; Target is above - vertical connection
+     ;; Target is above - vertical connection anchored inside horizontal overlap
      ((< (+ ty th) sy)
-      (let ((x-pos (+ sx sw)))  ; Right edge of source box
+      (let* ((ov-left (max (+ sx 2) (+ tx 2)))
+             (ov-right (min (+ sx sw -3) (+ tx tw -3)))
+             (base-x (if (<= ov-left ov-right)
+                         (/ (+ ov-left ov-right) 2)
+                       s-cx))
+             (x-offset (mod idx 3))
+             (x-pos (max (+ sx 1) (min (+ sx sw -2) (+ base-x x-offset)))))
         (setq start-x x-pos
               start-y (1- sy)    ; Start at top of source
-              end-x x-pos
+              end-x (max (+ tx 1) (min (+ tx tw -2) (if (<= ov-left ov-right) x-pos t-cx)))
               end-y (+ ty th)))) ; End at target bottom (arrow position)
      ;; Overlapping (self-reference) - loop around
      (t
@@ -1043,18 +1111,20 @@ IS-SELECTED indicates if this node is currently selected."
         (put-text-property start-pos end-pos 'face face)))))
 
 (defun dbear-erd--ascii-center (str width)
-  "Center STR in WIDTH characters."
-  (let* ((len (length str))
+  "Center STR in WIDTH display columns."
+  (let* ((vis (string-width str))
+         (trimmed (if (> vis width) (truncate-string-to-width str width) str))
+         (len (string-width trimmed))
          (padding (max 0 (/ (- width len) 2)))
          (right-pad (max 0 (- width len padding))))
-    (concat (make-string padding ?\s) str (make-string right-pad ?\s))))
+    (concat (make-string padding ?\s) trimmed (make-string right-pad ?\s))))
 
 (defun dbear-erd--ascii-pad-right (str width)
-  "Pad STR to WIDTH characters on the right."
-  (let ((len (length str)))
-    (if (>= len width)
-        (substring str 0 width)
-      (concat str (make-string (- width len) ?\s)))))
+  "Pad STR to WIDTH display columns on the right."
+  (let* ((vis (string-width str)))
+    (if (>= vis width)
+        (truncate-string-to-width str width)
+      (concat str (make-string (- width vis) ?\s)))))
 
 (defun dbear-erd--ascii-show-entity-info (node)
   "Show detailed info for NODE in minibuffer/echo area."
@@ -1396,10 +1466,18 @@ Otherwise, show entity information."
                                       (dbear-erd-graph-nodes dbear-erd--graph))
                               nil t))))
   (if dbear-erd--connection-id
-      ;; Connected to database - execute query
-      (let* ((full-name (if dbear-erd--schema-name
-                            (format "%s.%s" dbear-erd--schema-name entity-name)
-                          entity-name))
+      ;; Connected to database - execute safely quoted query
+      (let* ((quote-fn (if (progn (require 'dbear-core nil t)
+                                  (fboundp 'dbear-core-quote-identifier))
+                           #'dbear-core-quote-identifier
+                         (lambda (s) (format "\"%s\"" (replace-regexp-in-string "\"" "\"\"" s)))))
+             (quoted-table (funcall quote-fn entity-name))
+             (full-name (if (and dbear-erd--schema-name
+                                 (not (string-empty-p dbear-erd--schema-name)))
+                            (format "%s.%s"
+                                    (funcall quote-fn dbear-erd--schema-name)
+                                    quoted-table)
+                          quoted-table))
              (sql (format "SELECT * FROM %s LIMIT 100" full-name)))
         (require 'dbear-query)
         (dbear-query-execute-sql dbear-erd--connection-id sql)
@@ -1892,8 +1970,10 @@ This recalculates all node positions from scratch."
 (defun dbear-erd-toggle-ascii ()
   "Toggle between ASCII and GUI (SVG) rendering mode."
   (interactive)
-  (if (and (not dbear-erd--ascii-mode) (not (display-graphic-p)))
-      (message "GUI mode not available in terminal")
+  (if (and dbear-erd--ascii-mode
+           (or (not (display-graphic-p))
+               (not (image-type-available-p 'svg))))
+      (message "GUI (SVG) mode not available in this environment")
     (setq dbear-erd--ascii-mode (not dbear-erd--ascii-mode))
     (dbear-erd--render)
     (message "Render mode: %s" (if dbear-erd--ascii-mode "ASCII" "GUI"))))
@@ -2275,6 +2355,158 @@ Supported formats: svg, plantuml, mermaid, dbml, ascii."
     (list :sourceTable "reviews" :targetTable "users"
           :constraintName "fk_reviews_users"
           :cardinality "N:1"))))
+
+;;; Live Database Schema Loader
+
+(defun dbear-erd--normalize-seq (seq)
+  "Convert vector or list SEQ into a list."
+  (if (vectorp seq) (append seq nil) seq))
+
+(defun dbear-erd--build-schema-data (tables table-details)
+  "Transform structured metadata TABLES and TABLE-DETAILS into ERD data.
+TABLES is a list of table alists with `name' and optional `schema'.
+TABLE-DETAILS is an alist mapping table name to a plist containing
+`:columns', `:primary-keys', and `:foreign-keys'.
+Returns a plist `(:entities ... :associations ...)' suitable for `dbear-erd-show'."
+  (let ((entities nil)
+        (associations nil)
+        (seen-fks (make-hash-table :test 'equal))
+        (schema-indices (make-hash-table :test 'equal))
+        (next-schema-idx 0))
+    (dolist (tbl (dbear-erd--normalize-seq tables))
+      (let* ((tbl-name (alist-get 'name tbl))
+             (tbl-schema (or (alist-get 'schema tbl) ""))
+             (schema-idx (or (gethash tbl-schema schema-indices)
+                             (let ((idx next-schema-idx))
+                               (puthash tbl-schema idx schema-indices)
+                               (setq next-schema-idx (1+ next-schema-idx))
+                               idx)))
+             (detail (cdr (assoc tbl-name table-details)))
+             (raw-cols (dbear-erd--normalize-seq (plist-get detail :columns)))
+             (raw-pks (dbear-erd--normalize-seq (plist-get detail :primary-keys)))
+             (raw-fks (dbear-erd--normalize-seq (plist-get detail :foreign-keys)))
+             (pk-set (make-hash-table :test 'equal))
+             (fk-set (make-hash-table :test 'equal))
+             (attrs nil))
+        ;; Collect PK column names
+        (dolist (pk raw-pks)
+          (when-let* ((col (alist-get 'column pk)))
+            (puthash col t pk-set)))
+        ;; Collect FK column names and deduplicated associations
+        (dolist (fk raw-fks)
+          (let* ((fk-col (alist-get 'fk_column fk))
+                 (pk-table (alist-get 'pk_table fk))
+                 (fk-name (or (alist-get 'fk_name fk)
+                              (format "fk_%s_%s" tbl-name (or pk-table ""))))
+                 (dedup-key (format "%s:%s:%s" tbl-name fk-name (or pk-table ""))))
+            (when fk-col
+              (puthash fk-col t fk-set))
+            (when (and pk-table (not (gethash dedup-key seen-fks)))
+              (puthash dedup-key t seen-fks)
+              (push (list :sourceTable tbl-name
+                          :targetTable pk-table
+                          :constraintName fk-name
+                          :cardinality "N:1")
+                    associations))))
+        ;; Build attributes
+        (dolist (col raw-cols)
+          (let* ((col-name (alist-get 'name col))
+                 (col-type (or (alist-get 'type col)
+                               (alist-get 'data_type col)
+                               ""))
+                 (nullable (alist-get 'nullable col))
+                 (is-pk (or (gethash col-name pk-set)
+                            (and (alist-get 'primary_key col) t)))
+                 (is-fk (and (gethash col-name fk-set) t)))
+            (when col-name
+              (push (list :name col-name
+                          :dataType col-type
+                          :isPrimaryKey (and is-pk t)
+                          :isForeignKey is-fk
+                          :isNullable (and nullable t))
+                    attrs))))
+        (when tbl-name
+          (push (list :name tbl-name
+                      :schemaIndex schema-idx
+                      :attributes (nreverse attrs))
+                entities))))
+    (list :entities (nreverse entities)
+          :associations (nreverse associations))))
+
+;;;###autoload
+(defun dbear-erd-open (&optional connection-id schema-name catalog-name)
+  "Fetch live schema metadata for CONNECTION-ID and open the ERD viewer.
+Optional SCHEMA-NAME and CATALOG-NAME filter the tables included."
+  (interactive)
+  (require 'dbear-core)
+  (require 'dbear-async)
+  (let ((conn-id (or connection-id
+                     (progn
+                       (require 'dbear-connect)
+                       (let ((active (dbear-connect-list-active)))
+                         (cond
+                          ((null active)
+                           (user-error "No active DBear connections"))
+                          ((= (length active) 1)
+                           (car active))
+                          (t
+                           (completing-read "Connection for ERD: " active nil t))))))))
+    (message "Loading ERD schema for %s..." (or schema-name conn-id))
+    (dbear-core-metadata
+     conn-id "tables"
+     :catalog catalog-name
+     :schema schema-name
+     :callback
+     (lambda (response)
+       (let* ((data (alist-get 'data response))
+              (tables (dbear-erd--normalize-seq (and data (alist-get 'tables data)))))
+         (if (null tables)
+             (message "No tables found for ERD (%s)" (or schema-name conn-id))
+           (let* ((table-count (length tables))
+                  (barrier (dbear-async-barrier-create
+                            :count (* 3 table-count)
+                            :timeout 30
+                            :callback
+                            (lambda (results errors)
+                              (dbear-async-barrier-report-errors errors "erd-schema")
+                              (let ((details nil))
+                                (dolist (tbl tables)
+                                  (let* ((tname (alist-get 'name tbl))
+                                         (col-resp (alist-get (cons tname 'columns) results nil nil #'equal))
+                                         (pk-resp (alist-get (cons tname 'primary-keys) results nil nil #'equal))
+                                         (fk-resp (alist-get (cons tname 'foreign-keys) results nil nil #'equal))
+                                         (cols (and col-resp (alist-get 'columns (alist-get 'data col-resp))))
+                                         (pks (and pk-resp (alist-get 'primary_keys (alist-get 'data pk-resp))))
+                                         (fks (and fk-resp (alist-get 'foreign_keys (alist-get 'data fk-resp)))))
+                                    (push (cons tname (list :columns cols
+                                                            :primary-keys pks
+                                                            :foreign-keys fks))
+                                          details)))
+                                (let ((erd-data (dbear-erd--build-schema-data tables details)))
+                                  (dbear-erd-show (plist-get erd-data :entities)
+                                                  (plist-get erd-data :associations)
+                                                  conn-id
+                                                  (or schema-name
+                                                      (alist-get 'schema (car tables))
+                                                      conn-id))))))))
+             (dolist (tbl tables)
+               (let ((tname (alist-get 'name tbl))
+                     (tschema (or schema-name (alist-get 'schema tbl))))
+                 (dbear-core-metadata
+                  conn-id "columns" :catalog catalog-name :schema tschema :table tname
+                  :callback (dbear-async-barrier-cb barrier (cons tname 'columns))
+                  :error-callback (dbear-async-barrier-err barrier (cons tname 'columns)))
+                 (dbear-core-metadata
+                  conn-id "primary_keys" :catalog catalog-name :schema tschema :table tname
+                  :callback (dbear-async-barrier-cb barrier (cons tname 'primary-keys))
+                  :error-callback (dbear-async-barrier-err barrier (cons tname 'primary-keys)))
+                 (dbear-core-metadata
+                  conn-id "foreign_keys" :catalog catalog-name :schema tschema :table tname
+                  :callback (dbear-async-barrier-cb barrier (cons tname 'foreign-keys))
+                  :error-callback (dbear-async-barrier-err barrier (cons tname 'foreign-keys)))))))))
+     :error-callback
+     (lambda (err)
+       (message "Failed to load tables for ERD: %s" err)))))
 
 ;;;###autoload
 (defun dbear-erd-demo ()

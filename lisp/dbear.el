@@ -89,6 +89,21 @@
 ;; Table Definition
 (autoload 'dbear-tabledef-open "dbear-tabledef" "Open table definition viewer.")
 
+;; ERD Viewer
+(autoload 'dbear-erd-open "dbear-erd" "Open live ERD diagram for a database connection." t)
+(autoload 'dbear-erd-demo "dbear-erd" "Show a demo ERD diagram." t)
+(autoload 'dbear-erd-show "dbear-erd" "Display an ERD diagram for entities and associations.")
+
+;; Workspace Layout
+(autoload 'dbear-layout-display-buffer "dbear-layout" "Display buffer in DBear workspace layout.")
+(autoload 'dbear-layout-pop-to-buffer "dbear-layout" "Pop to buffer in DBear workspace layout.")
+(autoload 'dbear-layout-reset "dbear-layout" "Reset DBear workspace layout." t)
+(autoload 'dbear-layout-toggle-sidebar "dbear-layout" "Toggle DBear sidebar window." t)
+(autoload 'dbear-layout-toggle-bottom "dbear-layout" "Toggle DBear bottom panel." t)
+(autoload 'dbear-layout-focus-sidebar "dbear-layout" "Focus DBear sidebar window." t)
+(autoload 'dbear-layout-focus-main "dbear-layout" "Focus DBear main window." t)
+(autoload 'dbear-layout-focus-bottom "dbear-layout" "Focus DBear bottom panel." t)
+
 ;; Notifications
 (autoload 'dbear-notify "dbear-notify" "Show a desktop notification.")
 (autoload 'dbear-notify-test "dbear-notify" "Test the notification system." t)
@@ -117,6 +132,10 @@
 (autoload 'dbear-nosql-connect-couchdb "dbear-nosql" "Connect to CouchDB." t)
 (autoload 'dbear-nosql-browser-open "dbear-nosql-browser" "Open NoSQL database browser." t)
 (autoload 'dbear-nosql-query-open "dbear-nosql-query" "Open NoSQL query editor." t)
+(autoload 'dbear-nosql-result-show "dbear-nosql-result" "Display NoSQL query results.")
+(autoload 'dbear-nosql-result-show-value "dbear-nosql-result" "Display a NoSQL key-value result.")
+(autoload 'dbear-nosql-result-show-keys "dbear-nosql-result" "Display NoSQL keys.")
+(autoload 'dbear-nosql-result-show-graph "dbear-nosql-result" "Display NoSQL graph results.")
 
 ;; LSP Integration
 (autoload 'dbear-lsp-setup "dbear-lsp" "Setup DBear LSP integration.")

@@ -162,6 +162,7 @@ If nil, uses the default logo in the assets directory."
     (define-key map "d" #'dbear-home-disconnect)
     (define-key map "D" #'dbear-home-delete-saved)
     (define-key map "e" #'dbear-home-edit-connection)
+    (define-key map "E" #'dbear-home-open-erd)
     (define-key map "s" #'dbear-home-open-sql)
     ;; Refresh
     (define-key map "g" #'dbear-home-refresh)
@@ -566,7 +567,8 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
         (dbear-home-mode))
       (dbear-home--render)
       (dbear-home--load-data))
-    (pop-to-buffer-same-window buf)))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'home)))
 
 (defun dbear-home-refresh ()
   "Refresh the home screen."
@@ -713,6 +715,15 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
       (dbear-home--execute-history-item section))
      (t
       (message "Select a connection or history item first")))))
+
+(defun dbear-home-open-erd ()
+  "Open ERD diagram for the selected active connection."
+  (interactive)
+  (require 'dbear-erd)
+  (let ((section (magit-current-section)))
+    (if (and section (cl-typep section 'dbear-home-connection-section))
+        (dbear-erd-open (oref section connection-id))
+      (call-interactively #'dbear-erd-open))))
 
 (defun dbear-home--execute-history-item (section)
   "Execute the SQL from history SECTION."

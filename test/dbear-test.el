@@ -46,9 +46,9 @@
                              :driver "sqlite"
                              :database "/tmp/test.db")))
     (should (dbear-connection-p conn))
-    (should-error (dbear-connection-p nil))
-    (should-error (dbear-connection-p "not a connection"))
-    (should-error (dbear-connection-p '(:id "fake")))))
+    (should-not (dbear-connection-p nil))
+    (should-not (dbear-connection-p "not a connection"))
+    (should-not (dbear-connection-p '(:id "fake")))))
 
 (ert-deftest dbear-test-driver-class ()
   "Test connection driver defaults."

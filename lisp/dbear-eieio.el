@@ -144,10 +144,6 @@
               :documentation "List of dbear-database objects."))
    "Represents a database connection/data source.")
 
-(eval-and-compile
-  (cl-deftype dbear-connection ()
-    '(satisfies dbear-connection-p)))
-
 (cl-defmethod dbear-connection-connected-p ((conn dbear-connection))
   "Return non-nil if CONN is connected."
   (eq (dbear-connection-state conn) 'connected))

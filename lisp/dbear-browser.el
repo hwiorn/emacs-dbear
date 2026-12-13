@@ -27,6 +27,7 @@
 (declare-function dbear-tree--show-ddl-buffer "dbear-tree")
 (declare-function dbear-tree--ddl-query "dbear-tree")
 (declare-function dbear-tabledef-open "dbear-tabledef")
+(declare-function dbear-erd-open "dbear-erd")
 (declare-function dbear-result-display "dbear-result")
 (declare-function dbear-tree--get-or-create-category "dbear-tree")
 (declare-function dbear-session-request "dbear-session")
@@ -161,6 +162,7 @@ When non-nil, only entities matching this string are shown.")
     (define-key map (kbd "RET") #'dbear-browser-show-data)
     (define-key map (kbd "SPC") #'dbear-browser-show-definition)
     (define-key map "c" #'dbear-browser-open-query)
+    (define-key map "E" #'dbear-browser-open-erd)
     (define-key map "C" #'dbear-browser-create-table)
     (define-key map "D" #'dbear-browser-drop-table)
     (define-key map "R" #'dbear-browser-rename-table)
@@ -279,7 +281,8 @@ Cancels any pending refresh timer to prevent concurrent refreshes."
              :user (alist-get 'user info)
              :state 'connected))
       (dbear-browser--refresh-content))
-    (pop-to-buffer buf)))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'sidebar)))
 
 (defun dbear-browser--revert (_ignore-auto _noconfirm)
   "Revert the browser buffer."
@@ -953,6 +956,12 @@ For views and procedures, shows the DDL (CREATE statement)."
   (interactive)
   (require 'dbear-query)
   (dbear-query-open dbear-browser--connection-id t))
+
+(defun dbear-browser-open-erd ()
+  "Open ERD diagram for the current connection and schema."
+  (interactive)
+  (require 'dbear-erd)
+  (dbear-erd-open dbear-browser--connection-id (dbear-browser--current-schema)))
 
 ;;; DDL Operations
 

@@ -225,5 +225,34 @@
   (should-not (boundp 'dbear-lsp-sqlfluff-executable))
   (should-not (boundp 'dbear-lsp-use-sqlfluff)))
 
+(ert-deftest dbear-lsp-test-fetch-schema-structured-metadata ()
+  "Test that `dbear-lsp--fetch-schema' parses structured tables and columns."
+  (require 'dbear-core)
+  (let ((captured nil))
+    (cl-letf (((symbol-function 'dbear-core-metadata)
+               (lambda (_conn-id metadata-type &rest args)
+                 (let ((cb (plist-get args :callback)))
+                   (pcase metadata-type
+                     ("tables"
+                      (funcall cb '((data . ((tables . (((name . "users")
+                                                         (schema . "public")
+                                                         (type . "Table")))))))))
+                     ("columns"
+                      (funcall cb '((data . ((columns . (((name . "id")
+                                                          (type . "BIGINT")
+                                                          (nullable . nil))
+                                                         ((name . "email")
+                                                          (type . "VARCHAR")
+                                                          (nullable . t))))))))))))))
+      (dbear-lsp--fetch-schema "conn-1" (lambda (tables) (setq captured tables)))
+      (should (= (length captured) 1))
+      (let* ((tbl (car captured))
+             (cols (alist-get 'columns tbl)))
+        (should (equal (alist-get 'name tbl) "users"))
+        (should (equal (alist-get 'schema tbl) "public"))
+        (should (= (length cols) 2))
+        (should (equal (alist-get 'name (aref cols 0)) "id"))
+        (should (equal (alist-get 'data_type (aref cols 0)) "BIGINT"))))))
+
 (provide 'dbear-lsp-test)
 ;;; dbear-lsp-test.el ends here

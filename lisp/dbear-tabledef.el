@@ -127,7 +127,8 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
         (dbear-tabledef--render-loading)
         ;; Fetch data
         (dbear-tabledef--fetch-data)))
-    (pop-to-buffer buf)
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'main)
     buf))
 
 ;;; Data Fetching

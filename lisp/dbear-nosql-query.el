@@ -21,6 +21,7 @@
 (require 'dbear-core)
 (require 'dbear-nosql)
 (require 'dbear-nosql-completion)
+(require 'dbear-nosql-result)
 
 (declare-function dbear-nosql-result-show "dbear-nosql-result")
 (declare-function dbear-nosql-result-show-value "dbear-nosql-result")

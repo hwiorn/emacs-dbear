@@ -25,7 +25,8 @@
     (should-not (gethash 1 dbear-core--pending-requests))
     (should-not (gethash 2 dbear-core--pending-requests))))
 
-(ert-deftest dbear-core-handle-response-fallback-last-id ()
+(ert-deftest dbear-core-handle-response-ignores-missing-id ()
+  "Responses without a request ID are safely ignored (security contract)."
   (let ((dbear-core--pending-requests (make-hash-table :test 'eql))
         (dbear-core--last-request-id 7)
         (result nil))
@@ -35,8 +36,8 @@
     (dbear-core--handle-response '((type . "success")
                                   (data (value . 7))))
 
-    (should result)
-    (should-not (gethash 7 dbear-core--pending-requests))))
+    (should-not result)
+    (should (gethash 7 dbear-core--pending-requests))))
 
 (ert-deftest dbear-core-query-timeout-param ()
   (let ((captured nil))

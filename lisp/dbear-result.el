@@ -448,7 +448,8 @@ SOURCE-TABLE is the table name if viewing table data."
         (dbear-result--apply-view)
         ;; Render
         (dbear-result--render title)))
-    (pop-to-buffer buf)
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'bottom)
     buf))
 
 (defun dbear-result--fetch-primary-keys (conn-id table-name)

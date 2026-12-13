@@ -26,6 +26,7 @@
 (require 'dbear-core)
 (require 'dbear-faces)
 (require 'dbear-nosql)
+(require 'dbear-nosql-result)
 
 (declare-function dbear-nosql-query-open "dbear-nosql-query")
 (declare-function dbear-nosql-result-show-value "dbear-nosql-result")

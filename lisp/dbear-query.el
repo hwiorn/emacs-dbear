@@ -550,7 +550,8 @@ If NEW-BUFFER is non-nil, always create a new buffer."
       (setq header-line-format
             (dbear-query--header-line))
       (dbear-query--load-history))
-    (pop-to-buffer buf)
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'main)
     buf))
 
 (defun dbear-query--find-buffer (conn-id)

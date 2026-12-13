@@ -640,5 +640,143 @@
       (when (get-buffer "*DBear ERD*")
         (kill-buffer "*DBear ERD*")))))
 
+(ert-deftest dbear-erd-test-build-schema-data ()
+  "Test building ERD entities and deduplicated FK associations from metadata."
+  (let* ((tables '(((name . "users") (schema . "public"))
+                   ((name . "orders") (schema . "public"))))
+         (details '(("users"
+                     :columns (((name . "id") (type . "BIGINT") (nullable . nil))
+                               ((name . "email") (type . "VARCHAR") (nullable . t)))
+                     :primary-keys (((pk_name . "users_pkey") (column . "id")))
+                     :foreign-keys nil)
+                    ("orders"
+                     :columns (((name . "id") (type . "BIGINT") (nullable . nil))
+                               ((name . "user_id") (type . "BIGINT") (nullable . nil)))
+                     :primary-keys (((pk_name . "orders_pkey") (column . "id")))
+                     :foreign-keys (((fk_name . "fk_orders_user")
+                                     (fk_column . "user_id")
+                                     (pk_table . "users")
+                                     (pk_column . "id"))
+                                    ;; Duplicate composite FK entry with same constraint name
+                                    ((fk_name . "fk_orders_user")
+                                     (fk_column . "user_id")
+                                     (pk_table . "users")
+                                     (pk_column . "id"))))))
+         (result (dbear-erd--build-schema-data tables details))
+         (entities (plist-get result :entities))
+         (associations (plist-get result :associations)))
+    (should (= (length entities) 2))
+    (should (= (length associations) 1))
+    (let* ((orders (cl-find-if (lambda (e) (equal (plist-get e :name) "orders")) entities))
+           (attrs (plist-get orders :attributes))
+           (id-attr (cl-find-if (lambda (a) (equal (plist-get a :name) "id")) attrs))
+           (uid-attr (cl-find-if (lambda (a) (equal (plist-get a :name) "user_id")) attrs))
+           (assoc1 (car associations)))
+      (should (plist-get id-attr :isPrimaryKey))
+      (should-not (plist-get id-attr :isForeignKey))
+      (should (plist-get uid-attr :isForeignKey))
+      (should (equal (plist-get assoc1 :sourceTable) "orders"))
+      (should (equal (plist-get assoc1 :targetTable) "users"))
+      (should (equal (plist-get assoc1 :constraintName) "fk_orders_user")))))
+
+(ert-deftest dbear-erd-test-open-live-schema ()
+  "Test `dbear-erd-open' fetches tables/columns/PK/FK metadata and opens ERD."
+  (require 'dbear-core)
+  (let ((shown-entities nil)
+        (shown-associations nil)
+        (shown-conn nil)
+        (shown-schema nil))
+    (cl-letf (((symbol-function 'dbear-core-metadata)
+               (lambda (_conn-id metadata-type &rest args)
+                 (let ((cb (plist-get args :callback))
+                       (tbl (plist-get args :table)))
+                   (pcase metadata-type
+                     ("tables"
+                      (funcall cb '((data . ((tables . (((name . "users") (schema . "public"))
+                                                         ((name . "orders") (schema . "public")))))))))
+                     ("columns"
+                      (funcall cb `((data . ((columns . ,(if (equal tbl "users")
+                                                             '(((name . "id") (type . "INT") (nullable . nil)))
+                                                           '(((name . "id") (type . "INT") (nullable . nil))
+                                                             ((name . "user_id") (type . "INT") (nullable . nil))))))))))
+                     ("primary_keys"
+                      (funcall cb '((data . ((primary_keys . (((pk_name . "pk") (column . "id")))))))))
+                     ("foreign_keys"
+                      (funcall cb `((data . ((foreign_keys . ,(if (equal tbl "orders")
+                                                                  '(((fk_name . "fk_u") (fk_column . "user_id")
+                                                                     (pk_table . "users") (pk_column . "id")))
+                                                                nil)))))))))))
+              ((symbol-function 'dbear-erd-show)
+               (lambda (entities associations &optional conn-id schema)
+                 (setq shown-entities entities
+                       shown-associations associations
+                       shown-conn conn-id
+                       shown-schema schema))))
+      (dbear-erd-open "conn-1" "public")
+      (should (equal shown-conn "conn-1"))
+      (should (equal shown-schema "public"))
+      (should (= (length shown-entities) 2))
+      (should (= (length shown-associations) 1)))))
+
+(ert-deftest dbear-erd-test-toggle-ascii-blocked-in-terminal ()
+  "In non-graphic mode, toggling from ASCII to GUI stays in ASCII mode."
+  (with-temp-buffer
+    (dbear-erd-mode)
+    (setq dbear-erd--ascii-mode t)
+    (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) nil)))
+      (dbear-erd-toggle-ascii)
+      (should dbear-erd--ascii-mode))))
+
+(ert-deftest dbear-erd-test-ascii-vertical-connection-centered ()
+  "Vertical ASCII edges anchor inside the horizontal overlap of boxes, not outside."
+  (let* ((conn (dbear-erd--ascii-calc-connection 10 0 30 8 10 14 30 8 0))
+         (start-x (nth 0 conn))
+         (end-x (nth 2 conn)))
+    ;; Must be strictly inside [11, 38], NOT at 40 (= sx + sw)
+    (should (> start-x 10))
+    (should (< start-x 40))
+    (should (> end-x 10))
+    (should (< end-x 40))))
+
+(ert-deftest dbear-erd-test-ascii-no-overlapping-boxes ()
+  "ASCII rendering resolves overlaps so no two entity boxes intersect."
+  (let* ((mock (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock :entities))
+         (associations (plist-get mock :associations)))
+    (unwind-protect
+        (progn
+          (let ((dbear-erd-prefer-ascii t))
+            (dbear-erd-show entities associations nil "OverlapCheck"))
+          (with-current-buffer "*DBear ERD*"
+            (let ((boxes nil))
+              (maphash (lambda (k v) (push (cons k v) boxes))
+                       dbear-erd--ascii-node-char-bounds)
+              (should (> (length boxes) 2))
+              (dolist (a boxes)
+                (dolist (b boxes)
+                  (unless (equal (car a) (car b))
+                    (cl-destructuring-bind (ax ay aw ah) (cdr a)
+                      (cl-destructuring-bind (bx by bw bh) (cdr b)
+                        (let ((overlap-x (and (< ax (+ bx bw)) (> (+ ax aw) bx)))
+                              (overlap-y (and (< ay (+ by bh)) (> (+ ay ah) by))))
+                          (should-not (and overlap-x overlap-y)))))))))))
+      (when (get-buffer "*DBear ERD*")
+        (kill-buffer "*DBear ERD*")))))
+
+(ert-deftest dbear-erd-test-ascii-no-ambiguous-diamond-icons ()
+  "ASCII boxes avoid ambiguous-width diamond glyphs that misalign borders."
+  (let* ((mock (dbear-erd--mock-ecommerce-schema))
+         (entities (plist-get mock :entities))
+         (associations (plist-get mock :associations)))
+    (unwind-protect
+        (progn
+          (let ((dbear-erd-prefer-ascii t))
+            (dbear-erd-show entities associations nil "WidthCheck"))
+          (with-current-buffer "*DBear ERD*"
+            (let ((content (buffer-string)))
+              (should-not (string-match-p "[◆◇]" content)))))
+      (when (get-buffer "*DBear ERD*")
+        (kill-buffer "*DBear ERD*")))))
+
 (provide 'dbear-erd-test)
 ;;; dbear-erd-test.el ends here

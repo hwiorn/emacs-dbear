@@ -1668,20 +1668,67 @@ async fn process_request(
             connection_id,
             prefix,
         } => {
-            // Check cache first
-            let state_guard = state.read().await;
-            if let Some(cached) = state_guard.completion_cache.get(&connection_id) {
-                let filtered = filter_completions(cached, prefix.as_deref());
+            // Check cache first and snapshot connection/bridge handles without holding read lock across await
+            let (cached_opt, is_connected, bridge, lock) = {
+                let state_guard = state.read().await;
+                if let Some(cached) = state_guard.completion_cache.get(&connection_id) {
+                    (Some(cached.clone()), true, None, None)
+                } else {
+                    let connected = state_guard.connections.contains_key(&connection_id);
+                    let lock = state_guard.connection_locks.get(&connection_id).cloned();
+                    (None, connected, state_guard.bridge.clone(), lock)
+                }
+            };
+
+            if let Some(cached) = cached_opt {
+                let filtered = filter_completions(&cached, prefix.as_deref());
                 return Response::Success {
                     id: None,
                     data: serde_json::to_value(filtered).unwrap_or_default(),
                 };
             }
 
-            // TODO: Fetch from Java bridge and cache
-            // For now, return SQL keywords
+            let mut tables: Vec<String> = Vec::new();
+            if is_connected {
+                if let Some(bridge) = bridge {
+                    let lock = match lock {
+                        Some(l) => l,
+                        None => {
+                            let mut state_guard = state.write().await;
+                            state_guard
+                                .connection_locks
+                                .entry(connection_id.clone())
+                                .or_insert_with(|| Arc::new(Mutex::new(())))
+                                .clone()
+                        }
+                    };
+                    let _guard = lock.lock().await;
+                    if let Ok(result) = bridge
+                        .get_metadata(&connection_id, "tables", None, None)
+                        .await
+                    {
+                        if let Some(ref qr) = result.query_result {
+                            let provider = SchemaProvider::new(bridge.clone());
+                            let data = provider.parse_metadata_response(
+                                "tables",
+                                &qr.columns,
+                                &qr.rows,
+                                None,
+                            );
+                            if let Some(arr) = data.get("tables").and_then(|v| v.as_array()) {
+                                for item in arr {
+                                    if let Some(name) = item.get("name").and_then(|v| v.as_str()) {
+                                        tables.push(name.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             let completions = CompletionData {
-                tables: vec!["users".to_string(), "orders".to_string(), "products".to_string()],
+                tables,
                 columns: HashMap::new(),
                 keywords: vec![
                     "SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "IN", "LIKE",
@@ -1701,6 +1748,13 @@ async fn process_request(
                 .map(String::from)
                 .collect(),
             };
+
+            if is_connected && !completions.tables.is_empty() {
+                let mut state_guard = state.write().await;
+                state_guard
+                    .completion_cache
+                    .insert(connection_id, completions.clone());
+            }
 
             let filtered = filter_completions(&completions, prefix.as_deref());
             Response::Success {
@@ -3539,6 +3593,41 @@ mod tests {
                 assert_eq!(data, serde_json::json!({"ok": true}));
             }
             _ => panic!("unexpected response type"),
+        }
+    }
+
+    #[tokio::test]
+    async fn test_get_completions_no_fake_tables_when_disconnected() {
+        let state = Arc::new(RwLock::new(AppState::new()));
+        let (tx, _rx) = tokio::sync::mpsc::channel(4);
+        let response = process_request(
+            &state,
+            Request::GetCompletions {
+                connection_id: "nonexistent-conn".to_string(),
+                prefix: None,
+            },
+            None,
+            tx,
+        )
+        .await;
+        match response {
+            Response::Success { data, .. } => {
+                let tables = data
+                    .get("tables")
+                    .and_then(|v| v.as_array())
+                    .expect("tables array");
+                assert!(
+                    tables.is_empty(),
+                    "expected no hardcoded dummy tables when disconnected, got {:?}",
+                    tables
+                );
+                let keywords = data
+                    .get("keywords")
+                    .and_then(|v| v.as_array())
+                    .expect("keywords array");
+                assert!(!keywords.is_empty());
+            }
+            other => panic!("expected Success response, got {:?}", other),
         }
     }
 }

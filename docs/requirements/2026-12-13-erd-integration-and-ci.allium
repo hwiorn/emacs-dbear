@@ -1,0 +1,115 @@
+-- Allium Behavioral Contract: DBear Main Merge Hardening, ERD Integration & CI
+-- Date: 2026-12-13
+
+entity Connection {
+    id: String
+    schema_name: String?
+    catalog_name: String?
+    active: Boolean
+}
+
+entity TableMetadata {
+    name: String
+    schema: String?
+    columns: List<ColumnMetadata>
+    primary_keys: List<String>
+    foreign_keys: List<ForeignKeyMetadata>
+}
+
+entity ColumnMetadata {
+    name: String
+    data_type: String
+    nullable: Boolean
+    is_primary_key: Boolean
+    is_foreign_key: Boolean
+}
+
+entity ForeignKeyMetadata {
+    fk_name: String
+    fk_column: String
+    pk_table: String
+    pk_column: String
+}
+
+entity ErdDiagram {
+    connection_id: String?
+    schema_name: String
+    entities: List<ErdEntity>
+    associations: List<ErdAssociation>
+    ascii_mode: Boolean
+    zoom: Number
+    pan_x: Number
+    pan_y: Number
+}
+
+rule EieioClassCompatibility {
+    -- Loading dbear-eieio.el on Emacs 29, 30, and 31+ must succeed without
+    -- cl-deftype / eieio--class collision.
+    when: LoadFile("lisp/dbear-eieio.el")
+    ensures: ClassDefined("dbear-connection")
+    ensures: PredicateDefined("dbear-connection-p")
+    ensures: NoError("Type dbear-connection already in another class")
+}
+
+rule CoreResponseSecurityContract {
+    -- Responses missing a request ID must be ignored so unrelated pending
+    -- callbacks cannot be hijacked.
+    when: CoreHandleResponse(response) where response.id == null
+    ensures: PendingCallbacksUnchanged
+    ensures: NoCallbackInvoked
+}
+
+rule LspStructuredSchemaSync {
+    -- dbear-lsp--fetch-schema must parse structured metadata responses
+    -- (`tables` and `columns` keys) and remain backward-compatible with legacy `rows`.
+    when: LspFetchSchema(conn_id)
+    requires: CoreMetadataReturnsStructured(tables, columns)
+    ensures: CallbackReceivesNonEmptyTablesWithColumns(tables)
+}
+
+rule LspOptionalPrefixCompletion {
+    -- dbear-lsp--get-completions accepts optional prefix (defaults to "").
+    when: LspGetCompletions(prefix: String?)
+    ensures: ReturnsListOfCompletionStrings
+}
+
+rule ErdHeadlessFallback {
+    -- When graphic display or SVG image support is unavailable, ERD viewer
+    -- automatically uses ASCII mode and never throws "Invalid image type 'svg'".
+    when: ErdRenderOrTransform(diagram, op in {show, zoom, pan})
+    requires: not DisplayGraphic or not ImageTypeAvailable("svg")
+    ensures: diagram.ascii_mode == true
+    ensures: NoSvgImageCreationError
+}
+
+rule ErdLiveSchemaOpen {
+    -- Users can open an ERD directly from a live SQL connection (via M-x dbear-erd-open,
+    -- dbear-browser `E`, or dbear-home `E`).
+    when: UserOpensErd(conn: Connection)
+    requires: conn.active == true
+    ensures: FetchesMetadata(conn.id, "tables", conn.schema_name)
+    ensures: FetchesPerTableMetadata(conn.id, {"columns", "primary_keys", "foreign_keys"})
+    ensures: BuildsErdEntitiesAndAssociations(mark_pk_and_fk_columns = true, deduplicate_fks = true)
+    ensures: DisplaysErdBuffer(conn.id, conn.schema_name)
+}
+
+rule RustCoreRealCompletions {
+    -- Request::GetCompletions must not fabricate dummy table names on cache miss.
+    when: GetCompletions(connection_id, prefix)
+    if: CacheHit(connection_id)
+        ensures: ReturnsFilteredCachedCompletions(prefix)
+    else if: BridgeAvailable(connection_id)
+        ensures: FetchesTablesFromBridge(connection_id)
+        ensures: CachesAndReturnsFilteredCompletions(prefix)
+    else:
+        ensures: ReturnsEmptyTablesWithSqlKeywordsAndTypes(prefix)
+}
+
+rule ContinuousIntegrationGate {
+    -- GitHub CI runs automatically on push and pull_request to main and dev.
+    when: GitPushOrPullRequest(branch in {"main", "dev"})
+    ensures: JobElispTestPasses(byte_compile = true, all_ert_suites = true)
+    ensures: JobRustCorePasses(clippy = true, cargo_test = true)
+    ensures: JobJavaBridgePasses(plugin_api_install = true, jdbc_mvn_test = true)
+    ensures: JobThriftCheckPasses
+}

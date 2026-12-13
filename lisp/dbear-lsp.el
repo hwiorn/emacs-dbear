@@ -18,6 +18,7 @@
 (require 'json)
 
 (declare-function dbear-query--update-schema-font-lock "dbear-query")
+(declare-function dbear-core-metadata "dbear-core")
 
 (defgroup dbear-lsp nil
   "LSP integration for DBear."
@@ -77,21 +78,35 @@ Calls CALLBACK with list of tables with columns when done."
    :callback
    (lambda (response)
      (let* ((data (alist-get 'data response))
-            (rows (and data (alist-get 'rows data))))
-       (if (null rows)
+            (structured-tables (and data (alist-get 'tables data)))
+            (legacy-rows (and data (alist-get 'rows data)))
+            (table-entries
+             (cond
+              (structured-tables
+               (mapcar (lambda (tbl)
+                         (cons (alist-get 'schema tbl) (alist-get 'name tbl)))
+                       (if (vectorp structured-tables)
+                           (append structured-tables nil)
+                         structured-tables)))
+              (legacy-rows
+               (mapcar (lambda (row)
+                         (cons (nth 1 row) (nth 2 row)))
+                       legacy-rows))
+              (t nil))))
+       (if (null table-entries)
            (funcall callback '())
          ;; Create barrier for N parallel column fetches
          (let ((barrier (dbear-async-barrier-create
-                         :count (length rows)
+                         :count (length table-entries)
                          :timeout 30
                          :callback
                          (lambda (results errors)
                            (dbear-async-barrier-report-errors errors "schema-fetch")
                            (funcall callback (mapcar #'cdr results))))))
-           (dolist (row rows)
-             (let ((table-name (nth 2 row))
-                   (schema-name (nth 1 row)))
-               (let ((key (format "%s.%s" schema-name table-name)))
+           (dolist (entry table-entries)
+             (let ((schema-name (car entry))
+                   (table-name (cdr entry)))
+               (let ((key (format "%s.%s" (or schema-name "") table-name)))
                  (dbear-core-metadata
                   conn-id "columns"
                   :schema schema-name
@@ -102,16 +117,31 @@ Calls CALLBACK with list of tables with columns when done."
                         (cb (dbear-async-barrier-cb barrier key)))
                     (lambda (col-response)
                       (let* ((col-data (alist-get 'data col-response))
-                             (col-rows (and col-data (alist-get 'rows col-data)))
+                             (structured-cols (and col-data (alist-get 'columns col-data)))
+                             (legacy-col-rows (and col-data (alist-get 'rows col-data)))
                              (columns
-                              (mapcar
-                               (lambda (col-row)
-                                 (list
-                                  (cons 'name (nth 3 col-row))
-                                  (cons 'data_type (nth 5 col-row))
-                                  (cons 'nullable
-                                        (equal (nth 10 col-row) "YES"))))
-                               (or col-rows '())))
+                              (cond
+                               (structured-cols
+                                (mapcar
+                                 (lambda (col)
+                                   (list
+                                    (cons 'name (alist-get 'name col))
+                                    (cons 'data_type (or (alist-get 'type col)
+                                                         (alist-get 'data_type col)))
+                                    (cons 'nullable (alist-get 'nullable col))))
+                                 (if (vectorp structured-cols)
+                                     (append structured-cols nil)
+                                   structured-cols)))
+                               (legacy-col-rows
+                                (mapcar
+                                 (lambda (col-row)
+                                   (list
+                                    (cons 'name (nth 3 col-row))
+                                    (cons 'data_type (nth 5 col-row))
+                                    (cons 'nullable
+                                          (equal (nth 10 col-row) "YES"))))
+                                 legacy-col-rows))
+                               (t '())))
                              (table-info
                               (list (cons 'name tbl)
                                     (cons 'schema sch)
@@ -270,7 +300,7 @@ Returns one of: table, column, keyword, function, alias."
          ;; Default: keyword
          (t 'keyword))))))
 
-(defun dbear-lsp--get-completions (prefix)
+(defun dbear-lsp--get-completions (&optional prefix)
   "Get completions for PREFIX with context awareness."
   (let ((context (dbear-lsp--sql-context))
         (candidates nil))

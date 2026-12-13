@@ -43,9 +43,13 @@ If nil, searches in `exec-path' and the package directory."
 
 (defcustom dbear-core-max-message-size (* 64 1024 1024)
   "Maximum IPC message size in bytes (default 64MB).
-Messages exceeding this limit are rejected to prevent DoS from corrupted streams."
+Messages exceeding this limit are rejected to prevent DoS from corrupted
+streams."
   :type 'integer
   :group 'dbear-core)
+
+(declare-function dbear-network-path-to-properties "dbear-eieio" (path))
+(declare-function dbear-ssh-config-to-properties "dbear-eieio" (ssh-config))
 
 (defcustom dbear-core-dbeaver-plugins-path nil
   "Path to DBeaver plugins directory for loading driver definitions.
@@ -662,7 +666,7 @@ request ID.  If that fails, log the error and let the timeout clean up."
           (ash (aref buffer (+ pos 2)) 16)
           (ash (aref buffer (+ pos 3)) 24)))
 
-(defun dbear-core--try-resync (buffer)
+(cl-defun dbear-core--try-resync (buffer)
   "Attempt to find the next valid message frame in BUFFER.
 Scans for a 4-byte length header that would indicate a reasonable message size.
 Returns the position of the next valid frame, or nil."

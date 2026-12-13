@@ -218,7 +218,8 @@ SOURCE-BUFFER is the buffer that originated this explain request."
         (setq dbear-explain--plan-tree
               (dbear-explain--parse-output columns rows driver))
         (dbear-explain--render)))
-    (pop-to-buffer buf)
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'bottom)
     buf))
 
 ;;; Parsing
