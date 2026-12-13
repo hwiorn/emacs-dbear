@@ -270,5 +270,17 @@
     (should (equal (dbear-plan-node-type root) "Index Scan"))
     (should (equal (dbear-plan-node-relation root) "orders"))))
 
+(ert-deftest dbear-explain-test-parse-mysql-json ()
+  "Test parsing MySQL EXPLAIN FORMAT=JSON output."
+  (skip-unless dbear-explain-test--magit-available)
+  (let* ((json "{\"query_block\":{\"cost_info\":{\"query_cost\":\"12.50\"},\"nested_loop\":[{\"table\":{\"table_name\":\"users\",\"access_type\":\"ref\",\"key\":\"idx_email\",\"rows_examined_per_scan\":4}}]}}")
+         (root (dbear-explain-parse-json json)))
+    (should (dbear-plan-node-p root))
+    (should (equal (dbear-plan-node-type root) "Query Block"))
+    (should (= (dbear-plan-node-cost-total root) 12.5))
+    (should (= (length (dbear-plan-node-children root)) 1))
+    (should (equal (dbear-plan-node-relation (car (dbear-plan-node-children root))) "users"))
+    (should (equal (dbear-plan-node-index (car (dbear-plan-node-children root))) "idx_email"))))
+
 (provide 'dbear-explain-test)
 ;;; dbear-explain-test.el ends here

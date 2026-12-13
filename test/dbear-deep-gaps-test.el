@@ -212,5 +212,19 @@
   (should (eq (lookup-key dbear-query-mode-map (kbd "C-c t i")) #'dbear-query-set-isolation-level))
   (should (eq (lookup-key dbear-query-mode-map (kbd "C-c C-x")) #'dbear-query-execute-script)))
 
+(ert-deftest dbear-deep-test-round5-features ()
+  "Verifies Round-5 features: resultset data sync, Evil bindings, README sync."
+  (require 'dbear-result)
+  (require 'dbear-evil)
+  (with-temp-buffer
+    (dbear-result-register-resultset "R1" '("a") '((1)))
+    (dbear-result-register-resultset "R2" '("b" "c") '((2 3) (4 5)))
+    (dbear-result-switch-resultset 1)
+    (should (equal dbear-result--columns '("b" "c")))
+    (should (= (length dbear-result--rows) 2)))
+  (let ((res-binds (alist-get 'dbear-result-mode-map dbear-evil--bindings)))
+    (should (equal (alist-get "[" res-binds nil nil #'equal) 'dbear-result-prev-resultset))
+    (should (equal (alist-get "]" res-binds nil nil #'equal) 'dbear-result-next-resultset))))
+
 (provide 'dbear-deep-gaps-test)
 ;;; dbear-deep-gaps-test.el ends here

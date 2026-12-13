@@ -51,6 +51,9 @@
      ("v" . dbear-result-view-record-vertical)
      ("Y" . dbear-result-copy-as-tsv)
      ("a" . dbear-result-insert-row)
+     ("[" . dbear-result-prev-resultset)
+     ("]" . dbear-result-next-resultset)
+     ("B" . dbear-result-inspect-blob)
      ("m" . dbear-menu)
      ("?" . dbear-menu))
     (dbear-erd-mode-map
@@ -61,6 +64,7 @@
      ("N" . dbear-erd-filter-neighborhood)
      ("S" . dbear-erd-save-layout)
      ("L" . dbear-erd-load-layout)
+     ("P" . dbear-erd-save-pinned-positions)
      ("m" . dbear-menu)
      ("?" . dbear-menu))
     (dbear-history-mode-map

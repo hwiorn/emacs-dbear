@@ -1711,16 +1711,25 @@ to send the UPDATE statement to the database."
      " | ")))
 
 (defun dbear-result-switch-resultset (index)
-  "Switch active resultset to zero-based INDEX and refresh header-line."
+  "Switch active resultset to zero-based INDEX, syncing columns/rows and header-line."
   (interactive "nResultset index (0-based): ")
   (unless (and (>= index 0) (< index (length dbear-result--resultsets)))
     (user-error "Invalid resultset index %d" index))
   (setq dbear-result--active-resultset-index index)
-  (let ((hdr (dbear-result--resultset-header-line)))
-    (when hdr
-      (setq header-line-format hdr)
-      (force-mode-line-update)))
-  (nth index dbear-result--resultsets))
+  (let ((rs (nth index dbear-result--resultsets)))
+    (setq dbear-result--columns (plist-get rs :columns)
+          dbear-result--rows (plist-get rs :rows)
+          dbear-result--total-rows (length (plist-get rs :rows))
+          dbear-result--page 0)
+    (let ((hdr (dbear-result--resultset-header-line)))
+      (when hdr
+        (setq header-line-format hdr)
+        (force-mode-line-update)))
+    (when (and (derived-mode-p 'dbear-result-mode)
+               (fboundp 'dbear-result--render-page)
+               dbear-result--columns)
+      (ignore-errors (dbear-result--render-page)))
+    rs))
 
 (defun dbear-result-stage-insert-row (row-alist)
   "Stage a new INSERT row from ROW-ALIST ((col . val) ...)."

@@ -1131,16 +1131,49 @@ and PostgreSQL `$$' dollar-quoted blocks."
         (push tail stmts)))
     (nreverse stmts)))
 
+(defun dbear-query--run-script-step (conn-id stmts idx result-buf)
+  "Sequentially execute STMTS starting at IDX on CONN-ID, collecting into RESULT-BUF."
+  (if (>= idx (length stmts))
+      (when (buffer-live-p result-buf)
+        (with-current-buffer result-buf
+          (when (> (length dbear-result--resultsets) 0)
+            (dbear-result-switch-resultset 0))
+          (display-buffer result-buf))
+        (message "Script complete: %d statement(s) executed" (length stmts)))
+    (let ((sql (nth idx stmts)))
+      (dbear-session-request "query"
+        `((connection_id . ,conn-id) (sql . ,sql))
+        :callback (lambda (resp)
+                    (when (buffer-live-p result-buf)
+                      (with-current-buffer result-buf
+                        (let ((cols (or (alist-get 'columns resp) '()))
+                              (rows (or (alist-get 'rows resp) '())))
+                          (dbear-result-register-resultset
+                           (format "Result %d" (1+ idx))
+                           (if (vectorp cols) (append cols nil) cols)
+                           (if (vectorp rows) (append rows nil) rows)))))
+                    (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf))
+        :error-callback (lambda (err)
+                          (message "Script stopped at statement %d: %s" (1+ idx) err))))))
+
 (defun dbear-query-execute-script ()
-  "Split current buffer into SQL statements and execute them sequentially."
+  "Split current buffer into SQL statements and execute sequentially into result tabs."
   (interactive)
   (let ((stmts (dbear-query--split-statements (buffer-substring-no-properties (point-min) (point-max)))))
     (unless stmts
       (user-error "No SQL statements in buffer"))
-    (message "Executing %d SQL statement(s)..." (length stmts))
-    (dolist (stmt stmts)
-      (dbear-query-execute-sql dbear-query--connection-id stmt))
-    (length stmts)))
+    (require 'dbear-result)
+    (let ((result-buf (get-buffer-create (format "*DBear Result: %s*"
+                                                 (or dbear-query--connection-id "script")))))
+      (with-current-buffer result-buf
+        (unless (derived-mode-p 'dbear-result-mode)
+          (dbear-result-mode))
+        (setq dbear-result--resultsets nil
+              dbear-result--active-resultset-index 0
+              dbear-result--connection-id dbear-query--connection-id))
+      (message "Executing %d SQL statement(s) sequentially..." (length stmts))
+      (dbear-query--run-script-step dbear-query--connection-id stmts 0 result-buf)
+      (length stmts))))
 
 (defun dbear-query-execute ()
   "Execute the current SQL query."

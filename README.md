@@ -242,7 +242,7 @@ emacs-dbear/
 │       ├── schema/              # Schema caching
 │       └── config/              # Encrypted config store
 ├── dbear-jdbc/                  # Java JDBC bridge
-└── dbear-plugins/               # 42 database plugins
+└── dbear-plugins/               # 65 database plugins (49 SQL + 16 NoSQL)
 ```
 
 ## Documentation
@@ -250,6 +250,7 @@ emacs-dbear/
 | Document | Description |
 |----------|-------------|
 | [AGENTS.md](AGENTS.md) | Architecture & development roadmap |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes (`v0.2.0`, `v0.1.0`) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Detailed architecture |
 | [docs/PLUGINS.md](docs/PLUGINS.md) | Plugin system & driver list |
 | [docs/QUERY_LANGUAGES.md](docs/QUERY_LANGUAGES.md) | SQL dialect support |
@@ -257,11 +258,11 @@ emacs-dbear/
 ## Running Tests
 
 ```bash
-# Rust tests
-cd dbear-core && cargo test
+# Full local CI (29 ERT suites + 52 Elisp syntax + 49 SQL XML + Rust Core)
+./scripts/run-local-ci.sh
 
-# Emacs tests
-emacs --batch -L lisp -L test -l dbear-test.el -f ert-run-tests-batch-and-exit
+# Rust tests only
+cd dbear-core && cargo test
 ```
 
 ## License

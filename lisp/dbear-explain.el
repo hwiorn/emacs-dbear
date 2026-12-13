@@ -905,17 +905,57 @@ Returns non-nil if displayed as explain, nil otherwise."
      :filter (alist-get 'Filter obj)
      :children children)))
 
+(defun dbear-explain--mysql-json-table (tbl)
+  "Convert a MySQL EXPLAIN FORMAT=JSON `table' alist TBL to a `dbear-plan-node'."
+  (let* ((cost-info (alist-get 'cost_info tbl))
+         (cost-str (or (alist-get 'prefix_cost cost-info)
+                       (alist-get 'read_cost cost-info)))
+         (cost (when cost-str
+                 (if (numberp cost-str) cost-str (string-to-number (format "%s" cost-str))))))
+    (dbear-plan-node-create
+     :type (format "MySQL %s" (or (alist-get 'access_type tbl) "SCAN"))
+     :relation (alist-get 'table_name tbl)
+     :index (alist-get 'key tbl)
+     :cost-total cost
+     :rows (alist-get 'rows_examined_per_scan tbl))))
+
+(defun dbear-explain--mysql-json-block (qb)
+  "Convert a MySQL EXPLAIN FORMAT=JSON `query_block' alist QB to a `dbear-plan-node'."
+  (let* ((cost-info (alist-get 'cost_info qb))
+         (qcost (alist-get 'query_cost cost-info))
+         (cost (when qcost (if (numberp qcost) qcost (string-to-number (format "%s" qcost)))))
+         (nested (alist-get 'nested_loop qb))
+         (single-tbl (alist-get 'table qb))
+         (children
+          (cond
+           (nested
+            (mapcar (lambda (item)
+                      (dbear-explain--mysql-json-table (or (alist-get 'table item) item)))
+                    (if (vectorp nested) (append nested nil) nested)))
+           (single-tbl
+            (list (dbear-explain--mysql-json-table single-tbl)))
+           (t nil))))
+    (dbear-plan-node-create
+     :type "Query Block"
+     :cost-total cost
+     :children children)))
+
 (defun dbear-explain-parse-json (json-string)
-  "Parse PostgreSQL EXPLAIN (FORMAT JSON) JSON-STRING into a `dbear-plan-node'."
+  "Parse PostgreSQL or MySQL EXPLAIN FORMAT JSON string into a `dbear-plan-node'."
   (require 'json)
   (let* ((json-array-type 'list)
          (json-object-type 'alist)
          (parsed (json-read-from-string json-string))
          (top (if (and (listp parsed) (listp (car parsed)) (consp (caar parsed)))
                   (car parsed)
-                parsed))
-         (plan (or (alist-get 'Plan top) top)))
-    (dbear-explain--pg-json-node plan)))
+                parsed)))
+    (cond
+     ((alist-get 'query_block top)
+      (dbear-explain--mysql-json-block (alist-get 'query_block top)))
+     ((alist-get 'Plan top)
+      (dbear-explain--pg-json-node (alist-get 'Plan top)))
+     (t
+      (dbear-explain--pg-json-node top)))))
 
 (provide 'dbear-explain)
 ;;; dbear-explain.el ends here
