@@ -79,5 +79,19 @@
                  cid env (if ro "ON" "OFF"))
         cfg))))
 
+;;;###autoload
+(define-minor-mode dbear-project-auto-mode
+  "Automatically apply project-local `.dbear.el' when opening `.sql' files."
+  :global t
+  :group 'dbear
+  (if dbear-project-auto-mode
+      (add-hook 'sql-mode-hook #'dbear-project--maybe-auto-apply)
+    (remove-hook 'sql-mode-hook #'dbear-project--maybe-auto-apply)))
+
+(defun dbear-project--maybe-auto-apply ()
+  "Auto-apply `.dbear.el' if one exists above the current buffer."
+  (when (dbear-project--find-config)
+    (dbear-project-apply)))
+
 (provide 'dbear-project)
 ;;; dbear-project.el ends here

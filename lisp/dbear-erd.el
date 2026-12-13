@@ -287,9 +287,11 @@ Optional CONNECTION-ID and SCHEMA-NAME for context."
             dbear-erd--associations associations
             dbear-erd--connection-id connection-id
             dbear-erd--schema-name schema-name)
-      (dbear-erd--render))
+      (dbear-erd--render)
+      (when (and schema-name (file-exists-p (dbear-erd--layout-file schema-name)))
+        (dbear-erd-load-layout schema-name)))
     (require 'dbear-layout)
-    (dbear-layout-pop-to-buffer buf 'main)))
+    (dbear-layout-pop-to-buffer buf 'main connection-id)))
 
 (defun dbear-erd--render (&optional rebuild-layout)
   "Render the ERD diagram in current buffer.

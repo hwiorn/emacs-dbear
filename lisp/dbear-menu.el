@@ -69,6 +69,9 @@
     ("I" "Unused Indexes Inspector" dbear-storage-unused-indexes)
     ("A" "Cloud IAM Auth Token" dbear-cloud-auth-fetch-token)
     ("C" "SSH Config Hosts" dbear-ssh-config-hosts)
+    ("J" "Bootstrap Remote SSH Server" dbear-remote-bootstrap)
+    ("Y" "Schema Properties" dbear-schema-properties)
+    ("Z" "Alter Schema Property" dbear-schema-alter)
     ("!" "Connection Healthcheck" dbear-health-check)
     ("T" "Benchmark Current SQL" dbear-query-benchmark)]
    ["System & Plugins"

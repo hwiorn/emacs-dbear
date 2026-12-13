@@ -31,6 +31,12 @@ pub struct ColumnInfoParams {
     pub name: String,
     pub data_type: String,
     pub nullable: bool,
+    #[serde(default)]
+    pub is_primary_key: bool,
+    #[serde(default)]
+    pub is_foreign_key: bool,
+    #[serde(default)]
+    pub comment: Option<String>,
 }
 
 pub struct DbearLanguageServer {
@@ -85,9 +91,9 @@ impl DbearLanguageServer {
                         nullable: c.nullable,
                         ordinal_position: (i + 1) as i32,
                         default_value: None,
-                        is_primary_key: false,
-                        is_foreign_key: false,
-                        comment: None,
+                        is_primary_key: c.is_primary_key,
+                        is_foreign_key: c.is_foreign_key,
+                        comment: c.comment,
                     })
                     .collect(),
                 comment: None,

@@ -26,7 +26,97 @@ pub enum DialectType {
     Generic,
 }
 
+/// SQL language-level feature flags per database dialect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SqlFeature {
+    ReturningClause,
+    QualifyClause,
+    MergeStatement,
+    IlikeOperator,
+    CteMaterialized,
+    UpsertOnConflict,
+    OnDuplicateKeyUpdate,
+    ArrayType,
+    WindowFilterClause,
+}
+
 impl DialectType {
+    /// Return whether this dialect supports the given SQL language-level feature.
+    pub fn supports_feature(&self, feature: SqlFeature) -> bool {
+        match feature {
+            SqlFeature::ReturningClause => matches!(
+                self,
+                DialectType::PostgreSql
+                    | DialectType::SQLite
+                    | DialectType::DuckDb
+                    | DialectType::Oracle
+            ),
+            SqlFeature::QualifyClause => matches!(
+                self,
+                DialectType::Snowflake | DialectType::DuckDb | DialectType::BigQuery
+            ),
+            SqlFeature::MergeStatement => matches!(
+                self,
+                DialectType::PostgreSql
+                    | DialectType::Oracle
+                    | DialectType::MsSql
+                    | DialectType::Snowflake
+                    | DialectType::BigQuery
+                    | DialectType::Db2
+            ),
+            SqlFeature::IlikeOperator => matches!(
+                self,
+                DialectType::PostgreSql
+                    | DialectType::DuckDb
+                    | DialectType::Snowflake
+                    | DialectType::Redshift
+                    | DialectType::ClickHouse
+            ),
+            SqlFeature::CteMaterialized => {
+                matches!(self, DialectType::PostgreSql | DialectType::SQLite)
+            }
+            SqlFeature::UpsertOnConflict => matches!(
+                self,
+                DialectType::PostgreSql | DialectType::SQLite | DialectType::DuckDb
+            ),
+            SqlFeature::OnDuplicateKeyUpdate => matches!(self, DialectType::MySql),
+            SqlFeature::ArrayType => matches!(
+                self,
+                DialectType::PostgreSql
+                    | DialectType::ClickHouse
+                    | DialectType::DuckDb
+                    | DialectType::BigQuery
+                    | DialectType::Snowflake
+            ),
+            SqlFeature::WindowFilterClause => matches!(
+                self,
+                DialectType::PostgreSql | DialectType::SQLite | DialectType::DuckDb
+            ),
+        }
+    }
+
+    /// Return a human-readable SQL language standard / version summary for this dialect.
+    pub fn language_level_info(&self) -> &'static str {
+        match self {
+            DialectType::PostgreSql => "PostgreSQL SQL (12-17: CTE MATERIALIZED, MERGE, RETURNING, ILIKE, FILTER)",
+            DialectType::MySql => "MySQL / MariaDB SQL (8.0-8.4: Window functions, CTE, ON DUPLICATE KEY, JSON_TABLE)",
+            DialectType::SQLite => "SQLite SQL (3.35+: RETURNING, ON CONFLICT, CTE MATERIALIZED, FILTER)",
+            DialectType::MsSql => "T-SQL (SQL Server 2019-2022: TOP, MERGE, OUTPUT, CROSS APPLY)",
+            DialectType::Oracle => "Oracle SQL / PL-SQL (19c-23ai: CONNECT BY, MERGE, RETURNING, FETCH FIRST)",
+            DialectType::Db2 => "IBM DB2 SQL (FETCH FIRST, WITH UR, MERGE)",
+            DialectType::ClickHouse => "ClickHouse SQL (ARRAY, ILIKE, FINAL, PREWHERE, SAMPLE)",
+            DialectType::DuckDb => "DuckDB SQL (QUALIFY, RETURNING, ILIKE, EXCLUDE/REPLACE, PIVOT)",
+            DialectType::Snowflake => "Snowflake SQL (QUALIFY, MERGE, ILIKE, VARIANT, FLATTEN)",
+            DialectType::BigQuery => "GoogleSQL / BigQuery (QUALIFY, MERGE, ARRAY/STRUCT, UNNEST)",
+            DialectType::Redshift => "Amazon Redshift SQL (ILIKE, DISTKEY/SORTKEY, COPY/UNLOAD)",
+            DialectType::Hive => "HiveQL / Spark SQL (DISTRIBUTE BY, CLUSTER BY, LATERAL VIEW)",
+            DialectType::Databricks => "Databricks SQL (QUALIFY, MERGE, DELTA TIME TRAVEL)",
+            DialectType::QuestDb => "QuestDB SQL (SAMPLE BY, LATEST ON, ASOF JOIN)",
+            DialectType::Ansi => "ANSI SQL-2016",
+            DialectType::Generic => "ANSI SQL-2016 (Generic)",
+        }
+    }
+
     pub fn from_driver_id(driver_id: &str) -> Self {
         let normalized = driver_id.to_lowercase().replace(['-', '_'], "");
 
@@ -3940,6 +4030,19 @@ mod tests {
         assert_eq!(DialectType::from_driver_id("db2"), DialectType::Db2);
         assert_eq!(DialectType::from_driver_id("db2i"), DialectType::Db2);
         assert_eq!(DialectType::from_driver_id("db2zos"), DialectType::Db2);
+    }
+
+    #[test]
+    fn test_dialect_language_level_features() {
+        assert!(DialectType::PostgreSql.supports_feature(SqlFeature::ReturningClause));
+        assert!(DialectType::PostgreSql.supports_feature(SqlFeature::IlikeOperator));
+        assert!(DialectType::PostgreSql.supports_feature(SqlFeature::MergeStatement));
+        assert!(!DialectType::MySql.supports_feature(SqlFeature::IlikeOperator));
+        assert!(DialectType::MySql.supports_feature(SqlFeature::OnDuplicateKeyUpdate));
+        assert!(DialectType::DuckDb.supports_feature(SqlFeature::QualifyClause));
+        assert!(DialectType::Snowflake.supports_feature(SqlFeature::QualifyClause));
+        assert!(DialectType::SQLite.supports_feature(SqlFeature::ReturningClause));
+        assert!(DialectType::PostgreSql.language_level_info().contains("PostgreSQL"));
     }
 
     #[test]

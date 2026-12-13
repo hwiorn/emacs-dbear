@@ -342,8 +342,18 @@ Cancels any pending refresh timer to prevent concurrent refreshes."
         (goto-char (point-min))
         (when (search-forward "[Loading databases...]" nil t)
           (delete-region (line-beginning-position) (1+ (line-end-position))))
-        ;; Insert databases
+        ;; Insert pinned favorites section if any exist
         (goto-char (point-max))
+        (when (and (require 'dbear-tools nil t)
+                   (fboundp 'dbear-favorites-list))
+          (let ((favs (dbear-favorites-list (dbear-connection-id conn))))
+            (when favs
+              (magit-insert-section (dbear-browser-favorites-section)
+                (magit-insert-heading (propertize (format "★ Favorites (%d)" (length favs)) 'face 'dbear-header))
+                (dolist (fav favs)
+                  (insert (format "  ★ %s\n" fav))))
+              (insert "\n"))))
+        ;; Insert databases
         (let ((databases (dbear-connection-databases conn)))
           (if databases
               (dolist (db databases)

@@ -406,5 +406,82 @@ Returns (PROGRAM . ARGS) for local or remote execution."
     ;; Local execution - return nil to use default behavior
     nil))
 
+;;; Multi-Hop SSH ProxyJump & Final-Server Auto-Bootstrap
+
+(defcustom dbear-remote-jump-hosts nil
+  "Ordered list of intermediate SSH jump hops (`user@host[:port]') before `dbear-remote-host'.
+Used with `ssh -J hop1,hop2,...' so DBear can bootstrap and execute on the final server."
+  :type '(repeat string)
+  :group 'dbear-remote)
+
+(defcustom dbear-remote-release-repo "hwiorn/emacs-dbear"
+  "GitHub repository (`owner/repo') used when bootstrapping DBear on a remote server."
+  :type 'string
+  :group 'dbear-remote)
+
+(defun dbear-remote--build-hop-ssh-args (target-host &optional jump-hosts port identity-file)
+  "Build SSH argument list to reach TARGET-HOST via optional JUMP-HOSTS chain."
+  (let ((jumps (or jump-hosts dbear-remote-jump-hosts))
+        (p (or port dbear-remote-port 22))
+        (id (or identity-file dbear-remote-identity-file))
+        (args (copy-sequence dbear-remote-ssh-options)))
+    (when (and jumps (> (length jumps) 0))
+      (setq args (append args (list "-J" (string-join jumps ",")))))
+    (when (and p (/= p 22))
+      (setq args (append args (list "-p" (number-to-string p)))))
+    (when (and id (not (string-empty-p id)))
+      (setq args (append args (list "-i" (expand-file-name id)))))
+    (append args (list target-host))))
+
+(defun dbear-remote--build-bootstrap-script (&optional version install-dir repo)
+  "Build POSIX shell script to download and install DBear modules on the final remote server.
+Detects remote OS/arch, downloads prebuilt `dbear' core binary and `dbear-jdbc.jar'
+from GitHub Releases into INSTALL-DIR (default `~/.dbear')."
+  (let* ((ver (or version "latest"))
+         (dir (or install-dir dbear-remote-dbear-path "~/.dbear"))
+         (gh (or repo dbear-remote-release-repo "hwiorn/emacs-dbear"))
+         (base-url (if (equal ver "latest")
+                       (format "https://github.com/%s/releases/latest/download" gh)
+                     (format "https://github.com/%s/releases/download/%s" gh ver))))
+    (concat
+     "set -euo pipefail; "
+     (format "DIR=%s; " dir)
+     "mkdir -p \"$DIR/bin\" \"$DIR/lib\" \"$DIR/plugins\" \"$DIR/drivers\"; "
+     "OS=$(uname -s); ARCH=$(uname -m); "
+     "if [ \"$OS\" = \"Darwin\" ]; then "
+     "  if [ \"$ARCH\" = \"arm64\" ] || [ \"$ARCH\" = \"aarch64\" ]; then TGT=aarch64-apple-darwin; else TGT=x86_64-apple-darwin; fi; "
+     "else TGT=x86_64-unknown-linux-gnu; fi; "
+     (format "BASE=%s; " base-url)
+     "curl -fSL \"$BASE/dbear-$TGT.tar.gz\" -o /tmp/dbear-core.tar.gz && "
+     "tar -xzf /tmp/dbear-core.tar.gz -C \"$DIR/bin\" && rm -f /tmp/dbear-core.tar.gz && "
+     "chmod +x \"$DIR/bin/dbear\" && "
+     "curl -fSL \"$BASE/dbear-jdbc.jar\" -o \"$DIR/lib/dbear-jdbc.jar\" && "
+     "echo \"DBear remote bootstrap OK: $DIR/bin/dbear ($TGT)\"")))
+
+;;;###autoload
+(defun dbear-remote-bootstrap (target-host &optional jump-hosts version)
+  "Download and install DBear binary and JDBC bridge on final SSH server TARGET-HOST.
+Optional JUMP-HOSTS is a list of intermediate bastion hops (`-J')."
+  (interactive
+   (list (read-string "Final remote server (user@host): " (or dbear-remote-host ""))
+         (let ((j (read-string "SSH jump hops (comma-separated, optional): "
+                               (string-join (or dbear-remote-jump-hosts nil) ","))))
+           (unless (string-empty-p j) (split-string j "," t "[ \t]+")))
+         (read-string "Release version (latest or v0.1.0): " "latest")))
+  (let* ((ssh-args (dbear-remote--build-hop-ssh-args target-host jump-hosts))
+         (script (dbear-remote--build-bootstrap-script version))
+         (buf (get-buffer-create "*DBear Remote Bootstrap*")))
+    (setq dbear-remote-host target-host
+          dbear-remote-jump-hosts jump-hosts)
+    (with-current-buffer buf
+      (erase-buffer)
+      (insert (format "Bootstrapping DBear on %s%s...\n\n"
+                      target-host
+                      (if jump-hosts (format " via %s" (string-join jump-hosts " -> ")) ""))))
+    (apply #'start-process "dbear-remote-bootstrap" buf "ssh"
+           (append ssh-args (list script)))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'bottom)))
+
 (provide 'dbear-remote)
 ;;; dbear-remote.el ends here

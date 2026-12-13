@@ -65,6 +65,13 @@
     (define-key map "c" #'dbear-tabledef-open-query)
     (define-key map "g" #'dbear-tabledef-refresh)
     (define-key map "d" #'dbear-tabledef-show-ddl)
+    (define-key map "A" #'dbear-tabledef-add-column)
+    (define-key map "D" #'dbear-tabledef-drop-column)
+    (define-key map "R" #'dbear-tabledef-rename-column)
+    (define-key map "I" #'dbear-tabledef-create-index)
+    (define-key map "X" #'dbear-tabledef-drop-index)
+    (define-key map "C" #'dbear-tabledef-set-comment)
+    (define-key map "M" #'dbear-tabledef-codegen)
     (define-key map "q" #'quit-window)
     (define-key map "b" #'dbear-tabledef-goto-source)
     (define-key map "H" #'dbear-tabledef-go-home)
@@ -494,6 +501,189 @@ OTHER
 "))
     (with-help-window "*DBear Tabledef Help*"
       (princ help-text))))
+
+;;; Table Designer (ALTER TABLE / INDEX / COMMENT) & Schema Properties
+
+(defun dbear-tabledef--qualified-name (&optional schema table)
+  "Return safely quoted table name for SCHEMA and TABLE."
+  (require 'dbear-tools)
+  (let ((s (or schema dbear-tabledef--schema-name))
+        (tname (or table dbear-tabledef--table-name)))
+    (if (and s (not (string-empty-p s)))
+        (format "%s.%s" (dbear-tools--quote-ident s) (dbear-tools--quote-ident tname))
+      (dbear-tools--quote-ident tname))))
+
+(defun dbear-tabledef--build-add-column-sql (table col-name col-type &optional nullable default-val)
+  "Build ALTER TABLE ADD COLUMN statement."
+  (require 'dbear-tools)
+  (format "ALTER TABLE %s ADD COLUMN %s %s%s%s;"
+          table
+          (dbear-tools--quote-ident col-name)
+          col-type
+          (if nullable "" " NOT NULL")
+          (if (and default-val (not (string-empty-p default-val)))
+              (format " DEFAULT %s" default-val)
+            "")))
+
+(defun dbear-tabledef--build-create-index-sql (table index-name columns &optional unique)
+  "Build CREATE [UNIQUE] INDEX statement."
+  (require 'dbear-tools)
+  (format "CREATE %sINDEX %s ON %s (%s);"
+          (if unique "UNIQUE " "")
+          (dbear-tools--quote-ident index-name)
+          table
+          (mapconcat #'dbear-tools--quote-ident columns ", ")))
+
+(defun dbear-tabledef-add-column (col-name col-type nullable default-val)
+  "Add a new column to the current table."
+  (interactive
+   (list (read-string "New column name: ")
+         (read-string "Data type (e.g. VARCHAR(255), BIGINT): " "TEXT")
+         (y-or-n-p "Nullable? ")
+         (read-string "Default expression (optional): ")))
+  (let ((sql (dbear-tabledef--build-add-column-sql
+              (dbear-tabledef--qualified-name) col-name col-type nullable default-val)))
+    (when (yes-or-no-p (format "Execute: %s ? " sql))
+      (require 'dbear-query)
+      (dbear-query-execute-sql dbear-tabledef--connection-id sql))))
+
+(defun dbear-tabledef-drop-column (col-name)
+  "Drop column COL-NAME from the current table."
+  (interactive
+   (list (completing-read "Drop column: "
+                          (mapcar (lambda (c) (alist-get 'name c)) dbear-tabledef--columns)
+                          nil t)))
+  (require 'dbear-tools)
+  (let ((sql (format "ALTER TABLE %s DROP COLUMN %s;"
+                     (dbear-tabledef--qualified-name)
+                     (dbear-tools--quote-ident col-name))))
+    (when (yes-or-no-p (format "Execute: %s ? " sql))
+      (require 'dbear-query)
+      (dbear-query-execute-sql dbear-tabledef--connection-id sql))))
+
+(defun dbear-tabledef-rename-column (old-name new-name)
+  "Rename column OLD-NAME to NEW-NAME on the current table."
+  (interactive
+   (let ((old (completing-read "Column to rename: "
+                               (mapcar (lambda (c) (alist-get 'name c)) dbear-tabledef--columns)
+                               nil t)))
+     (list old (read-string (format "Rename %s to: " old)))))
+  (require 'dbear-tools)
+  (let ((sql (format "ALTER TABLE %s RENAME COLUMN %s TO %s;"
+                     (dbear-tabledef--qualified-name)
+                     (dbear-tools--quote-ident old-name)
+                     (dbear-tools--quote-ident new-name))))
+    (when (yes-or-no-p (format "Execute: %s ? " sql))
+      (require 'dbear-query)
+      (dbear-query-execute-sql dbear-tabledef--connection-id sql))))
+
+(defun dbear-tabledef-create-index (index-name cols-str unique)
+  "Create an index on the current table."
+  (interactive
+   (list (read-string "Index name: " (format "idx_%s_" (or dbear-tabledef--table-name "tbl")))
+         (read-string "Columns (comma-separated): ")
+         (y-or-n-p "Unique index? ")))
+  (let* ((cols (split-string cols-str "," t "[ \t]+"))
+         (sql (dbear-tabledef--build-create-index-sql
+               (dbear-tabledef--qualified-name) index-name cols unique)))
+    (when (yes-or-no-p (format "Execute: %s ? " sql))
+      (require 'dbear-query)
+      (dbear-query-execute-sql dbear-tabledef--connection-id sql))))
+
+(defun dbear-tabledef-drop-index (index-name)
+  "Drop INDEX-NAME."
+  (interactive
+   (list (read-string "Index name to drop: ")))
+  (require 'dbear-tools)
+  (let ((sql (format "DROP INDEX %s;" (dbear-tools--quote-ident index-name))))
+    (when (yes-or-no-p (format "Execute: %s ? " sql))
+      (require 'dbear-query)
+      (dbear-query-execute-sql dbear-tabledef--connection-id sql))))
+
+(defun dbear-tabledef-set-comment (comment)
+  "Set table COMMENT property on the current table."
+  (interactive "sTable comment: ")
+  (let ((sql (format "COMMENT ON TABLE %s IS '%s';"
+                     (dbear-tabledef--qualified-name)
+                     (replace-regexp-in-string "'" "''" comment))))
+    (when (yes-or-no-p (format "Execute: %s ? " sql))
+      (require 'dbear-query)
+      (dbear-query-execute-sql dbear-tabledef--connection-id sql))))
+
+(defun dbear-tabledef-codegen (lang)
+  "Generate typed model code in LANG for the current table."
+  (interactive
+   (list (intern (completing-read "Target language: "
+                                  '("rust" "go" "typescript" "python" "java") nil t))))
+  (require 'dbear-codegen)
+  (dbear-codegen-from-table dbear-tabledef--connection-id
+                            dbear-tabledef--table-name
+                            lang
+                            dbear-tabledef--schema-name))
+
+;;; Schema Properties Viewer & Modifier
+
+(defun dbear-schema-properties-sql (driver schema-name)
+  "Return SQL inspecting properties (owner, charset, collation, comment) of SCHEMA-NAME."
+  (let ((d (downcase (or driver "")))
+        (qs (replace-regexp-in-string "'" "''" (or schema-name ""))))
+    (cond
+     ((string-match-p "postgres\\|timescale\\|cockroach" d)
+      (format "SELECT n.nspname AS schema_name, pg_get_userbyid(n.nspowner) AS owner, obj_description(n.oid, 'pg_namespace') AS comment, n.nspacl AS privileges FROM pg_namespace n WHERE n.nspname = '%s';" qs))
+     ((string-match-p "mysql\\|mariadb" d)
+      (format "SELECT SCHEMA_NAME, DEFAULT_CHARACTER_SET_NAME AS charset, DEFAULT_COLLATION_NAME AS collation FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '%s';" qs))
+     ((string-match-p "mssql\\|sqlserver" d)
+      (format "SELECT s.name AS schema_name, u.name AS owner FROM sys.schemas s JOIN sys.sysusers u ON u.uid = s.principal_id WHERE s.name = '%s';" qs))
+     (t
+      (format "SELECT '%s' AS schema_name;" qs)))))
+
+(defun dbear-schema-alter-sql (driver schema-name action value)
+  "Build ALTER SCHEMA SQL for DRIVER, SCHEMA-NAME, ACTION (`rename'|`owner'|`comment'|`charset'), VALUE."
+  (require 'dbear-tools)
+  (let ((d (downcase (or driver "")))
+        (qs (dbear-tools--quote-ident schema-name))
+        (qv (replace-regexp-in-string "'" "''" (or value ""))))
+    (pcase action
+      ('rename
+       (format "ALTER SCHEMA %s RENAME TO %s;" qs (dbear-tools--quote-ident value)))
+      ('owner
+       (if (string-match-p "mssql\\|sqlserver" d)
+           (format "ALTER AUTHORIZATION ON SCHEMA::%s TO %s;" qs (dbear-tools--quote-ident value))
+         (format "ALTER SCHEMA %s OWNER TO %s;" qs (dbear-tools--quote-ident value))))
+      ('comment
+       (format "COMMENT ON SCHEMA %s IS '%s';" qs qv))
+      ('charset
+       (format "ALTER SCHEMA %s DEFAULT CHARACTER SET %s;" qs value))
+      (_ (user-error "Unsupported schema property action: %s" action)))))
+
+;;;###autoload
+(defun dbear-schema-properties (conn-id driver schema-name)
+  "Inspect properties of SCHEMA-NAME on CONN-ID."
+  (interactive
+   (list (or (and (boundp 'dbear-query--connection-id) dbear-query--connection-id)
+             (and (boundp 'dbear-browser--connection-id) dbear-browser--connection-id)
+             (read-string "Connection ID: "))
+         (completing-read "Driver: " '("postgresql" "mysql" "mariadb" "mssql") nil nil)
+         (read-string "Schema name: " "public")))
+  (require 'dbear-query)
+  (dbear-query-execute-sql conn-id (dbear-schema-properties-sql driver schema-name)))
+
+;;;###autoload
+(defun dbear-schema-alter (conn-id driver schema-name action value)
+  "Modify a property of SCHEMA-NAME (rename, owner, comment, charset) on CONN-ID."
+  (interactive
+   (let* ((cid (or (and (boundp 'dbear-query--connection-id) dbear-query--connection-id)
+                   (and (boundp 'dbear-browser--connection-id) dbear-browser--connection-id)
+                   (read-string "Connection ID: ")))
+          (drv (completing-read "Driver: " '("postgresql" "mysql" "mariadb" "mssql") nil nil))
+          (sch (read-string "Schema name: " "public"))
+          (act (intern (completing-read "Property to modify: " '("rename" "owner" "comment" "charset") nil t)))
+          (val (read-string (format "New %s value: " act))))
+     (list cid drv sch act val)))
+  (let ((sql (dbear-schema-alter-sql driver schema-name action value)))
+    (when (yes-or-no-p (format "Execute: %s ? " sql))
+      (require 'dbear-query)
+      (dbear-query-execute-sql conn-id sql))))
 
 (provide 'dbear-tabledef)
 ;;; dbear-tabledef.el ends here

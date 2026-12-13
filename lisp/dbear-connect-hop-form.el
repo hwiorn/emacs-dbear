@@ -265,5 +265,27 @@ CALLBACK is called with the hop alist on submit."
   (interactive)
   (kill-buffer))
 
+(defun dbear-connect-hop-form--hop-from-ssh-config (entry)
+  "Convert a parsed `~/.ssh/config' host ENTRY alist into a DBear SSH hop alist."
+  `((type . "ssh")
+    (host . ,(or (alist-get 'host entry) ""))
+    (port . ,(or (alist-get 'port entry) 22))
+    (user . ,(or (alist-get 'user entry) ""))
+    (key-path . ,(or (alist-get 'identity-file entry) ""))))
+
+;;;###autoload
+(defun dbear-connect-hop-form-add-from-ssh-config (&optional file)
+  "Pick a host from `~/.ssh/config' (or FILE) and append it as an SSH network hop."
+  (interactive)
+  (require 'dbear-tools)
+  (let ((entry (dbear-ssh-config-hosts file)))
+    (when entry
+      (let ((hop (dbear-connect-hop-form--hop-from-ssh-config entry)))
+        (setq dbear-connect--network-hops
+              (append dbear-connect--network-hops (list hop)))
+        (message "Added SSH hop from ~/.ssh/config: %s:%s"
+                 (alist-get 'host hop) (alist-get 'port hop))
+        hop))))
+
 (provide 'dbear-connect-hop-form)
 ;;; dbear-connect-hop-form.el ends here
