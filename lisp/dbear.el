@@ -147,6 +147,11 @@
 (autoload 'dbear-bookmark-insert "dbear-bookmarks" "Insert SQL bookmark." t)
 (autoload 'dbear-bookmark-delete "dbear-bookmarks" "Delete SQL bookmark." t)
 (autoload 'dbear-history-open "dbear-history" "Open persistent SQL query history browser." t)
+(autoload 'dbear-lint-buffer "dbear-lint" "Run SQL anti-pattern linter on current buffer." t)
+(autoload 'dbear-codegen-generate "dbear-codegen" "Generate typed model code from table schema.")
+(autoload 'dbear-cloud-auth-fetch-token "dbear-cloud-auth" "Fetch short-lived cloud IAM DB auth token." t)
+(autoload 'dbear-health-check "dbear-health" "Ping all active DBear connections and display health." t)
+(autoload 'dbear-evil-setup "dbear-evil" "Install Evil normal-state keybindings for DBear." t)
 (autoload 'org-babel-execute:dbear "ob-dbear" "Execute Org-Babel dbear SQL block.")
 
 ;; NoSQL Support

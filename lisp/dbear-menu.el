@@ -47,6 +47,9 @@
     ("b" "Insert SQL Bookmark" dbear-bookmark-insert)
     ("M" "Save SQL Bookmark" dbear-bookmark-save)
     ("H" "Query History Browser" dbear-history-open)
+    ("L" "SQL Anti-Pattern Lint" dbear-lint-buffer)
+    ("A" "Cloud IAM Auth Token" dbear-cloud-auth-fetch-token)
+    ("!" "Connection Healthcheck" dbear-health-check)
     ("T" "Benchmark Current SQL" dbear-query-benchmark)]
    ["System & Plugins"
     ("p" "Plugin Manager" dbear-plugin-manager)

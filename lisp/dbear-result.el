@@ -370,6 +370,9 @@ Debounced with idle timer to avoid excessive calls."
     (define-key map "G" #'dbear-result-follow-fk)
     (define-key map "T" #'dbear-result-toggle-watch)
     (define-key map "P" #'dbear-result-toggle-masking)
+    (define-key map "z" #'dbear-result-chart)
+    (define-key map "X" #'dbear-result-pivot)
+    (define-key map "J" #'dbear-result-view-json)
     ;; Grid style
     (define-key map "G" #'dbear-result-cycle-grid-style)
     (define-key map "|" #'dbear-result-cycle-grid-line-style)
@@ -1999,6 +2002,45 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
                        (ignore-errors (dbear-result-refresh))))
                  (cancel-timer dbear-result--watch-timer)))))
       (message "DBear watch mode started (every %ds)" interval))))
+
+(defun dbear-result-chart ()
+  "Display an inline Unicode sparkline and bar chart for the current column."
+  (interactive)
+  (let* ((pos (dbear-result--current-position))
+         (val-col (or (and pos (cdr pos)) 0))
+         (lbl-col (if (= val-col 0) 0 0))
+         (rows (or dbear-result--filtered-rows dbear-result--rows))
+         (title (or (dbear-result--column-name val-col) (format "col#%d" val-col))))
+    (require 'dbear-analytics)
+    (dbear-analytics-show-chart title lbl-col val-col rows)))
+
+(defun dbear-result-pivot (group-col value-col)
+  "Compute an in-memory group-by pivot over the current result rows."
+  (interactive
+   (let* ((names (cl-loop for i from 0 below (length dbear-result--columns)
+                          collect (cons (or (dbear-result--column-name i) (format "col#%d" i)) i)))
+          (g (completing-read "Group by column: " (mapcar #'car names) nil t))
+          (v (completing-read "Aggregate numeric column (optional): "
+                              (cons "" (mapcar #'car names)) nil t)))
+     (list (cdr (assoc g names))
+           (unless (string-empty-p v) (cdr (assoc v names))))))
+  (let* ((rows (or dbear-result--filtered-rows dbear-result--rows))
+         (g-name (or (dbear-result--column-name group-col) (format "col#%d" group-col)))
+         (v-name (and value-col (dbear-result--column-name value-col))))
+    (require 'dbear-analytics)
+    (dbear-analytics-show-pivot g-name v-name
+                                (dbear-analytics--pivot rows group-col value-col))))
+
+(defun dbear-result-view-json ()
+  "Pretty-print the JSON/JSONB cell at point in a dedicated viewer buffer."
+  (interactive)
+  (unless (dbear-result--cell-selected-p)
+    (user-error "No cell selected"))
+  (let* ((val (dbear-result--get-current-cell))
+         (pos (dbear-result--current-position))
+         (col (and pos (dbear-result--column-name (cdr pos)))))
+    (require 'dbear-analytics)
+    (dbear-analytics-show-json val col)))
 
 (provide 'dbear-result)
 ;;; dbear-result.el ends here

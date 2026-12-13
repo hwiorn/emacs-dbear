@@ -1124,12 +1124,19 @@ QUERY-BUF is the source buffer, START-TIME the execution start."
                      (dbear-query--stop-progress)
                      (force-mode-line-update)))
                  (dbear-query--handle-result conn-id sql response duration query-buf)
-                 (unless (equal (alist-get 'type response) "error")
-                   (dbear-query--add-to-history sql)
-                   (when (dbear-query--ddl-p sql)
-                     (when (fboundp 'dbear-lsp-refresh-schema)
-                       (ignore-errors (dbear-lsp-refresh-schema)))
-                     (run-hooks 'dbear-query--ddl-executed-hook)))))
+                 (let* ((is-err (equal (alist-get 'type response) "error"))
+                        (rows (alist-get 'rows (alist-get 'data response)))
+                        (row-cnt (if rows (length rows) 0)))
+                   (when (require 'dbear-history nil t)
+                     (ignore-errors
+                       (dbear-history-record conn-id sql (* 1000.0 duration) row-cnt
+                                             (if is-err 'error 'ok))))
+                   (unless is-err
+                     (dbear-query--add-to-history sql)
+                     (when (dbear-query--ddl-p sql)
+                       (when (fboundp 'dbear-lsp-refresh-schema)
+                         (ignore-errors (dbear-lsp-refresh-schema)))
+                       (run-hooks 'dbear-query--ddl-executed-hook))))))
    :error-callback (lambda (err)
                      (when (buffer-live-p query-buf)
                        (with-current-buffer query-buf
