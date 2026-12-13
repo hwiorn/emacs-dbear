@@ -1905,6 +1905,52 @@ This includes both incoming and outgoing edges."
     (setq dbear-erd--pinned-positions (make-hash-table :test 'equal)))
   (puthash node-name (cons x y) dbear-erd--pinned-positions))
 
+(defun dbear-erd--layout-file (conn-id)
+  "Return JSON file path for persisted ERD node positions of CONN-ID."
+  (let ((dir (expand-file-name "~/.dbear/erd-layouts")))
+    (unless (file-directory-p dir)
+      (make-directory dir t))
+    (expand-file-name (format "%s.json" (replace-regexp-in-string "[^A-Za-z0-9_.-]" "_" (or conn-id "default"))) dir)))
+
+(defun dbear-erd-save-pinned-positions (&optional file)
+  "Persist pinned ERD node positions to FILE (or connection default JSON)."
+  (interactive)
+  (let* ((path (or file (dbear-erd--layout-file (and (boundp 'dbear-erd--connection-id)
+                                                     dbear-erd--connection-id))))
+         (alist nil))
+    (when (hash-table-p dbear-erd--pinned-positions)
+      (maphash (lambda (k v)
+                 (push (cons k (list (cons 'x (car v)) (cons 'y (cdr v)))) alist))
+               dbear-erd--pinned-positions))
+    (with-temp-file path
+      (insert (json-encode alist)))
+    (message "Saved ERD pinned layout (%d nodes) to %s" (length alist) path)
+    path))
+
+(defun dbear-erd-load-pinned-positions (&optional file)
+  "Load persisted pinned ERD node positions from FILE (or connection default)."
+  (interactive)
+  (let ((path (or file (dbear-erd--layout-file (and (boundp 'dbear-erd--connection-id)
+                                                    dbear-erd--connection-id)))))
+    (when (file-exists-p path)
+      (let ((data (json-read-file path)))
+        (setq dbear-erd--pinned-positions (make-hash-table :test 'equal))
+        (dolist (entry data)
+          (let ((name (if (symbolp (car entry)) (symbol-name (car entry)) (car entry)))
+                (x (alist-get 'x (cdr entry)))
+                (y (alist-get 'y (cdr entry))))
+            (when (and x y)
+              (puthash name (cons x y) dbear-erd--pinned-positions))))
+        (hash-table-count dbear-erd--pinned-positions)))))
+
+(defun dbear-erd-apply-pinned-positions (graph)
+  "Apply pinned coordinates from `dbear-erd--pinned-positions' onto GRAPH nodes."
+  (when (and graph (hash-table-p dbear-erd--pinned-positions))
+    (dolist (node (dbear-erd-graph-nodes graph))
+      (when-let* ((pos (gethash (dbear-erd-node-name node) dbear-erd--pinned-positions)))
+        (setf (dbear-erd-node-x node) (car pos)
+              (dbear-erd-node-y node) (cdr pos))))))
+
 (defun dbear-erd-reset-pinned-positions ()
   "Clear all manually pinned ERD node positions and re-render."
   (interactive)

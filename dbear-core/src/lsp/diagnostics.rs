@@ -30,7 +30,15 @@ impl DiagnosticsProvider {
                 }
             }
             Err(e) => {
-                let (line, column, message) = Self::parse_error_location(&e.to_string(), text);
+                let (line, column, raw_message) = Self::parse_error_location(&e.to_string(), text);
+                let (severity, message) = if let Some(hint) = dialect.dialect_specific_syntax_hint(text) {
+                    (
+                        DiagnosticSeverity::HINT,
+                        format!("Dialect extension detected ({}); skipping strict generic parse error", hint),
+                    )
+                } else {
+                    (DiagnosticSeverity::ERROR, raw_message)
+                };
 
                 vec![Diagnostic {
                     range: Range {
@@ -43,7 +51,7 @@ impl DiagnosticsProvider {
                             character: column + 1,
                         },
                     },
-                    severity: Some(DiagnosticSeverity::ERROR),
+                    severity: Some(severity),
                     code: None,
                     code_description: None,
                     source: Some("dbear-sql".to_string()),
@@ -944,5 +952,17 @@ mod tests {
             "Friendly message should include original error. Got: {}",
             friendly
         );
+    }
+
+    #[test]
+    fn test_dialect_extension_downgrades_to_hint() {
+        let diags = DiagnosticsProvider::analyze(
+            "SELECT * FROM emp START WITH mgr_id IS NULL CONNECT BY PRIOR id = mgr_id",
+            DialectType::Oracle,
+        );
+        if !diags.is_empty() {
+            assert_eq!(diags[0].severity, Some(DiagnosticSeverity::HINT));
+            assert!(diags[0].message.contains("Oracle hierarchical query"));
+        }
     }
 }

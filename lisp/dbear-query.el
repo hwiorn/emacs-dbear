@@ -1730,6 +1730,46 @@ If no parameters found, return SQL unchanged."
 
 ;;; Transaction Management
 
+(defvar-local dbear-query--autocommit t
+  "Non-nil when auto-commit is enabled for this query buffer.")
+
+(defvar-local dbear-query--isolation-level "READ COMMITTED"
+  "Active SQL transaction isolation level for this query buffer.")
+
+(defun dbear-query-toggle-autocommit ()
+  "Toggle auto-commit mode for the current query buffer.
+Disabling auto-commit starts a manual transaction; enabling it commits or prompts."
+  (interactive)
+  (setq dbear-query--autocommit (not dbear-query--autocommit))
+  (if dbear-query--autocommit
+      (progn
+        (when dbear-query--transaction-active
+          (dbear-query-commit))
+        (message "Auto-commit ON"))
+    (unless dbear-query--transaction-active
+      (dbear-query-begin-transaction))
+    (message "Auto-commit OFF (manual transaction mode)"))
+  (when (fboundp 'dbear-query--header-line)
+    (setq header-line-format (dbear-query--header-line))
+    (force-mode-line-update)))
+
+(defun dbear-query-set-isolation-level (level)
+  "Set SQL transaction isolation LEVEL for the current session."
+  (interactive
+   (list (completing-read
+          "Transaction isolation level: "
+          '("READ UNCOMMITTED" "READ COMMITTED" "REPEATABLE READ" "SERIALIZABLE")
+          nil t nil nil dbear-query--isolation-level)))
+  (let ((sql (format "SET TRANSACTION ISOLATION LEVEL %s" level)))
+    (setq dbear-query--isolation-level level)
+    (when (and (boundp 'dbear-query--connection-id) dbear-query--connection-id)
+      (dbear-session-request "query"
+        `((connection_id . ,dbear-query--connection-id) (sql . ,sql))
+        :buffer (current-buffer)
+        :callback (lambda (_) (message "Isolation level set to %s" level))
+        :error-callback (lambda (err) (message "Set isolation failed: %s" err))))
+    sql))
+
 (defun dbear-query-begin-transaction ()
   "Start a transaction on the current connection."
   (interactive)

@@ -3789,4 +3789,17 @@ mod format_tests {
         println!("Success bytes: {:?}", bytes);
         println!("Success hex: {:02x?}", bytes);
     }
+
+    #[test]
+    fn test_transaction_request_deserialization() {
+        let begin: Request =
+            serde_json::from_str(r#"{"type":"begin_transaction","connection_id":"c1"}"#).unwrap();
+        let commit: Request =
+            serde_json::from_str(r#"{"type":"commit_transaction","connection_id":"c1"}"#).unwrap();
+        let rollback: Request =
+            serde_json::from_str(r#"{"type":"rollback_transaction","connection_id":"c1"}"#).unwrap();
+        assert!(matches!(begin, Request::BeginTransaction { connection_id } if connection_id == "c1"));
+        assert!(matches!(commit, Request::CommitTransaction { connection_id } if connection_id == "c1"));
+        assert!(matches!(rollback, Request::RollbackTransaction { connection_id } if connection_id == "c1"));
+    }
 }

@@ -240,7 +240,9 @@ Functions are called with the connection ID as argument.")
    :setup-children dbear-connect--setup-saved-children]
   ["Remote Execution"
    :if (lambda () (featurep 'dbear-remote))
-   ("R" dbear-connect-remote-host)]
+   ("R" dbear-connect-remote-host)
+   ("J" "SSH Jump Hops (-J)" dbear-connect-configure-jump-hosts)
+   ("B" "Bootstrap Remote DBear" dbear-remote-bootstrap)]
   ["Actions"
    ("e" "Edit Connection" dbear-connect-edit)
    ("r" "Refresh" dbear-connect-refresh-all)
@@ -251,6 +253,21 @@ Functions are called with the connection ID as argument.")
   (dbear-connect--load-saved-connections)
   (dbear-connect--load-drivers)
   (transient-setup 'dbear-connect))
+
+(defun dbear-connect-configure-jump-hosts ()
+  "Interactively configure ordered SSH ProxyJump hops (`dbear-remote-jump-hosts')."
+  (interactive)
+  (require 'dbear-remote)
+  (let* ((current (if (bound-and-true-p dbear-remote-jump-hosts)
+                      (mapconcat #'identity dbear-remote-jump-hosts ",")
+                    ""))
+         (input (read-string "SSH jump hops (comma-separated, empty to clear): " current))
+         (hops (unless (string-empty-p (string-trim input))
+                 (split-string input "," t "[ \t]+"))))
+    (setq dbear-remote-jump-hosts hops)
+    (message "DBear SSH jump hops: %s"
+             (if hops (mapconcat #'identity hops " -> ") "(none)"))
+    hops))
 
 (defun dbear-connect--load-saved-connections ()
   "Load saved connections from Rust backend."

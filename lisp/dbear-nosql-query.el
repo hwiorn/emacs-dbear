@@ -48,6 +48,9 @@
 (defvar-local dbear-nosql-query--category nil
   "The NoSQL category for this query buffer.")
 
+(defvar-local dbear-nosql-query--driver nil
+  "The NoSQL driver ID (e.g., \"valkey\", \"mongodb\", \"neo4j\") for this buffer.")
+
 (defvar-local dbear-nosql-query--database nil
   "The current database for document queries.")
 
@@ -127,10 +130,10 @@ For Redis, write commands:
   (format "*DBear NoSQL Query: %s*" conn-id))
 
 ;;;###autoload
-(defun dbear-nosql-query-open (connection-id category &optional database collection)
+(defun dbear-nosql-query-open (connection-id category &optional database collection driver)
   "Open a NoSQL query editor for CONNECTION-ID.
 CATEGORY is the NoSQL category (DOCUMENT, KEY_VALUE, etc.).
-Optional DATABASE and COLLECTION for document stores."
+Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
   (let* ((buf-name (dbear-nosql-query--buffer-name connection-id))
          (buf (get-buffer-create buf-name)))
     (with-current-buffer buf
@@ -139,6 +142,7 @@ Optional DATABASE and COLLECTION for document stores."
       (setq dbear-nosql-query--category category)
       (setq dbear-nosql-query--database database)
       (setq dbear-nosql-query--collection collection)
+      (setq dbear-nosql-query--driver driver)
       (dbear-nosql-query--insert-template)
       (when (equal category "GRAPH")
         (dbear-nosql-query--maybe-enable-cypher-lsp)

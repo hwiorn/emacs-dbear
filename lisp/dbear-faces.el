@@ -439,5 +439,20 @@
   "Face for NULL values with distinct background."
   :group 'dbear-faces)
 
+;;; Theme-Adaptive Palette (Light / Dark)
+
+(defun dbear-faces-theme-mode (&optional frame)
+  "Return `dark' or `light' based on FRAME background mode."
+  (or (frame-parameter (or frame (selected-frame)) 'background-mode) 'light))
+
+(defun dbear-erd-theme-palette (&optional mode)
+  "Return contrast-calibrated ERD SVG color plist for MODE (`light' or `dark')."
+  (let ((m (or mode (dbear-faces-theme-mode))))
+    (if (eq m 'dark)
+        '(:bg "#1e222a" :surface "#282c34" :header "#323846"
+          :border "#4b5263" :text "#abb2bf" :pk "#e5c07b" :fk "#61afef" :edge "#7f848e")
+      '(:bg "#ffffff" :surface "#f8fafc" :header "#e2e8f0"
+        :border "#94a3b8" :text "#0f172a" :pk "#b45309" :fk "#1d4ed8" :edge "#475569"))))
+
 (provide 'dbear-faces)
 ;;; dbear-faces.el ends here

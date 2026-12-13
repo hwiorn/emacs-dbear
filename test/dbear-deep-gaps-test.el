@@ -131,5 +131,38 @@
         (insert-file-contents xml)
         (should (string-match-p "sampleURL=" (buffer-string)))))))
 
+(ert-deftest dbear-deep-test-round2-features ()
+  "Verifies Round-2 features: TX isolation, multi-RS tabs, INSERT/DELETE, ERD JSON, theme."
+  (require 'dbear-query)
+  (require 'dbear-result)
+  (require 'dbear-erd)
+  (require 'dbear-faces)
+  (with-temp-buffer
+    (setq-local dbear-query--connection-id nil)
+    (should (equal (dbear-query-set-isolation-level "SERIALIZABLE")
+                   "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE"))
+    (should (equal dbear-query--isolation-level "SERIALIZABLE")))
+  (with-temp-buffer
+    (dbear-result-register-resultset "Query 1" '("id") '((1)))
+    (dbear-result-register-resultset "Query 2" '("id") '((2) (3)))
+    (dbear-result-switch-resultset 1)
+    (should (string-match-p "Query 2 (2)" (dbear-result--resultset-header-line)))
+    (dbear-result-stage-insert-row '(("name" . "alice")))
+    (dbear-result-stage-delete-row '(("id" . "42")))
+    (let ((sql (dbear-result-build-pending-sql-string)))
+      (should (string-match-p "INSERT INTO .* VALUES ('alice')" sql))
+      (should (string-match-p "DELETE FROM .* WHERE id = '42'" sql))))
+  (let ((tmp (make-temp-file "dbear-erd-layout" nil ".json")))
+    (unwind-protect
+        (with-temp-buffer
+          (dbear-erd-pin-node-position "orders" 310 420)
+          (dbear-erd-save-pinned-positions tmp)
+          (setq dbear-erd--pinned-positions nil)
+          (should (= 1 (dbear-erd-load-pinned-positions tmp)))
+          (should (equal (gethash "orders" dbear-erd--pinned-positions) '(310 . 420))))
+      (when (file-exists-p tmp) (delete-file tmp))))
+  (should (equal (plist-get (dbear-erd-theme-palette 'dark) :bg) "#1e222a"))
+  (should (equal (plist-get (dbear-erd-theme-palette 'light) :bg) "#ffffff")))
+
 (provide 'dbear-deep-gaps-test)
 ;;; dbear-deep-gaps-test.el ends here

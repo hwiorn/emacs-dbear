@@ -1684,26 +1684,107 @@ to send the UPDATE statement to the database."
              (plist-get rs :label)
              (length (plist-get rs :rows)))))
 
+(defvar-local dbear-result--pending-inserts nil
+  "List of staged INSERT row alists ((col . val) ...) awaiting apply.")
+
+(defvar-local dbear-result--pending-deletes nil
+  "List of staged DELETE row PK alists ((pk-col . pk-val) ...) awaiting apply.")
+
+(defun dbear-result--resultset-header-line ()
+  "Build header-line tab bar string for multiple resultsets."
+  (when (> (length dbear-result--resultsets) 1)
+    (mapconcat
+     (lambda (idx)
+       (let* ((rs (nth idx dbear-result--resultsets))
+              (label (or (plist-get rs :label) (format "Result %d" (1+ idx))))
+              (rows (length (plist-get rs :rows)))
+              (active (= idx dbear-result--active-resultset-index))
+              (text (format " %s (%d) " label rows)))
+         (propertize text 'face (if active 'bold 'shadow))))
+     (number-sequence 0 (1- (length dbear-result--resultsets)))
+     " | ")))
+
+(defun dbear-result-switch-resultset (index)
+  "Switch active resultset to zero-based INDEX and refresh header-line."
+  (interactive "nResultset index (0-based): ")
+  (unless (and (>= index 0) (< index (length dbear-result--resultsets)))
+    (user-error "Invalid resultset index %d" index))
+  (setq dbear-result--active-resultset-index index)
+  (let ((hdr (dbear-result--resultset-header-line)))
+    (when hdr
+      (setq header-line-format hdr)
+      (force-mode-line-update)))
+  (nth index dbear-result--resultsets))
+
+(defun dbear-result-stage-insert-row (row-alist)
+  "Stage a new INSERT row from ROW-ALIST ((col . val) ...)."
+  (interactive
+   (let ((cols (or dbear-result--columns '("id"))))
+     (list (mapcar (lambda (c)
+                     (let ((name (if (stringp c) c (alist-get 'name c))))
+                       (cons name (read-string (format "Insert %s: " name)))))
+                   cols))))
+  (push row-alist dbear-result--pending-inserts)
+  (message "Staged INSERT row (%d pending inserts)" (length dbear-result--pending-inserts))
+  row-alist)
+
+(defun dbear-result-stage-delete-row (pk-alist)
+  "Stage a DELETE row identified by PK-ALIST ((pk-col . pk-val) ...)."
+  (interactive
+   (let* ((row-idx (dbear-result--current-row-index))
+          (pks (or dbear-result--primary-keys (user-error "No primary key detected"))))
+     (unless row-idx (user-error "No row at point"))
+     (list (mapcar (lambda (pk) (cons pk (dbear-result--cell-value row-idx pk))) pks))))
+  (push pk-alist dbear-result--pending-deletes)
+  (message "Staged DELETE row (%d pending deletes)" (length dbear-result--pending-deletes))
+  pk-alist)
+
+(defun dbear-result-build-pending-sql-string ()
+  "Return combined SQL preview string for staged UPDATE, INSERT, and DELETE edits."
+  (let ((table (or (dbear-result--table-name) "<table>"))
+        (stmts nil))
+    (dolist (edit (reverse dbear-result--pending-edits))
+      (push (format "UPDATE %s SET %s = '%s' /* row %s, was %s */;"
+                    table
+                    (nth 1 edit)
+                    (dbear-result--sql-escape (format "%s" (nth 3 edit)))
+                    (nth 0 edit)
+                    (nth 2 edit))
+            stmts))
+    (dolist (ins (reverse dbear-result--pending-inserts))
+      (push (format "INSERT INTO %s (%s) VALUES (%s);"
+                    table
+                    (mapconcat #'car ins ", ")
+                    (mapconcat (lambda (kv)
+                                 (format "'%s'" (dbear-result--sql-escape (format "%s" (cdr kv)))))
+                               ins ", "))
+            stmts))
+    (dolist (del (reverse dbear-result--pending-deletes))
+      (push (format "DELETE FROM %s WHERE %s;"
+                    table
+                    (mapconcat (lambda (kv)
+                                 (format "%s = '%s'" (car kv)
+                                         (dbear-result--sql-escape (format "%s" (cdr kv)))))
+                               del " AND "))
+            stmts))
+    (string-join (nreverse stmts) "\n")))
+
 (defun dbear-result-preview-pending-sql ()
-  "Display generated UPDATE SQL for all staged pending cell edits."
+  "Display generated UPDATE/INSERT/DELETE SQL for all staged edits."
   (interactive)
-  (unless dbear-result--pending-edits
+  (unless (or dbear-result--pending-edits
+              dbear-result--pending-inserts
+              dbear-result--pending-deletes)
     (user-error "No pending edits to preview"))
   (let* ((table (or (dbear-result--table-name) "<table>"))
+         (sql (dbear-result-build-pending-sql-string))
          (buf (get-buffer-create "*DBear Pending SQL*")))
     (with-current-buffer buf
       (erase-buffer)
-      (insert (format "-- Pending edits (%d) for %s\n\n"
-                      (length dbear-result--pending-edits) table))
-      (dolist (edit (reverse dbear-result--pending-edits))
-        (insert (format "UPDATE %s SET %s = '%s' /* row %s, was %s */;\n"
-                        table
-                        (nth 1 edit)
-                        (dbear-result--sql-escape (format "%s" (nth 3 edit)))
-                        (nth 0 edit)
-                        (nth 2 edit))))
+      (insert (format "-- Pending changes for %s\n\n%s\n" table sql))
       (goto-char (point-min)))
-    (display-buffer buf)))
+    (display-buffer buf)
+    sql))
 
 (defun dbear-result-inspect-blob (value &optional save-path)
   "Inspect binary/BLOB VALUE as hex dump, optionally writing to SAVE-PATH."
