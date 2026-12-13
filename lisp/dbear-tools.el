@@ -823,5 +823,107 @@ Each entry has `alias', `host', `port', `user', `identity-file', `proxy-jump'."
           (require 'dbear-layout)
           (dbear-layout-pop-to-buffer buf 'main target-conn)))))))
 
+;;; 10. Cross-Connection Data Transfer & Live Row-Level Data Diff
+
+(declare-function dbear-core-query "dbear-core")
+
+(defun dbear-tools--build-transfer-sql (target-table columns rows)
+  "Build transactional batch INSERT SQL transferring ROWS to TARGET-TABLE."
+  (let* ((headers (mapcar (lambda (c) (or (alist-get 'name c) (format "%s" c)))
+                          (if (vectorp columns) (append columns nil) columns)))
+         (row-list (mapcar (lambda (r) (if (vectorp r) (append r nil) r))
+                           (if (vectorp rows) (append rows nil) rows)))
+         (stmts (dbear-tools--build-insert-statements target-table headers row-list)))
+    (concat "BEGIN;\n"
+            (if stmts (concat (mapconcat #'identity stmts "\n") "\n") "")
+            "COMMIT;\n")))
+
+;;;###autoload
+(defun dbear-transfer-table (source-conn source-table target-conn target-table &optional limit)
+  "Transfer rows from SOURCE-CONN/SOURCE-TABLE to TARGET-CONN/TARGET-TABLE."
+  (interactive
+   (list (read-string "Source connection ID: ")
+         (read-string "Source table: ")
+         (read-string "Target connection ID: ")
+         (read-string "Target table: ")
+         (read-number "Max rows to transfer: " 1000)))
+  (require 'dbear-core)
+  (let ((sql (format "SELECT * FROM %s LIMIT %d"
+                     (dbear-tools--quote-ident source-table)
+                     (max 1 (or limit 1000)))))
+    (dbear-core-query
+     source-conn sql
+     :callback
+     (lambda (resp)
+       (let* ((data (alist-get 'data resp))
+              (cols (alist-get 'columns data))
+              (rows (alist-get 'rows data))
+              (transfer-sql (dbear-tools--build-transfer-sql target-table cols rows))
+              (buf (get-buffer-create
+                    (format "*DBear Transfer: %s -> %s*" source-table target-table))))
+         (with-current-buffer buf
+           (erase-buffer)
+           (insert (format "-- Transfer %d rows: %s.%s -> %s.%s\n"
+                           (length rows) source-conn source-table target-conn target-table))
+           (insert transfer-sql)
+           (sql-mode)
+           (goto-char (point-min)))
+         (require 'dbear-layout)
+         (dbear-layout-pop-to-buffer buf 'main target-conn)
+         (message "Prepared transfer SQL (%d rows) for %s.%s"
+                  (length rows) target-conn target-table)))
+     :error-callback (lambda (err) (message "Transfer read failed: %s" err)))))
+
+;;;###autoload
+(defun dbear-data-diff (source-conn target-conn table pk-col &optional limit)
+  "Compare rows of TABLE between SOURCE-CONN and TARGET-CONN keyed by PK-COL."
+  (interactive
+   (list (read-string "Source (desired) connection ID: ")
+         (read-string "Target (current) connection ID: ")
+         (read-string "Table name: ")
+         (read-string "Primary key column: " "id")
+         (read-number "Max rows per side: " 1000)))
+  (require 'dbear-core)
+  (let ((sql (format "SELECT * FROM %s LIMIT %d"
+                     (dbear-tools--quote-ident table)
+                     (max 1 (or limit 1000)))))
+    (dbear-core-query
+     source-conn sql
+     :callback
+     (lambda (src-resp)
+       (let* ((sdata (alist-get 'data src-resp))
+              (scols (alist-get 'columns sdata))
+              (headers (mapcar (lambda (c) (or (alist-get 'name c) (format "%s" c)))
+                               (if (vectorp scols) (append scols nil) scols)))
+              (srows (mapcar (lambda (r) (if (vectorp r) (append r nil) r))
+                             (let ((raw (alist-get 'rows sdata)))
+                               (if (vectorp raw) (append raw nil) raw)))))
+         (dbear-core-query
+          target-conn sql
+          :callback
+          (lambda (tgt-resp)
+            (let* ((tdata (alist-get 'data tgt-resp))
+                   (trows (mapcar (lambda (r) (if (vectorp r) (append r nil) r))
+                                  (let ((raw (alist-get 'rows tdata)))
+                                    (if (vectorp raw) (append raw nil) raw))))
+                   (diff (dbear-tools--diff-rows headers pk-col srows trows))
+                   (sync-sql (dbear-tools--generate-row-sync-sql table headers pk-col diff))
+                   (buf (get-buffer-create
+                         (format "*DBear Data Diff: %s*" table))))
+              (with-current-buffer buf
+                (erase-buffer)
+                (insert (format "-- Data Diff (%s): +%d inserted, ~%d updated, -%d deleted\n\n"
+                                table
+                                (length (plist-get diff :inserted))
+                                (length (plist-get diff :updated))
+                                (length (plist-get diff :deleted))))
+                (insert sync-sql "\n")
+                (sql-mode)
+                (goto-char (point-min)))
+              (require 'dbear-layout)
+              (dbear-layout-pop-to-buffer buf 'main target-conn)))
+          :error-callback (lambda (err) (message "Data diff target read failed: %s" err)))))
+     :error-callback (lambda (err) (message "Data diff source read failed: %s" err)))))
+
 (provide 'dbear-tools)
 ;;; dbear-tools.el ends here

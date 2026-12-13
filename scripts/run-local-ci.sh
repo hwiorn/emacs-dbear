@@ -32,6 +32,7 @@ for f in \
   test/dbear-pro-features-test.el \
   test/dbear-storage-test.el \
   test/dbear-m14-m16-test.el \
+  test/dbear-final-parity-test.el \
   test/dbear-erd-layout-test.el \
   test/dbear-erd-render-test.el \
   test/dbear-erd-test.el; do

@@ -114,5 +114,72 @@
     (erase-buffer)
     (insert updated)))
 
+;;; FK-Aware JOIN ON Suggestion & SQL Dialect Converter (PG <-> MySQL <-> SQLite)
+
+(defun dbear-refactor--suggest-join-on (left-table right-table foreign-keys &optional left-alias right-alias)
+  "Suggest `JOIN ... ON' clauses between LEFT-TABLE and RIGHT-TABLE.
+Each entry in FOREIGN-KEYS is an alist with `source_table', `fk_column',
+`pk_table', `pk_column'.  Returns a list of `ON ...' strings."
+  (let ((la (or left-alias left-table))
+        (ra (or right-alias right-table))
+        (clauses nil))
+    (dolist (fk foreign-keys)
+      (let ((st (alist-get 'source_table fk))
+            (fc (alist-get 'fk_column fk))
+            (pt (alist-get 'pk_table fk))
+            (pc (alist-get 'pk_column fk)))
+        (cond
+         ((and (equal st left-table) (equal pt right-table))
+          (push (format "ON %s.%s = %s.%s" la fc ra pc) clauses))
+         ((and (equal st right-table) (equal pt left-table))
+          (push (format "ON %s.%s = %s.%s" ra fc la pc) clauses)))))
+    (nreverse (delete-dups clauses))))
+
+(defun dbear-refactor--convert-dialect (sql from-dialect to-dialect)
+  "Convert common SQL syntax constructs in SQL from FROM-DIALECT to TO-DIALECT.
+Supported dialects: `postgresql', `mysql', `sqlite'."
+  (let ((s (or sql "")))
+    (pcase (cons from-dialect to-dialect)
+      ('(postgresql . mysql)
+       (setq s (replace-regexp-in-string "\\bILIKE\\b" "LIKE" s t))
+       (setq s (replace-regexp-in-string "\\bBIGSERIAL\\b" "BIGINT AUTO_INCREMENT" s t))
+       (setq s (replace-regexp-in-string "\\bSERIAL\\b" "INT AUTO_INCREMENT" s t))
+       (setq s (replace-regexp-in-string "\\([A-Za-z0-9_]+\\)::\\([A-Za-z0-9_()]+\\)" "CAST(\\1 AS \\2)" s)))
+      ('(postgresql . sqlite)
+       (setq s (replace-regexp-in-string "\\bILIKE\\b" "LIKE" s t))
+       (setq s (replace-regexp-in-string "\\b\\(BIG\\)?SERIAL\\b" "INTEGER" s t))
+       (setq s (replace-regexp-in-string "\\bNOW()" "CURRENT_TIMESTAMP" s t))
+       (setq s (replace-regexp-in-string "\\([A-Za-z0-9_]+\\)::\\([A-Za-z0-9_()]+\\)" "CAST(\\1 AS \\2)" s)))
+      ('(mysql . postgresql)
+       (setq s (replace-regexp-in-string "`\\([^`]+\\)`" "\"\\1\"" s))
+       (setq s (replace-regexp-in-string "\\bBIGINT[ \t]+AUTO_INCREMENT\\b" "BIGSERIAL" s t))
+       (setq s (replace-regexp-in-string "\\bINT\\(?:EGER\\)?[ \t]+AUTO_INCREMENT\\b" "SERIAL" s t))
+       (setq s (replace-regexp-in-string "\\bIFNULL(" "COALESCE(" s t)))
+      ('(mysql . sqlite)
+       (setq s (replace-regexp-in-string "`\\([^`]+\\)`" "\"\\1\"" s))
+       (setq s (replace-regexp-in-string "\\b\\(?:BIG\\)?INT\\(?:EGER\\)?[ \t]+AUTO_INCREMENT\\b" "INTEGER" s t))
+       (setq s (replace-regexp-in-string "\\bNOW()" "CURRENT_TIMESTAMP" s t)))
+      ('(sqlite . postgresql)
+       (setq s (replace-regexp-in-string "\\bINTEGER[ \t]+PRIMARY[ \t]+KEY[ \t]+AUTOINCREMENT\\b" "SERIAL PRIMARY KEY" s t))
+       (setq s (replace-regexp-in-string "\\bIFNULL(" "COALESCE(" s t)))
+      ('(sqlite . mysql)
+       (setq s (replace-regexp-in-string "\\bINTEGER[ \t]+PRIMARY[ \t]+KEY[ \t]+AUTOINCREMENT\\b" "INT PRIMARY KEY AUTO_INCREMENT" s t)))
+      (_ s))
+    s))
+
+;;;###autoload
+(defun dbear-refactor-convert-dialect (from-dialect to-dialect)
+  "Convert SQL in region or buffer from FROM-DIALECT to TO-DIALECT."
+  (interactive
+   (list (intern (completing-read "From dialect: " '("postgresql" "mysql" "sqlite") nil t))
+         (intern (completing-read "To dialect: " '("postgresql" "mysql" "sqlite") nil t))))
+  (let* ((beg (if (use-region-p) (region-beginning) (point-min)))
+         (end (if (use-region-p) (region-end) (point-max)))
+         (sql (buffer-substring-no-properties beg end))
+         (converted (dbear-refactor--convert-dialect sql from-dialect to-dialect)))
+    (delete-region beg end)
+    (insert converted)
+    (message "Converted SQL from %s to %s" from-dialect to-dialect)))
+
 (provide 'dbear-refactor)
 ;;; dbear-refactor.el ends here

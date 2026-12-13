@@ -375,6 +375,8 @@ Debounced with idle timer to avoid excessive calls."
     (define-key map "J" #'dbear-result-view-json)
     (define-key map "v" #'dbear-result-view-record-vertical)
     (define-key map "Y" #'dbear-result-copy-as-tsv)
+    (define-key map "Q" #'dbear-result-preview-edits)
+    (define-key map "u" #'dbear-result-undo-edit)
     (define-key map "m" #'dbear-menu)
     ;; Grid style
     (define-key map "G" #'dbear-result-cycle-grid-style)
@@ -2107,6 +2109,68 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
   (let ((rows (or dbear-result--filtered-rows dbear-result--rows)))
     (kill-new (dbear-result--format-tsv dbear-result--columns rows))
     (message "Copied %d rows as TSV" (length rows))))
+
+;;; Batch Edit Preview & Undo Before Commit
+
+(defun dbear-result--build-pending-edit-sql (table pk-cols pending-edits rows columns)
+  "Build previewable UPDATE SQL list from PENDING-EDITS on TABLE.
+PENDING-EDITS is a list of `((ROW-IDX . COL-IDX) . NEW-VAL)' entries."
+  (require 'dbear-tools)
+  (let ((qtable (dbear-tools--quote-ident table))
+        (stmts nil))
+    (dolist (edit pending-edits)
+      (let* ((row-idx (caar edit))
+             (col-idx (cdar edit))
+             (new-val (cdr edit))
+             (col-name (or (alist-get 'name (nth col-idx columns)) (format "col_%d" col-idx)))
+             (row (nth row-idx rows))
+             (where-parts
+              (mapcar (lambda (pk)
+                        (let* ((pk-idx (cl-position pk columns
+                                                    :test (lambda (k c) (equal k (alist-get 'name c)))))
+                               (pk-val (and pk-idx (dbear-result--row-value row pk-idx))))
+                          (format "%s = %s"
+                                  (dbear-tools--quote-ident pk)
+                                  (dbear-tools--sql-literal pk-val))))
+                      pk-cols)))
+        (push (format "UPDATE %s SET %s = %s WHERE %s;"
+                      qtable
+                      (dbear-tools--quote-ident col-name)
+                      (dbear-tools--sql-literal new-val)
+                      (if where-parts (mapconcat #'identity where-parts " AND ") "1=0"))
+              stmts)))
+    (nreverse stmts)))
+
+(defun dbear-result-preview-edits ()
+  "Preview all pending inline grid edits as SQL UPDATE statements before commit."
+  (interactive)
+  (unless dbear-result--pending-edits
+    (user-error "No pending edits to preview"))
+  (let* ((table (or (dbear-result--table-name) "unknown_table"))
+         (stmts (dbear-result--build-pending-edit-sql
+                 table dbear-result--primary-keys dbear-result--pending-edits
+                 dbear-result--rows dbear-result--columns))
+         (buf (get-buffer-create "*DBear Pending Edits*")))
+    (with-current-buffer buf
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (format "-- Pending Edits Preview (%d statements)\n\n" (length stmts)))
+        (insert (mapconcat #'identity stmts "\n") "\n"))
+      (sql-mode)
+      (goto-char (point-min)))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'bottom dbear-result--connection-id)))
+
+(defun dbear-result-undo-edit ()
+  "Undo the most recent pending inline cell edit."
+  (interactive)
+  (unless dbear-result--pending-edits
+    (user-error "No pending edits to undo"))
+  (let ((removed (pop dbear-result--pending-edits)))
+    (dbear-result--render)
+    (message "Undid pending edit at row %d col %d (%d remaining)"
+             (1+ (caar removed)) (1+ (cdar removed))
+             (length dbear-result--pending-edits))))
 
 (provide 'dbear-result)
 ;;; dbear-result.el ends here
