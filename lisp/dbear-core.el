@@ -422,6 +422,11 @@ Returns an Emacs integer or float for values outside fixnum range."
   "Find the dbear-core binary."
   (or dbear-core-binary-path
       (executable-find "dbear")
+      (let ((installed (expand-file-name
+                        (if (eq system-type 'windows-nt)
+                            "~/.dbear/bin/dbear.exe"
+                          "~/.dbear/bin/dbear"))))
+        (when (file-executable-p installed) installed))
       (let ((pkg-dir (file-name-directory (or load-file-name buffer-file-name "."))))
         (cl-some (lambda (name)
                    (let ((path (expand-file-name name pkg-dir)))
@@ -515,11 +520,19 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
 (defun dbear-core--start-local ()
   "Start dbear-core locally."
   (let ((binary (dbear-core--find-binary)))
+    (when (and (null binary)
+               (require 'dbear-setup nil t)
+               (bound-and-true-p dbear-setup-auto-install)
+               (fboundp 'dbear-setup))
+      (dbear-setup)
+      (setq binary (dbear-core--find-binary)))
     (unless binary
-      (user-error "Cannot find dbear binary. Build with: cd dbear-core && cargo build --release"))
+      (user-error "Cannot find dbear binary. Run M-x dbear-setup or build with: cd dbear-core && cargo build --release"))
     (let* ((process-connection-type nil)
            (project-root (locate-dominating-file binary "AGENTS.md"))
+           (user-jdbc-jar (expand-file-name "~/.dbear/lib/dbear-jdbc.jar"))
            (jdbc-jar (or (getenv "DBEAR_JDBC_JAR")
+                         (when (file-exists-p user-jdbc-jar) user-jdbc-jar)
                          (when project-root
                            (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.1.0-SNAPSHOT.jar"
                                              project-root))))
@@ -531,8 +544,11 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
                                 (when project-root
                                   (expand-file-name "drivers/" project-root))))))
            (plugin-path (or (getenv "DBEAR_PLUGIN_PATH")
-                            (when project-root
-                              (expand-file-name "dbear-plugins/" project-root))))
+                            (let ((user-plugins (expand-file-name "~/.dbear/plugins/")))
+                              (if (file-directory-p user-plugins)
+                                  user-plugins
+                                (when project-root
+                                  (expand-file-name "dbear-plugins/" project-root))))))
            (dbeaver-plugins (or dbear-core-dbeaver-plugins-path
                                 (getenv "DBEAR_DBEAVER_PLUGINS")
                                 (when project-root

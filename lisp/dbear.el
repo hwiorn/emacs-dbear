@@ -119,6 +119,10 @@
 (autoload 'dbear-plugin-uninstall "dbear-plugin" "Uninstall a plugin." t)
 (autoload 'dbear-plugin-update-all "dbear-plugin" "Update all plugins." t)
 
+;; Release Binary Setup
+(autoload 'dbear-setup "dbear-setup" "Download and install DBear binaries from GitHub Releases." t)
+(autoload 'dbear-setup-status "dbear-setup" "Show DBear binary installation status." t)
+
 ;; NoSQL Support
 (autoload 'dbear-nosql-connect "dbear-nosql" "Connect to a NoSQL database." t)
 (autoload 'dbear-nosql-list-drivers "dbear-nosql" "List available NoSQL drivers.")
