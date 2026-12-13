@@ -820,18 +820,74 @@ CALLBACK is called with the result data."
   (dbear-nosql-connect-form-open "qdrant"))
 
 ;;;###autoload
-(defun dbear-nosql-connect-arangodb ()
-  "Connect to ArangoDB via widget form."
+(defun dbear-nosql-connect-valkey ()
+  "Connect to Valkey via widget form."
   (interactive)
   (require 'dbear-nosql-connect-form)
-  (dbear-nosql-connect-form-open "arangodb"))
+  (dbear-nosql-connect-form-open "valkey"))
 
 ;;;###autoload
-(defun dbear-nosql-connect-couchdb ()
-  "Connect to CouchDB via widget form."
+(defun dbear-nosql-connect-dragonfly ()
+  "Connect to DragonflyDB via widget form."
   (interactive)
   (require 'dbear-nosql-connect-form)
-  (dbear-nosql-connect-form-open "couchdb"))
+  (dbear-nosql-connect-form-open "dragonfly"))
+
+;;;###autoload
+(defun dbear-nosql-connect-keydb ()
+  "Connect to KeyDB via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "keydb"))
+
+;;;###autoload
+(defun dbear-nosql-connect-garnet ()
+  "Connect to Garnet via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "garnet"))
+
+;;;###autoload
+(defun dbear-nosql-connect-kvrocks ()
+  "Connect to Kvrocks via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "kvrocks"))
+
+;;;###autoload
+(defun dbear-nosql-connect-hazelcast ()
+  "Connect to Hazelcast via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "hazelcast"))
+
+;;;###autoload
+(defun dbear-nosql-connect-ignite ()
+  "Connect to Apache Ignite via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "ignite"))
+
+;;;###autoload
+(defun dbear-nosql-connect-scylladb ()
+  "Connect to ScyllaDB (Alternator API) via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "scylladb"))
+
+;;;###autoload
+(defun dbear-nosql-connect-datastax ()
+  "Connect to DataStax Astra via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "datastax"))
+
+;;;###autoload
+(defun dbear-nosql-connect-turso ()
+  "Connect to Turso / LibSQL via widget form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "turso"))
 
 (provide 'dbear-nosql)
 

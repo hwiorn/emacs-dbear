@@ -72,9 +72,11 @@ impl DialectType {
             // Analytics databases
             "clickhouse" | "clickhouselegacy" => DialectType::ClickHouse,
             "duckdb" => DialectType::DuckDb,
-            "bigquery" => DialectType::BigQuery,
-            "snowflake" => DialectType::Snowflake,
+            "bigquery" | "googlespanner" | "spanner" => DialectType::BigQuery,
+            "snowflake" | "databend" => DialectType::Snowflake,
             "redshift" | "postgresredshiftjdbc" => DialectType::Redshift,
+            "cloudberry" | "greengage" => DialectType::PostgreSql,
+            "libsql" | "libsqljdbc" | "turso" => DialectType::SQLite,
 
             // Big Data
             "hive" => DialectType::Hive,
@@ -89,8 +91,8 @@ impl DialectType {
             // DB2 family
             "db2" | "db2i" | "db2zos" | "db2luw" => DialectType::Db2,
 
-            // H2 family (3 drivers)
-            "h2" | "h2server" | "h2embedded" => DialectType::Generic,
+            // H2 family
+            "h2" | "h2server" | "h2embedded" | "h2gis" => DialectType::Generic,
 
             // Other RDBMS
             "informix" => DialectType::Generic,
@@ -98,9 +100,11 @@ impl DialectType {
             "vertica" => DialectType::Generic,
             "exasol" => DialectType::Generic,
             "netezza" => DialectType::Generic,
-            "firebird" => DialectType::Generic,
+            "firebird" | "jaybird" => DialectType::Generic,
             "derby" => DialectType::Generic,
             "hsqldb" => DialectType::Generic,
+            "hana" | "denodo" | "ocient" => DialectType::Generic,
+            "elasticsearch" | "opensearch" | "opendistroelasticsearch" => DialectType::Generic,
 
             // Regional RDBMS
             "dameng" => DialectType::Generic,
@@ -3850,6 +3854,26 @@ mod tests {
         assert_eq!(
             DialectType::from_driver_id("snowflake"),
             DialectType::Snowflake
+        );
+        assert_eq!(
+            DialectType::from_driver_id("databend"),
+            DialectType::Snowflake
+        );
+        assert_eq!(
+            DialectType::from_driver_id("cloudberry"),
+            DialectType::PostgreSql
+        );
+        assert_eq!(
+            DialectType::from_driver_id("greengage"),
+            DialectType::PostgreSql
+        );
+        assert_eq!(
+            DialectType::from_driver_id("libsql_jdbc"),
+            DialectType::SQLite
+        );
+        assert_eq!(
+            DialectType::from_driver_id("google_spanner"),
+            DialectType::BigQuery
         );
         assert_eq!(
             DialectType::from_driver_id("bigquery"),

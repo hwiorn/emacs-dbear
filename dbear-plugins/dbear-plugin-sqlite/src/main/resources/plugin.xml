@@ -1,44 +1,28 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <dbear-plugin id="sqlite" version="0.1.0">
     <name>SQLite</name>
     <description>SQLite</description>
-
     <drivers>
-        <driver id="sqlite_jdbc"
-                name="SQLite"
-                class="org.sqlite.JDBC"
-                url-template="jdbc:sqlite:{file}"
-                icon="icons/sqlite_icon.png"
-                embedded="true"
-                categories="sql,embedded"
-                description="SQLite JDBC driver">
-            <maven group="org.xerial" artifact="sqlite-jdbc" version="3.47.1.0"/>
+        <driver id="sqlite_jdbc" name="SQLite" class="org.sqlite.JDBC" url-template="jdbc:sqlite:{file}" icon="icons/sqlite_icon.png" embedded="true" categories="sql,embedded" description="SQLite JDBC driver">
+            <maven group="org.xerial" artifact="sqlite-jdbc" version="3.49.1.0" />
             <parameters>
-                <parameter name="supports-references" value="true"/>
-                <parameter name="supports-struct-cache" value="false"/>
-                <parameter name="supports-indexes" value="true"/>
-                <parameter name="supports-stored-code" value="false"/>
-                <parameter name="supports-truncate" value="false"/>
+                <parameter name="supports-references" value="true" />
+                <parameter name="supports-struct-cache" value="false" />
+                <parameter name="supports-indexes" value="true" />
+                <parameter name="supports-stored-code" value="false" />
+                <parameter name="supports-truncate" value="false" />
             </parameters>
         </driver>
-
-        <driver id="libsql_jdbc"
-                name="LibSQL"
-                class="com.dbeaver.jdbc.driver.libsql.LibSqlDriver"
-                url-template="jdbc:dbeaver:libsql:{server}"
-                default-database="http://localhost"
-                icon="icons/libsql_icon.png"
-                categories="sql"
-                description="LibSQL DBeaver JDBC driver. Works with standalone LibSQL server and with Turso.">
+        <driver id="libsql_jdbc" name="LibSQL" class="com.dbeaver.jdbc.driver.libsql.LibSqlDriver" url-template="jdbc:dbeaver:libsql:{server}" default-database="http://localhost" icon="icons/libsql_icon.png" categories="sql" description="LibSQL DBeaver JDBC driver. Works with standalone LibSQL server and with Turso.">
             <parameters>
-                <parameter name="supports-references" value="true"/>
-                <parameter name="supports-struct-cache" value="true"/>
-                <parameter name="supports-indexes" value="true"/>
-                <parameter name="supports-stored-code" value="false"/>
-                <parameter name="supports-truncate" value="false"/>
-                <parameter name="term-server" value="%props.term.server.name"/>
+                <parameter name="supports-references" value="true" />
+                <parameter name="supports-struct-cache" value="true" />
+                <parameter name="supports-indexes" value="true" />
+                <parameter name="supports-stored-code" value="false" />
+                <parameter name="supports-truncate" value="false" />
+                <parameter name="term-server" value="%props.term.server.name" />
             </parameters>
+            <maven group="com.dbeaver.jdbc" artifact="com.dbeaver.jdbc.driver.libsql" version="1.0.4" />
         </driver>
-
     </drivers>
 </dbear-plugin>

@@ -80,6 +80,7 @@ jobs:
             test/dbear-lsp-test.el \
             test/dbear-result-test.el \
             test/dbear-nosql-result-test.el \
+            test/dbear-nosql-connect-test.el \
             test/dbear-explain-test.el \
             test/dbear-layout-test.el \
             test/dbear-setup-test.el \
