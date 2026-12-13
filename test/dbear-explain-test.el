@@ -261,5 +261,14 @@
     (should (= (length (dbear-plan-node-children root)) 1))
     (should (equal (dbear-plan-node-relation (car (dbear-plan-node-children root))) "users"))))
 
+(ert-deftest dbear-explain-test-parse-postgresql-auto-json ()
+  "Test that `dbear-explain--parse-postgresql' auto-detects FORMAT JSON rows."
+  (skip-unless dbear-explain-test--magit-available)
+  (let* ((rows '(("[{\"Plan\":{\"Node Type\":\"Index Scan\",\"Relation Name\":\"orders\",\"Total Cost\":8.2}}]") ))
+         (root (dbear-explain--parse-postgresql '("QUERY PLAN") rows)))
+    (should (dbear-plan-node-p root))
+    (should (equal (dbear-plan-node-type root) "Index Scan"))
+    (should (equal (dbear-plan-node-relation root) "orders"))))
+
 (provide 'dbear-explain-test)
 ;;; dbear-explain-test.el ends here

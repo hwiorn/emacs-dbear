@@ -78,7 +78,18 @@
     ("p" "Plugin Manager" dbear-plugin-manager)
     ("S" "Setup / Download Binaries" dbear-setup)
     ("?" "Setup Status" dbear-setup-status)
-    ("q" "Quit Menu" transient-quit-one)]])
+    ("q" "Quit Menu" transient-quit-one)]
+   ["Transactions, Grid & Remote"
+    ("ta" "Toggle Auto-Commit" dbear-query-toggle-autocommit)
+    ("ti" "Set Isolation Level" dbear-query-set-isolation-level)
+    ("tx" "Execute Multi-SQL Script" dbear-query-execute-script)
+    ("gi" "Stage INSERT Row" dbear-result-stage-insert-row)
+    ("gd" "Stage DELETE Row" dbear-result-stage-delete-row)
+    ("gp" "Preview Pending SQL" dbear-result-preview-pending-sql)
+    ("gb" "Inspect BLOB / Hex" dbear-result-inspect-blob)
+    ("ne" "NoSQL Extended Actions" dbear-nosql-browser-extended-actions)
+    ("ep" "Save ERD Pinned Layout" dbear-erd-save-pinned-positions)
+    ("rj" "Configure SSH Jump Hops" dbear-connect-configure-jump-hosts)]])
 
 (provide 'dbear-menu)
 ;;; dbear-menu.el ends here

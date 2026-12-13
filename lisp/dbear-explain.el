@@ -248,13 +248,14 @@ SOURCE-BUFFER is the buffer that originated this explain request."
      (dbear-explain--parse-generic columns rows))))
 
 (defun dbear-explain--parse-postgresql (_columns rows)
-  "Parse PostgreSQL EXPLAIN output."
-  ;; PostgreSQL EXPLAIN returns a single column "QUERY PLAN" with text output
-  ;; Each row is a line of the plan
-  (let ((lines (mapcar (lambda (row)
-                         (if (listp row) (car row) (aref row 0)))
-                       rows)))
-    (dbear-explain--parse-postgresql-text lines)))
+  "Parse PostgreSQL EXPLAIN output (auto-detecting FORMAT JSON or text)."
+  (let* ((lines (mapcar (lambda (row)
+                          (if (listp row) (car row) (aref row 0)))
+                        rows))
+         (joined (string-trim (mapconcat (lambda (l) (or l "")) lines "\n"))))
+    (if (string-prefix-p "[" joined)
+        (dbear-explain-parse-json joined)
+      (dbear-explain--parse-postgresql-text lines))))
 
 (defun dbear-explain--parse-postgresql-text (lines)
   "Parse PostgreSQL text-format EXPLAIN output from LINES."

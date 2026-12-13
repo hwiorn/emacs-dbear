@@ -335,12 +335,18 @@ Debounced with idle timer to avoid excessive calls."
     (define-key map "w" #'dbear-result-copy-selection)
     (define-key map "W" #'dbear-result-copy-selection-with-header)
     (define-key map "x" #'dbear-result-export)
-    ;; Edit in-place
+    ;; Edit in-place & Staging
     (define-key map "e" #'dbear-result-edit-cell)
     (define-key map "E" #'dbear-result-toggle-edit-mode)
     (define-key map (kbd "C-c C-c") #'dbear-result-submit-changes)
     (define-key map (kbd "C-c C-k") #'dbear-result-discard-changes)
     (define-key map "i" #'dbear-result-insert-row)
+    (define-key map (kbd "C-c i") #'dbear-result-stage-insert-row)
+    (define-key map (kbd "C-c d") #'dbear-result-stage-delete-row)
+    (define-key map (kbd "C-c p") #'dbear-result-preview-pending-sql)
+    (define-key map (kbd "C-c b") #'dbear-result-inspect-blob)
+    (define-key map "[" #'dbear-result-prev-resultset)
+    (define-key map "]" #'dbear-result-next-resultset)
     (define-key map (kbd "M-d") #'dbear-result-delete-row)
     ;; Sorting
     (define-key map "s" #'dbear-result-sort-column)

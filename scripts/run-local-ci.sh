@@ -44,6 +44,18 @@ for f in \
 done
 echo "All $PASS_SUITES ERT suites passed."
 
+echo "=== 1.5. All Emacs Lisp Files Syntax Check ==="
+"$EMACS_BIN" --batch --eval '
+(let ((files (sort (directory-files "lisp" t "\\.el\\'\''") (function string<))))
+  (dolist (f files)
+    (with-temp-buffer
+      (insert-file-contents f)
+      (goto-char (point-min))
+      (condition-case nil
+          (while t (read (current-buffer)))
+        (end-of-file nil))))
+  (princ (format "  OK: syntax-checked %d Emacs Lisp files\n" (length files))))'
+
 echo "=== 2. SQL Plugin XML Integrity ==="
 python3 - <<'PY'
 import glob, xml.etree.ElementTree as ET

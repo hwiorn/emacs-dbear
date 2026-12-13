@@ -187,5 +187,30 @@
     (should (memq (dbear-erd-render--effective-theme) '(light dark))))
   (should (file-exists-p (expand-file-name "CHANGELOG.md" dbear-deep-gaps-test--root))))
 
+(ert-deftest dbear-deep-test-round4-features ()
+  "Verifies Round-4 features: SQL script splitter, ERD auto theme, keymaps."
+  (require 'dbear-query)
+  (require 'dbear-result)
+  (require 'dbear-erd-render)
+  (let* ((script (concat "SELECT 'a;b' AS x; -- comment ; ignored\n"
+                         "/* block ; comment */ SELECT 2;\n"
+                         "CREATE FUNCTION f() RETURNS int AS $$ BEGIN RETURN 1; END; $$ LANGUAGE plpgsql;\n"))
+         (stmts (dbear-query--split-statements script)))
+    (should (= (length stmts) 3))
+    (should (string-match-p "'a;b'" (nth 0 stmts)))
+    (should (string-match-p "SELECT 2" (nth 1 stmts)))
+    (should (string-match-p "RETURN 1;" (nth 2 stmts))))
+  (let ((dbear-erd-render-theme 'auto))
+    (should (plist-get (dbear-erd-render--get-theme) :background)))
+  (should (eq (lookup-key dbear-result-mode-map "[") #'dbear-result-prev-resultset))
+  (should (eq (lookup-key dbear-result-mode-map "]") #'dbear-result-next-resultset))
+  (should (eq (lookup-key dbear-result-mode-map (kbd "C-c i")) #'dbear-result-stage-insert-row))
+  (should (eq (lookup-key dbear-result-mode-map (kbd "C-c d")) #'dbear-result-stage-delete-row))
+  (should (eq (lookup-key dbear-result-mode-map (kbd "C-c p")) #'dbear-result-preview-pending-sql))
+  (should (eq (lookup-key dbear-result-mode-map (kbd "C-c b")) #'dbear-result-inspect-blob))
+  (should (eq (lookup-key dbear-query-mode-map (kbd "C-c t a")) #'dbear-query-toggle-autocommit))
+  (should (eq (lookup-key dbear-query-mode-map (kbd "C-c t i")) #'dbear-query-set-isolation-level))
+  (should (eq (lookup-key dbear-query-mode-map (kbd "C-c C-x")) #'dbear-query-execute-script)))
+
 (provide 'dbear-deep-gaps-test)
 ;;; dbear-deep-gaps-test.el ends here

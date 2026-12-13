@@ -303,7 +303,12 @@ Otherwise, reuse existing graph layout (faster for selection changes)."
     (when (or rebuild-layout (null dbear-erd--graph))
       (setq dbear-erd--graph 
             (dbear-erd-graph-build dbear-erd--entities dbear-erd--associations))
-      (dbear-erd-layout-graph dbear-erd--graph))
+      (dbear-erd-layout-graph dbear-erd--graph)
+      (when (and (null dbear-erd--pinned-positions)
+                 (boundp 'dbear-erd--connection-id)
+                 dbear-erd--connection-id)
+        (ignore-errors (dbear-erd-load-pinned-positions)))
+      (dbear-erd-apply-pinned-positions dbear-erd--graph))
     
     ;; Insert header
     (dbear-erd--insert-header)

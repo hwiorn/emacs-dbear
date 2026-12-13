@@ -145,6 +145,7 @@ Saved on first M-p so the user can return to their in-progress SQL.")
     (set-keymap-parent map sql-mode-map)
     ;; Execution
     (define-key map (kbd "C-c C-c") #'dbear-query-execute)
+    (define-key map (kbd "C-c C-x") #'dbear-query-execute-script)
     (define-key map (kbd "C-c C-e") #'dbear-query-explain)
     (define-key map (kbd "C-c C-a") #'dbear-query-explain-analyze)
     (define-key map (kbd "C-c C-r") #'dbear-query-execute-region)
@@ -168,6 +169,8 @@ Saved on first M-p so the user can return to their in-progress SQL.")
     (define-key map (kbd "C-c t b") #'dbear-query-begin-transaction)
     (define-key map (kbd "C-c t c") #'dbear-query-commit)
     (define-key map (kbd "C-c t r") #'dbear-query-rollback)
+    (define-key map (kbd "C-c t a") #'dbear-query-toggle-autocommit)
+    (define-key map (kbd "C-c t i") #'dbear-query-set-isolation-level)
     ;; Snippets, Bookmarks, Linting, Refactoring & Benchmark
     (define-key map (kbd "C-c C-t") #'dbear-query-insert-snippet)
     (define-key map (kbd "C-c b i") #'dbear-bookmark-insert)
@@ -1068,6 +1071,76 @@ Skips single-quoted literals and PostgreSQL `::type' casts."
             (push (cons p val) values)
             (setf (alist-get p dbear-query--param-values nil nil #'equal) val)))
         (dbear-query--substitute-parameters sql values)))))
+
+(defun dbear-query--split-statements (sql)
+  "Split multi-statement SQL string into individual non-empty statements.
+Respects single/double quotes, `--' line comments, `/* */' block comments,
+and PostgreSQL `$$' dollar-quoted blocks."
+  (let ((stmts nil)
+        (len (length sql))
+        (i 0)
+        (start 0)
+        (in-single nil)
+        (in-double nil)
+        (in-dollar nil)
+        (in-line-comment nil)
+        (in-block-comment nil))
+    (while (< i len)
+      (let ((ch (aref sql i))
+            (next (when (< (1+ i) len) (aref sql (1+ i)))))
+        (cond
+         (in-line-comment
+          (when (eq ch ?\n) (setq in-line-comment nil))
+          (setq i (1+ i)))
+         (in-block-comment
+          (if (and (eq ch ?*) (eq next ?/))
+              (setq in-block-comment nil i (+ i 2))
+            (setq i (1+ i))))
+         (in-single
+          (if (and (eq ch ?') (eq next ?'))
+              (setq i (+ i 2))
+            (when (eq ch ?') (setq in-single nil))
+            (setq i (1+ i))))
+         (in-double
+          (if (and (eq ch ?\") (eq next ?\"))
+              (setq i (+ i 2))
+            (when (eq ch ?\") (setq in-double nil))
+            (setq i (1+ i))))
+         (in-dollar
+          (if (and (eq ch ?$) (eq next ?$))
+              (setq in-dollar nil i (+ i 2))
+            (setq i (1+ i))))
+         ((and (eq ch ?-) (eq next ?-))
+          (setq in-line-comment t i (+ i 2)))
+         ((and (eq ch ?/) (eq next ?*))
+          (setq in-block-comment t i (+ i 2)))
+         ((and (eq ch ?$) (eq next ?$))
+          (setq in-dollar t i (+ i 2)))
+         ((eq ch ?')
+          (setq in-single t i (1+ i)))
+         ((eq ch ?\")
+          (setq in-double t i (1+ i)))
+         ((eq ch ?\;)
+          (let ((piece (string-trim (substring sql start i))))
+            (unless (string-empty-p piece)
+              (push piece stmts)))
+          (setq i (1+ i) start i))
+         (t (setq i (1+ i))))))
+    (let ((tail (string-trim (substring sql start))))
+      (unless (string-empty-p tail)
+        (push tail stmts)))
+    (nreverse stmts)))
+
+(defun dbear-query-execute-script ()
+  "Split current buffer into SQL statements and execute them sequentially."
+  (interactive)
+  (let ((stmts (dbear-query--split-statements (buffer-substring-no-properties (point-min) (point-max)))))
+    (unless stmts
+      (user-error "No SQL statements in buffer"))
+    (message "Executing %d SQL statement(s)..." (length stmts))
+    (dolist (stmt stmts)
+      (dbear-query-execute-sql dbear-query--connection-id stmt))
+    (length stmts)))
 
 (defun dbear-query-execute ()
   "Execute the current SQL query."

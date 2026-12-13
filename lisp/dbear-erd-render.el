@@ -112,7 +112,7 @@ Available themes: `light' (default), `dark', or `auto' (match Emacs frame)."
 
 (defun dbear-erd-render--get-theme ()
   "Get current theme colors."
-  (if (eq dbear-erd-render-theme 'dark)
+  (if (eq (dbear-erd-render--effective-theme) 'dark)
       dbear-erd-theme-dark
     dbear-erd-theme-light))
 
