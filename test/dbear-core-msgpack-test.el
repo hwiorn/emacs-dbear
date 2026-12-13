@@ -1,0 +1,55 @@
+;;; dbear-core-msgpack-test.el --- Tests for DBear msgpack IPC & core helpers -*- lexical-binding: t; -*-
+
+(require 'ert)
+(require 'dbear-core)
+
+(defun dbear-test--roundtrip (val)
+  "Encode VAL with msgpack and decode back."
+  (let* ((encoded (dbear-core--msgpack-encode val))
+         (decoded (dbear-core--msgpack-decode encoded)))
+    (car decoded)))
+
+(ert-deftest dbear-core-msgpack-roundtrip-scalars ()
+  "Test msgpack encode/decode for nil, booleans, ints, floats, strings."
+  (should (eq (dbear-test--roundtrip nil) nil))
+  (should (eq (dbear-test--roundtrip t) t))
+  (should (equal (dbear-test--roundtrip 0) 0))
+  (should (equal (dbear-test--roundtrip 42) 42))
+  (should (equal (dbear-test--roundtrip -7) -7))
+  (should (equal (dbear-test--roundtrip 100000) 100000))
+  (should (equal (dbear-test--roundtrip -50000) -50000))
+  (should (equal (dbear-test--roundtrip "hello") "hello"))
+  (should (equal (dbear-test--roundtrip "한글-UTF8-🎉") "한글-UTF8-🎉")))
+
+(ert-deftest dbear-core-msgpack-roundtrip-collections ()
+  "Test msgpack encode/decode for arrays and alists (maps)."
+  (should (equal (dbear-test--roundtrip [1 2 3]) '(1 2 3)))
+  (let ((decoded (dbear-test--roundtrip '((type . "ping") (id . 99)))))
+    (should (equal (alist-get 'type decoded) "ping"))
+    (should (equal (alist-get 'id decoded) 99))))
+
+(ert-deftest dbear-core-try-resync-finds-valid-frame ()
+  "Test `dbear-core--try-resync' skips garbage prefix and locates valid frame."
+  (let* ((payload (dbear-core--msgpack-encode '((type . "pong") (id . 1))))
+         (len (length payload))
+         (header (unibyte-string (logand len #xff)
+                                 (logand (ash len -8) #xff)
+                                 (logand (ash len -16) #xff)
+                                 (logand (ash len -24) #xff)))
+         (garbage (unibyte-string #xff #xff #xff))
+         (buf (concat garbage header payload)))
+    (should (equal (dbear-core--try-resync buf) 3))))
+
+(ert-deftest dbear-core-try-resync-returns-nil-for-corrupt-buffer ()
+  "Test `dbear-core--try-resync' returns nil when no valid frame exists."
+  (should (null (dbear-core--try-resync (unibyte-string 0 0 0 0 1 2)))))
+
+(ert-deftest dbear-core-quote-identifier-escapes-quotes ()
+  "Test `dbear-core-quote-identifier' safely escapes embedded double quotes."
+  (should (equal (dbear-core-quote-identifier "users") "\"users\""))
+  (should (equal (dbear-core-quote-identifier "my\"table") "\"my\"\"table\""))
+  (should (equal (dbear-core-quote-identifier "a\"; DROP TABLE x;--")
+                 "\"a\"\"; DROP TABLE x;--\"")))
+
+(provide 'dbear-core-msgpack-test)
+;;; dbear-core-msgpack-test.el ends here

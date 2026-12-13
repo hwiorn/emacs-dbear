@@ -3630,6 +3630,57 @@ mod tests {
             other => panic!("expected Success response, got {:?}", other),
         }
     }
+
+    #[tokio::test]
+    async fn test_get_completions_cache_hit_and_prefix_filter() {
+        let state = Arc::new(RwLock::new(AppState::new()));
+        {
+            let mut guard = state.write().await;
+            guard.completion_cache.insert(
+                "conn-live".to_string(),
+                CompletionData {
+                    tables: vec![
+                        "accounts".to_string(),
+                        "audit_logs".to_string(),
+                        "invoices".to_string(),
+                    ],
+                    columns: HashMap::new(),
+                    keywords: vec!["SELECT".to_string(), "ALTER".to_string()],
+                    types: vec!["INTEGER".to_string()],
+                },
+            );
+        }
+        let (tx, _rx) = tokio::sync::mpsc::channel(4);
+        let response = process_request(
+            &state,
+            Request::GetCompletions {
+                connection_id: "conn-live".to_string(),
+                prefix: Some("a".to_string()),
+            },
+            None,
+            tx,
+        )
+        .await;
+        match response {
+            Response::Success { data, .. } => {
+                let tables: Vec<&str> = data["tables"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|v| v.as_str())
+                    .collect();
+                assert_eq!(tables, vec!["accounts", "audit_logs"]);
+                let keywords: Vec<&str> = data["keywords"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|v| v.as_str())
+                    .collect();
+                assert_eq!(keywords, vec!["ALTER"]);
+            }
+            other => panic!("expected Success response, got {:?}", other),
+        }
+    }
 }
 
 #[cfg(test)]

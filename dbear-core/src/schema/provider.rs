@@ -1204,4 +1204,49 @@ mod tests {
             "TIMESTAMP"
         );
     }
+
+    #[test]
+    fn test_parse_metadata_response_primary_and_foreign_keys() {
+        let bridge = Arc::new(ThriftBridgeManager::new(
+            "fake.jar".to_string(),
+            "drivers/".to_string(),
+        ));
+        let provider = SchemaProvider::new(bridge);
+
+        let pk_cols = vec![
+            make_column_meta("TABLE_NAME"),
+            make_column_meta("COLUMN_NAME"),
+            make_column_meta("PK_NAME"),
+        ];
+        let pk_rows = vec![vec![
+            "orders".to_string(),
+            "id".to_string(),
+            "orders_pkey".to_string(),
+        ]];
+        let pk_json = provider.parse_metadata_response("primary_keys", &pk_cols, &pk_rows, Some("orders"));
+        let pks = pk_json["primary_keys"].as_array().expect("primary_keys array");
+        assert_eq!(pks.len(), 1);
+        assert_eq!(pks[0]["pk_name"], "orders_pkey");
+        assert_eq!(pks[0]["column"], "id");
+
+        let fk_cols = vec![
+            make_column_meta("FK_NAME"),
+            make_column_meta("FKCOLUMN_NAME"),
+            make_column_meta("PKTABLE_NAME"),
+            make_column_meta("PKCOLUMN_NAME"),
+        ];
+        let fk_rows = vec![vec![
+            "fk_orders_user".to_string(),
+            "user_id".to_string(),
+            "users".to_string(),
+            "id".to_string(),
+        ]];
+        let fk_json = provider.parse_metadata_response("foreign_keys", &fk_cols, &fk_rows, Some("orders"));
+        let fks = fk_json["foreign_keys"].as_array().expect("foreign_keys array");
+        assert_eq!(fks.len(), 1);
+        assert_eq!(fks[0]["fk_name"], "fk_orders_user");
+        assert_eq!(fks[0]["fk_column"], "user_id");
+        assert_eq!(fks[0]["pk_table"], "users");
+        assert_eq!(fks[0]["pk_column"], "id");
+    }
 }
