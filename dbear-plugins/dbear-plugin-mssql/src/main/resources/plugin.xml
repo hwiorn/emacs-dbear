@@ -7,16 +7,16 @@
             <maven group="net.sourceforge.jtds" artifact="jtds" version="1.3.1" />
         </driver>
         <driver id="mssql_jdbc_ms" name="SQL Server (Deprecated)" class="com.microsoft.sqlserver.jdbc.SQLServerDriver" url-template="jdbc:sqlserver://{host}[:{port}][;databaseName={database}]" default-port="1433" icon="icons/mssql_icon.png" description="Microsoft JDBC Driver for SQL Server">
-            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="12.8.1.jre11" />
+            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="13.4.0.jre11" />
         </driver>
         <driver id="mssql_jdbc_ms_new" name="SQL Server (Deprecated)" class="com.microsoft.sqlserver.jdbc.SQLServerDriver" url-template="jdbc:sqlserver://{host}[:{port}][;databaseName={database}]" default-port="1433" icon="icons/mssql_icon.png" description="Microsoft JDBC Driver for SQL Server">
-            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="12.8.1.jre11" />
+            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="13.4.0.jre11" />
         </driver>
         <driver id="mssql_jdbc_azure" name="Azure SQL Server (Deprecated)" class="com.microsoft.sqlserver.jdbc.SQLServerDriver" url-template="jdbc:sqlserver://{host};databaseName={database}" default-port="1433" icon="icons/azure_sql_server_icon.png" description="Microsoft JDBC Driver for SQL Server">
-            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="12.8.1.jre11" />
+            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="13.4.0.jre11" />
         </driver>
         <driver id="mssql_jdbc_legacy" name="SQL Server (Old driver, MS)" class="com.microsoft.sqlserver.jdbc.SQLServerDriver" url-template="jdbc:sqlserver://{host}[:{port}][;databaseName={database}]" default-port="1433" default-database="master" icon="icons/mssql_icon.png" categories="sql" description="%driver.sqlserver.old.description">
-            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="12.8.1.jre11" />
+            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="13.4.0.jre11" />
         </driver>
         <driver id="mssql_jtds_legacy" name="SQL Server (Old driver, jTDS)" class="net.sourceforge.jtds.jdbc.Driver" url-template="jdbc:jtds:sqlserver://{host}[:{port}][/{database}]" default-port="1433" default-database="master" icon="icons/mssql_icon.png" categories="sql" description="jTDS SQL Server (MSSQL) driver">
             <maven group="net.sourceforge.jtds" artifact="jtds" version="1.3.1" />
@@ -72,6 +72,9 @@
                 <parameter name="native-format-timestamp" value="'{ts '''yyyy-MM-dd HH:mm:ss.ffffff'''}'" />
                 <parameter name="native-format-time" value="''HH:mm:ss.SSS''" />
             </parameters>
+        </driver>
+        <driver id="babelfish" label="Aurora Babelfish (SQL Server)" class="com.microsoft.sqlserver.jdbc.SQLServerDriver" defaultPort="1433" sampleURL="jdbc:sqlserver://{host};databaseName={database}">
+            <maven group="com.microsoft.sqlserver" artifact="mssql-jdbc" version="13.4.0.jre11" />
         </driver>
     </drivers>
 </dbear-plugin>

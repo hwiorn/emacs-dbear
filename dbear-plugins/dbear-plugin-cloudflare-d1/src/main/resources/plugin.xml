@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<plugin id="dbear-plugin-cloudflare-d1" name="Cloudflare D1" version="0.1.0">
+    <drivers>
+        <driver id="cloudflare_d1_jdbc" label="Cloudflare D1" class="com.dbeaver.jdbc.driver.d1.D1Driver" sampleURL="jdbc:dbeaver:d1://{database}">
+            <maven group="com.dbeaver.jdbc" artifact="com.dbeaver.jdbc.driver.d1" version="1.0.0" />
+        </driver>
+    </drivers>
+</plugin>

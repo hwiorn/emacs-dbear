@@ -873,12 +873,171 @@ Otherwise, return the entire buffer content."
       (".timeout" "PRAGMA busy_timeout;")
       (_ nil))))
 
+;;; SQL Parameters & Snippets (DBeaver-style)
+
+(defvar-local dbear-query--param-values nil
+  "Alist of last-used SQL parameter values `(NAME . VALUE)' in this buffer.")
+
+(defconst dbear-query-snippets
+  '(("CTE (WITH)" . "WITH cte AS (\n  SELECT *\n  FROM table_name\n  WHERE condition\n)\nSELECT * FROM cte;")
+    ("SELECT TOP / LIMIT" . "SELECT *\nFROM table_name\nORDER BY id DESC\nLIMIT 100;")
+    ("GROUP BY / HAVING" . "SELECT col, COUNT(*) AS cnt\nFROM table_name\nGROUP BY col\nHAVING COUNT(*) > 1\nORDER BY cnt DESC;")
+    ("INNER JOIN" . "SELECT a.*, b.*\nFROM table_a a\nINNER JOIN table_b b ON a.id = b.a_id\nLIMIT 100;")
+    ("WINDOW (ROW_NUMBER)" . "SELECT *,\n       ROW_NUMBER() OVER (PARTITION BY group_col ORDER BY sort_col DESC) AS rn\nFROM table_name;")
+    ("INSERT INTO" . "INSERT INTO table_name (col1, col2)\nVALUES (:val1, :val2);")
+    ("UPDATE WHERE" . "UPDATE table_name\nSET col1 = :new_val\nWHERE id = :id;"))
+  "Built-in DBeaver-style SQL snippets for `dbear-query-insert-snippet'.")
+
+(defun dbear-query-insert-snippet ()
+  "Insert a built-in SQL snippet template at point."
+  (interactive)
+  (let* ((choice (completing-read "Insert SQL snippet: "
+                                  (mapcar #'car dbear-query-snippets)
+                                  nil t))
+         (body (cdr (assoc choice dbear-query-snippets))))
+    (when body
+      (insert body))))
+
+(defun dbear-query--extract-parameters (sql)
+  "Return ordered unique list of `:name' and `${name}' parameter names in SQL.
+Ignores parameters inside single-quoted string literals and PostgreSQL `::type' casts."
+  (let ((i 0)
+        (len (length sql))
+        (in-quote nil)
+        (params nil))
+    (while (< i len)
+      (let ((ch (aref sql i)))
+        (cond
+         ;; Single-quoted string literal (handle '' escape)
+         ((= ch ?')
+          (if (and in-quote (< (1+ i) len) (= (aref sql (1+ i)) ?'))
+              (setq i (+ i 2))
+            (setq in-quote (not in-quote)
+                  i (1+ i))))
+         (in-quote
+          (setq i (1+ i)))
+         ;; PostgreSQL :: cast — skip both colons
+         ((and (= ch ?:) (< (1+ i) len) (= (aref sql (1+ i)) ?:))
+          (setq i (+ i 2)))
+         ;; :param_name (preceded by non-identifier char or start)
+         ((and (= ch ?:)
+               (or (= i 0)
+                   (not (string-match-p "[A-Za-z0-9_]" (char-to-string (aref sql (1- i))))))
+               (< (1+ i) len)
+               (string-match-p "[A-Za-z_]" (char-to-string (aref sql (1+ i)))))
+          (let ((start (1+ i)))
+            (setq i start)
+            (while (and (< i len)
+                        (string-match-p "[A-Za-z0-9_]" (char-to-string (aref sql i))))
+              (setq i (1+ i)))
+            (let ((name (substring sql start i)))
+              (unless (member name params)
+                (push name params)))))
+         ;; ${var_name}
+         ((and (= ch ?$) (< (+ i 2) len) (= (aref sql (1+ i)) ?{))
+          (let ((close (cl-position ?} sql :start (+ i 2))))
+            (if close
+                (let ((name (substring sql (+ i 2) close)))
+                  (when (string-match-p "\\`[A-Za-z_][A-Za-z0-9_]*\\'" name)
+                    (unless (member name params)
+                      (push name params)))
+                  (setq i (1+ close)))
+              (setq i (1+ i)))))
+         (t
+          (setq i (1+ i))))))
+    (nreverse params)))
+
+(defun dbear-query--format-param-literal (raw)
+  "Format RAW parameter string as an SQL literal unless numeric, NULL, or quoted."
+  (let ((trimmed (string-trim (or raw ""))))
+    (cond
+     ((string-empty-p trimmed) "''")
+     ((string-match-p "\\`\\(NULL\\|TRUE\\|FALSE\\)\\'" (upcase trimmed))
+      (upcase trimmed))
+     ((string-match-p "\\`-?[0-9]+\\(\\.[0-9]+\\)?\\'" trimmed)
+      trimmed)
+     ((and (>= (length trimmed) 2)
+           (= (aref trimmed 0) ?')
+           (= (aref trimmed (1- (length trimmed))) ?'))
+      trimmed)
+     (t
+      (format "'%s'" (replace-regexp-in-string "'" "''" trimmed))))))
+
+(defun dbear-query--substitute-parameters (sql values)
+  "Substitute `:name' and `${name}' in SQL using VALUES alist `(NAME . RAW)'.
+Skips single-quoted literals and PostgreSQL `::type' casts."
+  (let ((i 0)
+        (len (length sql))
+        (in-quote nil)
+        (out nil))
+    (while (< i len)
+      (let ((ch (aref sql i)))
+        (cond
+         ((= ch ?')
+          (if (and in-quote (< (1+ i) len) (= (aref sql (1+ i)) ?'))
+              (progn
+                (push "''" out)
+                (setq i (+ i 2)))
+            (setq in-quote (not in-quote))
+            (push "'" out)
+            (setq i (1+ i))))
+         (in-quote
+          (push (char-to-string ch) out)
+          (setq i (1+ i)))
+         ((and (= ch ?:) (< (1+ i) len) (= (aref sql (1+ i)) ?:))
+          (push "::" out)
+          (setq i (+ i 2)))
+         ((and (= ch ?:)
+               (or (= i 0)
+                   (not (string-match-p "[A-Za-z0-9_]" (char-to-string (aref sql (1- i))))))
+               (< (1+ i) len)
+               (string-match-p "[A-Za-z_]" (char-to-string (aref sql (1+ i)))))
+          (let ((start (1+ i)))
+            (setq i start)
+            (while (and (< i len)
+                        (string-match-p "[A-Za-z0-9_]" (char-to-string (aref sql i))))
+              (setq i (1+ i)))
+            (let* ((name (substring sql start i))
+                   (entry (assoc name values)))
+              (if entry
+                  (push (dbear-query--format-param-literal (cdr entry)) out)
+                (push (concat ":" name) out)))))
+         ((and (= ch ?$) (< (+ i 2) len) (= (aref sql (1+ i)) ?{))
+          (let ((close (cl-position ?} sql :start (+ i 2))))
+            (if close
+                (let* ((name (substring sql (+ i 2) close))
+                       (entry (assoc name values)))
+                  (if entry
+                      (push (dbear-query--format-param-literal (cdr entry)) out)
+                    (push (substring sql i (1+ close)) out))
+                  (setq i (1+ close)))
+              (push "$" out)
+              (setq i (1+ i)))))
+         (t
+          (push (char-to-string ch) out)
+          (setq i (1+ i))))))
+    (apply #'concat (nreverse out))))
+
+(defun dbear-query--resolve-parameters (sql)
+  "If SQL contains `:param' or `${var}' placeholders, prompt and substitute."
+  (let ((params (dbear-query--extract-parameters sql)))
+    (if (null params)
+        sql
+      (let ((values nil))
+        (dolist (p params)
+          (let* ((prev (or (cdr (assoc p dbear-query--param-values)) ""))
+                 (val (read-string (format "Parameter %s: " p) prev)))
+            (push (cons p val) values)
+            (setf (alist-get p dbear-query--param-values nil nil #'equal) val)))
+        (dbear-query--substitute-parameters sql values)))))
+
 (defun dbear-query-execute ()
   "Execute the current SQL query."
   (interactive)
   (let ((sql (string-trim (dbear-query--get-sql))))
     (when (string-empty-p sql)
       (user-error "No SQL to execute"))
+    (setq sql (dbear-query--resolve-parameters sql))
     (dbear-query-execute-sql dbear-query--connection-id sql)))
 
 (defun dbear-query-execute-region ()
@@ -890,6 +1049,7 @@ Otherwise, return the entire buffer content."
                            (region-beginning) (region-end)))))
     (when (string-empty-p sql)
       (user-error "No SQL in region"))
+    (setq sql (dbear-query--resolve-parameters sql))
     (dbear-query-execute-sql dbear-query--connection-id sql)))
 
 (defun dbear-query-execute-sql (conn-id sql)

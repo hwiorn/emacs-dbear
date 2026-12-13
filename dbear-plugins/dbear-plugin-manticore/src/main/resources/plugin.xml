@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<plugin id="dbear-plugin-manticore" name="Manticore Search" version="0.1.0">
+    <drivers>
+        <driver id="manticore" label="Manticore Search" class="com.mysql.cj.jdbc.Driver" sampleURL="jdbc:mysql://{host}[:{port}]/[{database}]" defaultPort="9306">
+            <maven group="com.mysql" artifact="mysql-connector-j" version="9.1.0" />
+        </driver>
+    </drivers>
+</plugin>

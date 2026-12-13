@@ -30,7 +30,7 @@
                 icon="platform:/plugin/org.jkiss.dbeaver.ext.clickhouse/icons/clickhouse_icon.png"
                 categories="sql,analytic,columns"
                 description="Official ClickHouse driver (server version 21.3+)">
-            <maven group="com.clickhouse" artifact="clickhouse-jdbc" version="0.9.5"/>
+            <maven group="com.clickhouse" artifact="clickhouse-jdbc" version="0.11.2"/>
             <maven group="org.apache.httpcomponents.client5" artifact="httpclient5" version="5.4.4"/>
             <properties>
                 <property name="use_server_time_zone" value="false"/>

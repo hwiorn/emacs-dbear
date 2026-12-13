@@ -12,7 +12,7 @@
                 icon="icons/snowflake_icon.png"
                 categories="sql,analytic"
                 description="Snowflake JDBC driver">
-            <maven group="net.snowflake" artifact="snowflake-jdbc" version="3.27.0"/>
+            <maven group="net.snowflake" artifact="snowflake-jdbc" version="4.3.4"/>
             <parameters>
                 <parameter name="supports-indexes" value="false"/>
                 <parameter name="query-get-active-db" value="SELECT CURRENT_DATABASE()"/>

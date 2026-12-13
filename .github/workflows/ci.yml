@@ -78,6 +78,7 @@ jobs:
             test/dbear-async-error-test.el \
             test/dbear-connect-transient-test.el \
             test/dbear-lsp-test.el \
+            test/dbear-query-params-test.el \
             test/dbear-result-test.el \
             test/dbear-nosql-result-test.el \
             test/dbear-nosql-connect-test.el \

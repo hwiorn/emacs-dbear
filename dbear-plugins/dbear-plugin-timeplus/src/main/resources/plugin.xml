@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<plugin id="dbear-plugin-timeplus" name="Timeplus" version="0.1.0">
+    <drivers>
+        <driver id="timeplus_native" label="Timeplus" class="com.timeplus.jdbc.TimeplusDriver" sampleURL="jdbc:timeplus://{host}:{port}[/{database}]" defaultPort="8463">
+            <maven group="com.timeplus" artifact="timeplus-native-jdbc" version="2.0.9" />
+        </driver>
+        <driver id="timeplus_proton" label="Timeplus Proton" class="com.timeplus.proton.jdbc.ProtonDriver" sampleURL="jdbc:proton://{host}:{port}/{database}" defaultPort="8123">
+            <maven group="com.timeplus" artifact="proton-jdbc" version="0.7.1" />
+        </driver>
+    </drivers>
+</plugin>

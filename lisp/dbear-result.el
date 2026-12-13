@@ -363,6 +363,9 @@ Debounced with idle timer to avoid excessive calls."
     ;; Copy-as (DBeaver/DataGrip style)
     (define-key map "I" #'dbear-result-copy-as-insert)
     (define-key map "V" #'dbear-result-copy-as-csv)
+    (define-key map "K" #'dbear-result-copy-as-markdown)
+    (define-key map "=" #'dbear-result-column-stats)
+    (define-key map "*" #'dbear-result-filter-by-cell)
     ;; Grid style
     (define-key map "G" #'dbear-result-cycle-grid-style)
     (define-key map "|" #'dbear-result-cycle-grid-line-style)
@@ -1764,6 +1767,103 @@ and executes after confirmation."
                            (dbear-result-refresh))))
            :error-callback (lambda (err)
                              (message "Delete failed: %s" err))))))))
+
+;;; DBeaver-style Markdown Export, Column Stats (Calc), and Filter-by-Cell
+
+(defun dbear-result--format-markdown (columns rows)
+  "Format COLUMNS and ROWS as a GitHub-flavored Markdown table string."
+  (let* ((col-names (mapcar (lambda (c)
+                              (or (alist-get 'name c)
+                                  (alist-get 'label c)
+                                  (format "%s" c)))
+                            columns))
+         (escape (lambda (s)
+                   (replace-regexp-in-string
+                    "\n" " "
+                    (replace-regexp-in-string "|" "\\\\|" (format "%s" (or s "NULL"))))))
+         (header (concat "| " (mapconcat escape col-names " | ") " |"))
+         (sep (concat "| " (mapconcat (lambda (_) "---") col-names " | ") " |"))
+         (body (mapconcat
+                (lambda (row)
+                  (let ((vals (if (vectorp row) (append row nil) row)))
+                    (concat "| " (mapconcat escape vals " | ") " |")))
+                rows "\n")))
+    (if (string-empty-p body)
+        (concat header "\n" sep "\n")
+      (concat header "\n" sep "\n" body "\n"))))
+
+(defun dbear-result-copy-as-markdown ()
+  "Copy current result table as a GitHub-flavored Markdown table."
+  (interactive)
+  (let* ((rows (or dbear-result--filtered-rows dbear-result--rows))
+         (md (dbear-result--format-markdown dbear-result--columns rows)))
+    (kill-new md)
+    (message "Copied %d rows as Markdown table" (length rows))))
+
+(defun dbear-result--column-stats (rows col-idx)
+  "Compute summary statistics for COL-IDX across ROWS.
+Returns a plist with `:count', `:non-null', `:nulls', `:distinct',
+and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'."
+  (let ((count 0)
+        (non-null 0)
+        (seen (make-hash-table :test 'equal))
+        (nums nil))
+    (dolist (row rows)
+      (cl-incf count)
+      (let ((val (dbear-result--row-value row col-idx)))
+        (unless (or (null val) (eq val :null) (equal val "NULL"))
+          (cl-incf non-null)
+          (puthash val t seen)
+          (cond
+           ((numberp val) (push (float val) nums))
+           ((and (stringp val)
+                 (string-match-p "\\`-?[0-9]+\\(\\.[0-9]+\\)?\\'" (string-trim val)))
+            (push (string-to-number (string-trim val)) nums))))))
+    (let ((base (list :count count
+                      :non-null non-null
+                      :nulls (- count non-null)
+                      :distinct (hash-table-count seen))))
+      (if nums
+          (let* ((sum (apply #'+ nums))
+                 (min-v (apply #'min nums))
+                 (max-v (apply #'max nums))
+                 (avg (/ (float sum) (length nums))))
+            (append base (list :numeric-count (length nums)
+                               :min min-v :max max-v :sum sum :avg avg)))
+        base))))
+
+(defun dbear-result-column-stats ()
+  "Display DBeaver Calc-style summary statistics for the column at point."
+  (interactive)
+  (let* ((pos (dbear-result--current-position))
+         (col-idx (and pos (cdr pos)))
+         (rows (or dbear-result--filtered-rows dbear-result--rows)))
+    (unless col-idx
+      (user-error "Move cursor to a data column first"))
+    (let* ((col-name (or (dbear-result--column-name col-idx) (format "col#%d" col-idx)))
+           (st (dbear-result--column-stats rows col-idx)))
+      (if (plist-get st :numeric-count)
+          (message "Calc [%s]: count=%d non-null=%d distinct=%d | min=%g max=%g sum=%g avg=%.4g"
+                   col-name
+                   (plist-get st :count) (plist-get st :non-null) (plist-get st :distinct)
+                   (plist-get st :min) (plist-get st :max)
+                   (plist-get st :sum) (plist-get st :avg))
+        (message "Calc [%s]: count=%d non-null=%d nulls=%d distinct=%d"
+                 col-name
+                 (plist-get st :count) (plist-get st :non-null)
+                 (plist-get st :nulls) (plist-get st :distinct))))))
+
+(defun dbear-result-filter-by-cell ()
+  "Filter the result grid by the exact value of the cell at point."
+  (interactive)
+  (unless (dbear-result--cell-selected-p)
+    (user-error "No cell selected"))
+  (let ((val (format "%s" (or (dbear-result--get-current-cell) ""))))
+    (setq dbear-result--filter-query val)
+    (setq dbear-result--current-page 0)
+    (dbear-result--apply-view)
+    (dbear-result--render)
+    (message "Filtered by cell value: %s" val)))
 
 (provide 'dbear-result)
 ;;; dbear-result.el ends here

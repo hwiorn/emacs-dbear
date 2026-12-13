@@ -12,7 +12,7 @@
                 icon="platform:/plugin/org.jkiss.dbeaver.ext.generic/icons/h2_icon.png"
                 categories="sql"
                 description="H2 Server">
-            <maven group="com.h2database" artifact="h2" version="2.3.232"/>
+            <maven group="com.h2database" artifact="h2" version="2.4.240"/>
             <parameters>
                 <parameter name="query-get-active-db" value="SELECT SCHEMA()"/>
                 <parameter name="query-set-active-db" value="SET SCHEMA = ?"/>
@@ -45,7 +45,7 @@
                 embedded="true"
                 categories="sql,embedded"
                 description="H2 Embedded V.2">
-            <maven group="com.h2database" artifact="h2" version="2.3.232"/>
+            <maven group="com.h2database" artifact="h2" version="2.4.240"/>
             <parameters>
                 <parameter name="query-get-active-db" value="SELECT SCHEMA()"/>
                 <parameter name="query-set-active-db" value="SET SCHEMA = ?"/>

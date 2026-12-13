@@ -1,0 +1,28 @@
+;;; dbear-query-params-test.el --- Tests for DBeaver-style SQL params & snippets -*- lexical-binding: t; -*-
+
+(require 'ert)
+(require 'dbear-query)
+
+(ert-deftest dbear-query-test-extract-parameters ()
+  "Extracts `:param' and `${var}' while ignoring string literals and PG `::cast'."
+  (let* ((sql "SELECT id::text, ':ignored' FROM users WHERE tenant = :tenant_id AND env = ${env} AND status = :status AND owner = :tenant_id")
+         (params (dbear-query--extract-parameters sql)))
+    (should (equal params '("tenant_id" "env" "status")))))
+
+(ert-deftest dbear-query-test-substitute-parameters ()
+  "Substitutes numeric, NULL, and string literals safely without touching casts/strings."
+  (let* ((sql "SELECT id::int, ':keep' FROM orders WHERE id = :id AND tag = ${tag} AND deleted_at IS :del")
+         (out (dbear-query--substitute-parameters
+               sql
+               '(("id" . "42")
+                 ("tag" . "o'clock")
+                 ("del" . "null")))))
+    (should (equal out "SELECT id::int, ':keep' FROM orders WHERE id = 42 AND tag = 'o''clock' AND deleted_at IS NULL"))))
+
+(ert-deftest dbear-query-test-snippets-defined ()
+  "Built-in DBeaver-style SQL snippets are non-empty."
+  (should (> (length dbear-query-snippets) 5))
+  (should (assoc "CTE (WITH)" dbear-query-snippets)))
+
+(provide 'dbear-query-params-test)
+;;; dbear-query-params-test.el ends here

@@ -79,6 +79,10 @@
         <module>dbear-scylladb</module>
         <!-- DataStax Astra (Document API) -->
         <module>dbear-datastax</module>
+        <module>dbear-plugin-cloudflare-d1</module>
+        <module>dbear-plugin-greptime</module>
+        <module>dbear-plugin-timeplus</module>
+        <module>dbear-plugin-manticore</module>
     </modules>
 
     <properties>

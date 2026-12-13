@@ -59,5 +59,22 @@
       (when (and buf (buffer-live-p buf))
         (kill-buffer buf)))))
 
+(ert-deftest dbear-result-format-markdown-and-column-stats ()
+  "Markdown export escapes pipes and column stats computes Calc summary."
+  (let* ((cols '(((name . "id") (type_name . "INT"))
+                 ((name . "label") (type_name . "TEXT"))))
+         (rows '((10 "a|b") (20 "c") (nil "c")))
+         (md (dbear-result--format-markdown cols rows))
+         (num-st (dbear-result--column-stats rows 0))
+         (txt-st (dbear-result--column-stats rows 1)))
+    (should (string-match-p "| id | label |" md))
+    (should (string-match-p "a\\\\|b" md))
+    (should (= (plist-get num-st :count) 3))
+    (should (= (plist-get num-st :non-null) 2))
+    (should (= (plist-get num-st :nulls) 1))
+    (should (= (plist-get num-st :sum) 30.0))
+    (should (= (plist-get num-st :avg) 15.0))
+    (should (= (plist-get txt-st :distinct) 2))))
+
 (provide 'dbear-result-test)
 ;;; dbear-result-test.el ends here

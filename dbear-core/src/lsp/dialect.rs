@@ -70,13 +70,15 @@ impl DialectType {
             "jtds" => DialectType::MsSql,
 
             // Analytics databases
-            "clickhouse" | "clickhouselegacy" => DialectType::ClickHouse,
-            "duckdb" => DialectType::DuckDb,
-            "bigquery" | "googlespanner" | "spanner" => DialectType::BigQuery,
+            "clickhouse" | "clickhouselegacy" | "timeplus" | "timeplusnative" | "timeplusproton" => DialectType::ClickHouse,
+            "duckdb" | "motherduck" | "motherduckjdbc" => DialectType::DuckDb,
+            "bigquery" | "googlebigqueryjdbc" | "googlespanner" | "spanner" => DialectType::BigQuery,
             "snowflake" | "databend" => DialectType::Snowflake,
             "redshift" | "postgresredshiftjdbc" => DialectType::Redshift,
             "cloudberry" | "greengage" => DialectType::PostgreSql,
-            "libsql" | "libsqljdbc" | "turso" => DialectType::SQLite,
+            "libsql" | "libsqljdbc" | "turso" | "cloudflared1" | "cloudflared1jdbc" => DialectType::SQLite,
+            "greptime" | "manticore" => DialectType::MySql,
+            "babelfish" => DialectType::MsSql,
 
             // Big Data
             "hive" => DialectType::Hive,
@@ -3874,6 +3876,30 @@ mod tests {
         assert_eq!(
             DialectType::from_driver_id("google_spanner"),
             DialectType::BigQuery
+        );
+        assert_eq!(
+            DialectType::from_driver_id("cloudflare_d1_jdbc"),
+            DialectType::SQLite
+        );
+        assert_eq!(
+            DialectType::from_driver_id("greptime"),
+            DialectType::MySql
+        );
+        assert_eq!(
+            DialectType::from_driver_id("manticore"),
+            DialectType::MySql
+        );
+        assert_eq!(
+            DialectType::from_driver_id("timeplus_proton"),
+            DialectType::ClickHouse
+        );
+        assert_eq!(
+            DialectType::from_driver_id("motherduck_jdbc"),
+            DialectType::DuckDb
+        );
+        assert_eq!(
+            DialectType::from_driver_id("babelfish"),
+            DialectType::MsSql
         );
         assert_eq!(
             DialectType::from_driver_id("bigquery"),
