@@ -917,6 +917,7 @@ impl SchemaProvider {
                         "ordinal": c.ordinal_position,
                         "default": c.default_value,
                         "primary_key": c.is_primary_key,
+                        "foreign_key": c.is_foreign_key,
                         "comment": c.comment,
                     })
                 }).collect();

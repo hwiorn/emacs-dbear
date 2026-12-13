@@ -165,10 +165,73 @@ Completes command names at the start of a line."
        (message "Schema loaded: %d fields"
                 (length (dbear-nosql-completion--get-field-paths schema)))))))
 
+;;; Multi-Driver NoSQL Keyword/Operator Completions (MQL, Cypher, CQL, Redis-family)
+
+(defconst dbear-nosql-completion--mongodb-operators
+  '("$match" "$group" "$project" "$sort" "$limit" "$skip" "$unwind" "$lookup"
+    "$addFields" "$count" "$facet" "$bucket" "$merge" "$out"
+    "$eq" "$ne" "$gt" "$gte" "$lt" "$lte" "$in" "$nin" "$and" "$or" "$not" "$nor"
+    "$exists" "$type" "$regex" "$elemMatch" "$size" "$all"
+    "$set" "$unset" "$inc" "$push" "$pull" "$addToSet" "$sum" "$avg" "$min" "$max")
+  "MongoDB MQL query and aggregation pipeline operators.")
+
+(defconst dbear-nosql-completion--cypher-keywords
+  '("MATCH" "OPTIONAL MATCH" "WHERE" "RETURN" "WITH" "UNWIND" "CREATE" "MERGE"
+    "ON CREATE SET" "ON MATCH SET" "SET" "REMOVE" "DELETE" "DETACH DELETE"
+    "ORDER BY" "SKIP" "LIMIT" "DISTINCT" "AS" "AND" "OR" "NOT" "IN" "CONTAINS"
+    "STARTS WITH" "ENDS WITH" "IS NULL" "IS NOT NULL" "COUNT" "COLLECT"
+    "SHORTESTPATH" "ALLSHORTESTPATHS" "EXPLAIN" "PROFILE" "CALL")
+  "Neo4j Cypher query language keywords and functions.")
+
+(defconst dbear-nosql-completion--cql-keywords
+  '("SELECT" "FROM" "WHERE" "INSERT INTO" "VALUES" "UPDATE" "SET" "DELETE"
+    "ALLOW FILTERING" "USING TTL" "USING TIMESTAMP" "IF NOT EXISTS" "IF EXISTS"
+    "CREATE KEYSPACE" "CREATE TABLE" "PRIMARY KEY" "WITH CLUSTERING ORDER BY"
+    "TOKEN" "WRITETIME" "TTL" "JSON" "LIMIT" "PER PARTITION LIMIT" "BATCH")
+  "Cassandra and ScyllaDB CQL keywords.")
+
+(defun dbear-nosql-completion-candidates-for-driver (driver)
+  "Return NoSQL query completion candidates list for DRIVER."
+  (let ((d (downcase (or driver ""))))
+    (cond
+     ((member d '("redis" "valkey" "dragonfly" "keydb" "garnet" "kvrocks"))
+      dbear-nosql-completion--redis-commands)
+     ((member d '("mongodb" "datastax"))
+      dbear-nosql-completion--mongodb-operators)
+     ((equal d "neo4j")
+      dbear-nosql-completion--cypher-keywords)
+     ((member d '("cassandra" "scylladb"))
+      dbear-nosql-completion--cql-keywords)
+     (t nil))))
+
+(defun dbear-nosql-completion--driver-at-point ()
+  "Completion at point for Graph (Cypher), Wide-Column (CQL), and driver ops."
+  (when (boundp 'dbear-nosql-query--category)
+    (let* ((cat dbear-nosql-query--category)
+           (candidates
+            (cond
+             ((equal cat "GRAPH") dbear-nosql-completion--cypher-keywords)
+             ((equal cat "WIDE_COLUMN") dbear-nosql-completion--cql-keywords)
+             ((equal cat "DOCUMENT") dbear-nosql-completion--mongodb-operators)
+             (t nil))))
+      (when candidates
+        (let ((bounds (bounds-of-thing-at-point 'symbol)))
+          (when bounds
+            (list (car bounds) (cdr bounds) candidates
+                  :exclusive 'no
+                  :annotation-function
+                  (lambda (_)
+                    (cond
+                     ((equal cat "GRAPH") " Cypher")
+                     ((equal cat "WIDE_COLUMN") " CQL")
+                     (t " MQL"))))))))))
+
 (defun dbear-nosql-completion-setup ()
   "Set up completion for NoSQL query buffers."
   (add-hook 'completion-at-point-functions
             #'dbear-nosql-completion--redis-at-point nil t)
+  (add-hook 'completion-at-point-functions
+            #'dbear-nosql-completion--driver-at-point nil t)
   (add-hook 'completion-at-point-functions
             #'dbear-nosql-completion-at-point nil t))
 

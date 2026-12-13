@@ -5,6 +5,10 @@
 (require 'dbear-remote)
 (require 'dbear-connect-hop-form)
 (require 'dbear-project)
+(require 'dbear-nosql-completion)
+
+(defconst dbear-deep-gaps-test--root
+  (expand-file-name ".." (file-name-directory (or load-file-name buffer-file-name default-directory))))
 
 (ert-deftest dbear-deep-test-table-and-schema-alter-sql ()
   "Builds safe ALTER TABLE, CREATE INDEX, and ALTER SCHEMA SQL statements."
@@ -49,6 +53,46 @@
         (dbear-project-auto-mode -1)
         (should-not (memq #'dbear-project--maybe-auto-apply sql-mode-hook)))
     (dbear-project-auto-mode -1)))
+
+(ert-deftest dbear-deep-test-remote-ssh-command-and-binary ()
+  "Passes `-J' jump hosts in `dbear-remote--ssh-command' and prefers `bin/dbear'."
+  (let* ((dbear-remote-jump-hosts '("bastion1" "bastion2"))
+         (dbear-remote-port 2222)
+         (dbear-remote-identity-file nil)
+         (cmd (dbear-remote--ssh-command "ops@db-final" "echo ok"))
+         (remote-exec (dbear-remote--build-remote-command)))
+    (should (member "-J" cmd))
+    (should (member "bastion1,bastion2" cmd))
+    (should (member "2222" cmd))
+    (should (string-match-p "/bin/dbear;" remote-exec))
+    (should (string-match-p "/bin/dbear-core;" remote-exec))))
+
+(ert-deftest dbear-deep-test-nosql-driver-completions ()
+  "Routes NoSQL completions for Redis-family, MongoDB, Cypher, and CQL."
+  (should (member "GET" (dbear-nosql-completion-candidates-for-driver "valkey")))
+  (should (member "HSET" (dbear-nosql-completion-candidates-for-driver "dragonfly")))
+  (should (member "$match" (dbear-nosql-completion-candidates-for-driver "mongodb")))
+  (should (member "MATCH" (dbear-nosql-completion-candidates-for-driver "neo4j")))
+  (should (member "ALLOW FILTERING" (dbear-nosql-completion-candidates-for-driver "cassandra")))
+  (should (member "SELECT" (dbear-nosql-completion-candidates-for-driver "scylladb")))
+  (with-temp-buffer
+    (setq-local dbear-nosql-query--category "GRAPH")
+    (insert "MAT")
+    (let ((capf (dbear-nosql-completion--driver-at-point)))
+      (should capf)
+      (should (member "MATCH" (nth 2 capf)))))
+  (with-temp-buffer
+    (setq-local dbear-nosql-query--category "WIDE_COLUMN")
+    (insert "SEL")
+    (let ((capf (dbear-nosql-completion--driver-at-point)))
+      (should capf)
+      (should (member "SELECT" (nth 2 capf))))))
+
+(ert-deftest dbear-deep-test-mvnw-properties-present ()
+  "Ensures `dbear-jdbc/.mvn/wrapper/maven-wrapper.properties' exists."
+  (let ((props (expand-file-name "dbear-jdbc/.mvn/wrapper/maven-wrapper.properties"
+                                 dbear-deep-gaps-test--root)))
+    (should (file-exists-p props))))
 
 (provide 'dbear-deep-gaps-test)
 ;;; dbear-deep-gaps-test.el ends here

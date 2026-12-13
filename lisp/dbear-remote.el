@@ -20,6 +20,8 @@
 (require 'cl-lib)
 (require 'tramp)
 
+(declare-function dbear-layout-pop-to-buffer "dbear-layout")
+
 (defgroup dbear-remote nil
   "DBear remote execution settings."
   :group 'dbear
@@ -39,6 +41,12 @@ Set to nil for local execution."
 (defcustom dbear-remote-port 22
   "SSH port for remote connection."
   :type 'integer
+  :group 'dbear-remote)
+
+(defcustom dbear-remote-jump-hosts nil
+  "Ordered list of SSH jump hops (`user@host[:port]') before remote host.
+Used with `ssh -J hop1,hop2,...' for multi-hop execution and bootstrap."
+  :type '(repeat string)
   :group 'dbear-remote)
 
 (defcustom dbear-remote-identity-file nil
@@ -138,6 +146,9 @@ Returns host string or nil for local execution."
 (defun dbear-remote--ssh-command (host command)
   "Build SSH command to run COMMAND on HOST."
   (let ((args (list "ssh")))
+    ;; Add ProxyJump hops if configured
+    (when (and dbear-remote-jump-hosts (> (length dbear-remote-jump-hosts) 0))
+      (setq args (append args (list "-J" (string-join dbear-remote-jump-hosts ",")))))
     ;; Add port if non-standard
     (unless (= dbear-remote-port 22)
       (setq args (append args (list "-p" (number-to-string dbear-remote-port)))))
@@ -153,8 +164,9 @@ Returns host string or nil for local execution."
     args))
 
 (defun dbear-remote--build-remote-command ()
-  "Build the command to run dbear-core on remote host."
-  (let* ((dbear-bin (concat dbear-remote-dbear-path "/bin/dbear-core"))
+  "Build the command to run dbear on remote host."
+  (let* ((dbear-bin (concat dbear-remote-dbear-path "/bin/dbear"))
+         (dbear-legacy-bin (concat dbear-remote-dbear-path "/bin/dbear-core"))
          (jdbc-jar (concat dbear-remote-dbear-path "/lib/dbear-jdbc.jar"))
          (plugins-dir (concat dbear-remote-dbear-path "/plugins"))
          (drivers-dir (concat dbear-remote-dbear-path "/drivers"))
@@ -169,10 +181,10 @@ Returns host string or nil for local execution."
     (when dbear-remote-java-home
       (push (format "JAVA_HOME=%s" dbear-remote-java-home) env-vars)
       (push (format "PATH=%s/bin:$PATH" dbear-remote-java-home) env-vars))
-    ;; Build command with environment
-    (format "export %s && exec %s"
+    ;; Prefer bin/dbear (release archive layout), fallback to bin/dbear-core
+    (format "export %s && if [ -x %s ]; then exec %s; else exec %s; fi"
             (mapconcat #'identity env-vars " ")
-            dbear-bin)))
+            dbear-bin dbear-bin dbear-legacy-bin)))
 
 (defun dbear-remote--workspace-file ()
   "Resolve the remote workspace file path.
@@ -408,14 +420,8 @@ Returns (PROGRAM . ARGS) for local or remote execution."
 
 ;;; Multi-Hop SSH ProxyJump & Final-Server Auto-Bootstrap
 
-(defcustom dbear-remote-jump-hosts nil
-  "Ordered list of intermediate SSH jump hops (`user@host[:port]') before `dbear-remote-host'.
-Used with `ssh -J hop1,hop2,...' so DBear can bootstrap and execute on the final server."
-  :type '(repeat string)
-  :group 'dbear-remote)
-
 (defcustom dbear-remote-release-repo "hwiorn/emacs-dbear"
-  "GitHub repository (`owner/repo') used when bootstrapping DBear on a remote server."
+  "GitHub repo (`owner/repo') used when bootstrapping DBear on remote hosts."
   :type 'string
   :group 'dbear-remote)
 
@@ -434,8 +440,8 @@ Used with `ssh -J hop1,hop2,...' so DBear can bootstrap and execute on the final
     (append args (list target-host))))
 
 (defun dbear-remote--build-bootstrap-script (&optional version install-dir repo)
-  "Build POSIX shell script to download and install DBear modules on the final remote server.
-Detects remote OS/arch, downloads prebuilt `dbear' core binary and `dbear-jdbc.jar'
+  "Build POSIX shell script to install DBear modules on a remote server.
+Detects remote OS/arch, downloads prebuilt `dbear' binary and `dbear-jdbc.jar'
 from GitHub Releases into INSTALL-DIR (default `~/.dbear')."
   (let* ((ver (or version "latest"))
          (dir (or install-dir dbear-remote-dbear-path "~/.dbear"))
@@ -460,7 +466,7 @@ from GitHub Releases into INSTALL-DIR (default `~/.dbear')."
 
 ;;;###autoload
 (defun dbear-remote-bootstrap (target-host &optional jump-hosts version)
-  "Download and install DBear binary and JDBC bridge on final SSH server TARGET-HOST.
+  "Install DBear binary and JDBC bridge on final SSH server TARGET-HOST.
 Optional JUMP-HOSTS is a list of intermediate bastion hops (`-J')."
   (interactive
    (list (read-string "Final remote server (user@host): " (or dbear-remote-host ""))

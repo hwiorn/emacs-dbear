@@ -19,6 +19,15 @@
 
 (declare-function dbear-query--update-schema-font-lock "dbear-query")
 (declare-function dbear-core-metadata "dbear-core")
+(declare-function dbear-async-barrier-create "dbear-core")
+(declare-function dbear-async-barrier-report-errors "dbear-core")
+(declare-function dbear-async-barrier-cb "dbear-core")
+(declare-function dbear-async-barrier-err "dbear-core")
+(declare-function lsp-deferred "lsp-mode")
+(declare-function lsp-tcp-connection "lsp-mode")
+(declare-function make-lsp-client "lsp-mode")
+(declare-function lsp-register-client "lsp-mode")
+(declare-function lsp-workspaces "lsp-mode")
 
 (defgroup dbear-lsp nil
   "LSP integration for DBear."
@@ -62,8 +71,8 @@ Set by `dbear-lsp-sync-schema' when schema data arrives.")
 
 (defun dbear-lsp--get-connection-info ()
   "Get connection info for current query buffer."
-  (when-let ((conn-id (and (boundp 'dbear-query--connection-id)
-                           dbear-query--connection-id)))
+  (when-let* ((conn-id (and (boundp 'dbear-query--connection-id)
+                             dbear-query--connection-id)))
     (and (fboundp 'dbear-connect-get-active)
          (dbear-connect-get-active conn-id))))
 
@@ -128,7 +137,14 @@ Calls CALLBACK with list of tables with columns when done."
                                     (cons 'name (alist-get 'name col))
                                     (cons 'data_type (or (alist-get 'type col)
                                                          (alist-get 'data_type col)))
-                                    (cons 'nullable (alist-get 'nullable col))))
+                                    (cons 'nullable (alist-get 'nullable col))
+                                    (cons 'is_primary_key (and (or (alist-get 'primary_key col)
+                                                                   (alist-get 'is_primary_key col))
+                                                               t))
+                                    (cons 'is_foreign_key (and (or (alist-get 'foreign_key col)
+                                                                   (alist-get 'is_foreign_key col))
+                                                               t))
+                                    (cons 'comment (alist-get 'comment col))))
                                  (if (vectorp structured-cols)
                                      (append structured-cols nil)
                                    structured-cols)))
@@ -469,7 +485,7 @@ Returns one of: table, column, keyword, function, alias."
   "Stop LSP server for current buffer."
   (interactive)
   (when (featurep 'eglot)
-    (when-let ((server (eglot-current-server)))
+    (when-let* ((server (eglot-current-server)))
       (eglot-shutdown server)))
   (when (and (featurep 'lsp-mode)
              (fboundp 'lsp-disconnect))
