@@ -406,6 +406,18 @@ Shows table columns when on a table name, column type when on a column name."
                                                (match-beginning 1) (match-end 1)
                                                :warning (format "Unknown table: %s" (match-string 1)))
                       diagnostics)))))))
+      ;; Run static SQL anti-pattern lint checks (DataGrip-style)
+      (when (require 'dbear-lint nil t)
+        (let ((sql-text (buffer-substring-no-properties (point-min) (point-max))))
+          (dolist (finding (dbear-lint-sql sql-text))
+            (let ((sev (pcase (plist-get finding :severity)
+                         ('error :error)
+                         ('warning :warning)
+                         (_ :note))))
+              (push (flymake-make-diagnostic
+                     source (point-min) (min (+ (point-min) 20) (point-max))
+                     sev (format "[%s] %s" (plist-get finding :rule) (plist-get finding :message)))
+                    diagnostics)))))
     (funcall report-fn diagnostics)))
 
 ;;; Goto Definition

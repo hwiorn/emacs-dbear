@@ -48,6 +48,11 @@
     ("M" "Save SQL Bookmark" dbear-bookmark-save)
     ("H" "Query History Browser" dbear-history-open)
     ("L" "SQL Anti-Pattern Lint" dbear-lint-buffer)
+    ("G" "Codegen Model from Table" dbear-codegen-from-table)
+    ("X" "Export Full Schema DDL" dbear-export-schema-ddl)
+    ("K" "Generate Mock INSERT SQL" dbear-generate-mock-sql)
+    ("z" "Table Storage Inspector" dbear-storage-inspect)
+    ("I" "Unused Indexes Inspector" dbear-storage-unused-indexes)
     ("A" "Cloud IAM Auth Token" dbear-cloud-auth-fetch-token)
     ("!" "Connection Healthcheck" dbear-health-check)
     ("T" "Benchmark Current SQL" dbear-query-benchmark)]

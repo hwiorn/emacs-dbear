@@ -49,14 +49,15 @@ Manual cancel test:
 
 ### Key Features
 
-- **Modern Emacs UI**: Uses vtable.el, magit-section, and transient.el
-- **130+ Database Drivers**: PostgreSQL, MySQL, SQLite, Oracle, DB2, and more via 42 JDBC plugins
-- **SQL Intelligence**: Schema-aware autocompletion, syntax validation, hover info via built-in LSP
-- **Query EXPLAIN Visualization**: Tree-based query plan display with cost highlighting
-- **Network Connectivity**: SSH tunnels (multi-hop), SOCKS/HTTP proxies, flexible path chaining
-- **Encrypted Configuration**: Secure credential storage using DuckDB + AES-256-GCM
-- **Large Dataset Support**: Pagination, lazy loading, optimized sorting for 5000+ rows
-- **Error Recovery**: Categorized errors with context-aware recovery suggestions
+- **Unified 3-Pane IDE Workspace & Session Tabs**: DBeaver-style sidebar/main/bottom layout (`dbear-layout.el`) with per-session multi-tab management, header-line tab bar, close & reopen history, and `M-x dbear-menu` transient command hub
+- **65 Database Plugins (49 SQL + 16 NoSQL)**: 140+ SQL drivers synced with DBeaver `devel` (PostgreSQL, MySQL, MariaDB, SQLite, DuckDB/MotherDuck, ClickHouse, BigQuery, Snowflake, Databricks, Cloudflare D1, GreptimeDB, Timeplus, Manticore, PolarDB-X, TiDB Lake, YashanDB, etc.) + 16 NoSQL plugins (MongoDB, Redis, Valkey, DragonflyDB, KeyDB, Garnet, Kvrocks, Hazelcast, Ignite, Neo4j, Cassandra, ScyllaDB, Milvus, Qdrant, DataStax Astra, Turso)
+- **Zero-Build Setup (`M-x dbear-setup`)**: Automatically downloads prebuilt `dbear` core binaries and `dbear-jdbc.jar` from GitHub Releases into `~/.dbear/`
+- **Interactive ERD Viewer**: Aligned ASCII/text-first diagrams (with SVG toggle & Mermaid/PlantUML/DBML export), live DB schema loader (`M-x dbear-erd-open`), and N-hop neighborhood filter
+- **Production Safety Guards**: Per-connection `dev`/`staging`/`prod` profiles, read-only enforcement, and destructive/unbounded SQL confirmation prompts
+- **SQL Intelligence & Static Linter**: Schema-aware autocompletion, Flymake real-time anti-pattern lint (`dbear-lint.el`), `:param`/`${var}` substitution, built-in snippets, persistent bookmarks (`dbear-bookmarks.el`), query history browser (`dbear-history.el`), and latency benchmarking
+- **Result Grid Power Tools**: Inline cell edit/insert/delete, FK follow (`G`), live watch mode (`T`), PII masking (`P`), column Calc stats (`=`), inline Unicode charts (`z`), in-memory pivot (`X`), JSONB viewer (`J`), and CSV/JSON/INSERT/Markdown export
+- **DBA & Developer Productivity**: Schema & row-level Data Diff + sync SQL, full schema DDL export, CSV/JSON/DBeaver `data-sources.json` importers, mock data generator, 5-language model codegen (Rust/Go/TS/Python/Java), native backup/restore (`pg_dump`/`mysqldump`/`sqlite3`/`mongodump`), storage & unused-index inspector, cloud IAM token helpers (AWS/GCP/Azure), Org-Mode Babel (`ob-dbear.el`), and Evil keymaps (`dbear-evil.el`)
+- **Network & Security**: Multi-hop SSH tunnels, SOCKS/HTTP proxies, SSL/TLS certs, and DuckDB + AES-256-GCM encrypted credential storage
 
 ## Supported Databases
 

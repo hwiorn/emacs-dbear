@@ -29,6 +29,9 @@
 (declare-function dbear-query-execute-sql "dbear-query" (conn-id sql))
 (declare-function dbear-tabledef-open "dbear-tabledef" (conn-id schema table))
 (declare-function dbear-layout-pop-to-buffer "dbear-layout" (buffer &optional role session-id))
+(declare-function dbear-async-barrier-create "dbear-async")
+(declare-function dbear-async-barrier-cb "dbear-async" (barrier key))
+(declare-function dbear-async-barrier-err "dbear-async" (barrier key))
 
 ;;; 1. Schema Diff & Migration SQL Generator
 
@@ -475,6 +478,116 @@ SCHEMA-DEF is a list of plists:
                       fks))))
        (format "CREATE TABLE %s (\n%s\n);" tname (mapconcat #'identity lines ",\n"))))
    schema-def "\n\n"))
+
+;;;###autoload
+(defun dbear-generate-mock-sql (conn-id table count &optional schema)
+  "Fetch TABLE columns from CONN-ID and generate COUNT mock INSERT rows."
+  (interactive
+   (list (or (and (boundp 'dbear-query--connection-id) dbear-query--connection-id)
+             (and (boundp 'dbear-browser--connection-id) dbear-browser--connection-id)
+             (read-string "Connection ID: "))
+         (read-string "Table name: ")
+         (read-number "Number of mock rows: " 10)
+         (let ((s (read-string "Schema (optional): ")))
+           (unless (string-empty-p s) s))))
+  (require 'dbear-core)
+  (dbear-core-metadata
+   conn-id "columns"
+   :schema schema
+   :table table
+   :callback
+   (lambda (resp)
+     (let* ((raw-cols (alist-get 'columns (alist-get 'data resp)))
+            (col-list (if (vectorp raw-cols) (append raw-cols nil) raw-cols))
+            (cols (mapcar (lambda (c)
+                            (list :name (alist-get 'name c)
+                                  :type (or (alist-get 'type c) "VARCHAR")))
+                          col-list))
+            (sql (dbear-tools--generate-mock-sql table cols count))
+            (buf (get-buffer-create (format "*DBear Mock: %s*" table))))
+       (with-current-buffer buf
+         (erase-buffer)
+         (insert sql "\n")
+         (sql-mode)
+         (goto-char (point-min)))
+       (require 'dbear-layout)
+       (dbear-layout-pop-to-buffer buf 'main conn-id)
+       (message "Generated %d mock INSERT rows for %s" count table)))
+   :error-callback (lambda (err) (message "Mock data metadata fetch failed: %s" err))))
+
+;;;###autoload
+(defun dbear-export-schema-ddl (conn-id &optional schema)
+  "Fetch tables/columns/PK/FK from CONN-ID and open a complete DDL dump buffer."
+  (interactive
+   (list (or (and (boundp 'dbear-query--connection-id) dbear-query--connection-id)
+             (and (boundp 'dbear-browser--connection-id) dbear-browser--connection-id)
+             (read-string "Connection ID: "))
+         (let ((s (read-string "Schema (optional): ")))
+           (unless (string-empty-p s) s))))
+  (require 'dbear-core)
+  (require 'dbear-async)
+  (dbear-core-metadata
+   conn-id "tables"
+   :schema schema
+   :callback
+   (lambda (resp)
+     (let* ((raw-tbls (alist-get 'tables (alist-get 'data resp)))
+            (tables (if (vectorp raw-tbls) (append raw-tbls nil) raw-tbls)))
+       (if (null tables)
+           (message "No tables found for DDL export")
+         (let ((barrier
+                (dbear-async-barrier-create
+                 :count (* 3 (length tables))
+                 :timeout 30
+                 :callback
+                 (lambda (results _errors)
+                   (let* ((schema-def
+                           (mapcar
+                            (lambda (tbl)
+                              (let* ((tn (alist-get 'name tbl))
+                                     (c-raw (alist-get 'columns (alist-get 'data (alist-get (cons tn 'cols) results nil nil #'equal))))
+                                     (p-raw (alist-get 'primary_keys (alist-get 'data (alist-get (cons tn 'pks) results nil nil #'equal))))
+                                     (f-raw (alist-get 'foreign_keys (alist-get 'data (alist-get (cons tn 'fks) results nil nil #'equal))))
+                                     (pk-names (mapcar (lambda (p) (alist-get 'column p))
+                                                       (if (vectorp p-raw) (append p-raw nil) p-raw)))
+                                     (cols (mapcar (lambda (c)
+                                                     (let ((cn (alist-get 'name c)))
+                                                       (list :name cn
+                                                             :type (or (alist-get 'type c) "TEXT")
+                                                             :nullable (alist-get 'nullable c)
+                                                             :pk (and (member cn pk-names) t))))
+                                                   (if (vectorp c-raw) (append c-raw nil) c-raw)))
+                                     (fks (mapcar (lambda (f)
+                                                    (list :name (or (alist-get 'fk_name f) "fk")
+                                                          :column (alist-get 'fk_column f)
+                                                          :ref-table (alist-get 'pk_table f)
+                                                          :ref-column (alist-get 'pk_column f)))
+                                                  (if (vectorp f-raw) (append f-raw nil) f-raw))))
+                                (list :name tn :columns cols :foreign-keys fks)))
+                            tables))
+                          (ddl (dbear-tools--export-schema-ddl schema-def))
+                          (buf (get-buffer-create (format "*DBear DDL: %s*" (or schema conn-id)))))
+                     (with-current-buffer buf
+                       (erase-buffer)
+                       (insert ddl "\n")
+                       (sql-mode)
+                       (goto-char (point-min)))
+                     (require 'dbear-layout)
+                     (dbear-layout-pop-to-buffer buf 'main conn-id)
+                     (message "Exported DDL for %d tables" (length tables)))))))
+           (dolist (tbl tables)
+             (let ((tn (alist-get 'name tbl))
+                   (ts (or schema (alist-get 'schema tbl))))
+               (dbear-core-metadata conn-id "columns" :schema ts :table tn
+                                    :callback (dbear-async-barrier-cb barrier (cons tn 'cols))
+                                    :error-callback (dbear-async-barrier-err barrier (cons tn 'cols)))
+               (dbear-core-metadata conn-id "primary_keys" :schema ts :table tn
+                                    :callback (dbear-async-barrier-cb barrier (cons tn 'pks))
+                                    :error-callback (dbear-async-barrier-err barrier (cons tn 'pks)))
+               (dbear-core-metadata conn-id "foreign_keys" :schema ts :table tn
+                                    :callback (dbear-async-barrier-cb barrier (cons tn 'fks))
+                                    :error-callback (dbear-async-barrier-err barrier (cons tn 'fks)))))))))
+   :error-callback (lambda (err) (message "DDL export failed: %s" err))))
 
 (provide 'dbear-tools)
 ;;; dbear-tools.el ends here

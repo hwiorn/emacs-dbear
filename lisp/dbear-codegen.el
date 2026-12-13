@@ -18,6 +18,9 @@
 (require 'cl-lib)
 (require 'subr-x)
 
+(declare-function dbear-core-metadata "dbear-core")
+(declare-function dbear-layout-pop-to-buffer "dbear-layout" (buffer &optional role session-id))
+
 (defun dbear-codegen--pascal-case (name)
   "Convert snake_case or kebab-case NAME to PascalCase."
   (mapconcat #'capitalize (split-string (or name "") "[_-]+" t) ""))
@@ -115,6 +118,43 @@ LANG is one of `rust', `go', `typescript', `python', `java'."
                 columns ",\n")
                "\n) {}\n"))
       (_ (user-error "Unsupported codegen language: %s" lang)))))
+
+;;;###autoload
+(defun dbear-codegen-from-table (conn-id table lang &optional schema)
+  "Fetch columns for TABLE on CONN-ID and generate a typed model in LANG."
+  (interactive
+   (list (or (and (boundp 'dbear-query--connection-id) dbear-query--connection-id)
+             (and (boundp 'dbear-browser--connection-id) dbear-browser--connection-id)
+             (read-string "Connection ID: "))
+         (read-string "Table name: ")
+         (intern (completing-read "Target language: "
+                                  '("rust" "go" "typescript" "python" "java") nil t))
+         (let ((s (read-string "Schema (optional): ")))
+           (unless (string-empty-p s) s))))
+  (require 'dbear-core)
+  (dbear-core-metadata
+   conn-id "columns"
+   :schema schema
+   :table table
+   :callback
+   (lambda (resp)
+     (let* ((raw-cols (alist-get 'columns (alist-get 'data resp)))
+            (col-list (if (vectorp raw-cols) (append raw-cols nil) raw-cols))
+            (cols (mapcar (lambda (c)
+                            (list :name (alist-get 'name c)
+                                  :type (or (alist-get 'type c) (alist-get 'data_type c) "TEXT")
+                                  :nullable (alist-get 'nullable c)))
+                          col-list))
+            (code (dbear-codegen-generate table cols lang))
+            (buf (get-buffer-create (format "*DBear Model: %s (%s)*" table lang))))
+       (with-current-buffer buf
+         (erase-buffer)
+         (insert code)
+         (goto-char (point-min)))
+       (require 'dbear-layout)
+       (dbear-layout-pop-to-buffer buf 'main conn-id)
+       (message "Generated %s model for %s (%d columns)" lang table (length cols))))
+   :error-callback (lambda (err) (message "Codegen metadata fetch failed: %s" err))))
 
 (provide 'dbear-codegen)
 ;;; dbear-codegen.el ends here
