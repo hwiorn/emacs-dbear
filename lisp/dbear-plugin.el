@@ -337,7 +337,8 @@
       (setq dbear-plugin--filter-string "")
       (setq dbear-plugin--filter-status 'all)
       (dbear-plugin-refresh))
-    (pop-to-buffer buf)))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'popup)))
 
 (defun dbear-plugin-refresh ()
   "Refresh the plugin list."

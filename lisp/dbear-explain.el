@@ -852,7 +852,9 @@ in the Operation column encode tree depth (2 spaces per level)."
   (interactive)
   (if (and dbear-explain--source-buffer
            (buffer-live-p dbear-explain--source-buffer))
-      (pop-to-buffer dbear-explain--source-buffer)
+      (progn
+        (require 'dbear-layout)
+        (dbear-layout-pop-to-buffer dbear-explain--source-buffer 'main dbear-explain--connection-id))
     (message "Source buffer no longer available")))
 
 (defun dbear-explain-go-home ()

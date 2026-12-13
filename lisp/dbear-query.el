@@ -840,7 +840,9 @@ Otherwise, return the entire buffer content."
   (interactive)
   (if (and dbear-query--result-buffer
            (buffer-live-p dbear-query--result-buffer))
-      (pop-to-buffer dbear-query--result-buffer)
+      (progn
+        (require 'dbear-layout)
+        (dbear-layout-pop-to-buffer dbear-query--result-buffer 'bottom dbear-query--connection-id))
     (message "No result buffer yet. Execute a query first.")))
 
 (defun dbear-query--dot-command-token (sql)

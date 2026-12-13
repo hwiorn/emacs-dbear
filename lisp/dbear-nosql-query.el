@@ -138,7 +138,8 @@ Optional DATABASE and COLLECTION for document stores."
             ("\"[^\"]*\"" . font-lock-string-face))
           t)
         (font-lock-flush)))
-    (pop-to-buffer buf)))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'main conn-id)))
 
 (defun dbear-nosql-query--insert-template ()
   "Insert a query template based on the database category."

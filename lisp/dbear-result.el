@@ -973,7 +973,8 @@ Detects JSON, XML, and binary data for appropriate rendering."
               (goto-char (point-min)))
             (unless (derived-mode-p 'nxml-mode)
               (special-mode)))
-          (pop-to-buffer buf))
+          (require 'dbear-layout)
+          (dbear-layout-pop-to-buffer buf 'bottom dbear-result--connection-id))
       (message "No cell selected"))))
 
 (defun dbear-result-copy-cell ()
@@ -1336,7 +1337,8 @@ current view or all original rows."
   (cond
    ((and dbear-result--source-buffer
          (buffer-live-p dbear-result--source-buffer))
-    (pop-to-buffer dbear-result--source-buffer))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer dbear-result--source-buffer nil dbear-result--connection-id))
    (dbear-result--source-table
     (message "Source buffer no longer available (table: %s)"
              dbear-result--source-table))

@@ -143,7 +143,8 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
       (setq dbear-nosql-result--current-filter (or filter "{}"))
       (setq dbear-nosql-result--current-index 0)
       (dbear-nosql-result--render))
-    (pop-to-buffer buf)))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'bottom conn-id)))
 
 ;;;###autoload
 (defun dbear-nosql-result-show-value (key value)
@@ -162,7 +163,8 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
             (dbear-nosql-result--insert-formatted-value value)
           (insert (propertize "(nil)" 'face 'dbear-nosql-result-null-face)))
         (goto-char (point-min))))
-    (pop-to-buffer buf)))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'bottom)))
 
 ;;;###autoload
 (defun dbear-nosql-result-show-keys (keys)
@@ -177,7 +179,8 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
         (dolist (key keys)
           (insert "  " key "\n"))
         (goto-char (point-min))))
-    (pop-to-buffer buf)))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'bottom)))
 
 (defun dbear-nosql-result--render ()
   "Render the result buffer."

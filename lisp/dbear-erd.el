@@ -1531,7 +1531,8 @@ Otherwise, show entity information."
           (goto-char (point-min)))
         (special-mode)
         (local-set-key "q" #'quit-window))
-      (pop-to-buffer buf))))
+      (require 'dbear-layout)
+      (dbear-layout-pop-to-buffer buf 'bottom dbear-erd--connection-id))))
 
 (defun dbear-erd-show-entity-info ()
   "Show information about selected entity."

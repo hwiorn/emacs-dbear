@@ -764,7 +764,8 @@ For views and procedures, shows the DDL (CREATE statement)."
           (dbear-browser--insert-entity-info entity)
           (goto-char (point-min)))
         (special-mode))
-      (pop-to-buffer buf))))
+      (require 'dbear-layout)
+      (dbear-layout-pop-to-buffer buf 'bottom dbear-browser--connection-id))))
 
 (defun dbear-browser--insert-entity-info (entity)
   "Insert formatted property info for ENTITY."

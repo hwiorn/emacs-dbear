@@ -94,7 +94,7 @@
 (autoload 'dbear-erd-demo "dbear-erd" "Show a demo ERD diagram." t)
 (autoload 'dbear-erd-show "dbear-erd" "Display an ERD diagram for entities and associations.")
 
-;; Workspace Layout
+;; Workspace Layout & Session Tabs
 (autoload 'dbear-layout-display-buffer "dbear-layout" "Display buffer in DBear workspace layout.")
 (autoload 'dbear-layout-pop-to-buffer "dbear-layout" "Pop to buffer in DBear workspace layout.")
 (autoload 'dbear-layout-reset "dbear-layout" "Reset DBear workspace layout." t)
@@ -103,6 +103,13 @@
 (autoload 'dbear-layout-focus-sidebar "dbear-layout" "Focus DBear sidebar window." t)
 (autoload 'dbear-layout-focus-main "dbear-layout" "Focus DBear main window." t)
 (autoload 'dbear-layout-focus-bottom "dbear-layout" "Focus DBear bottom panel." t)
+(autoload 'dbear-layout-new-script "dbear-layout" "Open a new SQL script tab in the active session." t)
+(autoload 'dbear-layout-next-tab "dbear-layout" "Switch to next tab in the active DBear session." t)
+(autoload 'dbear-layout-prev-tab "dbear-layout" "Switch to previous tab in the active DBear session." t)
+(autoload 'dbear-layout-list-tabs "dbear-layout" "List and switch tabs in the active DBear session." t)
+(autoload 'dbear-layout-close-tab "dbear-layout" "Close current DBear tab and save to reopen history." t)
+(autoload 'dbear-layout-reopen-closed-tab "dbear-layout" "Reopen the most recently closed DBear tab." t)
+(autoload 'dbear-layout-switch-session "dbear-layout" "Switch between DBear connection workspace sessions." t)
 
 ;; Notifications
 (autoload 'dbear-notify "dbear-notify" "Show a desktop notification.")

@@ -236,7 +236,8 @@ Async callbacks compare against this to avoid inserting stale content.")
       (setq dbear-nosql-browser--connection connection)
       (setq dbear-nosql-browser--category category)
       (dbear-nosql-browser--render))
-    (pop-to-buffer buf)))
+    (require 'dbear-layout)
+    (dbear-layout-pop-to-buffer buf 'sidebar conn-id)))
 
 (defun dbear-nosql-browser--render ()
   "Render the NoSQL browser content."

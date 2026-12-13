@@ -460,7 +460,9 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
   (interactive)
   (if (and dbear-tabledef--source-buffer
            (buffer-live-p dbear-tabledef--source-buffer))
-      (pop-to-buffer dbear-tabledef--source-buffer)
+      (progn
+        (require 'dbear-layout)
+        (dbear-layout-pop-to-buffer dbear-tabledef--source-buffer 'sidebar dbear-tabledef--connection-id))
     (message "Source buffer no longer available")))
 
 (defun dbear-tabledef-go-home ()
