@@ -463,16 +463,23 @@ Returns (PROGRAM . ARGS) for local or remote execution."
       (setq args (append args (list "-i" (expand-file-name id)))))
     (append args (list target-host))))
 
-(defun dbear-remote--build-bootstrap-script (&optional version install-dir repo)
+(defun dbear-remote--build-bootstrap-script (&optional version install-dir repo plugins)
   "Build POSIX shell script to install DBear modules on a remote server.
 Detects remote OS/arch, downloads prebuilt `dbear' binary and `dbear-jdbc.jar'
-from GitHub Releases into INSTALL-DIR (default `~/.dbear')."
+from GitHub Releases into INSTALL-DIR (default `~/.dbear').
+Optional PLUGINS is a list of plugin slugs (e.g. `(\"postgresql\" \"mongodb\")')."
   (let* ((ver (or version "latest"))
          (dir (or install-dir dbear-remote-dbear-path "~/.dbear"))
          (gh (or repo dbear-remote-release-repo "hwiorn/emacs-dbear"))
          (base-url (if (equal ver "latest")
                        (format "https://github.com/%s/releases/latest/download" gh)
-                     (format "https://github.com/%s/releases/download/%s" gh ver))))
+                     (format "https://github.com/%s/releases/download/%s" gh ver)))
+         (plugin-cmds
+          (mapconcat
+           (lambda (slug)
+             (format "curl -fSL \"$BASE/dbear-plugin-%s.jar\" -o \"$DIR/plugins/dbear-plugin-%s.jar\" && "
+                     slug slug))
+           plugins "")))
     (concat
      "set -euo pipefail; "
      (format "DIR=%s; " dir)
@@ -486,6 +493,7 @@ from GitHub Releases into INSTALL-DIR (default `~/.dbear')."
      "tar -xzf /tmp/dbear-core.tar.gz -C \"$DIR/bin\" && rm -f /tmp/dbear-core.tar.gz && "
      "chmod +x \"$DIR/bin/dbear\" && "
      "curl -fSL \"$BASE/dbear-jdbc.jar\" -o \"$DIR/lib/dbear-jdbc.jar\" && "
+     plugin-cmds
      "echo \"DBear remote bootstrap OK: $DIR/bin/dbear ($TGT)\"")))
 
 ;;;###autoload

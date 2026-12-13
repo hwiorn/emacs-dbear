@@ -250,5 +250,16 @@
     (should (equal (dbear-plan-node-relation node) "users"))
     (should (equal (dbear-plan-node-index node) "idx_users_name"))))
 
+(ert-deftest dbear-explain-test-parse-pg-json ()
+  "Test parsing PostgreSQL EXPLAIN (ANALYZE, FORMAT JSON) output."
+  (skip-unless dbear-explain-test--magit-available)
+  (let* ((json "[{\"Plan\":{\"Node Type\":\"Hash Join\",\"Startup Cost\":1.5,\"Total Cost\":42.0,\"Plan Rows\":100,\"Plans\":[{\"Node Type\":\"Seq Scan\",\"Relation Name\":\"users\",\"Total Cost\":15.0,\"Plan Rows\":50}]}}]")
+         (root (dbear-explain-parse-json json)))
+    (should (dbear-plan-node-p root))
+    (should (equal (dbear-plan-node-type root) "Hash Join"))
+    (should (= (dbear-plan-node-cost-total root) 42.0))
+    (should (= (length (dbear-plan-node-children root)) 1))
+    (should (equal (dbear-plan-node-relation (car (dbear-plan-node-children root))) "users"))))
+
 (provide 'dbear-explain-test)
 ;;; dbear-explain-test.el ends here

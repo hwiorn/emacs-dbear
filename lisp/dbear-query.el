@@ -592,17 +592,27 @@ If NEW-BUFFER is non-nil, always create a new buffer."
 
 (defun dbear-query--header-line ()
   "Generate the header line for the query buffer."
-  (let* ((info (dbear-connect-get-active dbear-query--connection-id))
+  (let* ((info (and (fboundp 'dbear-connect-get-active)
+                    (dbear-connect-get-active dbear-query--connection-id)))
          (txn-indicator (if dbear-query--transaction-active
                             (concat " " (propertize "[TXN]" 'face 'warning))
-                          "")))
+                          ""))
+         (ac-indicator (concat " " (propertize
+                                    (if dbear-query--autocommit "[AC:ON]" "[AC:OFF]")
+                                    'face (if dbear-query--autocommit 'shadow 'warning))))
+         (iso-indicator (if (and dbear-query--isolation-level
+                                 (not (equal dbear-query--isolation-level "READ COMMITTED")))
+                            (concat " " (propertize (format "[%s]" dbear-query--isolation-level)
+                                                    'face 'font-lock-keyword-face))
+                          ""))
+         (badges (concat txn-indicator ac-indicator iso-indicator)))
     (if dbear-query--executing
         (format " %s %s@%s/%s%s | [C-c C-g]Cancel%s"
                 (propertize "⏳" 'face 'dbear-connecting)
                 (or (alist-get 'user info) "?")
                 (or (alist-get 'host info) "localhost")
                 (or (alist-get 'database info) "?")
-                txn-indicator
+                badges
                 (if dbear-query--start-time
                     (format " (%.1fs)" (- (float-time) dbear-query--start-time))
                   ""))
@@ -611,7 +621,7 @@ If NEW-BUFFER is non-nil, always create a new buffer."
               (or (alist-get 'user info) "?")
               (or (alist-get 'host info) "localhost")
               (or (alist-get 'database info) "?")
-              txn-indicator))))
+              badges))))
 
 ;;; Progress Indicator
 

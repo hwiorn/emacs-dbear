@@ -1818,77 +1818,97 @@ to send the UPDATE statement to the database."
   (message "Edit mode %s" (if dbear-result--edit-mode "ON" "OFF")))
 
 (defun dbear-result-submit-changes ()
-  "Submit all pending edits as SQL UPDATE statements.
-Groups edits by row, generates one UPDATE per modified row, previews the SQL,
-and executes after confirmation."
+  "Submit all pending edits (UPDATE, INSERT, DELETE) as SQL statements."
   (interactive)
-  (unless dbear-result--pending-edits
+  (unless (or dbear-result--pending-edits
+              dbear-result--pending-inserts
+              dbear-result--pending-deletes)
     (user-error "No pending edits"))
   (let ((table (dbear-result--table-name))
         (pks dbear-result--primary-keys)
         (conn-id dbear-result--connection-id))
     (unless table
       (user-error "Cannot determine table name (query results may not be editable)"))
-    (unless pks
+    (when (and dbear-result--pending-edits (not pks))
       (user-error "No primary key detected — cannot generate safe UPDATE"))
-    ;; Group edits by row index
-    (let ((edits-by-row (make-hash-table :test 'equal)))
+    (let ((edits-by-row (make-hash-table :test 'equal))
+          (sql-list nil))
       (dolist (edit dbear-result--pending-edits)
-        (let ((row-idx (car edit)))
-          (push edit (gethash row-idx edits-by-row))))
-      (let ((sql-list nil))
-        (maphash
-         (lambda (row-idx edits)
-           (let* ((pk-values (mapcar (lambda (pk)
-                                       (cons pk (dbear-result--cell-value row-idx pk)))
-                                     pks))
-                  (set-clauses (mapcar (lambda (edit)
+        (push edit (gethash (car edit) edits-by-row)))
+      (maphash
+       (lambda (row-idx edits)
+         (let* ((pk-values (mapcar (lambda (pk)
+                                     (cons pk (dbear-result--cell-value row-idx pk)))
+                                   pks))
+                (set-clauses (mapcar (lambda (edit)
+                                       (format "%s = '%s'"
+                                               (nth 1 edit)
+                                               (dbear-result--sql-escape (nth 3 edit))))
+                                     edits))
+                (where-clauses (mapcar (lambda (pkv)
                                          (format "%s = '%s'"
-                                                 (nth 1 edit)
-                                                 (dbear-result--sql-escape (nth 3 edit))))
-                                       edits))
-                  (where-clauses (mapcar (lambda (pkv)
-                                           (format "%s = '%s'"
-                                                   (car pkv)
-                                                   (dbear-result--sql-escape
-                                                    (format "%s" (cdr pkv)))))
-                                         pk-values)))
-             (push (format "UPDATE %s SET %s WHERE %s"
-                           table
-                           (string-join set-clauses ", ")
-                           (string-join where-clauses " AND "))
-                   sql-list)))
-         edits-by-row)
-        (let ((full-sql (string-join (nreverse sql-list) ";\n")))
-          (when (yes-or-no-p (format "Execute %d UPDATE(s)?\n%s\n"
-                                     (length sql-list) full-sql))
-            (require 'dbear-core)
-            (let ((result-buf (current-buffer)))
-              (dbear-core-request
-               "query"
-               `((connection_id . ,conn-id)
-                 (sql . ,full-sql))
-               :callback (lambda (_response)
-                           (when (buffer-live-p result-buf)
-                             (with-current-buffer result-buf
-                               (setq dbear-result--pending-edits nil)
-                               (dbear-result--clear-edit-overlays)
-                               (message "Changes submitted successfully")
-                               (dbear-result-refresh))))
-               :error-callback (lambda (err)
-                                  (message "Failed to submit changes: %s" err))))))))))
+                                                 (car pkv)
+                                                 (dbear-result--sql-escape
+                                                  (format "%s" (cdr pkv)))))
+                                       pk-values)))
+           (push (format "UPDATE %s SET %s WHERE %s"
+                         table
+                         (string-join set-clauses ", ")
+                         (string-join where-clauses " AND "))
+                 sql-list)))
+       edits-by-row)
+      (dolist (ins (reverse dbear-result--pending-inserts))
+        (push (format "INSERT INTO %s (%s) VALUES (%s)"
+                      table
+                      (mapconcat #'car ins ", ")
+                      (mapconcat (lambda (kv)
+                                   (format "'%s'" (dbear-result--sql-escape (format "%s" (cdr kv)))))
+                                 ins ", "))
+              sql-list))
+      (dolist (del (reverse dbear-result--pending-deletes))
+        (push (format "DELETE FROM %s WHERE %s"
+                      table
+                      (mapconcat (lambda (kv)
+                                   (format "%s = '%s'" (car kv)
+                                           (dbear-result--sql-escape (format "%s" (cdr kv)))))
+                                 del " AND "))
+              sql-list))
+      (let ((full-sql (string-join (nreverse sql-list) ";\n")))
+        (when (yes-or-no-p (format "Execute %d statement(s)?\n%s\n"
+                                   (length sql-list) full-sql))
+          (require 'dbear-core)
+          (let ((result-buf (current-buffer)))
+            (dbear-core-request
+             "query"
+             `((connection_id . ,conn-id)
+               (sql . ,full-sql))
+             :callback (lambda (_response)
+                         (when (buffer-live-p result-buf)
+                           (with-current-buffer result-buf
+                             (setq dbear-result--pending-edits nil
+                                   dbear-result--pending-inserts nil
+                                   dbear-result--pending-deletes nil)
+                             (dbear-result--clear-edit-overlays)
+                             (message "Changes submitted successfully")
+                             (dbear-result-refresh))))
+             :error-callback (lambda (err)
+                               (message "Failed to submit changes: %s" err)))))))))
 
 (defun dbear-result-discard-changes ()
-  "Discard all pending edits."
+  "Discard all pending UPDATE, INSERT, and DELETE edits."
   (interactive)
-  (if (not dbear-result--pending-edits)
-      (message "No pending edits")
-    (when (yes-or-no-p (format "Discard %d pending edit(s)? "
-                               (length dbear-result--pending-edits)))
-      (setq dbear-result--pending-edits nil)
-      (dbear-result--clear-edit-overlays)
-      (dbear-result-refresh)
-      (message "All pending edits discarded"))))
+  (let ((total (+ (length dbear-result--pending-edits)
+                  (length dbear-result--pending-inserts)
+                  (length dbear-result--pending-deletes))))
+    (if (zerop total)
+        (message "No pending edits")
+      (when (yes-or-no-p (format "Discard %d pending change(s)? " total))
+        (setq dbear-result--pending-edits nil
+              dbear-result--pending-inserts nil
+              dbear-result--pending-deletes nil)
+        (dbear-result--clear-edit-overlays)
+        (dbear-result-refresh)
+        (message "All pending edits discarded")))))
 
 (defun dbear-result-insert-row ()
   "Prompt for values for each column and execute an INSERT statement."

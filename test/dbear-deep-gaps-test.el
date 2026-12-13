@@ -164,5 +164,28 @@
   (should (equal (plist-get (dbear-erd-theme-palette 'dark) :bg) "#1e222a"))
   (should (equal (plist-get (dbear-erd-theme-palette 'light) :bg) "#ffffff")))
 
+(ert-deftest dbear-deep-test-round3-features ()
+  "Verifies Round-3 features: JSON EXPLAIN, plugin bootstrap, AC/ISO header, auto ERD theme."
+  (require 'dbear-query)
+  (require 'dbear-erd-render)
+  (require 'dbear-remote)
+  (let ((script (dbear-remote--build-bootstrap-script
+                 "v0.2.0" "~/.dbear" "hwiorn/emacs-dbear" '("postgresql" "mongodb"))))
+    (should (string-match-p "dbear-plugin-postgresql\\.jar" script))
+    (should (string-match-p "dbear-plugin-mongodb\\.jar" script)))
+  (with-temp-buffer
+    (setq-local dbear-query--connection-id nil)
+    (setq-local dbear-query--executing nil)
+    (setq-local dbear-query--transaction-active t)
+    (setq-local dbear-query--autocommit nil)
+    (setq-local dbear-query--isolation-level "SERIALIZABLE")
+    (let ((hdr (dbear-query--header-line)))
+      (should (string-match-p "\\[TXN\\]" hdr))
+      (should (string-match-p "\\[AC:OFF\\]" hdr))
+      (should (string-match-p "\\[SERIALIZABLE\\]" hdr))))
+  (let ((dbear-erd-render-theme 'auto))
+    (should (memq (dbear-erd-render--effective-theme) '(light dark))))
+  (should (file-exists-p (expand-file-name "CHANGELOG.md" dbear-deep-gaps-test--root))))
+
 (provide 'dbear-deep-gaps-test)
 ;;; dbear-deep-gaps-test.el ends here

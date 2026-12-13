@@ -41,10 +41,19 @@
 
 (defcustom dbear-erd-render-theme 'light
   "Color theme for ERD diagrams.
-Available themes: `light' (default), `dark'."
+Available themes: `light' (default), `dark', or `auto' (match Emacs frame)."
   :type '(choice (const :tag "Light" light)
-                 (const :tag "Dark" dark))
+                 (const :tag "Dark" dark)
+                 (const :tag "Auto (match Emacs frame)" auto))
   :group 'dbear-erd-render)
+
+(defun dbear-erd-render--effective-theme ()
+  "Resolve `dbear-erd-render-theme' to `light' or `dark'."
+  (if (eq dbear-erd-render-theme 'auto)
+      (if (fboundp 'dbear-faces-theme-mode)
+          (dbear-faces-theme-mode)
+        (or (frame-parameter nil 'background-mode) 'light))
+    dbear-erd-render-theme))
 
 ;; DBeaver Light Theme Colors (from plugin.xml defaults)
 (defconst dbear-erd-theme-light

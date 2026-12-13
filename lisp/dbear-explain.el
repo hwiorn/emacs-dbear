@@ -882,5 +882,39 @@ Returns non-nil if displayed as explain, nil otherwise."
                            :driver driver)
     t))
 
+(defun dbear-explain--pg-json-node (obj)
+  "Convert a PostgreSQL FORMAT JSON plan alist OBJ into a `dbear-plan-node'."
+  (let* ((children-vec (alist-get 'Plans obj))
+         (children (when children-vec
+                     (mapcar #'dbear-explain--pg-json-node
+                             (if (vectorp children-vec) (append children-vec nil) children-vec)))))
+    (dbear-plan-node-create
+     :type (or (alist-get 'Node\ Type obj) "Plan")
+     :relation (alist-get 'Relation\ Name obj)
+     :alias (alist-get 'Alias obj)
+     :index (alist-get 'Index\ Name obj)
+     :cost-startup (alist-get 'Startup\ Cost obj)
+     :cost-total (alist-get 'Total\ Cost obj)
+     :rows (alist-get 'Plan\ Rows obj)
+     :width (alist-get 'Plan\ Width obj)
+     :actual-time-start (alist-get 'Actual\ Startup\ Time obj)
+     :actual-time-total (alist-get 'Actual\ Total\ Time obj)
+     :actual-rows (alist-get 'Actual\ Rows obj)
+     :actual-loops (alist-get 'Actual\ Loops obj)
+     :filter (alist-get 'Filter obj)
+     :children children)))
+
+(defun dbear-explain-parse-json (json-string)
+  "Parse PostgreSQL EXPLAIN (FORMAT JSON) JSON-STRING into a `dbear-plan-node'."
+  (require 'json)
+  (let* ((json-array-type 'list)
+         (json-object-type 'alist)
+         (parsed (json-read-from-string json-string))
+         (top (if (and (listp parsed) (listp (car parsed)) (consp (caar parsed)))
+                  (car parsed)
+                parsed))
+         (plan (or (alist-get 'Plan top) top)))
+    (dbear-explain--pg-json-node plan)))
+
 (provide 'dbear-explain)
 ;;; dbear-explain.el ends here

@@ -775,8 +775,13 @@ Returns empty string when TTL is unavailable or not set."
 (defun dbear-nosql-browser-open-query ()
   "Open a query editor for the current connection."
   (interactive)
-  (dbear-nosql-query-open dbear-nosql-browser--connection-id
-                          dbear-nosql-browser--category))
+  (let* ((info (and (fboundp 'dbear-connect-get-active)
+                    (dbear-connect-get-active dbear-nosql-browser--connection-id)))
+         (driver (or (alist-get 'driver info)
+                     (alist-get 'driver_id info))))
+    (dbear-nosql-query-open dbear-nosql-browser--connection-id
+                            dbear-nosql-browser--category
+                            nil nil driver)))
 
 (defun dbear-nosql-browser-refresh ()
   "Refresh the browser."
