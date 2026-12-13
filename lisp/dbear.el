@@ -130,6 +130,18 @@
 (autoload 'dbear-setup "dbear-setup" "Download and install DBear binaries from GitHub Releases." t)
 (autoload 'dbear-setup-status "dbear-setup" "Show DBear binary installation status." t)
 
+;; Master Menu, Safety, Productivity Tools, Monitor & Org-Babel
+(autoload 'dbear-menu "dbear-menu" "Open DBear master transient command hub." t)
+(autoload 'dbear-safety-configure-connection "dbear-safety" "Configure environment and read-only guard." t)
+(autoload 'dbear-safety-toggle-read-only "dbear-safety" "Toggle read-only guard for current connection." t)
+(autoload 'dbear-search-objects "dbear-tools" "Fuzzy-search database objects on active connection." t)
+(autoload 'dbear-import-csv "dbear-tools" "Import CSV file into SQL INSERT statements." t)
+(autoload 'dbear-import-json "dbear-tools" "Import JSON file into SQL INSERT statements." t)
+(autoload 'dbear-import-dbeaver-connections "dbear-tools" "Import connections from DBeaver data-sources.json." t)
+(autoload 'dbear-monitor-open "dbear-monitor" "Open database session/activity monitor." t)
+(autoload 'dbear-query-attach-connection "dbear-query" "Attach active DBear connection to current .sql buffer." t)
+(autoload 'org-babel-execute:dbear "ob-dbear" "Execute Org-Babel dbear SQL block.")
+
 ;; NoSQL Support
 (autoload 'dbear-nosql-connect "dbear-nosql" "Connect to a NoSQL database." t)
 (autoload 'dbear-nosql-list-drivers "dbear-nosql" "List available NoSQL drivers.")

@@ -248,7 +248,12 @@ When nil, fall back to standard Emacs `pop-to-buffer'."
          (sess (dbear-layout-get-session sid))
          (tabs (dbear-layout-session-open-tabs sess))
          (cur (current-buffer))
-         (badge (propertize (format " [%s] " sid) 'face 'dbear-layout-session-badge))
+         (safety (if (and (require 'dbear-safety nil t)
+                          (fboundp 'dbear-safety-badge))
+                     (dbear-safety-badge sid)
+                   ""))
+         (badge (concat (propertize (format " [%s] " sid) 'face 'dbear-layout-session-badge)
+                        (if (string-empty-p safety) "" (concat " " safety))))
          (items
           (cl-loop for tab in tabs
                    for idx from 1

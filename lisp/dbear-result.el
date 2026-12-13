@@ -366,6 +366,7 @@ Debounced with idle timer to avoid excessive calls."
     (define-key map "K" #'dbear-result-copy-as-markdown)
     (define-key map "=" #'dbear-result-column-stats)
     (define-key map "*" #'dbear-result-filter-by-cell)
+    (define-key map "a" #'dbear-result-insert-row)
     ;; Grid style
     (define-key map "G" #'dbear-result-cycle-grid-style)
     (define-key map "|" #'dbear-result-cycle-grid-line-style)
@@ -1864,6 +1865,31 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
     (dbear-result--apply-view)
     (dbear-result--render)
     (message "Filtered by cell value: %s" val)))
+
+(defun dbear-result-insert-row ()
+  "Interactively prompt for column values and execute an SQL INSERT statement."
+  (interactive)
+  (unless dbear-result--connection-id
+    (user-error "No active DBear connection for this result buffer"))
+  (let* ((table (or (dbear-result--table-name)
+                    (read-string "Target table for INSERT: ")))
+         (col-names (mapcar (lambda (c) (or (alist-get 'name c) (format "%s" c)))
+                            dbear-result--columns))
+         (cols-to-insert nil)
+         (vals-to-insert nil))
+    (dolist (col col-names)
+      (let ((raw (read-string (format "Value for %s (empty to skip): " col))))
+        (unless (string-empty-p raw)
+          (push col cols-to-insert)
+          (push raw vals-to-insert))))
+    (when (null cols-to-insert)
+      (user-error "No column values provided; INSERT cancelled"))
+    (require 'dbear-tools)
+    (let* ((sql (car (dbear-tools--build-insert-statements
+                      table (nreverse cols-to-insert) (list (nreverse vals-to-insert))))))
+      (when (yes-or-no-p (format "Execute: %s ? " sql))
+        (require 'dbear-query)
+        (dbear-query-execute-sql dbear-result--connection-id sql)))))
 
 (provide 'dbear-result)
 ;;; dbear-result.el ends here

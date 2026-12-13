@@ -85,6 +85,10 @@ jobs:
             test/dbear-explain-test.el \
             test/dbear-layout-test.el \
             test/dbear-setup-test.el \
+            test/dbear-safety-test.el \
+            test/dbear-tools-test.el \
+            test/ob-dbear-test.el \
+            test/dbear-monitor-test.el \
             test/dbear-erd-layout-test.el \
             test/dbear-erd-render-test.el \
             test/dbear-erd-test.el; do

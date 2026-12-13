@@ -1,0 +1,53 @@
+;;; dbear-menu.el --- Master Transient Command Hub for DBear -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 DBear Team
+
+;; Author: DBear Team
+;; Keywords: database, tools, menu
+
+;; This file is part of DBear.
+
+;;; Commentary:
+;;
+;; Single unified `transient' command hub (`M-x dbear-menu') giving quick
+;; access to Connections, Workspace Tabs/Sessions, ERD, Safety Guards,
+;; Productivity Tools, Activity Monitor, Plugins, and Release Setup.
+
+;;; Code:
+
+(require 'transient)
+
+;;;###autoload
+(transient-define-prefix dbear-menu ()
+  "DBear Master Command Hub."
+  [["Connections & Navigation"
+    ("h" "Home Dashboard" dbear-home)
+    ("c" "Connect to Database" dbear-connect)
+    ("o" "Search DB Objects" dbear-search-objects)
+    ("e" "Open Live ERD" dbear-erd-open)
+    ("E" "ERD Demo" dbear-erd-demo)]
+   ["Workspace & Session Tabs"
+    ("n" "New SQL Script Tab" dbear-layout-new-script)
+    ("]" "Next Tab" dbear-layout-next-tab)
+    ("[" "Previous Tab" dbear-layout-prev-tab)
+    ("t" "List/Switch Tabs" dbear-layout-list-tabs)
+    ("k" "Close Tab" dbear-layout-close-tab)
+    ("u" "Reopen Closed Tab" dbear-layout-reopen-closed-tab)
+    ("s" "Switch Session" dbear-layout-switch-session)
+    ("r" "Reset 3-Pane Layout" dbear-layout-reset)]]
+  [["Tools & Safety"
+    ("P" "Configure Safety / Env" dbear-safety-configure-connection)
+    ("R" "Toggle Read-Only" dbear-safety-toggle-read-only)
+    ("a" "Attach .sql File to Conn" dbear-query-attach-connection)
+    ("i" "Import CSV -> SQL" dbear-import-csv)
+    ("j" "Import JSON -> SQL" dbear-import-json)
+    ("D" "Import DBeaver Connections" dbear-import-dbeaver-connections)
+    ("m" "Activity Monitor" dbear-monitor-open)]
+   ["System & Plugins"
+    ("p" "Plugin Manager" dbear-plugin-manager)
+    ("S" "Setup / Download Binaries" dbear-setup)
+    ("?" "Setup Status" dbear-setup-status)
+    ("q" "Quit Menu" transient-quit-one)]])
+
+(provide 'dbear-menu)
+;;; dbear-menu.el ends here

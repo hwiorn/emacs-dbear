@@ -1052,9 +1052,29 @@ Skips single-quoted literals and PostgreSQL `::type' casts."
     (setq sql (dbear-query--resolve-parameters sql))
     (dbear-query-execute-sql dbear-query--connection-id sql)))
 
+;;;###autoload
+(defun dbear-query-attach-connection (conn-id)
+  "Attach active DBear connection CONN-ID to the current `.sql' buffer."
+  (interactive
+   (progn
+     (require 'dbear-connect)
+     (let ((active (dbear-connect-list-active)))
+       (list (if active
+                 (completing-read "Attach DBear connection: " active nil t)
+               (read-string "Attach DBear connection ID: "))))))
+  (setq-local dbear-query--connection-id conn-id)
+  (unless (derived-mode-p 'dbear-query-mode)
+    (dbear-query-mode))
+  (setq-local dbear-query--connection-id conn-id)
+  (require 'dbear-layout)
+  (dbear-layout-register-buffer (current-buffer) 'main conn-id)
+  (message "Attached buffer %s to DBear connection %s" (buffer-name) conn-id))
+
 (defun dbear-query-execute-sql (conn-id sql)
   "Execute SQL on connection CONN-ID and display results.
 Supports multi-statement execution via semicolon splitting."
+  (require 'dbear-safety)
+  (dbear-safety-check-execution conn-id sql)
   (let ((query-buf (current-buffer))
         (start-time (float-time)))
     (when (dbear-query--dot-command-p sql)
