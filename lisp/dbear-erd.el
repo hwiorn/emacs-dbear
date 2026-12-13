@@ -206,6 +206,10 @@ Press `a' in `dbear-erd-mode' to toggle between text and SVG modes."
     (define-key map (kbd "TAB") #'dbear-erd-next-entity)
     (define-key map (kbd "<backtab>") #'dbear-erd-prev-entity)
     (define-key map (kbd "RET") #'dbear-erd-select-entity)
+    (define-key map (kbd "N") #'dbear-erd-filter-neighborhood)
+    (define-key map (kbd "S") #'dbear-erd-save-layout)
+    (define-key map (kbd "L") #'dbear-erd-load-layout)
+    (define-key map (kbd "m") #'dbear-menu)
     (define-key map (kbd "SPC") #'dbear-erd-show-entity-info)
     ;; Navigation - edges/relationships
     (define-key map (kbd "N") #'dbear-erd-next-edge)

@@ -123,5 +123,33 @@
       (require 'dbear-layout)
       (dbear-layout-pop-to-buffer buf 'bottom))))
 
+;;;###autoload
+(defun dbear-backup-restore (driver host port database user input-file)
+  "Run native database restore from INPUT-FILE after explicit confirmation."
+  (interactive
+   (list (completing-read "Driver: " '("postgresql" "mysql" "mariadb" "sqlite" "mongodb") nil t)
+         (read-string "Host: " "localhost")
+         (read-string "Port (empty for default): ")
+         (read-string "Target database / SQLite path: ")
+         (read-string "User (optional): ")
+         (read-file-name "Dump file to restore: " nil nil t)))
+  (let* ((params `((host . ,host)
+                   (port . ,(unless (string-empty-p port) port))
+                   (database . ,database)
+                   (user . ,user)))
+         (cmd (dbear-backup--build-restore-command driver params (expand-file-name input-file)))
+         (prog (car cmd)))
+    (unless (executable-find prog)
+      (user-error "Required native restore tool not found on PATH: %s" prog))
+    (unless (yes-or-no-p (format "Restore %s into %s (%s)? " input-file database host))
+      (user-error "Restore cancelled"))
+    (let ((buf (get-buffer-create "*DBear Restore*")))
+      (with-current-buffer buf
+        (erase-buffer)
+        (insert (format "Running: %s\n\n" (mapconcat #'shell-quote-argument cmd " "))))
+      (apply #'start-process "dbear-restore" buf prog (cdr cmd))
+      (require 'dbear-layout)
+      (dbear-layout-pop-to-buffer buf 'bottom))))
+
 (provide 'dbear-backup)
 ;;; dbear-backup.el ends here

@@ -600,7 +600,7 @@ SCHEMA-DEF is a list of plists:
       (_ (format "V%s__%s.sql" ts slug)))))
 
 (defun dbear-tools--format-migration-file (style up-sql &optional down-sql)
-  "Wrap UP-SQL and optional DOWN-SQL into a STYLE (`flyway'|`goose') migration file."
+  "Wrap UP-SQL and DOWN-SQL into a STYLE (`flyway'|`goose') migration."
   (pcase style
     ('goose
      (concat "-- +goose Up\n"
@@ -682,7 +682,7 @@ SCHEMA-DEF is a list of plists:
   (cdr (assoc conn-id (dbear-favorites--load))))
 
 (defun dbear-favorites-toggle (conn-id table)
-  "Toggle TABLE as a pinned favorite for CONN-ID. Returns t if pinned, nil if unpinned."
+  "Toggle TABLE as a pinned favorite for CONN-ID. Return t if pinned."
   (let* ((data (dbear-favorites--load))
          (cur (cdr (assoc conn-id data)))
          (pinned nil))
@@ -721,6 +721,107 @@ Each entry has `alias', `host', `port', `user', `identity-file', `proxy-jump'."
                 (setf (alist-get 'proxy-jump cur) val))))))))
     (when cur (push cur hosts))
     (nreverse hosts)))
+
+;;;###autoload
+(defun dbear-ssh-config-hosts (&optional file)
+  "Read `~/.ssh/config' (or FILE) and display parsed SSH hosts for tunnel setup."
+  (interactive)
+  (let* ((path (or file (expand-file-name "~/.ssh/config")))
+         (hosts (if (file-exists-p path)
+                    (dbear-tools--parse-ssh-config
+                     (with-temp-buffer (insert-file-contents path) (buffer-string)))
+                  nil)))
+    (if (null hosts)
+        (message "No SSH hosts found in %s" path)
+      (let* ((names (mapcar (lambda (h) (alist-get 'alias h)) hosts))
+             (choice (completing-read "Select SSH config host: " names nil t))
+             (entry (cl-find-if (lambda (h) (equal (alist-get 'alias h) choice)) hosts)))
+        (kill-new (format "%s@%s:%s"
+                          (or (alist-get 'user entry) user-login-name)
+                          (alist-get 'host entry)
+                          (or (alist-get 'port entry) 22)))
+        (message "SSH host %s (%s:%s) copied for tunnel setup"
+                 choice (alist-get 'host entry) (or (alist-get 'port entry) 22))
+        entry))))
+
+;;;###autoload
+(defun dbear-favorite-toggle (conn-id table)
+  "Interactively pin or unpin TABLE as a favorite for CONN-ID."
+  (interactive
+   (list (or (and (boundp 'dbear-query--connection-id) dbear-query--connection-id)
+             (and (boundp 'dbear-browser--connection-id) dbear-browser--connection-id)
+             (read-string "Connection ID: "))
+         (read-string "Table name to pin/unpin: ")))
+  (let ((pinned (dbear-favorites-toggle conn-id table)))
+    (message "%s %s for connection %s"
+             (if pinned "Pinned favorite" "Unpinned favorite")
+             table conn-id)
+    pinned))
+
+(defun dbear-tools--fetch-schema-alist (conn-id schema callback)
+  "Fetch `((TABLE . COLS) ...)' schema alist for CONN-ID and pass to CALLBACK."
+  (require 'dbear-core)
+  (require 'dbear-async)
+  (dbear-core-metadata
+   conn-id "tables"
+   :schema schema
+   :callback
+   (lambda (resp)
+     (let* ((raw-tbls (alist-get 'tables (alist-get 'data resp)))
+            (tables (if (vectorp raw-tbls) (append raw-tbls nil) raw-tbls)))
+       (if (null tables)
+           (funcall callback nil)
+         (let ((barrier
+                (dbear-async-barrier-create
+                 :count (length tables)
+                 :timeout 30
+                 :callback
+                 (lambda (results _errors)
+                   (funcall callback
+                            (mapcar
+                             (lambda (tbl)
+                               (let* ((tn (alist-get 'name tbl))
+                                      (c-raw (alist-get 'columns (alist-get 'data (alist-get tn results nil nil #'equal))))
+                                      (cols (mapcar (lambda (c)
+                                                      (list :name (alist-get 'name c)
+                                                            :type (or (alist-get 'type c) "TEXT")
+                                                            :nullable (alist-get 'nullable c)))
+                                                    (if (vectorp c-raw) (append c-raw nil) c-raw))))
+                                 (cons tn cols)))
+                             tables))))))
+           (dolist (tbl tables)
+             (let ((tn (alist-get 'name tbl))
+                   (ts (or schema (alist-get 'schema tbl))))
+               (dbear-core-metadata conn-id "columns" :schema ts :table tn
+                                    :callback (dbear-async-barrier-cb barrier tn)
+                                    :error-callback (dbear-async-barrier-err barrier tn))))))))
+   :error-callback (lambda (_err) (funcall callback nil))))
+
+;;;###autoload
+(defun dbear-schema-diff (source-conn target-conn &optional source-schema target-schema)
+  "Compare SOURCE-CONN against TARGET-CONN and open migration DDL draft."
+  (interactive
+   (list (read-string "Source (desired) connection ID: ")
+         (read-string "Target (current) connection ID: ")
+         (let ((s (read-string "Source schema (optional): "))) (unless (string-empty-p s) s))
+         (let ((s (read-string "Target schema (optional): "))) (unless (string-empty-p s) s))))
+  (dbear-tools--fetch-schema-alist
+   source-conn source-schema
+   (lambda (src-alist)
+     (dbear-tools--fetch-schema-alist
+      target-conn target-schema
+      (lambda (tgt-alist)
+        (let* ((diff (dbear-tools--diff-schemas src-alist tgt-alist))
+               (sql (dbear-tools--generate-migration-sql diff))
+               (buf (get-buffer-create (format "*DBear Schema Diff: %s -> %s*" source-conn target-conn))))
+          (with-current-buffer buf
+            (erase-buffer)
+            (insert (format "-- Schema Diff: %s (desired) -> %s (target)\n\n" source-conn target-conn))
+            (insert sql "\n")
+            (sql-mode)
+            (goto-char (point-min)))
+          (require 'dbear-layout)
+          (dbear-layout-pop-to-buffer buf 'main target-conn)))))))
 
 (provide 'dbear-tools)
 ;;; dbear-tools.el ends here

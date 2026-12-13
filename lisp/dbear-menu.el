@@ -34,21 +34,27 @@
     ("k" "Close Tab" dbear-layout-close-tab)
     ("u" "Reopen Closed Tab" dbear-layout-reopen-closed-tab)
     ("s" "Switch Session" dbear-layout-switch-session)
+    ("1" "Toggle Sidebar" dbear-layout-toggle-sidebar)
+    ("2" "Toggle Bottom Panel" dbear-layout-toggle-bottom)
     ("r" "Reset 3-Pane Layout" dbear-layout-reset)]]
-  [["Tools & Safety"
+  [["Tools, Refactor & Safety"
     ("P" "Configure Safety / Env" dbear-safety-configure-connection)
     ("R" "Toggle Read-Only" dbear-safety-toggle-read-only)
     ("a" "Attach .sql File to Conn" dbear-query-attach-connection)
     ("i" "Import CSV -> SQL" dbear-import-csv)
     ("j" "Import JSON -> SQL" dbear-import-json)
     ("D" "Import DBeaver Connections" dbear-import-dbeaver-connections)
+    ("d" "Schema Diff (2 Conns)" dbear-schema-diff)
     ("m" "Activity Monitor" dbear-monitor-open)
     ("O" "Blocking Lock Tree" dbear-monitor-locks)
     ("U" "Users & Roles" dbear-monitor-roles)
     ("f" "Find Table Usages" dbear-find-usages)
+    ("*" "Pin/Unpin Favorite Table" dbear-favorite-toggle)
     ("F" "New Migration File" dbear-generate-migration-file)
     ("W" "Init Project .dbear.el" dbear-project-init)
+    ("w" "Apply Project .dbear.el" dbear-project-apply)
     ("B" "Native DB Backup Dump" dbear-backup-dump)
+    ("V" "Native DB Restore" dbear-backup-restore)
     ("b" "Insert SQL Bookmark" dbear-bookmark-insert)
     ("M" "Save SQL Bookmark" dbear-bookmark-save)
     ("H" "Query History Browser" dbear-history-open)
@@ -59,6 +65,7 @@
     ("z" "Table Storage Inspector" dbear-storage-inspect)
     ("I" "Unused Indexes Inspector" dbear-storage-unused-indexes)
     ("A" "Cloud IAM Auth Token" dbear-cloud-auth-fetch-token)
+    ("C" "SSH Config Hosts" dbear-ssh-config-hosts)
     ("!" "Connection Healthcheck" dbear-health-check)
     ("T" "Benchmark Current SQL" dbear-query-benchmark)]
    ["System & Plugins"

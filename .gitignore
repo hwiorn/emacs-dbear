@@ -57,3 +57,4 @@ scripts/test-home-refresh.sh
 .claude/
 .codex/
 .gemini/
+handoff/

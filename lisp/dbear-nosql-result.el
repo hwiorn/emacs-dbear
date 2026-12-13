@@ -108,6 +108,8 @@
     (define-key map "e" #'dbear-nosql-result-export-json)
     (define-key map "L" #'dbear-nosql-result-load-more)
     (define-key map "t" #'dbear-nosql-result-toggle-view)
+    (define-key map "D" #'dbear-nosql-result-delete-current)
+    (define-key map "m" #'dbear-menu)
     (define-key map "?" #'dbear-nosql-result-help)
     (define-key map "q" #'dbear-nosql-result-quit)
     map)

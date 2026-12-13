@@ -374,6 +374,8 @@ Debounced with idle timer to avoid excessive calls."
     (define-key map "X" #'dbear-result-pivot)
     (define-key map "J" #'dbear-result-view-json)
     (define-key map "v" #'dbear-result-view-record-vertical)
+    (define-key map "Y" #'dbear-result-copy-as-tsv)
+    (define-key map "m" #'dbear-menu)
     ;; Grid style
     (define-key map "G" #'dbear-result-cycle-grid-style)
     (define-key map "|" #'dbear-result-cycle-grid-line-style)

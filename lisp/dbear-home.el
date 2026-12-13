@@ -169,6 +169,7 @@ If nil, uses the default logo in the assets directory."
     (define-key map "G" #'dbear-home-hard-refresh)
     ;; Help and quit
     (define-key map "?" #'dbear-home-help)
+    (define-key map "m" #'dbear-menu)
     (define-key map "h" #'dbear-home-help)
     (define-key map "q" #'dbear-home-quit)
     map)

@@ -55,5 +55,29 @@
     (message "Created %s" file)
     cfg))
 
+(declare-function dbear-safety-set-profile "dbear-safety" (conn-id &optional env read-only))
+(declare-function dbear-query-attach-connection "dbear-query" (conn-id))
+
+;;;###autoload
+(defun dbear-project-apply (&optional dir)
+  "Load `.dbear.el' above DIR, apply its safety profile, and attach connection."
+  (interactive)
+  (let ((cfg (dbear-project-load-config dir)))
+    (if (null cfg)
+        (message "No .dbear.el found for %s" (or dir default-directory))
+      (let ((cid (plist-get cfg :connection-id))
+            (env (plist-get cfg :environment))
+            (ro (plist-get cfg :read-only)))
+        (when cid
+          (require 'dbear-safety)
+          (dbear-safety-set-profile cid env ro)
+          (when (and buffer-file-name
+                     (string-suffix-p ".sql" (downcase buffer-file-name)))
+            (require 'dbear-query)
+            (dbear-query-attach-connection cid)))
+        (message "Applied .dbear.el: conn=%s env=%s read-only=%s"
+                 cid env (if ro "ON" "OFF"))
+        cfg))))
+
 (provide 'dbear-project)
 ;;; dbear-project.el ends here
