@@ -577,7 +577,7 @@ Optional PLUGINS is a list of plugin slugs (e.g. `(\"postgresql\" \"mongodb\")')
                      slug slug))
            plugins "")))
     (concat
-     "set -euo pipefail; "
+     "set -eu; "
      (format "DIR=%s; " dir)
      "mkdir -p \"$DIR/bin\" \"$DIR/lib\" \"$DIR/plugins\" \"$DIR/drivers\"; "
      "OS=$(uname -s); ARCH=$(uname -m); "

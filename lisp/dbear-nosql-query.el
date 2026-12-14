@@ -196,31 +196,86 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
 
 ;;; Query Execution
 
+(defun dbear-nosql-query--extract-top-level-json-field (json-str target-key)
+  "Extract the raw JSON value substring for top-level TARGET-KEY in JSON-STR.
+Properly decodes JSON string escapes (such as \\u0076ector) and handles nested
+objects, arrays, and string literals without parsing numeric values."
+  (with-temp-buffer
+    (insert json-str)
+    (goto-char (point-min))
+    (skip-chars-forward " \t\r\n")
+    (when (eq (char-after) ?\{)
+      (forward-char 1)
+      (let ((found nil)
+            (done nil))
+        (while (and (not done) (< (point) (point-max)))
+          (skip-chars-forward " \t\r\n,")
+          (cond
+           ((or (eobp) (eq (char-after) ?\}))
+            (setq done t))
+           ((eq (char-after) ?\")
+            (let* ((kstart (point))
+                   (kend (condition-case nil
+                             (progn (forward-sexp 1) (point))
+                           (error nil)))
+                   (decoded-key (and kend
+                                     (condition-case nil
+                                         (json-read-from-string (buffer-substring-no-properties kstart kend))
+                                       (error nil)))))
+              (if (not kend)
+                  (setq done t)
+                (skip-chars-forward " \t\r\n")
+                (if (not (eq (char-after) ?:))
+                    (setq done t)
+                  (forward-char 1)
+                  (skip-chars-forward " \t\r\n")
+                  (let* ((vstart (point))
+                         (vend (cond
+                                ((memq (char-after) '(?\{ ?\[ ?\"))
+                                 (condition-case nil
+                                     (progn (forward-sexp 1) (point))
+                                   (error nil)))
+                                (t
+                                 (skip-chars-forward "^,}\r\n \t")
+                                 (point)))))
+                    (if (not vend)
+                        (setq done t)
+                      (when (equal decoded-key target-key)
+                        (setq found (string-trim (buffer-substring-no-properties vstart vend))
+                              done t))))))))
+           (t (setq done t))))
+        found))))
+
 (defun dbear-nosql-query--validate-vector-json-tokens (query)
   "Validate raw numeric tokens inside the \"vector\" array of QUERY before JSON parsing.
-Rejects coordinates that overflow or underflow IEEE 754 32-bit float (such as
-1.0e-400 or 1.0e-50) before `json-read-from-string' can coerce them to 0.0."
-  (when (string-match "\"vector\"[ \t\r\n]*:[ \t\r\n]*\\[\\([^]]*\\)\\]" query)
-    (let ((inner (match-string 1 query))
-          (pos 0))
-      (while (string-match "-?[0-9]+\\(?:\\.[0-9]+\\)?\\(?:[eE][+-]?[0-9]+\\)?" inner pos)
-        (let* ((tok (match-string 0 inner))
-               (fval (float (string-to-number tok)))
-               (mantissa (car (split-string tok "[eE]")))
-               (nonzero-mant (string-match-p "[1-9]" mantissa)))
-          (when (or (isnan fval)
-                    (= fval 1.0e+INF)
-                    (= fval -1.0e+INF)
-                    (> (abs fval) 3.4028234663852886e+38))
-            (user-error "Vector coordinate %s overflows 32-bit float range" tok))
-          (when (and nonzero-mant (< (abs fval) 1.401298464324817e-45))
-            (user-error "Vector coordinate %s underflows 32-bit float to 0" tok)))
-        (setq pos (match-end 0))))))
+Uses JSON-aware top-level key extraction (handling \\uXXXX escapes) and checks
+exact IEEE 754 float32 round-to-nearest-even overflow/underflow thresholds so
+valid subnormals like 1e-45 are accepted while 1e-50 and 1e-400 are rejected."
+  (let ((raw-vec (dbear-nosql-query--extract-top-level-json-field query "vector")))
+    (when (and raw-vec
+               (string-prefix-p "[" raw-vec)
+               (string-suffix-p "]" raw-vec))
+      (let ((inner (substring raw-vec 1 -1))
+            (pos 0))
+        (while (string-match "-?[0-9]+\\(?:\\.[0-9]+\\)?\\(?:[eE][+-]?[0-9]+\\)?" inner pos)
+          (let* ((tok (match-string 0 inner))
+                 (fval (float (string-to-number tok)))
+                 (mantissa (car (split-string tok "[eE]")))
+                 (nonzero-mant (string-match-p "[1-9]" mantissa)))
+            (when (or (isnan fval)
+                      (= fval 1.0e+INF)
+                      (= fval -1.0e+INF)
+                      (>= (abs fval) 3.4028235677973366e+38))
+              (user-error "Vector coordinate %s overflows 32-bit float range" tok))
+            (when (and nonzero-mant (<= (abs fval) 7.006492321624085e-46))
+              (user-error "Vector coordinate %s underflows 32-bit float to 0" tok)))
+          (setq pos (match-end 0)))))))
 
 (defun dbear-nosql-query--execute-vector-query (query)
   "Execute a JSON vector search QUERY ({\"collection\", \"vector\", \"top_k\", \"filter\"})."
   (dbear-nosql-query--validate-vector-json-tokens query)
   (let* ((conn-id dbear-nosql-query--connection-id)
+         (raw-filter-json (dbear-nosql-query--extract-top-level-json-field query "filter"))
          (parsed (condition-case err
                      (let ((json-object-type 'alist)
                            (json-array-type 'list))
@@ -240,6 +295,9 @@ Rejects coordinates that overflow or underflow IEEE 754 32-bit float (such as
          (filter-str (cond
                       ((null raw-filter) nil)
                       ((stringp raw-filter) raw-filter)
+                      ((and raw-filter-json
+                            (not (string= raw-filter-json "null")))
+                       raw-filter-json)
                       (t (json-encode raw-filter)))))
     (when (and action (not (equal (downcase (format "%s" action)) "search")))
       (user-error "Vector action \"%s\" is not supported by vector search; omit \"action\" or use \"search\"" action))

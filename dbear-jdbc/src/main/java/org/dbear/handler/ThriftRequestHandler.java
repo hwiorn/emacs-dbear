@@ -1115,6 +1115,29 @@ public class ThriftRequestHandler {
                         }
                         row.add(encodeSqlCellString(tsStr != null ? tsStr : value.toString()));
                     }
+                } else if (value instanceof java.sql.Date) {
+                    // java.sql.Date.toString() drops BC/AD era on PostgreSQL; prefer rs.getString(i)
+                    String dateStr = null;
+                    try {
+                        dateStr = rs.getString(i);
+                    } catch (SQLException ignored) {}
+                    row.add(encodeSqlCellString(dateStr != null ? dateStr : value.toString()));
+                } else if (value instanceof Boolean) {
+                    // MySQL Connector/J tinyInt1isBit=true/transformedBitIsBoolean=true collapses
+                    // TINYINT(1) values 1 and 2 into Boolean.TRUE; preserve the exact integer value.
+                    String colTypeName = null;
+                    try {
+                        colTypeName = rs.getMetaData().getColumnTypeName(i);
+                    } catch (SQLException ignored) {}
+                    if (colTypeName != null && colTypeName.toUpperCase().contains("TINYINT")) {
+                        String intStr = null;
+                        try {
+                            intStr = String.valueOf(rs.getInt(i));
+                        } catch (SQLException ignored) {}
+                        row.add(encodeSqlCellString(intStr != null ? intStr : value.toString()));
+                    } else {
+                        row.add(encodeSqlCellString(value.toString()));
+                    }
                 } else if (value instanceof java.sql.Time) {
                     // java.sql.Time.toString() drops fractional seconds; prefer rs.getString(i) / LocalTime
                     String timeStr = null;
