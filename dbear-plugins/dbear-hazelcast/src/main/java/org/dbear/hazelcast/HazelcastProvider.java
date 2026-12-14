@@ -148,7 +148,7 @@ public class HazelcastProvider implements KeyValueProvider {
     }
 
     private static String globToRegex(String glob) {
-        StringBuilder sb = new StringBuilder("^");
+        StringBuilder sb = new StringBuilder("(?s)^");
         int len = glob.length();
         for (int i = 0; i < len; i++) {
             char ch = glob.charAt(i);
@@ -163,7 +163,15 @@ public class HazelcastProvider implements KeyValueProvider {
                     }
                 }
                 case '[' -> {
-                    int close = glob.indexOf(']', i + 1);
+                    int close = -1;
+                    for (int k = i + 1; k < len; k++) {
+                        if (glob.charAt(k) == '\\' && k + 1 < len) {
+                            k++;
+                        } else if (glob.charAt(k) == ']') {
+                            close = k;
+                            break;
+                        }
+                    }
                     if (close > i + 1) {
                         StringBuilder cls = new StringBuilder();
                         int j = i + 1;
@@ -173,10 +181,18 @@ public class HazelcastProvider implements KeyValueProvider {
                         }
                         for (; j < close; j++) {
                             char cc = glob.charAt(j);
-                            if (cc == '\\' || cc == '[' || cc == '&') {
-                                cls.append('\\');
+                            if (cc == '\\' && j + 1 < close) {
+                                char esc = glob.charAt(++j);
+                                if (esc == '\\' || esc == '[' || esc == ']' || esc == '&' || esc == '-' || esc == '^') {
+                                    cls.append('\\');
+                                }
+                                cls.append(esc);
+                            } else {
+                                if (cc == '\\' || cc == '[' || cc == '&') {
+                                    cls.append('\\');
+                                }
+                                cls.append(cc);
                             }
-                            cls.append(cc);
                         }
                         if (cls.length() == 0 || (cls.length() == 1 && cls.charAt(0) == '^')) {
                             sb.append("\\[");

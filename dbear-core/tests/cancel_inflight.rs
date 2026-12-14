@@ -33,7 +33,7 @@ async fn cancel_inflight_query() {
     let mut manager = ThriftBridgeManager::new(jar_path, driver_path);
     if let Ok(plugin_path) = env::var("DBEAR_PLUGIN_PATH") {
         if !plugin_path.is_empty() {
-            manager = manager.with_plugin_path(Some(plugin_path));
+            manager = manager.with_plugin_path(plugin_path);
         }
     }
     let bridge = Arc::new(manager);

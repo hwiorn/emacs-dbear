@@ -299,8 +299,10 @@ impl SchemaProvider {
         size: Option<String>,
         scale: Option<String>,
     ) -> String {
+        let upper = type_name.to_uppercase();
+        let is_decimal = upper.contains("DECIMAL") || upper.contains("NUMERIC") || upper == "NUMBER";
         match (size, scale) {
-            (Some(s), Some(d)) if !d.is_empty() && d != "0" => {
+            (Some(s), Some(d)) if is_decimal && !d.is_empty() && d != "0" => {
                 format!("{}({},{})", type_name, s, d)
             }
             (Some(s), _) if self.type_needs_size(type_name) => {
@@ -581,16 +583,17 @@ impl SchemaProvider {
         let mut fk_map: HashMap<String, ConstraintInfo> = HashMap::new();
 
         for row in rows {
-            let fk_name = match self.get_cell_opt(row, col_indices.get("FK_NAME")) {
-                Some(n) => n,
-                None => continue,
-            };
-
             let fk_column = self.get_cell_opt(row, col_indices.get("FKCOLUMN_NAME"))
                 .unwrap_or_default();
             let pk_table = self.get_cell_opt(row, col_indices.get("PKTABLE_NAME"));
             let pk_column = self.get_cell_opt(row, col_indices.get("PKCOLUMN_NAME"))
                 .unwrap_or_default();
+            let fk_name = self.get_cell_opt(row, col_indices.get("FK_NAME"))
+                .unwrap_or_else(|| format!(
+                    "fk_{}_{}",
+                    pk_table.as_deref().unwrap_or("ref"),
+                    if fk_column.is_empty() { "col" } else { &fk_column }
+                ));
             let schema = self.get_cell_opt(row, col_indices.get("FKTABLE_SCHEM"));
 
             fk_map.entry(fk_name.clone())

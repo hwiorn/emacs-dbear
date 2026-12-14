@@ -143,7 +143,8 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
       (setq dbear-nosql-query--database database)
       (setq dbear-nosql-query--collection collection)
       (setq dbear-nosql-query--driver driver)
-      (dbear-nosql-query--insert-template)
+      (when (zerop (buffer-size))
+        (dbear-nosql-query--insert-template))
       (when (equal category "GRAPH")
         (dbear-nosql-query--maybe-enable-cypher-lsp)
         (font-lock-add-keywords nil
@@ -161,7 +162,7 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
           t)
         (font-lock-flush)))
     (require 'dbear-layout)
-    (dbear-layout-pop-to-buffer buf 'main conn-id)))
+    (dbear-layout-pop-to-buffer buf 'main connection-id)))
 
 (defun dbear-nosql-query--insert-template ()
   "Insert a query template based on the database category."

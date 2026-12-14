@@ -209,9 +209,10 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
           (push fk (gethash fk-name fk-groups))))
       (maphash
        (lambda (fk-name fks)
-         (let ((ref-table (alist-get 'pk_table (car fks)))
-               (columns (mapcar (lambda (fk) (alist-get 'fk_column fk))
-                                fks)))
+         (let* ((ordered-fks (nreverse fks))
+                (ref-table (alist-get 'pk_table (car ordered-fks)))
+                (columns (mapcar (lambda (fk) (alist-get 'fk_column fk))
+                                 ordered-fks)))
            (push `((name . ,fk-name)
                    (type . "FOREIGN KEY")
                    (columns . ,(string-join columns ", "))
@@ -455,7 +456,9 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
                                  (dbear-core-quote-identifier dbear-tabledef--schema-name driver)
                                  (dbear-core-quote-identifier dbear-tabledef--table-name driver))
                        (dbear-core-quote-identifier dbear-tabledef--table-name driver)))
-         (cols dbear-tabledef--columns))
+         (cols dbear-tabledef--columns)
+         (constraints dbear-tabledef--constraints)
+         (has-inline-pk nil))
     (with-temp-buffer
       (insert (format "CREATE TABLE %s (\n" table-name))
       (let ((first t))
@@ -480,7 +483,17 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
             (when default
               (insert (format " DEFAULT %s" default)))
             (when pk
-              (insert " PRIMARY KEY")))))
+              (setq has-inline-pk t)
+              (insert " PRIMARY KEY"))))
+        (unless has-inline-pk
+          (when-let* ((pk-con (cl-find-if (lambda (c) (equal (alist-get 'type c) "PRIMARY KEY"))
+                                          constraints))
+                      (pk-cols-str (alist-get 'columns pk-con)))
+            (let ((pk-cols (split-string pk-cols-str "," t "[ \t]+")))
+              (when pk-cols
+                (insert (format ",\n    PRIMARY KEY (%s)"
+                                (mapconcat (lambda (c) (dbear-core-quote-identifier c driver))
+                                           pk-cols ", "))))))))
       (insert "\n);\n")
       (buffer-string))))
 
