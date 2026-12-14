@@ -721,6 +721,10 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
 (defvar dbear-query--conn-batch-aborted (make-hash-table :test #'equal)
   "Non-nil when active script/edit batches on a connection must abort immediately.")
 
+(defun dbear-query--conn-op-busy-p (conn-id)
+  "Return non-nil if CONN-ID currently has an active batch/script/edit operation."
+  (and conn-id (> (gethash conn-id dbear-query--conn-busy-ops 0) 0)))
+
 (defun dbear-query--begin-conn-op (conn-id)
   "Increment active batch operation count for CONN-ID and clear abort flag."
   (when conn-id

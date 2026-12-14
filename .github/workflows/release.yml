@@ -134,6 +134,7 @@ jobs:
         with:
           name: dbear-${{ matrix.target }}
           path: dbear-core/target/${{ matrix.target }}/release/${{ matrix.artifact }}
+          if-no-files-found: error
           retention-days: 5
 
   build-jdbc:
@@ -269,6 +270,18 @@ jobs:
             fi
           done
           
+          # Verify all expected platform archives exist before publishing
+          for expected in \
+            release/dbear-x86_64-unknown-linux-gnu.tar.gz \
+            release/dbear-x86_64-apple-darwin.tar.gz \
+            release/dbear-aarch64-apple-darwin.tar.gz \
+            release/dbear-x86_64-pc-windows-msvc.zip; do
+            if [ ! -s "$expected" ]; then
+              echo "ERROR: Required release archive missing or empty: $expected" >&2
+              exit 1
+            fi
+          done
+
           # Generate checksums
           (cd release && sha256sum * > SHA256SUMS.txt)
           ls -la release/

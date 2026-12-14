@@ -400,8 +400,17 @@ Rejects multi-line input and parses quoted arguments properly."
       ("RENAME"
        (dbear-nosql-query--kv-raw conn-id "RENAME" args
         (lambda (_res) (message "OK"))))
+      ("SCAN"
+       (dbear-nosql-query--kv-raw conn-id "SCAN" (or args '("0"))
+        (lambda (res)
+          (let* ((data (alist-get 'data res))
+                 (raw-keys (alist-get 'keys data))
+                 (keys (if (vectorp raw-keys) (append raw-keys nil) raw-keys))
+                 (cursor (or (alist-get 'cursor data) "0")))
+            (dbear-nosql-result-show-keys keys)
+            (message "SCAN returned %d key(s) (next cursor: %s)" (length keys) cursor)))))
       ("PING"
-       (dbear-nosql-query--kv-raw conn-id "PING" nil
+       (dbear-nosql-query--kv-raw conn-id "PING" args
         (lambda (res)
           (message "PING: %s" (or (alist-get 'result (alist-get 'data res)) "PONG")))))
       ("MGET"

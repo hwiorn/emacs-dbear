@@ -468,8 +468,15 @@ TOTAL-AVAILABLE is the total row count if known.
 TARGET-BUFFER reuses an existing result buffer when non-nil.
 SOURCE-BUFFER is the buffer that originated this result.
 SOURCE-TABLE is the table name if viewing table data."
-  (let* ((buf (if (and target-buffer (buffer-live-p target-buffer))
+  (let* ((reuse-target (and target-buffer
+                            (buffer-live-p target-buffer)
+                            (not (with-current-buffer target-buffer
+                                   (dbear-result--has-unsaved-changes-p)))))
+         (buf (if reuse-target
                   target-buffer
+                (when (and target-buffer (buffer-live-p target-buffer))
+                  (message "DBear: Preserving unsaved changes in %s; opening new result buffer"
+                           (buffer-name target-buffer)))
                 (get-buffer-create
                  (format "*DBear Results %d*"
                          (cl-incf dbear-result--buffer-counter))))))
@@ -492,7 +499,9 @@ SOURCE-TABLE is the table name if viewing table data."
           (dbear-result-mode)
           (when saved-watch-timer
             (setq dbear-result--watch-timer saved-watch-timer
-                  dbear-result--watch-interval saved-watch-interval))
+                  dbear-result--watch-interval saved-watch-interval)
+            (when (fboundp 'dbear-result-stop-watch)
+              (add-hook 'kill-buffer-hook #'dbear-result-stop-watch nil t)))
           (add-hook 'kill-buffer-hook #'dbear-result--release-open-cursors nil t)
         ;; Store metadata
         (setq dbear-result--columns columns)
@@ -2271,6 +2280,8 @@ back into original bytes; otherwise encode as raw-text bytes."
     (require 'dbear-query)
     (require 'dbear-safety)
     (dbear-query--ensure-tx-ready conn-id)
+    (when (dbear-query--conn-op-busy-p conn-id)
+      (user-error "Another operation is already running on connection %s" conn-id))
     (dolist (entry ordered-entries)
       (dbear-safety-check-execution conn-id (nth 2 entry)))
     (when (yes-or-no-p (format "Execute %d statement(s)?\n%s\n"
@@ -2376,6 +2387,8 @@ back into original bytes; otherwise encode as raw-text bytes."
     (require 'dbear-query)
     (require 'dbear-safety)
     (dbear-query--ensure-tx-ready conn-id)
+    (when (dbear-query--conn-op-busy-p conn-id)
+      (user-error "Another operation is already running on connection %s" conn-id))
     (let ((sql (format "INSERT INTO %s (%s) VALUES (%s)"
                        table
                        (string-join (mapcar (lambda (v) (dbear-result--quote-ident (car v))) values) ", ")
@@ -2412,6 +2425,8 @@ back into original bytes; otherwise encode as raw-text bytes."
     (require 'dbear-query)
     (require 'dbear-safety)
     (dbear-query--ensure-tx-ready conn-id)
+    (when (dbear-query--conn-op-busy-p conn-id)
+      (user-error "Another operation is already running on connection %s" conn-id))
     (let* ((pk-values (mapcar (lambda (pk)
                                 (cons pk (dbear-result--cell-value row-idx pk)))
                               pks))

@@ -3926,8 +3926,35 @@ async fn process_request(
                         Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                     },
                     "SET" if parts.len() >= 3 => {
-                        let val = parts[2..].join(" ");
-                        match bridge.nosql_kv_set(&connection_id, &parts[1], &val, None).await {
+                        let key = &parts[1];
+                        let val = &parts[2];
+                        let mut ttl_secs: Option<i64> = None;
+                        if parts.len() > 3 {
+                            if parts.len() == 5 {
+                                let opt = parts[3].to_ascii_uppercase();
+                                match (opt.as_str(), parts[4].parse::<i64>()) {
+                                    ("EX", Ok(s)) if s > 0 => ttl_secs = Some(s),
+                                    ("PX", Ok(ms)) if ms > 0 => ttl_secs = Some((ms + 999) / 1000),
+                                    _ => {
+                                        return Response::Error {
+                                            id: None,
+                                            code: "INVALID_COMMAND".to_string(),
+                                            message: format!(
+                                                "Unsupported SET option '{} {}' (supported: EX <positive seconds>, PX <positive ms>)",
+                                                parts[3], parts[4]
+                                            ),
+                                        };
+                                    }
+                                }
+                            } else {
+                                return Response::Error {
+                                    id: None,
+                                    code: "INVALID_COMMAND".to_string(),
+                                    message: "SET supports: SET <key> <value> [EX <seconds> | PX <ms>] (quote multi-word values)".to_string(),
+                                };
+                            }
+                        }
+                        match bridge.nosql_kv_set(&connection_id, key, val, ttl_secs).await {
                             Ok(_) => Response::Success { id: None, data: serde_json::json!({ "result": "OK" }) },
                             Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                         }
