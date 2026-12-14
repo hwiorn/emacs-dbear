@@ -118,6 +118,9 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             artifact: dbear.exe
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            artifact: dbear.exe
             
     steps:
       - name: Checkout
@@ -191,7 +194,7 @@ jobs:
     if: needs.verify-tag.outputs.on_main == 'true'
     strategy:
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -285,7 +288,8 @@ jobs:
             release/dbear-aarch64-unknown-linux-gnu.tar.gz \
             release/dbear-x86_64-apple-darwin.tar.gz \
             release/dbear-aarch64-apple-darwin.tar.gz \
-            release/dbear-x86_64-pc-windows-msvc.zip; do
+            release/dbear-x86_64-pc-windows-msvc.zip \
+            release/dbear-aarch64-pc-windows-msvc.zip; do
             if [ ! -s "$expected" ]; then
               echo "ERROR: Required release archive missing or empty: $expected" >&2
               exit 1
@@ -342,6 +346,7 @@ jobs:
             - macOS (Intel): `dbear-x86_64-apple-darwin.tar.gz`
             - macOS (Apple Silicon): `dbear-aarch64-apple-darwin.tar.gz`
             - Windows (x86_64): `dbear-x86_64-pc-windows-msvc.zip`
+            - Windows (ARM64): `dbear-aarch64-pc-windows-msvc.zip`
             
             #### JDBC Bridge
             - `dbear-jdbc-*.jar`

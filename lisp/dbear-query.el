@@ -1844,7 +1844,9 @@ Aborts if the buffer/connection batch was aborted, exec-gen changed, or SOURCE-B
                                             (format "Update %d (%d rows)" (1+ idx) affected)
                                           (format "Result %d" (1+ idx))))
                                  (cursor-id (and (not is-update) (alist-get 'cursor_id src)))
-                                 (has-more (and (not is-update) (eq (alist-get 'has_more src) t))))
+                                 (has-more (and (not is-update) (eq (alist-get 'has_more src) t)))
+                                 (bin-cells (and (not is-update) (alist-get 'binary_cells src)))
+                                 (bin-present (and (not is-update) (listp src) (assq 'binary_cells src) t)))
                             (if (not (buffer-live-p result-buf))
                                 (progn
                                   (when (and has-more cursor-id (dbear-core-running-p))
@@ -1863,7 +1865,7 @@ Aborts if the buffer/connection batch was aborted, exec-gen changed, or SOURCE-B
                                  label
                                  (if (vectorp cols) (append cols nil) cols)
                                  (if (vectorp rows) (append rows nil) rows)
-                                 cursor-id has-more))
+                                 cursor-id has-more bin-cells bin-present))
                               (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf source-buf exec-gen))))
               :error-callback (lambda (err-msg)
                                 (dbear-query--end-conn-op conn-id)
@@ -2170,6 +2172,9 @@ ACCUM is an alist tracking multi-result state across the chain."
                                 :connection-id conn-id
                                 :cursor-id cursor-id
                                 :has-more has-more
+                                :binary-cells (alist-get 'binary_cells query-result)
+                                :binary-cells-present (and (listp query-result)
+                                                           (assq 'binary_cells query-result) t)
                                 :source-buffer query-buf)))
                          (setf (alist-get 'last-result-buf accum) result-buf)
                          (when (and query-buf (buffer-live-p query-buf))

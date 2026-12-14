@@ -16,7 +16,11 @@
   (should (equal (dbear-setup--detect-target 'darwin "x86_64-apple-darwin22")
                  "x86_64-apple-darwin"))
   (should (equal (dbear-setup--detect-target 'windows-nt "x86_64-w64-mingw32")
-                 "x86_64-pc-windows-msvc")))
+                 "x86_64-pc-windows-msvc"))
+  (should (equal (dbear-setup--detect-target 'windows-nt "aarch64-w64-mingw32")
+                 "aarch64-pc-windows-msvc"))
+  (should (equal (dbear-setup--detect-target 'windows-nt "arm64-pc-windows-msvc")
+                 "aarch64-pc-windows-msvc")))
 
 (ert-deftest dbear-setup-test-archive-and-urls ()
   "Constructs expected archive filenames and GitHub Releases URLs."
@@ -27,6 +31,8 @@
                    "dbear-aarch64-unknown-linux-gnu.tar.gz"))
     (should (equal (dbear-setup--archive-name "x86_64-pc-windows-msvc")
                    "dbear-x86_64-pc-windows-msvc.zip"))
+    (should (equal (dbear-setup--archive-name "aarch64-pc-windows-msvc")
+                   "dbear-aarch64-pc-windows-msvc.zip"))
     (should (equal (dbear-setup--asset-url "dbear-jdbc.jar" "latest")
                    "https://github.com/hwiorn/emacs-dbear/releases/latest/download/dbear-jdbc.jar"))
     (should (equal (dbear-setup--asset-url "dbear-jdbc.jar" "v0.2.0")

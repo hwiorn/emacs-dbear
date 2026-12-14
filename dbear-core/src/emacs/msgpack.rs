@@ -841,8 +841,8 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
     let bytes = raw.as_bytes();
     let len = bytes.len();
     let mut i = 0usize;
-    // Stack of (container_is_object, in_metadata_scope, in_vector_scope)
-    let mut stack: Vec<(bool, bool, bool)> = Vec::new();
+    // Stack of (container_is_object, in_metadata_scope, in_vector_scope, seen_object_keys)
+    let mut stack: Vec<(bool, bool, bool, std::collections::HashSet<String>)> = Vec::new();
     let mut last_key: Option<String> = None;
     let mut expect_value = false;
 
@@ -881,6 +881,11 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
                     } else {
                         raw_str.to_string()
                     };
+                    if let Some((is_obj, _, _, seen_keys)) = stack.last_mut() {
+                        if *is_obj && !seen_keys.insert(key.clone()) {
+                            return Err(format!("Duplicate JSON object key '{}'", key));
+                        }
+                    }
                     last_key = Some(key);
                 } else {
                     expect_value = false;
@@ -893,14 +898,14 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
             b'{' | b'[' => {
                 let (parent_meta, parent_vec) = stack
                     .last()
-                    .map(|&(_, m, v)| (m, v))
+                    .map(|(_, m, v, _)| (*m, *v))
                     .unwrap_or((false, false));
                 let enter_meta = parent_meta
                     || (expect_value && last_key.as_deref() == Some("metadata"));
                 let enter_vec = !enter_meta
                     && (parent_vec
                         || (b == b'[' && expect_value && last_key.as_deref() == Some("vector")));
-                stack.push((b == b'{', enter_meta, enter_vec));
+                stack.push((b == b'{', enter_meta, enter_vec, std::collections::HashSet::new()));
                 last_key = None;
                 expect_value = false;
                 i += 1;
@@ -912,7 +917,7 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
                 i += 1;
             }
             b',' => {
-                if stack.last().map(|&(is_obj, _, _)| is_obj).unwrap_or(false) {
+                if stack.last().map(|(is_obj, _, _, _)| *is_obj).unwrap_or(false) {
                     last_key = None;
                     expect_value = false;
                 }
@@ -931,7 +936,7 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
                 let is_int_token = !token.contains('.') && !token.contains('e') && !token.contains('E');
                 let (in_meta, in_vec) = stack
                     .last()
-                    .map(|&(_, m, v)| (m, v))
+                    .map(|(_, m, v, _)| (*m, *v))
                     .unwrap_or((false, false));
                 if in_vec {
                     let parsed = token.parse::<f64>().map_err(|_| {

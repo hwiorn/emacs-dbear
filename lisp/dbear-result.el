@@ -893,12 +893,15 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
   "Exact cell filter as (COL-IDX . VALUE), or nil.")
 
 (defun dbear-result--cell-value-equal-p (a b)
-  "Return non-nil if cell values A and B are equal, distinguishing NULL from strings."
+  "Return non-nil if cell values A and B are equal, distinguishing NULL and BLOB from strings."
   (let ((a-null (or (null a) (eq a :null)))
-        (b-null (or (null b) (eq b :null))))
+        (b-null (or (null b) (eq b :null)))
+        (a-bin (and (stringp a) (get-text-property 0 'dbear-binary a) t))
+        (b-bin (and (stringp b) (get-text-property 0 'dbear-binary b) t)))
     (cond
      ((and a-null b-null) t)
      ((or a-null b-null) nil)
+     ((not (eq a-bin b-bin)) nil)
      (t (equal (format "%s" a) (format "%s" b))))))
 
 (defun dbear-result--row-matches-filter-p (row query)
@@ -1738,12 +1741,15 @@ current view or all original rows."
        :callback (lambda (response)
                    (let* ((data (alist-get 'data response))
                           (new-rows (alist-get 'rows data))
+                          (bin-cells (alist-get 'binary_cells data))
                           (has-more (alist-get 'has_more data)))
                      (when (buffer-live-p result-buf)
                        (with-current-buffer result-buf
                          (when (= dbear-result--generation expected-gen)
                            (let ((more-flag (eq has-more t))
                                  (new-list (if (vectorp new-rows) (append new-rows nil) new-rows)))
+                             (when bin-cells
+                               (dbear-result--tag-binary-cells new-list bin-cells))
                              (setq dbear-result--loading nil)
                              (if (equal dbear-result--cursor-id expected-cursor)
                                  (progn
@@ -2441,12 +2447,15 @@ to send the UPDATE statement to the database."
 (defvar-local dbear-result--active-resultset-index 0
   "Zero-based index of the currently displayed resultset.")
 
-(defun dbear-result-register-resultset (label columns rows &optional cursor-id has-more)
+(defun dbear-result-register-resultset (label columns rows &optional cursor-id has-more binary-cells binary-cells-present)
   "Register an additional resultset with LABEL, COLUMNS, ROWS, CURSOR-ID, and HAS-MORE."
+  (when (or binary-cells binary-cells-present)
+    (dbear-result--tag-binary-cells rows binary-cells))
   (setq dbear-result--resultsets
         (append dbear-result--resultsets
                 (list (list :label label :columns columns :rows rows
-                            :cursor-id cursor-id :has-more has-more))))
+                            :cursor-id cursor-id :has-more has-more
+                            :has-binary-meta (and (or binary-cells binary-cells-present) t)))))
   (1- (length dbear-result--resultsets)))
 
 (defun dbear-result-next-resultset ()
@@ -2511,6 +2520,7 @@ to send the UPDATE statement to the database."
           dbear-result--total-rows (length rows)
           dbear-result--cursor-id (plist-get rs :cursor-id)
           dbear-result--has-more (plist-get rs :has-more)
+          dbear-result--has-binary-cell-meta (plist-get rs :has-binary-meta)
           dbear-result--current-page 0
           dbear-result--page 0
           dbear-result--filter-query nil
@@ -2554,9 +2564,7 @@ to send the UPDATE statement to the database."
 (defun dbear-result-stage-delete-row (pk-alist)
   "Stage a DELETE row identified by PK-ALIST ((pk-col . pk-val) ...)."
   (interactive
-   (when dbear-result--stale-after-partial-submit
-    (user-error "Result buffer is stale after a partial submit; press g to refresh before deleting rows"))
-  (let* ((row-idx (dbear-result--current-row-index))
+   (let* ((row-idx (dbear-result--current-row-index))
           (pks (or dbear-result--primary-keys (user-error "No primary key detected"))))
      (unless row-idx (user-error "No row at point"))
      (list (mapcar (lambda (pk) (cons pk (dbear-result--cell-value row-idx pk))) pks))))
@@ -2921,9 +2929,7 @@ back into original bytes; otherwise encode as raw-text bytes."
 (defun dbear-result-inspect-blob (value &optional save-path)
   "Inspect binary/BLOB VALUE as hex dump, optionally writing to SAVE-PATH."
   (interactive
-   (when dbear-result--stale-after-partial-submit
-    (user-error "Result buffer is stale after a partial submit; press g to refresh before deleting rows"))
-  (let* ((row-idx (dbear-result--current-row-index))
+   (let* ((row-idx (dbear-result--current-row-index))
           (col-name (dbear-result--current-column-name))
           (val (and row-idx col-name (dbear-result--cell-value row-idx col-name))))
      (list val (when current-prefix-arg
@@ -3009,7 +3015,8 @@ back into original bytes; otherwise encode as raw-text bytes."
                          (dbear-query--end-conn-op conn-id)
                          (when (buffer-live-p result-buf)
                            (with-current-buffer result-buf
-                             (setq dbear-result--submitting nil)
+                             (setq dbear-result--submitting nil
+                                   dbear-result--stale-after-partial-submit t)
                              (unless dbear-result--pending-edits
                                (dbear-result--clear-edit-overlays))
                              (message "All %d changes submitted successfully" (length ordered-entries))

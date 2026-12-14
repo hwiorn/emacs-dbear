@@ -166,6 +166,29 @@ jobs:
       - name: Build Windows release binary
         run: cd dbear-core && cargo build --release --target x86_64-pc-windows-msvc
 
+  rust-core-windows-arm64:
+    name: Rust Core (Windows ARM64)
+    runs-on: windows-11-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: dbear-core
+
+      - name: Run Rust tests (Windows ARM64)
+        run: cd dbear-core && cargo test --no-fail-fast
+
+      - name: Build Windows ARM64 release binary
+        run: cd dbear-core && cargo build --release --target aarch64-pc-windows-msvc
+
   java-bridge:
     name: Java Bridge (JDK 21)
     runs-on: ubuntu-latest

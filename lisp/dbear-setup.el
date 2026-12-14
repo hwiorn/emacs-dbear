@@ -84,7 +84,13 @@
           "aarch64-apple-darwin"
         "x86_64-apple-darwin"))
      ((memq st '(windows-nt cygwin ms-dos))
-      "x86_64-pc-windows-msvc")
+      (cond
+       ((string-match-p "\\(aarch64\\|arm64\\)" sc)
+        "aarch64-pc-windows-msvc")
+       ((string-match-p "\\(x86_64\\|amd64\\)" sc)
+        "x86_64-pc-windows-msvc")
+       (t
+        (user-error "Prebuilt Windows binaries are currently available for x86_64 and aarch64/arm64 only (%s); build from source with: cd dbear-core && cargo build --release" sc))))
      (t
       (user-error "Unsupported platform for prebuilt DBear binaries: %s (%s)" st sc)))))
 

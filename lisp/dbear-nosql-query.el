@@ -357,12 +357,30 @@ valid subnormals like 1e-45 are accepted while 1e-50 and 1e-400 are rejected."
       (dbear-nosql-query--add-to-history query)
       (dbear-nosql-query--dispatch query))))
 
-(defun dbear-nosql-query--strip-comment-lines (content &optional allow-dash-comment)
+(defun dbear-nosql-query--trim-preserving-escaped-space (s)
+  "Trim leading whitespace and trailing newlines/unescaped spaces from S.
+Preserves a trailing space or tab escaped by an odd number of backslashes
+(e.g. Redis `DEL x\\ ')."
+  (let* ((trimmed (string-trim-left s))
+         (trimmed (string-trim-right trimmed "[\r\n]+"))
+         (end (length trimmed)))
+    (while (and (> end 0)
+                (memq (aref trimmed (1- end)) '(?\s ?\t))
+                (let ((bs 0) (p (- end 2)))
+                  (while (and (>= p 0) (= (aref trimmed p) ?\\))
+                    (setq bs (1+ bs) p (1- p)))
+                  (zerop (% bs 2))))
+      (setq end (1- end)))
+    (substring trimmed 0 end)))
+
+(defun dbear-nosql-query--strip-comment-lines (content &optional allow-dash-comment preserve-escaped-trailing-ws)
   "Remove full-line `//' comments from CONTENT without altering string literals.
 Preserves `//' lines inside `$$...$$', single-quoted, double-quoted, and
 backtick-quoted multi-line strings.  When ALLOW-DASH-COMMENT is non-nil (CQL),
 also recognizes `--' line comments so apostrophes inside them do not toggle
-quote state (disabled for Cypher where `-->' is a relationship arrow)."
+quote state (disabled for Cypher where `-->' is a relationship arrow).
+When PRESERVE-ESCAPED-TRAILING-WS is non-nil (Redis/KEY_VALUE), trailing spaces
+preceded by an odd number of backslashes are preserved."
   (let ((len (length content))
         (i 0)
         (at-bol t)
@@ -469,13 +487,17 @@ quote state (disabled for Cypher where `-->' is a relationship arrow)."
           (push ch out)
           (setq at-bol (= ch ?\n)
                 i (1+ i))))))
-    (string-trim (apply #'string (nreverse out)))))
+    (let ((joined (apply #'string (nreverse out))))
+      (if preserve-escaped-trailing-ws
+          (dbear-nosql-query--trim-preserving-escaped-space joined)
+        (string-trim joined)))))
 
 (defun dbear-nosql-query--get-query ()
   "Get the query from the buffer, excluding top-level `//' comment lines."
   (dbear-nosql-query--strip-comment-lines
    (buffer-substring-no-properties (point-min) (point-max))
-   (equal dbear-nosql-query--category "WIDE_COLUMN")))
+   (equal dbear-nosql-query--category "WIDE_COLUMN")
+   (equal dbear-nosql-query--category "KEY_VALUE")))
 
 (defun dbear-nosql-query--execute-document-query (query)
   "Execute document QUERY (MongoDB-style filter object or aggregation pipeline array)."
