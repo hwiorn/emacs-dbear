@@ -162,11 +162,12 @@ Async callbacks compare against this to avoid inserting stale content.")
 
 ;;; Helper Macros
 
-(defmacro dbear-nosql-browser--with-buffer (&rest body)
-  "Execute BODY in the NoSQL browser buffer if it exists."
-  `(let ((buf (current-buffer)))
-     (when (buffer-live-p buf)
-       (with-current-buffer buf
+(defmacro dbear-nosql-browser--with-buffer (buf gen &rest body)
+  "Execute BODY in BUF if it is live and still at render generation GEN."
+  (declare (indent 2))
+  `(when (buffer-live-p ,buf)
+     (with-current-buffer ,buf
+       (when (= dbear-nosql-browser--render-generation ,gen)
          ,@body))))
 
 ;;; Mode Definition
@@ -258,43 +259,28 @@ Async callbacks compare against this to avoid inserting stale content.")
 
 (defun dbear-nosql-browser--render-distributed-sql-store ()
   "Render distributed SQL store (e.g. Turso) databases."
-  (let ((conn-id (dbear-nosql-connection-id dbear-nosql-browser--connection))
+  (let ((conn-id dbear-nosql-browser--connection-id)
         (buf (current-buffer))
         (gen dbear-nosql-browser--render-generation))
     (magit-insert-section (databases)
       (magit-insert-heading "Databases")
       (insert "  Loading databases...\n"))
-    (dbear-core-request
-     "nosql_turso_list_databases"
-     `((connectionId . ,conn-id))
-     :callback (lambda (resp)
-                 (when (buffer-live-p buf)
-                   (with-current-buffer buf
-                     (when (= dbear-nosql-browser--render-generation gen)
-                       (let* ((data (alist-get 'data resp))
-                              (raw (or (alist-get 'databases data) data))
-                              (dbs (if (vectorp raw) (append raw nil) raw))
-                              (inhibit-read-only t))
-                         (save-excursion
-                           (goto-char (point-min))
-                           (when (search-forward "  Loading databases...\n" nil t)
-                             (replace-match
-                              (if dbs
-                                  (mapconcat (lambda (d)
-                                               (format "  - %s\n"
-                                                       (if (listp d) (or (alist-get 'name d) d) d)))
-                                             dbs "")
-                                "  (No databases found)\n")
-                              t t))))))))
-     :error-callback (lambda (err)
-                       (when (buffer-live-p buf)
-                         (with-current-buffer buf
-                           (when (= dbear-nosql-browser--render-generation gen)
-                             (let ((inhibit-read-only t))
-                               (save-excursion
-                                 (goto-char (point-min))
-                                 (when (search-forward "  Loading databases...\n" nil t)
-                                   (replace-match (format "  Error: %s\n" err) t t)))))))))))
+    (dbear-nosql-list-databases
+     conn-id
+     (lambda (dbs)
+       (dbear-nosql-browser--with-buffer buf gen
+         (let ((inhibit-read-only t))
+           (save-excursion
+             (goto-char (point-min))
+             (when (search-forward "  Loading databases...\n" nil t)
+               (replace-match
+                (if dbs
+                    (mapconcat (lambda (d)
+                                 (format "  - %s\n"
+                                         (if (listp d) (or (alist-get 'name d) d) d)))
+                               dbs "")
+                  "  (No databases found)\n")
+                t t)))))))))
 
 (defun dbear-nosql-browser--insert-header ()
   "Insert the browser header."
@@ -347,14 +333,16 @@ Async callbacks compare against this to avoid inserting stale content.")
 
 (defun dbear-nosql-browser--load-collections (db-name)
   "Load collections for database DB-NAME."
-  (dbear-nosql-list-collections
-   dbear-nosql-browser--connection-id
-   db-name
-   (lambda (collections)
-     (dbear-nosql-browser--with-buffer
-      (let ((inhibit-read-only t))
-        (dolist (coll collections)
-          (dbear-nosql-browser--insert-collection db-name coll)))))))
+  (let ((buf (current-buffer))
+        (gen dbear-nosql-browser--render-generation))
+    (dbear-nosql-list-collections
+     dbear-nosql-browser--connection-id
+     db-name
+     (lambda (collections)
+       (dbear-nosql-browser--with-buffer buf gen
+         (let ((inhibit-read-only t))
+           (dolist (coll collections)
+             (dbear-nosql-browser--insert-collection db-name coll))))))))
 
 (defun dbear-nosql-browser--insert-collection (db-name collection)
   "Insert a collection section for COLLECTION in DB-NAME."
@@ -392,18 +380,20 @@ Async callbacks compare against this to avoid inserting stale content.")
 
 (defun dbear-nosql-browser--load-keys (pattern)
   "Load keys matching PATTERN."
-  (dbear-nosql-kv-scan
-   dbear-nosql-browser--connection-id
-   pattern
-   dbear-nosql-browser-key-scan-count
-   "0"
-   (lambda (keys cursor has-more)
-     (dbear-nosql-browser--with-buffer
-      (let ((inhibit-read-only t))
-        (dolist (key keys)
-          (dbear-nosql-browser--insert-key key))
-        (when has-more
-          (dbear-nosql-browser--insert-load-more-button cursor pattern)))))))
+  (let ((buf (current-buffer))
+        (gen dbear-nosql-browser--render-generation))
+    (dbear-nosql-kv-scan
+     dbear-nosql-browser--connection-id
+     pattern
+     dbear-nosql-browser-key-scan-count
+     "0"
+     (lambda (keys cursor has-more)
+       (dbear-nosql-browser--with-buffer buf gen
+         (let ((inhibit-read-only t))
+           (dolist (key keys)
+             (dbear-nosql-browser--insert-key key))
+           (when has-more
+             (dbear-nosql-browser--insert-load-more-button cursor pattern))))))))
 
 (defun dbear-nosql-browser--format-ttl (ttl)
   "Format TTL value as a human-readable string.
@@ -476,14 +466,16 @@ Returns empty string when TTL is unavailable or not set."
 
 (defun dbear-nosql-browser--load-more-keys (cursor pattern)
   "Load more keys from CURSOR matching PATTERN."
-  (dbear-nosql-kv-scan
-   dbear-nosql-browser--connection-id
-   pattern
-   dbear-nosql-browser-key-scan-count
-   cursor
-   (lambda (keys next-cursor has-more)
-     (dbear-nosql-browser--with-buffer
-      (let ((inhibit-read-only t))
+  (let ((buf (current-buffer))
+        (gen dbear-nosql-browser--render-generation))
+    (dbear-nosql-kv-scan
+     dbear-nosql-browser--connection-id
+     pattern
+     dbear-nosql-browser-key-scan-count
+     cursor
+     (lambda (keys next-cursor has-more)
+       (dbear-nosql-browser--with-buffer buf gen
+         (let ((inhibit-read-only t))
         (save-excursion
           (goto-char (point-min))
           (let ((btn-start (text-property-any (point-min) (point-max) 'dbear-load-more t)))
@@ -495,7 +487,7 @@ Returns empty string when TTL is unavailable or not set."
           (dolist (key keys)
             (dbear-nosql-browser--insert-key key))
           (when has-more
-            (dbear-nosql-browser--insert-load-more-button next-cursor pattern))))))))
+            (dbear-nosql-browser--insert-load-more-button next-cursor pattern)))))))))
 
 ;;; Graph Store Rendering
 
@@ -670,14 +662,16 @@ Returns empty string when TTL is unavailable or not set."
 
 (defun dbear-nosql-browser--load-tables (keyspace-name)
   "Load tables for KEYSPACE-NAME."
-  (dbear-nosql-list-collections
-   dbear-nosql-browser--connection-id
-   keyspace-name
-   (lambda (tables)
-     (dbear-nosql-browser--with-buffer
-      (let ((inhibit-read-only t))
-        (dolist (tbl tables)
-          (dbear-nosql-browser--insert-table keyspace-name tbl)))))))
+  (let ((buf (current-buffer))
+        (gen dbear-nosql-browser--render-generation))
+    (dbear-nosql-list-collections
+     dbear-nosql-browser--connection-id
+     keyspace-name
+     (lambda (tables)
+       (dbear-nosql-browser--with-buffer buf gen
+         (let ((inhibit-read-only t))
+           (dolist (tbl tables)
+             (dbear-nosql-browser--insert-table keyspace-name tbl))))))))
 
 (defun dbear-nosql-browser--insert-table (keyspace-name table)
   "Insert a table entry for TABLE in KEYSPACE-NAME."

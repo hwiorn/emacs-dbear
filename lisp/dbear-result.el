@@ -459,7 +459,7 @@ SOURCE-TABLE is the table name if viewing table data."
         (setq dbear-result--cursor-id cursor-id)
         (setq dbear-result--generation (1+ dbear-result--generation))
         (setq dbear-result--current-page 0)
-        (setq dbear-result--has-more has-more)
+        (setq dbear-result--has-more (eq has-more t))
         (setq dbear-result--total-available total-available)
         (setq dbear-result--filter-query nil)
         (setq dbear-result--sort-state nil)
@@ -1424,15 +1424,26 @@ current view or all original rows."
                        (with-current-buffer result-buf
                          (when (and (= dbear-result--generation expected-gen)
                                     (equal dbear-result--cursor-id expected-cursor))
-                           (setq dbear-result--all-rows
-                                 (append dbear-result--all-rows new-rows))
-                           (setq dbear-result--has-more has-more)
-                           (setq dbear-result--loading nil)
-                           (dbear-result--apply-view)
-                           (dbear-result--render)
-                           (message "Loaded %d more rows (total: %d)"
-                                    (length new-rows)
-                                    (length dbear-result--all-rows)))))))
+                           (let ((more-flag (eq has-more t))
+                                 (new-list (if (vectorp new-rows) (append new-rows nil) new-rows)))
+                             (setq dbear-result--all-rows
+                                   (append dbear-result--all-rows new-list))
+                             (setq dbear-result--has-more more-flag)
+                             (setq dbear-result--loading nil)
+                             (when (and dbear-result--resultsets
+                                        (>= dbear-result--active-resultset-index 0)
+                                        (< dbear-result--active-resultset-index
+                                           (length dbear-result--resultsets)))
+                               (let ((rs (nth dbear-result--active-resultset-index dbear-result--resultsets)))
+                                 (plist-put rs :rows dbear-result--all-rows)
+                                 (plist-put rs :has-more more-flag)
+                                 (unless more-flag
+                                   (plist-put rs :cursor-id nil))))
+                             (dbear-result--apply-view)
+                             (dbear-result--render)
+                             (message "Loaded %d more rows (total: %d)"
+                                      (length new-list)
+                                      (length dbear-result--all-rows))))))))
        :error-callback (lambda (err)
                           (when (buffer-live-p result-buf)
                             (with-current-buffer result-buf

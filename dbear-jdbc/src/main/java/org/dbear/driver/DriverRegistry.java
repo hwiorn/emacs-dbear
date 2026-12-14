@@ -153,6 +153,24 @@ public class DriverRegistry {
                             }
                         }
                     }
+                    NodeList mavenNodes = elem.getElementsByTagName("maven");
+                    for (int j = 0; j < mavenNodes.getLength(); j++) {
+                        if (mavenNodes.item(j) instanceof Element me) {
+                            String coordAttr = me.getAttribute("coordinates");
+                            if (coordAttr != null && !coordAttr.isBlank()) {
+                                coords.add(coordAttr.trim());
+                            } else {
+                                String g = me.getAttribute("group");
+                                if (g == null || g.isBlank()) g = me.getAttribute("groupId");
+                                String a = me.getAttribute("artifact");
+                                if (a == null || a.isBlank()) a = me.getAttribute("artifactId");
+                                String v = me.getAttribute("version");
+                                if (g != null && !g.isBlank() && a != null && !a.isBlank() && v != null && !v.isBlank()) {
+                                    coords.add(g.trim() + ":" + a.trim() + ":" + v.trim());
+                                }
+                            }
+                        }
+                    }
                     register(DriverDescriptor.create(
                         id,
                         label != null && !label.isEmpty() ? label : id,
@@ -480,7 +498,22 @@ public class DriverRegistry {
             case "clickhouse" -> fileName.contains("clickhouse") || fileName.contains("httpclient");
             case "mssql" -> fileName.contains("mssql");
             case "oracle" -> fileName.contains("ojdbc");
-            default -> true;
+            default -> {
+                DriverDescriptor desc = drivers.get(driverId);
+                if (desc != null && desc.mavenCoords() != null && !desc.mavenCoords().isEmpty()) {
+                    boolean matched = false;
+                    for (String coord : desc.mavenCoords()) {
+                        String[] parts = coord.split(":");
+                        if (parts.length >= 2 && !parts[1].isEmpty()
+                                && fileName.contains(parts[1].toLowerCase())) {
+                            matched = true;
+                            break;
+                        }
+                    }
+                    yield matched;
+                }
+                yield fileName.contains(driverId.toLowerCase());
+            }
         };
     }
 }

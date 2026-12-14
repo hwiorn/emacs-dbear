@@ -3842,7 +3842,18 @@ async fn process_request(
                         for k in &parts[1..] {
                             match bridge.nosql_kv_get(&connection_id, k).await {
                                 Ok(kv) => values.push(Some(kv.value)),
-                                Err(_) => values.push(None),
+                                Err(e) => {
+                                    let msg = e.to_string();
+                                    if msg.contains("KEY_NOT_FOUND") {
+                                        values.push(None);
+                                    } else {
+                                        return Response::Error {
+                                            id: None,
+                                            code: "NOSQL_KV_ERROR".to_string(),
+                                            message: msg,
+                                        };
+                                    }
+                                }
                             }
                         }
                         Response::Success {
@@ -4354,12 +4365,42 @@ fn render_jdbc_url_template(
     database: &str,
 ) -> String {
     let h = host.unwrap_or("localhost");
-    let mut url = template
+    let port_str = port.map(|p| p.to_string()).unwrap_or_default();
+
+    // Expand optional bracketed segments such as [:{port}], [/{database}], [;{param}]
+    let mut expanded = String::with_capacity(template.len());
+    let chars: Vec<char> = template.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '[' {
+            if let Some(rel_end) = chars[i + 1..].iter().position(|&c| c == ']') {
+                let seg: String = chars[i + 1..i + 1 + rel_end].iter().collect();
+                let include = if seg.contains("{port}") {
+                    !port_str.is_empty()
+                } else if seg.contains("{database}") || seg.contains("{file}") {
+                    !database.is_empty()
+                } else if seg.contains("{host}") {
+                    !h.is_empty()
+                } else {
+                    false
+                };
+                if include {
+                    expanded.push_str(&seg);
+                }
+                i += rel_end + 2;
+                continue;
+            }
+        }
+        expanded.push(chars[i]);
+        i += 1;
+    }
+
+    let mut url = expanded
         .replace("{host}", h)
         .replace("{database}", database)
         .replace("{file}", database);
-    if let Some(p) = port {
-        url = url.replace("{port}", &p.to_string());
+    if !port_str.is_empty() {
+        url = url.replace("{port}", &port_str);
     } else {
         url = url.replace(":{port}", "").replace("{port}", "");
     }

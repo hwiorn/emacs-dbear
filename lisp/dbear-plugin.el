@@ -143,11 +143,15 @@
    ((< bytes (* 1024 1024)) (format "%.1f KB" (/ bytes 1024.0)))
    (t (format "%.1f MB" (/ bytes (* 1024.0 1024.0))))))
 
+(defun dbear-plugin--bool (alist key)
+  "Return non-nil only when KEY in ALIST is explicitly boolean `t' (not `:false')."
+  (eq (alist-get key alist) t))
+
 (defun dbear-plugin--format-status (plugin)
   "Format status string for PLUGIN."
-  (let ((installed (alist-get 'installed plugin))
-        (has-update (alist-get 'has_update plugin))
-        (local-build (alist-get 'local_build plugin)))
+  (let ((installed (dbear-plugin--bool plugin 'installed))
+        (has-update (dbear-plugin--bool plugin 'has_update))
+        (local-build (dbear-plugin--bool plugin 'local_build)))
     (cond
      (local-build
       (propertize "Local" 'face 'dbear-plugin-local))
@@ -171,12 +175,12 @@
                filtered))))
     (pcase dbear-plugin--filter-status
       ('installed
-       (setq filtered (cl-remove-if-not (lambda (p) (alist-get 'installed p)) filtered)))
+       (setq filtered (cl-remove-if-not (lambda (p) (eq (alist-get 'installed p) t)) filtered)))
       ('available
-       (setq filtered (cl-remove-if (lambda (p) (or (alist-get 'installed p)
+       (setq filtered (cl-remove-if (lambda (p) (or (eq (alist-get 'installed p) t)
                                                      (alist-get 'local_build p))) filtered)))
       ('update
-       (setq filtered (cl-remove-if-not (lambda (p) (alist-get 'has_update p)) filtered)))
+       (setq filtered (cl-remove-if-not (lambda (p) (eq (alist-get 'has_update p) t)) filtered)))
       ('local
        (setq filtered (cl-remove-if-not (lambda (p) (alist-get 'local_build p)) filtered))))
     filtered))
@@ -199,10 +203,10 @@
   (let* ((inhibit-read-only t)
          (all-plugins (dbear-plugin--all-plugins))
          (filtered (dbear-plugin--filter-plugins all-plugins))
-         (installed (cl-remove-if-not (lambda (p) (alist-get 'installed p)) all-plugins))
-         (updates (cl-remove-if-not (lambda (p) (alist-get 'has_update p)) installed))
+         (installed (cl-remove-if-not (lambda (p) (eq (alist-get 'installed p) t)) all-plugins))
+         (updates (cl-remove-if-not (lambda (p) (eq (alist-get 'has_update p) t)) installed))
          (local (cl-remove-if-not (lambda (p) (alist-get 'local_build p)) all-plugins))
-         (available (cl-remove-if (lambda (p) (or (alist-get 'installed p)
+         (available (cl-remove-if (lambda (p) (or (eq (alist-get 'installed p) t)
                                                    (alist-get 'local_build p))) all-plugins)))
     (erase-buffer)
     (insert (propertize "DBear Plugin Manager\n" 'face 'bold))
@@ -395,7 +399,7 @@ Refreshes the plugin list UI after successful reload."
      :callback (lambda (response)
                  (when (equal (alist-get 'type response) "success")
                    (let* ((data (alist-get 'data response))
-                          (success (alist-get 'success data))
+                          (success (eq (alist-get 'success data) t))
                           (loaded-id (alist-get 'plugin_id data)))
                      (if success
                          (progn
@@ -410,7 +414,7 @@ Refreshes the plugin list UI after successful reload."
   (interactive
    (list (completing-read "Install plugin: "
                           (mapcar (lambda (p) (alist-get 'plugin_id p))
-                                  (cl-remove-if (lambda (p) (alist-get 'installed p))
+                                  (cl-remove-if (lambda (p) (eq (alist-get 'installed p) t))
                                                 dbear-plugin--plugins)))))
   (unless (dbear-core-running-p)
     (user-error "DBear core not running. Start with M-x dbear-core-start"))
@@ -420,7 +424,7 @@ Refreshes the plugin list UI after successful reload."
    :callback (lambda (response)
                (if (equal (alist-get 'type response) "success")
                    (let* ((data (alist-get 'data response))
-                          (success (alist-get 'success data))
+                          (success (eq (alist-get 'success data) t))
                           (installed-path (alist-get 'installed_path data)))
                      (if success
                          (progn
@@ -459,7 +463,7 @@ Refreshes the plugin list UI after successful reload."
   (interactive
    (list (completing-read "Uninstall plugin: "
                           (mapcar (lambda (p) (alist-get 'plugin_id p))
-                                  (cl-remove-if-not (lambda (p) (alist-get 'installed p))
+                                  (cl-remove-if-not (lambda (p) (eq (alist-get 'installed p) t))
                                                     dbear-plugin--plugins)))))
   (unless (dbear-core-running-p)
     (user-error "DBear core not running. Start with M-x dbear-core-start"))
@@ -470,7 +474,7 @@ Refreshes the plugin list UI after successful reload."
      :callback (lambda (response)
                  (if (equal (alist-get 'type response) "success")
                      (let* ((data (alist-get 'data response))
-                            (success (alist-get 'success data)))
+                            (success (eq (alist-get 'success data) t)))
                        (if success
                            (progn
                              (message "Plugin %s uninstalled (backup created)" plugin-id)
@@ -489,7 +493,7 @@ Refreshes the plugin list UI after successful reload."
   (interactive
    (list (completing-read "Reinstall plugin: "
                           (mapcar (lambda (p) (alist-get 'plugin_id p))
-                                  (cl-remove-if-not (lambda (p) (alist-get 'installed p))
+                                  (cl-remove-if-not (lambda (p) (eq (alist-get 'installed p) t))
                                                     dbear-plugin--plugins)))))
   (unless (dbear-core-running-p)
     (user-error "DBear core not running. Start with M-x dbear-core-start"))
@@ -500,7 +504,7 @@ Refreshes the plugin list UI after successful reload."
      :callback (lambda (response)
                  (if (equal (alist-get 'type response) "success")
                      (let* ((data (alist-get 'data response))
-                            (success (alist-get 'success data))
+                            (success (eq (alist-get 'success data) t))
                             (installed-path (alist-get 'installed_path data)))
                        (if success
                            (progn
@@ -560,7 +564,7 @@ Refreshes the plugin list UI after successful reload."
   (interactive
    (list (completing-read "Rollback plugin: "
                           (mapcar (lambda (p) (alist-get 'plugin_id p))
-                                  (cl-remove-if-not (lambda (p) (alist-get 'installed p))
+                                  (cl-remove-if-not (lambda (p) (eq (alist-get 'installed p) t))
                                                     dbear-plugin--plugins)))))
   (unless (dbear-core-running-p)
     (user-error "DBear core not running. Start with M-x dbear-core-start"))
@@ -571,7 +575,7 @@ Refreshes the plugin list UI after successful reload."
      :callback (lambda (response)
                  (if (equal (alist-get 'type response) "success")
                      (let* ((data (alist-get 'data response))
-                            (success (alist-get 'success data)))
+                            (success (eq (alist-get 'success data) t)))
                        (if success
                            (progn
                              (message "Plugin %s rolled back to version %s"

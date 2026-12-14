@@ -169,6 +169,11 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             if (rawProvider instanceof VectorProvider) {
                 return List.of("default");
             }
+            if (rawProvider instanceof org.dbear.plugin.api.nosql.turso.TursoProvider tp) {
+                return tp.listDatabases(connection).stream()
+                    .map(org.dbear.plugin.api.nosql.turso.TursoDatabaseInfo::name)
+                    .collect(Collectors.toList());
+            }
             throw createException("UNSUPPORTED_OPERATION",
                 "Driver does not support listing databases: " + connection.getDriverId());
         } catch (NoSqlException e) {

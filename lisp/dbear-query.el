@@ -1220,15 +1220,29 @@ and PostgreSQL `$$' dollar-quoted blocks."
             (when (eq ch ?\") (setq in-double nil))
             (setq i (1+ i))))
          (in-dollar
-          (if (and (eq ch ?$) (eq next ?$))
-              (setq in-dollar nil i (+ i 2))
-            (setq i (1+ i))))
+          ;; Match closing dollar-quote tag identical to opening tag
+          (let ((tlen (length in-dollar)))
+            (if (and (<= (+ i tlen) len)
+                     (string= (substring sql i (+ i tlen)) in-dollar))
+                (setq in-dollar nil i (+ i tlen))
+              (setq i (1+ i)))))
          ((and (eq ch ?-) (eq next ?-))
           (setq in-line-comment t i (+ i 2)))
          ((and (eq ch ?/) (eq next ?*))
           (setq in-block-comment t i (+ i 2)))
-         ((and (eq ch ?$) (eq next ?$))
-          (setq in-dollar t i (+ i 2)))
+         ((eq ch ?$)
+          (let ((j (1+ i)))
+            (while (and (< j len)
+                        (let ((c (aref sql j)))
+                          (or (and (>= c ?a) (<= c ?z))
+                              (and (>= c ?A) (<= c ?Z))
+                              (and (>= c ?0) (<= c ?9))
+                              (= c ?_))))
+              (setq j (1+ j)))
+            (if (and (< j len) (= (aref sql j) ?$))
+                (setq in-dollar (substring sql i (1+ j))
+                      i (1+ j))
+              (setq i (1+ i)))))
          ((eq ch ?')
           (setq in-single t i (1+ i)))
          ((eq ch ?\")
@@ -1244,10 +1258,12 @@ and PostgreSQL `$$' dollar-quoted blocks."
         (push tail stmts)))
     (nreverse stmts)))
 
-(defun dbear-query--run-script-step (conn-id stmts idx result-buf)
-  "Sequentially execute STMTS starting at IDX on CONN-ID, collecting into RESULT-BUF."
+(defun dbear-query--run-script-step (conn-id stmts idx result-buf &optional source-buf)
+  "Sequentially execute STMTS starting at IDX on CONN-ID, collecting into RESULT-BUF.
+Aborts if the connection batch was aborted or SOURCE-BUF was killed."
   (cond
-   ((dbear-query--conn-op-aborted-p conn-id)
+   ((or (dbear-query--conn-op-aborted-p conn-id)
+        (and source-buf (not (buffer-live-p source-buf))))
     (dbear-query--end-conn-op conn-id)
     (message "Script aborted before statement %d/%d" (1+ idx) (length stmts)))
    ((>= idx (length stmts))
@@ -1278,7 +1294,7 @@ and PostgreSQL `$$' dollar-quoted blocks."
                            (if (vectorp cols) (append cols nil) cols)
                            (if (vectorp rows) (append rows nil) rows)
                            cursor-id has-more))))
-                    (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf))
+                    (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf source-buf))
         :error-callback (lambda (err)
                           (dbear-query--end-conn-op conn-id)
                           (message "Script stopped at statement %d: %s" (1+ idx) err)))))))
@@ -1286,7 +1302,8 @@ and PostgreSQL `$$' dollar-quoted blocks."
 (defun dbear-query-execute-script ()
   "Split current buffer into SQL statements and execute sequentially into result tabs."
   (interactive)
-  (let ((conn-id dbear-query--connection-id))
+  (let ((conn-id dbear-query--connection-id)
+        (source-buf (current-buffer)))
     (dbear-query--ensure-tx-ready conn-id)
     (let ((stmts (dbear-query--split-statements (buffer-substring-no-properties (point-min) (point-max)))))
       (unless stmts
@@ -1307,7 +1324,7 @@ and PostgreSQL `$$' dollar-quoted blocks."
                 dbear-result--connection-id conn-id))
         (dbear-query--begin-conn-op conn-id)
         (message "Executing %d SQL statement(s) sequentially..." (length stmts))
-        (dbear-query--run-script-step conn-id stmts 0 result-buf)
+        (dbear-query--run-script-step conn-id stmts 0 result-buf source-buf)
         (length stmts)))))
 
 (defun dbear-query-execute ()
@@ -2175,9 +2192,11 @@ State transitions only complete after the underlying transaction RPC succeeds."
   "Start a transaction on the current connection.
 Optional ON-SUCCESS is called after BEGIN succeeds; ON-ERROR is called with ERR on failure."
   (interactive)
-  (when dbear-query--transaction-active
-    (user-error "Transaction already active"))
   (let ((req-conn-id dbear-query--connection-id))
+    (when (plist-get (dbear-query--get-conn-tx-state req-conn-id) :pending)
+      (user-error "Transaction transition already in progress on %s" req-conn-id))
+    (when dbear-query--transaction-active
+      (user-error "Transaction already active"))
     (when (dbear-query--conn-executing-p req-conn-id)
       (user-error "Cannot start transaction while a query is executing on %s" req-conn-id))
     (dbear-query--sync-conn-tx-state req-conn-id :pending t)
@@ -2199,9 +2218,11 @@ Optional ON-SUCCESS is called after BEGIN succeeds; ON-ERROR is called with ERR 
 Optional ON-SUCCESS/ON-ERROR callbacks run on completion.
 When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
   (interactive)
-  (unless dbear-query--transaction-active
-    (user-error "No active transaction"))
   (let ((req-conn-id dbear-query--connection-id))
+    (when (plist-get (dbear-query--get-conn-tx-state req-conn-id) :pending)
+      (user-error "Transaction transition already in progress on %s" req-conn-id))
+    (unless dbear-query--transaction-active
+      (user-error "No active transaction"))
     (when (dbear-query--conn-executing-p req-conn-id)
       (user-error "Cannot COMMIT while a query is executing on %s" req-conn-id))
     (dbear-query--sync-conn-tx-state req-conn-id :pending t)
@@ -2236,9 +2257,11 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
 Optional ON-SUCCESS/ON-ERROR callbacks run on completion.
 When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
   (interactive)
-  (unless dbear-query--transaction-active
-    (user-error "No active transaction"))
   (let ((req-conn-id dbear-query--connection-id))
+    (when (plist-get (dbear-query--get-conn-tx-state req-conn-id) :pending)
+      (user-error "Transaction transition already in progress on %s" req-conn-id))
+    (unless dbear-query--transaction-active
+      (user-error "No active transaction"))
     (when (dbear-query--conn-executing-p req-conn-id)
       (user-error "Cannot ROLLBACK while a query is executing on %s" req-conn-id))
     (dbear-query--sync-conn-tx-state req-conn-id :pending t)

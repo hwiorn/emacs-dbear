@@ -19,6 +19,11 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
+        <dependency>
+            <groupId>org.pf4j</groupId>
+            <artifactId>pf4j</artifactId>
+            <scope>provided</scope>
+        </dependency>
     </dependencies>
     <build>
         <plugins>
@@ -28,6 +33,8 @@
                 <configuration>
                     <archive>
                         <manifestEntries>
+                            <Plugin-Version>${project.version}</Plugin-Version>
+                            <Plugin-Id>yashandb</Plugin-Id>
                             <Plugin-Class>org.dbear.plugin.yashandb.YashandbPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>

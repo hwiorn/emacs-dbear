@@ -373,7 +373,11 @@ Rejects multi-line input and parses quoted arguments properly."
       ("EXISTS"
        (dbear-nosql-query--kv-raw conn-id "EXISTS" args
         (lambda (res)
-          (message "EXISTS: %s" (if (alist-get 'data res) "1 (exists)" "0 (not found)")))))
+          (let* ((data (alist-get 'data res))
+                 (val (if (listp data) (alist-get 'result data) data)))
+            (message "EXISTS: %s"
+                     (if (or (eq val t) (and (numberp val) (> val 0)))
+                         "1 (exists)" "0 (not found)"))))))
       ("RENAME"
        (dbear-nosql-query--kv-raw conn-id "RENAME" args
         (lambda (_res) (message "OK"))))

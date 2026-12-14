@@ -449,7 +449,9 @@ CALLBACK is called with keys, next cursor, and has-more flag."
                       (raw-keys (alist-get 'keys resp))
                       (keys (if (vectorp raw-keys) (append raw-keys nil) raw-keys))
                       (next-cursor (alist-get 'cursor resp))
-                      (has-more (or (alist-get 'hasMore resp) (alist-get 'has_more resp))))
+                      (raw-more (or (alist-get 'hasMore resp) (alist-get 'has_more resp)))
+                      (has-more (and (eq raw-more t)
+                                     (not (equal next-cursor "0")))))
                  (when callback
                    (funcall callback keys next-cursor has-more))))
    :error-callback (lambda (err)
@@ -613,7 +615,7 @@ CALLBACK is called with the created node."
   (dbear-core-request
    "nosql_graph_create_node"
    `((connectionId . ,connection-id)
-     (labels . ,labels)
+     (labels . ,(vconcat labels))
      (properties . ,(json-encode properties)))
    :callback (lambda (response)
                (let ((node (dbear-nosql--parse-graph-node (dbear-nosql--unwrap response))))
@@ -825,7 +827,7 @@ CALLBACK is called with the result data."
    "nosql_vector_search"
    `((connectionId . ,connection-id)
      (collectionName . ,collection-name)
-     (vector . ,vector)
+     (vector . ,(vconcat vector))
      (limit . ,(or limit 10)))
    :callback (lambda (response)
                (when callback
