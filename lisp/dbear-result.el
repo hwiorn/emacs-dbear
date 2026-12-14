@@ -2102,6 +2102,7 @@ to send the UPDATE statement to the database."
           (pks (or dbear-result--primary-keys (user-error "No primary key detected"))))
      (unless row-idx (user-error "No row at point"))
      (list (mapcar (lambda (pk) (cons pk (dbear-result--cell-value row-idx pk))) pks))))
+  (dbear-result--validate-pk-values pk-alist "DELETE")
   (push pk-alist dbear-result--pending-deletes)
   (message "Staged DELETE row (%d pending deletes)" (length dbear-result--pending-deletes))
   pk-alist)
@@ -2127,6 +2128,25 @@ to send the UPDATE statement to the database."
       (dbear-result--format-binary-literal (match-string 1 val) driver))
      (t
       (format "'%s'" (dbear-result--sql-escape (format "%s" val) driver))))))
+
+(defun dbear-result--validate-pk-values (pk-values &optional action)
+  "Ensure PK-VALUES has non-NULL values for every primary key component.
+Signals a `user-error' if PK-VALUES is empty, missing any column in
+`dbear-result--primary-keys', or contains a NULL (:null or nil) component."
+  (let ((act (or action "statement")))
+    (unless (and (listp pk-values) pk-values)
+      (user-error "Primary key values missing — cannot generate safe %s" act))
+    (when dbear-result--primary-keys
+      (dolist (pk dbear-result--primary-keys)
+        (unless (assoc pk pk-values)
+          (user-error "Primary key column %s is missing — cannot generate safe %s"
+                      pk act))))
+    (dolist (pkv pk-values)
+      (let ((col (car pkv))
+            (val (cdr pkv)))
+        (when (or (null val) (eq val :null))
+          (user-error "Primary key column %s is NULL or missing — cannot generate safe %s"
+                      col act))))))
 
 (defun dbear-result--where-clause-for-col (col-name val)
   "Format WHERE predicate for COL-NAME = VAL, handling NULL and binary X'...' literals."
@@ -2171,6 +2191,7 @@ falls back to \"<table>\" if table name cannot be determined."
                                                (dbear-result--quote-ident (nth 1 edit))
                                                (dbear-result--sql-value-for-col (nth 1 edit) (nth 3 edit))))
                                      edits))
+                (_ (dbear-result--validate-pk-values pk-values "UPDATE"))
                 (where-clauses (mapcar (lambda (pkv)
                                          (dbear-result--where-clause-for-col (car pkv) (cdr pkv)))
                                        pk-values)))
@@ -2191,6 +2212,7 @@ falls back to \"<table>\" if table name cannot be determined."
                                        ins ", ")))
               sql-list))
       (dolist (del (reverse dbear-result--pending-deletes))
+        (dbear-result--validate-pk-values del "DELETE")
         (push (list 'delete (list del)
                     (format "DELETE FROM %s WHERE %s"
                             table
@@ -2442,6 +2464,7 @@ back into original bytes; otherwise encode as raw-text bytes."
     (let* ((pk-values (mapcar (lambda (pk)
                                 (cons pk (dbear-result--cell-value row-idx pk)))
                               pks))
+           (_ (dbear-result--validate-pk-values pk-values "DELETE"))
            (where (string-join
                    (mapcar (lambda (pkv)
                              (dbear-result--where-clause-for-col (car pkv) (cdr pkv)))

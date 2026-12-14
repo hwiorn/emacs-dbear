@@ -454,9 +454,13 @@ impl CompletionProvider {
                         .trim_matches(|c| c == '"' || c == '`');
                     if !clean_table.is_empty() {
                         let after_table = trimmed[table_token.len()..].trim_start();
-                        let after_as = if after_table.len() >= 3
-                            && after_table[..2].eq_ignore_ascii_case("AS")
-                            && after_table.as_bytes()[2].is_ascii_whitespace()
+                        let after_as = if after_table
+                            .get(..2)
+                            .is_some_and(|s| s.eq_ignore_ascii_case("AS"))
+                            && after_table
+                                .as_bytes()
+                                .get(2)
+                                .is_some_and(|b| b.is_ascii_whitespace())
                         {
                             after_table[2..].trim_start()
                         } else {
@@ -729,6 +733,10 @@ mod tests {
         );
         assert_eq!(aliases.get("u").map(String::as_str), Some("users"));
         assert_eq!(aliases.get("o").map(String::as_str), Some("orders"));
+
+        // Non-ASCII multi-byte alias must not panic on UTF-8 boundary
+        let ko_aliases = CompletionProvider::find_table_aliases("SELECT 가.id FROM users 가");
+        assert_eq!(ko_aliases.get("가").map(String::as_str), Some("users"));
     }
 
     #[test]

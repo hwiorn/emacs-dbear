@@ -1452,7 +1452,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     }
     
     private org.dbear.thrift.GraphNode convertGraphNode(
-            org.dbear.plugin.api.nosql.model.GraphNode node) {
+            org.dbear.plugin.api.nosql.model.GraphNode node) throws DBearException {
         org.dbear.thrift.GraphNode thrift = new org.dbear.thrift.GraphNode();
         thrift.setId(node.id());
         thrift.setLabels(node.labels());
@@ -1461,15 +1461,16 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             String propertiesJson = objectMapper.writeValueAsString(node.properties());
             thrift.setProperties(propertiesJson);
         } catch (Exception e) {
-            log.warn("Failed to serialize node properties", e);
-            thrift.setProperties("{}");
+            log.error("Failed to serialize node properties", e);
+            throw createException("SERIALIZATION_ERROR",
+                "Failed to serialize node properties: " + e.getMessage());
         }
         
         return thrift;
     }
     
     private org.dbear.thrift.GraphRelationship convertGraphRelationship(
-            org.dbear.plugin.api.nosql.model.GraphRelationship rel) {
+            org.dbear.plugin.api.nosql.model.GraphRelationship rel) throws DBearException {
         org.dbear.thrift.GraphRelationship thrift = new org.dbear.thrift.GraphRelationship();
         thrift.setId(rel.id());
         thrift.setStartNodeId(rel.startNodeId());
@@ -1480,8 +1481,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             String propertiesJson = objectMapper.writeValueAsString(rel.properties());
             thrift.setProperties(propertiesJson);
         } catch (Exception e) {
-            log.warn("Failed to serialize relationship properties", e);
-            thrift.setProperties("{}");
+            log.error("Failed to serialize relationship properties", e);
+            throw createException("SERIALIZATION_ERROR",
+                "Failed to serialize relationship properties: " + e.getMessage());
         }
         
         return thrift;

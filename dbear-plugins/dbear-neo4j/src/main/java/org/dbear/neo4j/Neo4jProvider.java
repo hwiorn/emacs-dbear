@@ -190,6 +190,12 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
         return obj.toString();
     }
 
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> sanitizeProperties(Map<String, Object> props) {
+        Object sanitized = sanitizeJsonValue(props);
+        return sanitized instanceof Map ? (Map<String, Object>) sanitized : Map.of();
+    }
+
     private Object convertValue(Value value) {
         if (value == null || value.isNull()) {
             return null;
@@ -241,7 +247,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
                 return GraphNode.of(
                     String.valueOf(node.id()),
                     StreamSupport.stream(node.labels().spliterator(), false).collect(Collectors.toList()),
-                    node.asMap()
+                    sanitizeProperties(node.asMap(this::convertValue))
                 );
             }
             throw new NoSqlException("CREATE_FAILED", "Failed to create node");
@@ -275,7 +281,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
                     rel.type(),
                     String.valueOf(rel.startNodeId()),
                     String.valueOf(rel.endNodeId()),
-                    rel.asMap()
+                    sanitizeProperties(rel.asMap(this::convertValue))
                 );
             }
             throw new NoSqlException("CREATE_FAILED", "Failed to create relationship");
@@ -298,7 +304,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
                 return GraphNode.of(
                     String.valueOf(node.id()),
                     StreamSupport.stream(node.labels().spliterator(), false).collect(Collectors.toList()),
-                    node.asMap()
+                    sanitizeProperties(node.asMap(this::convertValue))
                 );
             }
             return null;
@@ -321,7 +327,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
                     rel.type(),
                     String.valueOf(rel.startNodeId()),
                     String.valueOf(rel.endNodeId()),
-                    rel.asMap()
+                    sanitizeProperties(rel.asMap(this::convertValue))
                 );
             }
             return null;
@@ -364,7 +370,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
                 return GraphNode.of(
                     String.valueOf(node.id()),
                     StreamSupport.stream(node.labels().spliterator(), false).collect(Collectors.toList()),
-                    node.asMap()
+                    sanitizeProperties(node.asMap(this::convertValue))
                 );
             }
             throw new NoSqlException("UPDATE_FAILED", "Node not found");
@@ -389,7 +395,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
                     rel.type(),
                     String.valueOf(rel.startNodeId()),
                     String.valueOf(rel.endNodeId()),
-                    rel.asMap()
+                    sanitizeProperties(rel.asMap(this::convertValue))
                 );
             }
             throw new NoSqlException("UPDATE_FAILED", "Relationship not found");
