@@ -196,17 +196,60 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
 
 ;;; Query Execution
 
+(defun dbear-nosql-query--execute-vector-query (query)
+  "Execute a JSON vector search QUERY ({\"collection\", \"vector\", \"top_k\"})."
+  (let* ((conn-id dbear-nosql-query--connection-id)
+         (parsed (condition-case err
+                     (let ((json-object-type 'alist)
+                           (json-array-type 'list))
+                       (json-read-from-string query))
+                   (error
+                    (user-error "Invalid Vector search JSON: %s" (error-message-string err)))))
+         (collection (or (alist-get 'collection parsed)
+                         (alist-get 'collectionName parsed)
+                         dbear-nosql-query--collection))
+         (vector (alist-get 'vector parsed))
+         (top-k (or (alist-get 'top_k parsed)
+                    (alist-get 'topK parsed)
+                    (alist-get 'limit parsed)
+                    10)))
+    (unless (and (stringp collection) (not (string-empty-p collection)))
+      (user-error "Vector search JSON requires a non-empty \"collection\" field"))
+    (unless (and (listp vector) vector)
+      (user-error "Vector search JSON requires a non-empty \"vector\" array"))
+    (message "Executing vector search on %s..." collection)
+    (dbear-nosql-vector-search
+     conn-id collection vector top-k
+     (lambda (data)
+       (dbear-nosql-result-show-graph conn-id data query)))))
+
+(defun dbear-nosql-query--execute-wide-column-query (query)
+  "Execute a Wide-Column CQL QUERY."
+  (let ((conn-id dbear-nosql-query--connection-id))
+    (message "Executing CQL query...")
+    (dbear-nosql-wide-column-query
+     conn-id query
+     (lambda (data)
+       (dbear-nosql-result-show-graph conn-id data query)))))
+
+(defun dbear-nosql-query--dispatch (query)
+  "Dispatch QUERY according to `dbear-nosql-query--category'."
+  (pcase dbear-nosql-query--category
+    ("DOCUMENT" (dbear-nosql-query--execute-document-query query))
+    ("KEY_VALUE" (dbear-nosql-query--execute-kv-command query))
+    ("GRAPH" (dbear-nosql-query--execute-graph-query query))
+    ("VECTOR" (dbear-nosql-query--execute-vector-query query))
+    ("WIDE_COLUMN" (dbear-nosql-query--execute-wide-column-query query))
+    (_ (message "Query execution not supported for category: %s"
+                dbear-nosql-query--category))))
+
 (defun dbear-nosql-query-execute ()
   "Execute the query in the buffer."
   (interactive)
   (let ((query (dbear-nosql-query--get-query)))
     (when query
       (dbear-nosql-query--add-to-history query)
-      (pcase dbear-nosql-query--category
-        ("DOCUMENT" (dbear-nosql-query--execute-document-query query))
-        ("KEY_VALUE" (dbear-nosql-query--execute-kv-command query))
-        ("GRAPH" (dbear-nosql-query--execute-graph-query query))
-        (_ (message "Query execution not supported for this category"))))))
+      (dbear-nosql-query--dispatch query))))
 
 (defun dbear-nosql-query-execute-region (start end)
   "Execute the query in region from START to END."
@@ -214,11 +257,7 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
   (let ((query (buffer-substring-no-properties start end)))
     (when (and query (not (string-empty-p (string-trim query))))
       (dbear-nosql-query--add-to-history query)
-      (pcase dbear-nosql-query--category
-        ("DOCUMENT" (dbear-nosql-query--execute-document-query query))
-        ("KEY_VALUE" (dbear-nosql-query--execute-kv-command query))
-        ("GRAPH" (dbear-nosql-query--execute-graph-query query))
-        (_ (message "Query execution not supported"))))))
+      (dbear-nosql-query--dispatch query))))
 
 (defun dbear-nosql-query--get-query ()
   "Get the query from the buffer, excluding comments."

@@ -106,6 +106,8 @@ pub enum Request {
         connection_id: String,
         #[serde(default = "default_cancel_queued")]
         cancel_queued: bool,
+        #[serde(default)]
+        target_request_id: Option<u64>,
     },
     #[serde(rename = "close_cursor")]
     CloseCursor {
@@ -482,6 +484,20 @@ pub enum Request {
         collection_name: String,
         vectors: String,
     },
+    #[serde(rename = "nosql_vector_upsert")]
+    NoSqlVectorUpsert {
+        #[serde(rename = "connectionId")]
+        connection_id: String,
+        #[serde(rename = "collectionName")]
+        collection_name: String,
+        vectors: String,
+    },
+    #[serde(rename = "nosql_wide_column_query")]
+    NoSqlWideColumnQuery {
+        #[serde(rename = "connectionId")]
+        connection_id: String,
+        query: String,
+    },
 }
 
 /// Response types to Emacs
@@ -518,6 +534,8 @@ struct AppState {
     connection_lifecycle_locks: HashMap<String, Arc<Mutex<()>>>,
     connection_gen: HashMap<String, u64>,
     connection_cancel_gen: HashMap<String, u64>,
+    active_request_id: HashMap<String, u64>,
+    cancelled_request_ids: std::collections::HashSet<u64>,
     chunk_states: HashMap<u64, ChunkState>,
     chunk_notifiers: HashMap<u64, Arc<Notify>>,
 }
@@ -541,6 +559,8 @@ impl AppState {
             connection_lifecycle_locks: HashMap::new(),
             connection_gen: HashMap::new(),
             connection_cancel_gen: HashMap::new(),
+            active_request_id: HashMap::new(),
+            cancelled_request_ids: std::collections::HashSet::new(),
             chunk_states: HashMap::new(),
             chunk_notifiers: HashMap::new(),
         }
@@ -949,29 +969,6 @@ async fn process_request(
             };
 
             let should_save = save_password.unwrap_or(false) || save_connection.unwrap_or(false);
-            if should_save {
-                let state_guard = state.write().await;
-                if let Some(ref store) = state_guard.config_store {
-                    let config = ConnectionConfig {
-                        id: conn_id.clone(),
-                        name: name.clone().unwrap_or_else(|| format!("{}@{}", database, host.as_deref().unwrap_or("localhost"))),
-                        driver: driver.clone(),
-                        host: host.clone(),
-                        port,
-                        database: database.clone(),
-                        user: user.clone(),
-                        properties: properties_clone,
-                    };
-                    let pwd_to_save = if save_password.unwrap_or(false) {
-                        effective_password.as_deref()
-                    } else {
-                        None
-                    };
-                    if let Err(e) = store.save_connection(&config, pwd_to_save) {
-                        tracing::warn!("Failed to save connection: {}", e);
-                    }
-                }
-            }
 
             let bridge = {
                 let state_guard = state.read().await;
@@ -1014,6 +1011,29 @@ async fn process_request(
                 ).await {
                     Ok(info) => {
                         let mut state_guard = state.write().await;
+                        // Persist connection config ONLY after JDBC connection succeeds
+                        if should_save {
+                            if let Some(ref store) = state_guard.config_store {
+                                let config = ConnectionConfig {
+                                    id: conn_id.clone(),
+                                    name: name.clone().unwrap_or_else(|| format!("{}@{}", database, host.as_deref().unwrap_or("localhost"))),
+                                    driver: driver.clone(),
+                                    host: host.clone(),
+                                    port,
+                                    database: database.clone(),
+                                    user: user.clone(),
+                                    properties: properties_clone,
+                                };
+                                let pwd_to_save = if save_password.unwrap_or(false) {
+                                    effective_password.as_deref()
+                                } else {
+                                    None
+                                };
+                                if let Err(e) = store.save_connection(&config, pwd_to_save) {
+                                    tracing::warn!("Failed to save connection: {}", e);
+                                }
+                            }
+                        }
                         let gen = state_guard
                             .connection_gen
                             .entry(conn_id.clone())
@@ -1510,7 +1530,7 @@ async fn process_request(
                 };
 
                 {
-                    let state_guard = state.read().await;
+                    let mut state_guard = state.write().await;
                     let still_connected = state_guard.connections.contains_key(&connection_id);
                     let same_lock = state_guard
                         .connection_locks
@@ -1518,6 +1538,9 @@ async fn process_request(
                         .map(|l| std::sync::Arc::ptr_eq(l, &lock))
                         .unwrap_or(false);
                     if !still_connected || !same_lock {
+                        if let Some(rid) = request_id {
+                            state_guard.cancelled_request_ids.remove(&rid);
+                        }
                         return Response::Error {
                             id: None,
                             code: "NOT_CONNECTED".to_string(),
@@ -1527,16 +1550,22 @@ async fn process_request(
                             ),
                         };
                     }
+                    let req_cancelled = request_id
+                        .map(|rid| state_guard.cancelled_request_ids.remove(&rid))
+                        .unwrap_or(false);
                     let current_cancel_gen = *state_guard
                         .connection_cancel_gen
                         .get(&connection_id)
                         .unwrap_or(&0);
-                    if current_cancel_gen != cancel_gen_snapshot {
+                    if req_cancelled || current_cancel_gen != cancel_gen_snapshot {
                         return Response::Error {
                             id: None,
                             code: "QUERY_CANCELLED".to_string(),
                             message: "Queued query was cancelled before execution".to_string(),
                         };
+                    }
+                    if let Some(rid) = request_id {
+                        state_guard.active_request_id.insert(connection_id.clone(), rid);
                     }
                 }
 
@@ -1824,6 +1853,10 @@ async fn process_request(
                                 );
                             }
                             let mut state_guard = state.write().await;
+                            state_guard.active_request_id.remove(&connection_id);
+                            if let Some(rid) = request_id {
+                                state_guard.cancelled_request_ids.remove(&rid);
+                            }
                             if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
                                 conn_state.cursor_id = if qr.has_more {
                                     Some(qr.cursor_id.clone())
@@ -2046,6 +2079,10 @@ async fn process_request(
                     Ok(result) => {
                         if !result.has_more {
                             let mut state_guard = state.write().await;
+                            state_guard.active_request_id.remove(&connection_id);
+                            if let Some(rid) = request_id {
+                                state_guard.cancelled_request_ids.remove(&rid);
+                            }
                             if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
                                 if conn_state.cursor_id.as_deref() == Some(cursor_id.as_str()) {
                                     conn_state.cursor_id = None;
@@ -2132,18 +2169,34 @@ async fn process_request(
         Request::CancelQuery {
             connection_id,
             cancel_queued,
+            target_request_id,
         } => {
-            let bridge = {
+            let (bridge, should_cancel_jdbc) = {
                 let mut state_guard = state.write().await;
-                if cancel_queued {
-                    let entry = state_guard
-                        .connection_cancel_gen
-                        .entry(connection_id.clone())
-                        .or_insert(0);
-                    *entry = entry.wrapping_add(1);
+                if let Some(tid) = target_request_id {
+                    // Per-request cancel: mark only this target_request_id cancelled;
+                    // only cancel JDBC if this exact request is currently active on the connection.
+                    state_guard.cancelled_request_ids.insert(tid);
+                    let is_active = state_guard.active_request_id.get(&connection_id) == Some(&tid);
+                    (state_guard.bridge.clone(), is_active)
+                } else {
+                    if cancel_queued {
+                        let entry = state_guard
+                            .connection_cancel_gen
+                            .entry(connection_id.clone())
+                            .or_insert(0);
+                        *entry = entry.wrapping_add(1);
+                    }
+                    (state_guard.bridge.clone(), true)
                 }
-                state_guard.bridge.clone()
             };
+
+            if !should_cancel_jdbc {
+                return Response::Success {
+                    id: None,
+                    data: serde_json::json!({ "cancelled": true }),
+                };
+            }
 
             if let Some(bridge) = bridge {
                 match bridge.cancel_query(&connection_id).await {
@@ -4861,6 +4914,147 @@ async fn process_request(
                         id: None,
                         code: "NOSQL_VECTOR_INSERT_PARSE_ERROR".to_string(),
                         message: format!("Failed to parse vectors JSON: {}", e),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::NoSqlVectorUpsert {
+            connection_id,
+            collection_name,
+            vectors,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match serde_json::from_str::<Vec<serde_json::Value>>(&vectors) {
+                    Ok(entries) => {
+                        let mut ids = Vec::with_capacity(entries.len());
+                        let mut vecs = Vec::with_capacity(entries.len());
+                        let mut metas = Vec::with_capacity(entries.len());
+                        let mut expected_dim: Option<usize> = None;
+                        for (idx, entry) in entries.iter().enumerate() {
+                            let id_str = match entry.get("id") {
+                                Some(serde_json::Value::String(s)) if !s.is_empty() => s.clone(),
+                                Some(serde_json::Value::Number(n)) => n.to_string(),
+                                _ => {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "NOSQL_VECTOR_UPSERT_PARSE_ERROR".to_string(),
+                                        message: format!("Vector entry {} is missing a valid 'id'", idx),
+                                    };
+                                }
+                            };
+                            let vec_arr = match entry.get("vector").and_then(|v| v.as_array()) {
+                                Some(arr) if !arr.is_empty() => arr,
+                                _ => {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "NOSQL_VECTOR_UPSERT_PARSE_ERROR".to_string(),
+                                        message: format!("Vector entry {} has missing or empty 'vector'", idx),
+                                    };
+                                }
+                            };
+                            let mut v = Vec::with_capacity(vec_arr.len());
+                            for (j, elem) in vec_arr.iter().enumerate() {
+                                match elem.as_f64() {
+                                    Some(f) if f.is_finite() => v.push(f),
+                                    _ => {
+                                        return Response::Error {
+                                            id: None,
+                                            code: "NOSQL_VECTOR_UPSERT_PARSE_ERROR".to_string(),
+                                            message: format!("Vector entry {} element {} is not a finite number", idx, j),
+                                        };
+                                    }
+                                }
+                            }
+                            if let Some(dim) = expected_dim {
+                                if v.len() != dim {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "NOSQL_VECTOR_UPSERT_PARSE_ERROR".to_string(),
+                                        message: format!("Vector entry {} dimension {} does not match expected {}", idx, v.len(), dim),
+                                    };
+                                }
+                            } else {
+                                expected_dim = Some(v.len());
+                            }
+                            ids.push(id_str);
+                            vecs.push(v);
+                            metas.push(entry.get("metadata").map(|m| m.to_string()).unwrap_or_else(|| "{}".to_string()));
+                        }
+                        match bridge.nosql_vector_upsert(
+                            &connection_id,
+                            &collection_name,
+                            ids,
+                            vecs,
+                            metas,
+                        ).await {
+                            Ok(_) => Response::Success {
+                                id: None,
+                                data: serde_json::json!({ "status": "ok" }),
+                            },
+                            Err(e) => Response::Error {
+                                id: None,
+                                code: "NOSQL_VECTOR_UPSERT_ERROR".to_string(),
+                                message: e.to_string(),
+                            },
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "NOSQL_VECTOR_UPSERT_PARSE_ERROR".to_string(),
+                        message: format!("Failed to parse vectors JSON: {}", e),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::NoSqlWideColumnQuery {
+            connection_id,
+            query,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+
+            if let Some(bridge) = bridge {
+                match bridge.nosql_wide_column_query(&connection_id, &query).await {
+                    Ok(res) => {
+                        let records: Vec<serde_json::Value> = res
+                            .records
+                            .into_iter()
+                            .map(|r| serde_json::from_str(&r).unwrap_or(serde_json::Value::String(r)))
+                            .collect();
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({
+                                "records": records,
+                                "keys": res.keys,
+                                "totalCount": res.total_count,
+                            }),
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "NOSQL_WIDE_COLUMN_QUERY_ERROR".to_string(),
+                        message: e.to_string(),
                     },
                 }
             } else {

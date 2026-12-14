@@ -842,6 +842,37 @@ CALLBACK is called with the result data."
    :error-callback (lambda (err)
                      (message "DBear NoSQL: vector search failed: %s" err))))
 
+(defun dbear-nosql-vector-upsert (connection-id collection-name vectors
+                                                &optional callback error-callback)
+  "Upsert VECTORS (JSON string of [{id, vector, metadata}]) into COLLECTION-NAME on CONNECTION-ID."
+  (dbear-core-request
+   "nosql_vector_upsert"
+   `((connectionId . ,connection-id)
+     (collectionName . ,collection-name)
+     (vectors . ,vectors))
+   :callback (lambda (response)
+               (when callback
+                 (funcall callback (alist-get 'data response))))
+   :error-callback (lambda (err)
+                     (if error-callback
+                         (funcall error-callback err)
+                       (message "DBear NoSQL: vector upsert failed: %s" err)))))
+
+(defun dbear-nosql-wide-column-query (connection-id cql
+                                                    &optional callback error-callback)
+  "Execute CQL query on Wide-Column CONNECTION-ID."
+  (dbear-core-request
+   "nosql_wide_column_query"
+   `((connectionId . ,connection-id)
+     (query . ,cql))
+   :callback (lambda (response)
+               (when callback
+                 (funcall callback (alist-get 'data response))))
+   :error-callback (lambda (err)
+                     (if error-callback
+                         (funcall error-callback err)
+                       (message "DBear NoSQL: CQL query failed: %s" err)))))
+
 ;;; Interactive Commands
 
 ;;;###autoload

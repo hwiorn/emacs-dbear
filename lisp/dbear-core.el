@@ -1019,7 +1019,8 @@ backend does not silently complete a timed-out write."
   (when (and conn-id (member type '("query" "execute_query")) (dbear-core-running-p))
     (ignore-errors
       (dbear-core-request "cancel_query" `((connection_id . ,conn-id)
-                                           (cancel_queued . t))
+                                           (cancel_queued . :false)
+                                           (target_request_id . ,id))
                           :callback #'ignore
                           :error-callback #'ignore
                           :timeout 5)))

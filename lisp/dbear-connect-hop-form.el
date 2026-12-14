@@ -191,7 +191,7 @@ CALLBACK is called with the hop alist on submit."
     (setq dbear-connect--network-hops
           (append dbear-connect--network-hops (list hop)))
     (when (fboundp 'dbear-connect-form--sync-subdialog-state)
-      (dbear-connect-form--sync-subdialog-state))
+      (dbear-connect-form--sync-subdialog-state 'network))
     (message "Added SSH hop: %s@%s:%d (total: %d hops)"
              user host port (length dbear-connect--network-hops))
     ;; Invoke callback if set
@@ -256,7 +256,7 @@ CALLBACK is called with the hop alist on submit."
     (setq dbear-connect--network-hops
           (append dbear-connect--network-hops (list hop)))
     (when (fboundp 'dbear-connect-form--sync-subdialog-state)
-      (dbear-connect-form--sync-subdialog-state))
+      (dbear-connect-form--sync-subdialog-state 'network))
     (message "Added %s proxy hop: %s:%d (total: %d hops)"
              (upcase type) host port (length dbear-connect--network-hops))
     ;; Invoke callback if set
@@ -288,7 +288,7 @@ CALLBACK is called with the hop alist on submit."
         (setq dbear-connect--network-hops
               (append dbear-connect--network-hops (list hop)))
         (when (fboundp 'dbear-connect-form--sync-subdialog-state)
-          (dbear-connect-form--sync-subdialog-state))
+          (dbear-connect-form--sync-subdialog-state 'network))
         (message "Added SSH hop from ~/.ssh/config: %s:%s"
                  (alist-get 'host hop) (alist-get 'port hop))
         hop))))

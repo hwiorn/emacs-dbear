@@ -212,6 +212,8 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 158 -> handleNoSqlGraphCountNodes(thriftBytes);
                 case 159 -> handleNoSqlGraphCountRelationships(thriftBytes);
                 case 160 -> handleNoSqlMongoTextSearch(thriftBytes);
+                case 161 -> handleNoSqlVectorUpsert(thriftBytes);
+                case 162 -> handleNoSqlWideColumnQuery(thriftBytes);
                 default -> createErrorResponse("UNKNOWN_REQUEST", "Unknown request type: " + requestType);
             };
         } catch (Exception e) {
@@ -823,6 +825,38 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
             return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
             log.error("NoSQL vectorInsert error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlVectorUpsert(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+        
+        VectorInsertRequest request = ThriftTransport.deserialize(requestBytes, VectorInsertRequest.class);
+        try {
+            noSqlHandler.vectorUpsert(request);
+            return wrapSuccess(new byte[0]);
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL vectorUpsert error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlWideColumnQuery(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+        
+        GraphQueryRequest request = ThriftTransport.deserialize(requestBytes, GraphQueryRequest.class);
+        try {
+            GraphResult result = noSqlHandler.wideColumnQuery(request);
+            return wrapSuccess(ThriftTransport.serialize(result));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL wideColumnQuery error", e);
             return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
         }
     }

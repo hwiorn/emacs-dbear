@@ -1232,6 +1232,41 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         }
         }
     }
+
+    public org.dbear.thrift.GraphResult wideColumnQuery(GraphQueryRequest request)
+            throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
+            var session = getSession(request.getConnectionId());
+            NoSqlConnection connection = session.connection();
+            NoSqlDriverProvider rawProvider = session.provider();
+            if (!(rawProvider instanceof WideColumnProvider wp)) {
+                throw createException("UNSUPPORTED_OPERATION",
+                    "Connection does not support Wide-Column CQL queries");
+            }
+            try {
+                List<Map<String, Object>> rows = wp.executeQuery(connection, request.getQuery());
+                org.dbear.thrift.GraphResult thrift = new org.dbear.thrift.GraphResult();
+                List<String> records = new ArrayList<>();
+                List<String> keys = new ArrayList<>();
+                if (rows != null) {
+                    if (!rows.isEmpty() && rows.get(0) != null) {
+                        keys.addAll(rows.get(0).keySet());
+                    }
+                    for (Map<String, Object> row : rows) {
+                        records.add(objectMapper.writeValueAsString(row));
+                    }
+                }
+                thrift.setRecords(records);
+                thrift.setKeys(keys);
+                thrift.setTotalCount(records.size());
+                return thrift;
+            } catch (NoSqlException e) {
+                throw createException(e.getErrorCode(), e.getMessage());
+            } catch (Exception e) {
+                throw createException("WIDE_COLUMN_QUERY_ERROR", e.getMessage());
+            }
+        }
+    }
     
     @Override
     public org.dbear.thrift.VectorSearchResult vectorHybridSearch(VectorHybridSearchRequest request) 

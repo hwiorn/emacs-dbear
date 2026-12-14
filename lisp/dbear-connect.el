@@ -1141,7 +1141,7 @@ Proxy can be used for:
   :transient nil
   (interactive)
   (when (fboundp 'dbear-connect-form--sync-subdialog-state)
-    (dbear-connect-form--sync-subdialog-state))
+    (dbear-connect-form--sync-subdialog-state 'network))
   (let ((count (length dbear-connect--network-hops)))
     (message "Network path: %s"
              (if (> count 0)
@@ -1154,7 +1154,7 @@ Proxy can be used for:
   (interactive)
   (setq dbear-connect--network-hops nil)
   (when (fboundp 'dbear-connect-form--sync-subdialog-state)
-    (dbear-connect-form--sync-subdialog-state))
+    (dbear-connect-form--sync-subdialog-state 'network))
   (message "Network path cleared"))
 
 ;;; Connection Pool Configuration
@@ -1254,7 +1254,7 @@ Proxy can be used for:
   :transient nil
   (interactive)
   (when (fboundp 'dbear-connect-form--sync-subdialog-state)
-    (dbear-connect-form--sync-subdialog-state))
+    (dbear-connect-form--sync-subdialog-state 'pool))
   (message "Pool %s"
            (if (alist-get 'enabled dbear-connect--pool-params)
                (format "enabled: %d-%d connections"
@@ -1482,7 +1482,7 @@ Proxy can be used for:
   :transient nil
   (interactive)
   (when (fboundp 'dbear-connect-form--sync-subdialog-state)
-    (dbear-connect-form--sync-subdialog-state))
+    (dbear-connect-form--sync-subdialog-state 'ssl))
   (message "SSL settings applied (mode: %s)"
            (or (alist-get 'mode dbear-connect--ssl-params) "disable"))
   (transient-quit-one))
@@ -1493,7 +1493,7 @@ Proxy can be used for:
   (interactive)
   (setq dbear-connect--ssl-params '((mode . "disable")))
   (when (fboundp 'dbear-connect-form--sync-subdialog-state)
-    (dbear-connect-form--sync-subdialog-state))
+    (dbear-connect-form--sync-subdialog-state 'ssl))
   (message "SSL settings cleared"))
 
 (defun dbear-connect--ssl-status ()
@@ -1735,13 +1735,15 @@ duplication."
           (push `("ssl.key" . ,(alist-get 'key dbear-connect--ssl-params)) props))
         (when (alist-get 'cert dbear-connect--ssl-params)
           (push `("ssl.cert" . ,(alist-get 'cert dbear-connect--ssl-params)) props))))
-    ;; Existing properties from saved connection
+    ;; Existing custom properties from saved connection (excluding managed
+    ;; network/SSH/pool/SSL keys so cleared settings are never resurrected)
     (let ((existing (alist-get 'properties dbear-connect--current-params)))
       (when existing
-        ;; Merge — new properties override existing
         (dolist (pair existing)
-          (unless (assoc (car pair) props)
-            (push pair props)))))
+          (let ((k (format "%s" (car pair))))
+            (unless (or (assoc (car pair) props)
+                        (string-match-p "\\`\\(?:network\\.hops\\.\\|ssh\\.\\|pool\\.\\|ssl\\.\\)" k))
+              (push pair props))))))
     props))
 
 (defun dbear-connect--test-connection ()

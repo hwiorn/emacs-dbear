@@ -64,8 +64,8 @@
       ("raw" (format "%S" rows))
       (_ (ob-dbear--format-org-table columns rows)))))
 
-(defun ob-dbear--fetch-all-pages (result-data deadline)
-  "Fetch remaining cursor pages for RESULT-DATA before DEADLINE.
+(defun ob-dbear--fetch-all-pages (conn-id result-data deadline)
+  "Fetch remaining cursor pages for CONN-ID and RESULT-DATA before DEADLINE.
 Closes the cursor on error or timeout so backend resources are never leaked."
   (let* ((has-more (eq (alist-get 'has_more result-data) t))
          (cursor-id (alist-get 'cursor_id result-data))
@@ -83,7 +83,9 @@ Closes the cursor on error or timeout so backend resources are never leaked."
                     (page-data nil)
                     (page-err nil))
                 (dbear-core-fetch-more
-                 cursor-id 1000
+                 conn-id
+                 :cursor-id cursor-id
+                 :fetch-size 1000
                  :callback (lambda (resp)
                              (let ((d (alist-get 'data resp)))
                                (setq page-data (or (alist-get 'query_result d) d)
@@ -108,9 +110,14 @@ Closes the cursor on error or timeout so backend resources are never leaked."
               (setf (alist-get 'rows merged) all-rows
                     (alist-get 'has_more merged) :false)
               merged))
-        (when (and cursor-id (fboundp 'dbear-core-close-cursor))
+        (when (and cursor-id (fboundp 'dbear-core-running-p) (dbear-core-running-p))
           (ignore-errors
-            (dbear-core-close-cursor cursor-id :callback #'ignore :error-callback #'ignore)))))))
+            (dbear-core-request "close_cursor"
+                                `((connection_id . ,conn-id)
+                                  (cursor_id . ,cursor-id))
+                                :callback #'ignore
+                                :error-callback #'ignore
+                                :timeout 5)))))))
 
 ;;;###autoload
 (defun org-babel-execute:dbear (body params)
@@ -129,13 +136,13 @@ Supported headers: `:conn', `:format' (table|json|raw), `:timeout', `:var'."
          (done nil)
          (result-data nil)
          (err-msg nil)
+         (req-id nil)
          (deadline (+ (float-time) timeout)))
     (unless conn-id
       (user-error "Org-Babel dbear block requires :conn header argument"))
     (dbear-safety-check-execution conn-id sql)
     (dbear-core-query
      conn-id sql
-     :timeout timeout
      :timeout-ms timeout-ms
      :callback (lambda (resp)
                  (let ((data (alist-get 'data resp)))
@@ -144,6 +151,7 @@ Supported headers: `:conn', `:format' (table|json|raw), `:timeout', `:var'."
      :error-callback (lambda (err)
                        (setq err-msg err
                              done t)))
+    (setq req-id (and (boundp 'dbear-core--last-request-id) dbear-core--last-request-id))
     (while (and (not done) (< (float-time) deadline))
       (accept-process-output nil 0.05))
     (cond
@@ -152,15 +160,17 @@ Supported headers: `:conn', `:format' (table|json|raw), `:timeout', `:var'."
       (when (and (fboundp 'dbear-core-running-p) (dbear-core-running-p))
         (ignore-errors
           (dbear-core-request "cancel_query"
-                              `((connection_id . ,conn-id)
-                                (cancel_queued . t))
+                              (delq nil
+                                    `((connection_id . ,conn-id)
+                                      (cancel_queued . :false)
+                                      ,(when req-id `(target_request_id . ,req-id))))
                               :callback #'ignore
                               :error-callback #'ignore
                               :timeout 5)))
       (error "DBear Org-Babel query timed out after %ds (cancel requested; verify DB state before retrying)"
              timeout))
      (t
-      (let ((complete-data (ob-dbear--fetch-all-pages result-data deadline)))
+      (let ((complete-data (ob-dbear--fetch-all-pages conn-id result-data deadline)))
         (ob-dbear--format-result complete-data format-type))))))
 
 (provide 'ob-dbear)

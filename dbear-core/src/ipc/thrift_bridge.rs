@@ -1184,6 +1184,53 @@ impl ThriftBridgeManager {
         parse_void_response(&response_bytes)
     }
 
+    pub async fn nosql_vector_upsert(
+        &self,
+        connection_id: &str,
+        collection: &str,
+        ids: Vec<String>,
+        vectors: Vec<Vec<f64>>,
+        metadata: Vec<String>,
+    ) -> Result<()> {
+        use thrift::OrderedFloat;
+        self.ensure_started().await?;
+
+        let ordered_vectors: Vec<Vec<OrderedFloat<f64>>> = vectors
+            .into_iter()
+            .map(|v| v.into_iter().map(OrderedFloat::from).collect())
+            .collect();
+
+        let request = crate::generated::VectorInsertRequest::new(
+            connection_id.to_string(),
+            collection.to_string(),
+            ids,
+            ordered_vectors,
+            metadata,
+        );
+
+        let request_bytes = serialize_thrift_with_type(161, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_void_response(&response_bytes)
+    }
+
+    pub async fn nosql_wide_column_query(
+        &self,
+        connection_id: &str,
+        query: &str,
+    ) -> Result<crate::generated::GraphResult> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::GraphQueryRequest::new(
+            connection_id.to_string(),
+            query.to_string(),
+            "{}".to_string(),
+        );
+
+        let request_bytes = serialize_thrift_with_type(162, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_response(&response_bytes)
+    }
+
     /// Send a high-priority control request (such as query cancellation) over a
     /// dedicated socket without waiting on the regular query semaphore.
     pub async fn send_priority_database_request(&self, request_bytes: &[u8]) -> Result<Vec<u8>> {
