@@ -462,7 +462,7 @@ public class DriverRegistry {
         return false;
     }
 
-    public Driver loadDriver(String driverId) throws Exception {
+    public synchronized Driver loadDriver(String driverId) throws Exception {
         if (loadedDrivers.containsKey(driverId)) {
             return loadedDrivers.get(driverId);
         }

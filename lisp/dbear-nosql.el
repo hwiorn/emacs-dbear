@@ -210,7 +210,12 @@ CALLBACK is called with the list of collections."
    `((connectionId . ,connection-id)
      (database . ,database))
    :callback (lambda (response)
-               (let ((collections (mapcar #'dbear-nosql--parse-collection response)))
+               (let* ((data (alist-get 'data response))
+                      (raw (or (alist-get 'collections data)
+                               (and (vectorp data) data)
+                               (and (listp data) (not (assq 'type response)) data)))
+                      (items (if (vectorp raw) (append raw nil) raw))
+                      (collections (mapcar #'dbear-nosql--parse-collection items)))
                  (when callback
                    (funcall callback collections))))
    :error-callback (lambda (err)

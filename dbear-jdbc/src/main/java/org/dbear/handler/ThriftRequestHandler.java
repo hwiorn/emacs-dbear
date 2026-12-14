@@ -204,6 +204,15 @@ public class ThriftRequestHandler {
         }
     }
 
+    public void handleCloseCursor(FetchMoreRequest request) throws DBearException {
+        String connectionId = request.getConnectionId();
+        String cursorId = request.getCursorId();
+        ConnectionContext ctx = connectionRegistry.getContext(connectionId);
+        if (ctx != null && cursorId != null && !cursorId.isEmpty()) {
+            ctx.closeCursor(cursorId);
+        }
+    }
+
     public FetchMoreResult handleFetchMore(FetchMoreRequest request) throws SQLException, DBearException {
         String connectionId = request.getConnectionId();
         String cursorId = request.getCursorId();

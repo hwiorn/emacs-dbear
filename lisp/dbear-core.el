@@ -434,14 +434,16 @@ Returns an Emacs integer or float for values outside fixnum range."
                            "bin/dbear")
                          install-dir)))
         (when (file-executable-p installed) installed))
-      (let ((pkg-dir (file-name-directory (or load-file-name buffer-file-name "."))))
-        (cl-some (lambda (name)
-                   (let ((path (expand-file-name name pkg-dir)))
+      (let* ((lib (locate-library "dbear-core"))
+             (pkg-dir (file-name-directory (or lib load-file-name ".")))
+             (exe (if (eq system-type 'windows-nt) "dbear.exe" "dbear")))
+        (cl-some (lambda (rel)
+                   (let ((path (expand-file-name rel pkg-dir)))
                      (when (file-executable-p path) path)))
-                 '("../dbear-core/target/release/dbear"
-                   "../dbear-core/target/debug/dbear"
-                   "../target/release/dbear"
-                   "../target/debug/dbear")))))
+                 (list (concat "../dbear-core/target/release/" exe)
+                       (concat "../dbear-core/target/debug/" exe)
+                       (concat "../target/release/" exe)
+                       (concat "../target/debug/" exe))))))
 
 (defcustom dbear-workspace-file nil
   "Path to the DBear workspace file (.dbear)."
@@ -1076,18 +1078,20 @@ PROPERTIES is an optional alist of connection properties (SSH, proxy, etc.)."
                                           callback error-callback)
   "Execute SQL on CONNECTION-ID.
 TIMEOUT-MS optionally limits execution time in milliseconds."
-  (dbear-core-request
-   "query"
-   (delq nil
-         `((connection_id . ,connection-id)
-           (sql . ,sql)
-           (params . ,(or params []))
-           (fetch_size . ,(or fetch-size 1000))
-           ,(when timeout-ms `(timeout_ms . ,timeout-ms))))
-   :callback callback
-   :error-callback error-callback
-   :timeout (when (and timeout-ms (> timeout-ms 0))
-              (+ (/ (float timeout-ms) 1000.0) 5.0))))
+  (let* ((eff-timeout-ms (if (and timeout-ms (> timeout-ms 0))
+                             timeout-ms
+                           (* (or dbear-core-request-timeout 60) 1000)))
+         (emacs-timeout (+ (/ (float eff-timeout-ms) 1000.0) 5.0)))
+    (dbear-core-request
+     "query"
+     `((connection_id . ,connection-id)
+       (sql . ,sql)
+       (params . ,(or params []))
+       (fetch_size . ,(or fetch-size 1000))
+       (timeout_ms . ,eff-timeout-ms))
+     :callback callback
+     :error-callback error-callback
+     :timeout emacs-timeout)))
 
 (cl-defun dbear-core-fetch-more (connection-id &key cursor-id fetch-size callback error-callback)
   "Fetch more rows for CONNECTION-ID using optional CURSOR-ID."
@@ -1321,11 +1325,26 @@ VERSION if specified downloads that specific version, otherwise latest."
 
 ;;; Bridge Management
 
+(defun dbear-core--clear-client-connections ()
+  "Clear cached active SQL/NoSQL connections in Emacs after a bridge restart."
+  (when (boundp 'dbear-connect--active-connections)
+    (setq dbear-connect--active-connections nil))
+  (when (boundp 'dbear-nosql--active-connections)
+    (if (hash-table-p dbear-nosql--active-connections)
+        (clrhash dbear-nosql--active-connections)
+      (setq dbear-nosql--active-connections nil)))
+  (when (fboundp 'dbear-query--reset-all-tx-state)
+    (ignore-errors (dbear-query--reset-all-tx-state)))
+  (when (fboundp 'dbear-home--load-data)
+    (ignore-errors (dbear-home--load-data))))
+
 (cl-defun dbear-core-restart-bridge (&key callback error-callback)
   "Restart the Java bridge process (kills and restarts Java, clears connections)."
   (dbear-core-request
    "restart_bridge" nil
-   :callback callback
+   :callback (lambda (resp)
+               (dbear-core--clear-client-connections)
+               (when callback (funcall callback resp)))
    :error-callback error-callback))
 
 (defun dbear-core-restart-bridge-sync ()
@@ -1336,6 +1355,7 @@ VERSION if specified downloads that specific version, otherwise latest."
     (if (equal (alist-get 'type response) "success")
         (let* ((data (alist-get 'data response))
                (pid (alist-get 'pid data)))
+          (dbear-core--clear-client-connections)
           (message "Java bridge restarted (pid: %s)" pid))
       (message "Failed to restart bridge: %s" response))
     response))

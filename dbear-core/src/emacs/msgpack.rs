@@ -107,6 +107,10 @@ pub enum Request {
         #[serde(default = "default_cancel_queued")]
         cancel_queued: bool,
     },
+    CloseCursor {
+        connection_id: String,
+        cursor_id: String,
+    },
     #[serde(rename = "begin_transaction")]
     BeginTransaction { connection_id: String },
     #[serde(rename = "commit_transaction")]
@@ -1803,6 +1807,28 @@ async fn process_request(
                     code: "NO_BRIDGE".to_string(),
                     message: "Java bridge not initialized".to_string(),
                 }
+            }
+        }
+
+        Request::CloseCursor {
+            connection_id,
+            cursor_id,
+        } => {
+            let bridge = {
+                let mut state_guard = state.write().await;
+                if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
+                    if conn_state.cursor_id.as_deref() == Some(cursor_id.as_str()) {
+                        conn_state.cursor_id = None;
+                    }
+                }
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                let _ = bridge.close_cursor(&connection_id, &cursor_id).await;
+            }
+            Response::Success {
+                id: None,
+                data: serde_json::json!({ "closed": true }),
             }
         }
 
@@ -3927,12 +3953,32 @@ async fn process_request(
                         }
                     }
                     "EXISTS" if parts.len() >= 2 => {
-                        match bridge.nosql_kv_type(&connection_id, &parts[1]).await {
-                            Ok(t) => Response::Success {
+                        let mut count = 0i64;
+                        let mut err_resp = None;
+                        for k in &parts[1..] {
+                            match bridge.nosql_kv_type(&connection_id, k).await {
+                                Ok(t) => {
+                                    if !t.eq_ignore_ascii_case("none") {
+                                        count += 1;
+                                    }
+                                }
+                                Err(e) => {
+                                    err_resp = Some(Response::Error {
+                                        id: None,
+                                        code: "NOSQL_KV_ERROR".to_string(),
+                                        message: e.to_string(),
+                                    });
+                                    break;
+                                }
+                            }
+                        }
+                        if let Some(err) = err_resp {
+                            err
+                        } else {
+                            Response::Success {
                                 id: None,
-                                data: serde_json::json!({ "result": if t.eq_ignore_ascii_case("none") { 0 } else { 1 } }),
-                            },
-                            Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                                data: serde_json::json!({ "result": count }),
+                            }
                         }
                     }
                     "MGET" if parts.len() >= 2 => {

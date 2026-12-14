@@ -286,7 +286,7 @@ impl SchemaProvider {
     fn get_cell(&self, row: &[String], idx: &usize) -> Option<String> {
         row.get(*idx)
             .cloned()
-            .filter(|s| !s.is_empty() && s != "null" && s != "\u{0000}NULL\u{0000}")
+            .filter(|s| !s.is_empty() && s != "\u{0000}NULL\u{0000}")
     }
 
     fn get_cell_opt(&self, row: &[String], idx: Option<&usize>) -> Option<String> {

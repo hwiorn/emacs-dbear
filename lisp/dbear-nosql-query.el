@@ -350,10 +350,23 @@ Rejects multi-line input and parses quoted arguments properly."
        (dbear-nosql-kv-delete conn-id args
         (lambda (count) (message "Deleted %d key(s)" count))))
       ("KEYS"
-       (dbear-nosql-kv-scan conn-id (or (car args) "*")
-        100 "0"
-        (lambda (keys _cursor _has-more)
-          (dbear-nosql-result-show-keys keys))))
+       (let ((pattern (or (car args) "*"))
+             (all-keys nil)
+             (max-pages 50))
+         (cl-labels
+             ((scan-page (cursor page)
+                (dbear-nosql-kv-scan
+                 conn-id pattern 100 cursor
+                 (lambda (keys next-cursor has-more)
+                   (setq all-keys (nconc all-keys (if (vectorp keys) (append keys nil) keys)))
+                   (if (and has-more
+                            next-cursor
+                            (not (equal next-cursor "0"))
+                            (< page max-pages)
+                            (< (length all-keys) 5000))
+                       (scan-page next-cursor (1+ page))
+                     (dbear-nosql-result-show-keys all-keys))))))
+           (scan-page "0" 1))))
       ("TTL"
        (dbear-nosql-kv-ttl conn-id (car args)
         (lambda (ttl)

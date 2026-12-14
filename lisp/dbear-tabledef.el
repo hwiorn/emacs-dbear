@@ -292,9 +292,9 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
                 (or (alist-get 'name col) (alist-get 'column_name col) "?")
                 (format "%s" (or (alist-get 'type col) (alist-get 'type_name col) "?"))
                 (format "%s" (or (alist-get 'size col) (alist-get 'column_size col) ""))
-                (if (alist-get 'nullable col) "YES" "NO")
+                (if (dbear-tabledef--bool-p (alist-get 'nullable col)) "YES" "NO")
                 (format "%s" (or (alist-get 'default col) (alist-get 'default_value col) ""))
-                (if (alist-get 'primary_key col) "✓" "")))
+                (if (dbear-tabledef--bool-p (alist-get 'primary_key col)) "✓" "")))
              dbear-tabledef--columns))
            (headers '("Name" "Type" "Size" "Nullable" "Default" "PK"))
            ;; Compute max width for each column (min 4, max 60)
@@ -348,7 +348,7 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
   (dolist (idx dbear-tabledef--indexes)
     (let ((name (or (alist-get 'name idx) "?"))
           (columns (alist-get 'columns idx))
-          (unique (alist-get 'unique idx))
+          (unique (dbear-tabledef--bool-p (alist-get 'unique idx)))
           (idx-type (alist-get 'type idx)))
       (insert (format "  %s %s (%s%s)\n"
                       dbear-icon-index
@@ -385,6 +385,10 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
                         (propertize ref-table 'face 'dbear-foreign-key)))))))
 
 ;;; Commands
+
+(defun dbear-tabledef--bool-p (val)
+  "Return non-nil when VAL is truthy and not MessagePack `:false'."
+  (and val (not (eq val :false))))
 
 (defun dbear-tabledef--connection-driver ()
   "Return the driver string for the current tabledef connection, or nil."
@@ -463,9 +467,9 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
                 (type (or (alist-get 'type col)
                           (alist-get 'type_name col)))
                 (size (alist-get 'size col))
-                (nullable (alist-get 'nullable col))
+                (nullable (dbear-tabledef--bool-p (alist-get 'nullable col)))
                 (default (alist-get 'default col))
-                (pk (alist-get 'primary_key col)))
+                (pk (dbear-tabledef--bool-p (alist-get 'primary_key col))))
             (insert (format "    %s %s"
                             (dbear-core-quote-identifier name driver)
                             (if (and size (> size 0))
@@ -537,9 +541,14 @@ OTHER
 (defun dbear-tabledef--build-add-column-sql (table col-name col-type &optional nullable default-val driver)
   "Build ALTER TABLE ADD COLUMN statement."
   (require 'dbear-core)
-  (let ((drv (or driver (dbear-tabledef--connection-driver))))
-    (format "ALTER TABLE %s ADD COLUMN %s %s%s%s;"
+  (let* ((drv (or driver (dbear-tabledef--connection-driver)))
+         (d (downcase (or drv "")))
+         (add-kw (if (string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" d)
+                     "ADD"
+                   "ADD COLUMN")))
+    (format "ALTER TABLE %s %s %s %s%s%s;"
             table
+            add-kw
             (dbear-core-quote-identifier col-name drv)
             col-type
             (if nullable "" " NOT NULL")
@@ -592,11 +601,12 @@ OTHER
                                (mapcar (lambda (c) (alist-get 'name c)) dbear-tabledef--columns)
                                nil t)))
      (list old (read-string (format "Rename %s to: " old)))))
-  (require 'dbear-tools)
-  (let ((sql (format "ALTER TABLE %s RENAME COLUMN %s TO %s;"
-                     (dbear-tabledef--qualified-name)
-                     (dbear-tools--quote-ident old-name)
-                     (dbear-tools--quote-ident new-name))))
+  (require 'dbear-core)
+  (let* ((driver (dbear-tabledef--connection-driver))
+         (sql (format "ALTER TABLE %s RENAME COLUMN %s TO %s;"
+                      (dbear-tabledef--qualified-name nil nil driver)
+                      (dbear-core-quote-identifier old-name driver)
+                      (dbear-core-quote-identifier new-name driver))))
     (when (yes-or-no-p (format "Execute: %s ? " sql))
       (require 'dbear-query)
       (dbear-query-execute-sql dbear-tabledef--connection-id sql))))

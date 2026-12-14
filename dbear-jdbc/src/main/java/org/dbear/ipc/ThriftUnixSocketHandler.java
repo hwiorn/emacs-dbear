@@ -162,6 +162,7 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 20 -> handleListPluginBackups(thriftBytes);
                 case 21 -> handleReloadPlugin(thriftBytes);
                 case 22 -> handleReloadAllPlugins(thriftBytes);
+                case 23 -> handleCloseCursor(thriftBytes);
                 // NoSQL operations (100-199)
                 case 100 -> handleNoSqlConnect(thriftBytes);
                 case 101 -> handleNoSqlDisconnect(thriftBytes);
@@ -229,6 +230,19 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         } catch (Exception e) {
             log.error("NoSQL mongoTextSearch error", e);
             return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleCloseCursor(byte[] requestBytes) throws TException {
+        FetchMoreRequest request = ThriftTransport.deserialize(requestBytes, FetchMoreRequest.class);
+        try {
+            requestHandler.handleCloseCursor(request);
+            return wrapSuccess(new byte[0]);
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.warn("CloseCursor error: {}", e.getMessage());
+            return wrapSuccess(new byte[0]);
         }
     }
 

@@ -218,6 +218,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                     .map(t -> {
                         org.dbear.thrift.CollectionInfo ci = new org.dbear.thrift.CollectionInfo();
                         ci.setName(t);
+                        ci.setType("table");
                         return ci;
                     })
                     .collect(Collectors.toList());
@@ -227,6 +228,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                     .map(t -> {
                         org.dbear.thrift.CollectionInfo ci = new org.dbear.thrift.CollectionInfo();
                         ci.setName(t);
+                        ci.setType("table");
                         return ci;
                     })
                     .collect(Collectors.toList());
@@ -236,6 +238,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                     .map(vc -> {
                         org.dbear.thrift.CollectionInfo ci = new org.dbear.thrift.CollectionInfo();
                         ci.setName(vc.name());
+                        ci.setType("vector");
                         ci.setDocumentCount(vc.vectorCount());
                         return ci;
                     })
@@ -246,6 +249,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                     .map(dc -> {
                         org.dbear.thrift.CollectionInfo ci = new org.dbear.thrift.CollectionInfo();
                         ci.setName(dc.name());
+                        ci.setType("collection");
                         return ci;
                     })
                     .collect(Collectors.toList());

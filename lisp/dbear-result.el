@@ -430,6 +430,28 @@ Debounced with idle timer to avoid excessive calls."
 (defvar-local dbear-result--generation 0
   "Monotonic query generation counter for this result buffer.")
 
+(defun dbear-result--release-open-cursors ()
+  "Best-effort close any open backend JDBC cursors owned by this result buffer."
+  (when (and dbear-result--connection-id
+             (fboundp 'dbear-core-running-p)
+             (dbear-core-running-p))
+    (let ((conn-id dbear-result--connection-id)
+          (cids nil))
+      (when (and dbear-result--has-more dbear-result--cursor-id)
+        (push dbear-result--cursor-id cids))
+      (dolist (rs dbear-result--resultsets)
+        (let ((cid (plist-get rs :cursor-id)))
+          (when (and (plist-get rs :has-more) cid (not (member cid cids)))
+            (push cid cids))))
+      (dolist (cid cids)
+        (ignore-errors
+          (dbear-core-request "close_cursor"
+                              `((connection_id . ,conn-id)
+                                (cursor_id . ,cid))
+                              :callback #'ignore
+                              :error-callback #'ignore
+                              :timeout 5))))))
+
 (cl-defun dbear-result-display (columns rows &key title sql connection-id cursor-id has-more total-available target-buffer source-buffer source-table duration affected-rows)
   "Display query results with COLUMNS and ROWS.
 TITLE is the buffer title.
@@ -446,9 +468,11 @@ SOURCE-TABLE is the table name if viewing table data."
                  (format "*DBear Results %d*"
                          (cl-incf dbear-result--buffer-counter))))))
     (with-current-buffer buf
+      (dbear-result--release-open-cursors)
       (let ((inhibit-read-only t))
         (erase-buffer)
         (dbear-result-mode)
+        (add-hook 'kill-buffer-hook #'dbear-result--release-open-cursors nil t)
         ;; Store metadata
         (setq dbear-result--columns columns)
         (setq dbear-result--all-rows (copy-sequence rows))

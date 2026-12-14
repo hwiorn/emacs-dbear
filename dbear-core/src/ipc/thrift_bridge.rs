@@ -91,6 +91,15 @@ impl ThriftBridgeManager {
 
     pub async fn ensure_started(&self) -> Result<()> {
         let mut bridge_guard = self.bridge.write().await;
+        if let Some(ref mut existing) = *bridge_guard {
+            if !existing.is_running() {
+                tracing::warn!("Java bridge process exited unexpectedly; respawning...");
+                *bridge_guard = None;
+                if self.socket_path.exists() {
+                    let _ = std::fs::remove_file(&self.socket_path);
+                }
+            }
+        }
         if bridge_guard.is_none() {
             tracing::info!("Starting Java bridge: {}", self.jar_path);
 
@@ -214,6 +223,17 @@ impl ThriftBridgeManager {
         let request_bytes = serialize_thrift_with_type(4, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
         parse_response(&response_bytes)
+    }
+
+    pub async fn close_cursor(&self, connection_id: &str, cursor_id: &str) -> Result<()> {
+        let req = FetchMoreRequest::new(
+            connection_id.to_string(),
+            cursor_id.to_string(),
+            0,
+        );
+        let request_bytes = serialize_thrift_with_type(23, &req)?;
+        let _ = self.send_database_request(&request_bytes).await?;
+        Ok(())
     }
 
     pub async fn fetch_more(
