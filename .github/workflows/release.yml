@@ -51,10 +51,10 @@ jobs:
           distribution: 'temurin'
           cache: maven
           
-      - name: Build Plugin API
+      - name: Build Plugin API (with parent POM)
         run: |
-          cd dbear-plugins/dbear-plugin-api
-          mvn clean install -DskipTests
+          cd dbear-plugins
+          mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests
           
       - name: Build All Plugins
         run: |
@@ -138,10 +138,10 @@ jobs:
           distribution: 'temurin'
           cache: maven
           
-      - name: Build Plugin API
+      - name: Build Plugin API (with parent POM)
         run: |
-          cd dbear-plugins/dbear-plugin-api
-          mvn -B -ntp clean install -DskipTests
+          cd dbear-plugins
+          mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests
           
       - name: Build JDBC Bridge
         run: |

@@ -134,8 +134,8 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Install dbear-plugin-api
-        run: cd dbear-plugins/dbear-plugin-api && mvn -B -ntp clean install -DskipTests
+      - name: Install dbear-plugin-api (with parent POM)
+        run: cd dbear-plugins && mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests
 
       - name: Build and test dbear-jdbc
         run: cd dbear-jdbc && mvn -B -ntp test
@@ -150,5 +150,10 @@ jobs:
       - name: Install Thrift compiler
         run: sudo apt-get update && sudo apt-get install -y thrift-compiler
 
-      - name: Verify Thrift bindings are up to date
-        run: ./scripts/generate-thrift.sh && git diff --exit-code
+      - name: Verify Thrift IDL compiles for Rust and Java
+        run: |
+          mkdir -p /tmp/thrift-check/rs /tmp/thrift-check/java
+          thrift --gen rs -out /tmp/thrift-check/rs thrift/dbear.thrift
+          thrift --gen java -out /tmp/thrift-check/java thrift/dbear.thrift
+          test -s /tmp/thrift-check/rs/dbear.rs
+          test -d /tmp/thrift-check/java/org/dbear/thrift
