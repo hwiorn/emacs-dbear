@@ -3,7 +3,7 @@
 ;; Copyright (C) 2024 DBear Team
 
 ;; Author: DBear Team
-;; Version: 0.2.0
+;; Version: 0.2.1
 ;; Package-Requires: ((emacs "29.1") (magit-section "3.3.0") (transient "0.5.0"))
 ;; Keywords: database, tools, sql
 ;; URL: https://github.com/hwiorn/emacs-dbear
@@ -55,7 +55,7 @@
 
 ;;; Version
 
-(defconst dbear-version "0.2.0"
+(defconst dbear-version "0.2.1"
   "Version of DBear.")
 
 ;;; Autoloads

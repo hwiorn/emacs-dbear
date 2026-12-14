@@ -88,12 +88,21 @@ public class IgniteProvider implements KeyValueProvider {
     public org.dbear.plugin.api.nosql.model.ScanResult scan(NoSqlConnection c, String cursor, String pattern, int count) throws NoSqlException {
         try {
             IgniteCache<String, String> cache = getCache(c, "default");
-            List<String> keys = StreamSupport.stream(cache.spliterator(), false)
+            int offset = 0;
+            if (cursor != null && !cursor.isEmpty()) {
+                try { offset = Math.max(0, Integer.parseInt(cursor)); } catch (NumberFormatException ignored) {}
+            }
+            int limit = count > 0 ? count : 100;
+            List<String> matched = StreamSupport.stream(cache.spliterator(), false)
                 .map(e -> e.getKey())
                 .filter(k -> pattern == null || pattern.isEmpty() || k.matches(pattern.replace("*", ".*")))
-                .limit(count)
+                .sorted()
                 .collect(Collectors.toList());
-            return org.dbear.plugin.api.nosql.model.ScanResult.of(keys, "0", false);
+            int end = Math.min(offset + limit, matched.size());
+            List<String> page = offset < matched.size() ? matched.subList(offset, end) : List.of();
+            boolean hasMore = end < matched.size();
+            String nextCursor = hasMore ? String.valueOf(end) : "0";
+            return org.dbear.plugin.api.nosql.model.ScanResult.of(page, nextCursor, hasMore);
         } catch (Exception e) { throw new NoSqlException("SCAN_FAILED", e.getMessage()); }
     }
     

@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 DBEAR_BINARY="$PROJECT_ROOT/dbear-core/target/release/dbear"
-JDBC_JAR="$PROJECT_ROOT/dbear-jdbc/target/dbear-jdbc-0.1.0-SNAPSHOT.jar"
+JDBC_JAR="$PROJECT_ROOT/dbear-jdbc/target/dbear-jdbc-0.2.1.jar"
 PLUGIN_DIR="$HOME/.dbear/plugins"
 DRIVER_DIR="$HOME/.dbear/drivers"
 

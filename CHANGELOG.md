@@ -2,6 +2,20 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.2.1] - 2026-12-14
+
+### Fixed
+- **JDBC Pagination Row Loss (`ThriftRequestHandler.java`)**: Fixed `while (rowCount < fetchSize && rs.next())` condition order so no row is skipped at page boundaries.
+- **Cross-Query Cursor Isolation (`dbear-result.el`, `dbear-query.el`, `dbear-core.el`, `msgpack.rs`)**: Propagated and validated `cursor_id` on `fetch_more` requests (`CURSOR_MISMATCH` guard).
+- **MongoDB Transaction Session Propagation (`MongoDbProvider.java`)**: Tracked active `ClientSession` per connection so `insertOne`/`insertMany`/`updateOne`/`updateMany`/`deleteOne` participate in active transactions and roll back cleanly.
+- **SQL NULL & PreparedStatement Parameters (`ThriftRequestHandler.java`, `thrift_bridge.rs`, `msgpack.rs`)**: Added lossless SQL NULL sentinel encoding/decoding (fixing Thrift NPE) and wired typed Thrift `SqlParameter` binding via `PreparedStatement`.
+- **Pooled Connections & Large Metadata (`ConnectionRegistry.java`, `ThriftRequestHandler.java`)**: Registered primary `ConnectionContext` for pooled connections (`pool.enabled=true`) and raised metadata row cap to `100,000`.
+- **CSV / TSV / JSON Export (`dbear-result.el`)**: Captured buffer-local `dbear-result--columns` before entering `with-temp-file` so exported headers and cell values are preserved.
+- **DML Affected Rows & PK Detection (`dbear-query.el`, `dbear-result.el`)**: Read `update_result.affected_rows` for DML counts and parsed structured `primary_keys` responses.
+- **NoSQL Envelope & Providers (`dbear-nosql.el`, `MilvusProvider.java`, `QdrantProvider.java`, `HazelcastProvider.java`, `IgniteProvider.java`)**: Unwrapped `{type, data}` envelopes, persisted/returned vector metadata payloads, replaced Hazelcast `expire` race with atomic `setTtl`, and added offset-based cursor pagination for Hazelcast & Ignite `scan`.
+- **Chunk Assembly & Protocol Resilience (`dbear-core.el`, `msgpack.rs`)**: Replaced O(N²) chunk row `append` with O(N) chunk accumulation, added 30s chunk ACK timeout, and recovered request `id` on `PARSE_ERROR`.
+- **CI & Release Hardening (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/`)**: Installed parent POM with `-am`, validated Thrift IDL in `/tmp/thrift-check`, removed Unix-incompatible Windows release matrix entry, and honored `workflow_dispatch` tag checkout `ref`.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

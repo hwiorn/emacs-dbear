@@ -47,7 +47,7 @@ def main():
 
     rust_binary = os.path.join(project_dir, "dbear-core/target/release/dbear")
     jar_path = os.path.join(
-        project_dir, "dbear-jdbc/target/dbear-jdbc-0.2.0.jar"
+        project_dir, "dbear-jdbc/target/dbear-jdbc-0.2.1.jar"
     )
     driver_path = os.path.join(project_dir, "drivers")
 
@@ -141,7 +141,7 @@ def main():
                 print(f"   Rows: {qr.get('rows', [])}")
                 print("   PASS")
             else:
-                print(f"   Error: {response.get('message')}")
+                raise RuntimeError(f"Query failed: {response.get('message')}")
 
             print("\n6. Testing disconnect...")
             send_request(

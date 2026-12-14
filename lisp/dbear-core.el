@@ -534,7 +534,7 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
            (jdbc-jar (or (getenv "DBEAR_JDBC_JAR")
                          (when (file-exists-p user-jdbc-jar) user-jdbc-jar)
                          (when project-root
-                           (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.0.jar"
+                           (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.1.jar"
                                              project-root))))
            (driver-path (or (getenv "DBEAR_DRIVER_PATH")
                             ;; Use ~/.dbear/drivers/ as primary, fallback to project drivers/
@@ -803,14 +803,15 @@ RESPONSE can be either:
              (state (gethash id dbear-core--chunked-responses)))
         (unless state
           (setq state (list (cons 'columns columns)
-                            (cons 'rows nil)
+                            (cons 'row-chunks nil)
                             (cons 'row_count row-count)
                             (cons 'has_more has-more)
                             (cons 'cursor_id cursor-id))))
         (when columns
           (setf (alist-get 'columns state) columns))
-        (setf (alist-get 'rows state)
-              (append (alist-get 'rows state) rows))
+        (when rows
+          (push (if (vectorp rows) (append rows nil) rows)
+                (alist-get 'row-chunks state)))
         (puthash id state dbear-core--chunked-responses)
         (if (and chunk-index chunk-total (< (1+ chunk-index) chunk-total))
             (dbear-core--send-ack id chunk-index)
@@ -818,14 +819,15 @@ RESPONSE can be either:
           (dbear-core--cancel-request-timer id)
           (remhash id dbear-core--pending-requests)
           (when (car callbacks)
-            (funcall (car callbacks)
-                     `((type . "success")
-                       (data . ((query_result . ,(list
-                                                   (cons 'columns (alist-get 'columns state))
-                                                   (cons 'rows (alist-get 'rows state))
+            (let ((assembled-rows (apply #'nconc (nreverse (alist-get 'row-chunks state)))))
+              (funcall (car callbacks)
+                       `((type . "success")
+                         (data . ((query_result . ,(list
+                                                     (cons 'columns (alist-get 'columns state))
+                                                     (cons 'rows assembled-rows)
                                                    (cons 'row_count (alist-get 'row_count state))
                                                    (cons 'has_more (alist-get 'has_more state))
-                                                   (cons 'cursor_id (alist-get 'cursor_id state))))))))))))
+                                                   (cons 'cursor_id (alist-get 'cursor_id state)))))))))))))
      (callbacks
       (dbear-core--cancel-request-timer id)
       (remhash id dbear-core--pending-requests)
