@@ -36,8 +36,16 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Install dbear-plugin-api (with parent POM)
-        run: cd dbear-plugins && mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests
+      - name: Install dbear-plugin-api and requested driver plugin
+        run: |
+          cd dbear-plugins
+          mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests
+          PLUGIN_MOD="dbear-plugin-${{ inputs.driver }}"
+          if [ -d "$PLUGIN_MOD" ]; then
+            mvn -B -ntp -pl "$PLUGIN_MOD" -am package -DskipTests
+            mkdir -p "${{ github.workspace }}/plugins"
+            cp "$PLUGIN_MOD"/target/dbear-*.jar "${{ github.workspace }}/plugins/"
+          fi
 
       - name: Build Java bridge
         run: cd dbear-jdbc && mvn -B -ntp -q package -DskipTests
@@ -45,6 +53,7 @@ jobs:
       - name: Run cancel inflight test
         env:
           DBEAR_JDBC_JAR: ${{ github.workspace }}/dbear-jdbc/target/dbear-jdbc-0.2.8.jar
+          DBEAR_PLUGIN_PATH: ${{ github.workspace }}/plugins
           DBEAR_DRIVER_PATH: ${{ github.workspace }}/drivers
           DBEAR_TEST_JDBC_URL: ${{ inputs.jdbc_url }}
           DBEAR_TEST_DRIVER: ${{ inputs.driver }}

@@ -4,8 +4,12 @@ set -e
 
 cd "$(dirname "$0")/../dbear-plugins"
 
-echo "Building all 42 plugins..."
-./mvnw clean compile
+echo "Building all plugins..."
+if [ -x ./mvnw ] && [ -f .mvn/wrapper/maven-wrapper.properties ]; then
+    ./mvnw clean compile
+else
+    mvn clean compile
+fi
 
 echo ""
-echo "Build successful! All 42 plugins compiled."
+echo "Build successful! All plugins compiled."

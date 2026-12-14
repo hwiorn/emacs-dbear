@@ -505,12 +505,14 @@ SOURCE-TABLE is the table name if viewing table data."
 
 (defun dbear-result--quote-ident (ident)
   "Quote SQL identifier IDENT when it contains uppercase, spaces, or special chars.
-Leaves already-quoted identifiers and plain lowercase identifiers intact."
-  (cond
-   ((or (null ident) (string-empty-p ident) (equal ident "<table>")) ident)
-   ((string-match-p "\\`[\"`\\[]" ident) ident)
-   ((string-match-p "\\`[a-z_][a-z0-9_]*\\'" ident) ident)
-   (t (format "\"%s\"" (replace-regexp-in-string "\"" "\"\"" ident)))))
+Uses case-sensitive matching (`case-fold-search' nil) so mixed/upper-case
+identifiers are always quoted."
+  (let ((case-fold-search nil))
+    (cond
+     ((or (null ident) (string-empty-p ident) (equal ident "<table>")) ident)
+     ((string-match-p "\\`[\"`\\[]" ident) ident)
+     ((string-match-p "\\`[a-z_][a-z0-9_]*\\'" ident) ident)
+     (t (format "\"%s\"" (replace-regexp-in-string "\"" "\"\"" ident))))))
 
 (defun dbear-result--quote-table-name (table)
   "Quote each dot-separated component of TABLE consistently for DML."
@@ -1525,10 +1527,25 @@ current view or all original rows."
 
 ;;; Refresh
 
+(defun dbear-result--read-only-sql-p (sql)
+  "Return non-nil if SQL is a read-only query safe to re-execute on refresh."
+  (let* ((cleaned (string-trim
+                   (replace-regexp-in-string
+                    "\\`\\(?:--[^\n]*\n\\|/\\*\\(?:.\\|\n\\)*?\\*/\\|[ \t\n\r]+\\)+"
+                    ""
+                    (or sql ""))))
+         (case-fold-search t))
+    (and (not (string-empty-p cleaned))
+         (string-match-p
+          "\\`\\(?:SELECT\\|SHOW\\|DESCRIBE\\|DESC\\|EXPLAIN\\|PRAGMA\\|VALUES\\|TABLE\\)\\b"
+          cleaned))))
+
 (defun dbear-result-refresh ()
-  "Re-execute the query and refresh results."
+  "Re-execute the query and refresh results (read-only queries only)."
   (interactive)
   (when (and dbear-result--connection-id dbear-result--sql)
+    (unless (dbear-result--read-only-sql-p dbear-result--sql)
+      (user-error "Refusing to refresh non-read-only SQL (could repeat write/DDL side effects)"))
     (require 'dbear-query)
     (dbear-query-execute-sql dbear-result--connection-id dbear-result--sql)))
 
@@ -1672,11 +1689,9 @@ Copies to the kill ring."
 Returns `dbear-result--source-table' if set, otherwise parses the SQL."
   (or dbear-result--source-table
       (when dbear-result--sql
-        (when (string-match "\\bFROM\\s-+\\([A-Za-z_][A-Za-z0-9_.]*\\)"
-                            (upcase dbear-result--sql))
-          ;; Extract from original (case-preserving) via match data
-          (when (string-match "\\bFROM\\s-+\\([A-Za-z_][A-Za-z0-9_.]*\\)"
-                              dbear-result--sql t)
+        (let ((case-fold-search t))
+          (when (string-match "\\bFROM\\s-+\\(\"?[A-Za-z_][A-Za-z0-9_\"$.]*\\)"
+                              dbear-result--sql)
             (match-string 1 dbear-result--sql))))))
 
 (defun dbear-result--sql-escape (str)

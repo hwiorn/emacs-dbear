@@ -1747,11 +1747,24 @@ async fn process_request(
         }
 
         Request::BeginTransaction { connection_id } => {
-            let bridge = {
+            let (bridge, lock) = {
                 let state_guard = state.read().await;
-                state_guard.bridge.clone()
+                let lock = state_guard.connection_locks.get(&connection_id).cloned();
+                (state_guard.bridge.clone(), lock)
+            };
+            let lock = match lock {
+                Some(lock) => lock,
+                None => {
+                    let mut state_guard = state.write().await;
+                    state_guard
+                        .connection_locks
+                        .entry(connection_id.clone())
+                        .or_insert_with(|| Arc::new(Mutex::new(())))
+                        .clone()
+                }
             };
             if let Some(bridge) = bridge {
+                let _guard = lock.lock().await;
                 match bridge.begin_transaction(&connection_id).await {
                     Ok(_) => Response::Success {
                         id: None,
@@ -1773,11 +1786,24 @@ async fn process_request(
         }
 
         Request::CommitTransaction { connection_id } => {
-            let bridge = {
+            let (bridge, lock) = {
                 let state_guard = state.read().await;
-                state_guard.bridge.clone()
+                let lock = state_guard.connection_locks.get(&connection_id).cloned();
+                (state_guard.bridge.clone(), lock)
+            };
+            let lock = match lock {
+                Some(lock) => lock,
+                None => {
+                    let mut state_guard = state.write().await;
+                    state_guard
+                        .connection_locks
+                        .entry(connection_id.clone())
+                        .or_insert_with(|| Arc::new(Mutex::new(())))
+                        .clone()
+                }
             };
             if let Some(bridge) = bridge {
+                let _guard = lock.lock().await;
                 match bridge.commit_transaction(&connection_id).await {
                     Ok(_) => Response::Success {
                         id: None,
@@ -1799,11 +1825,24 @@ async fn process_request(
         }
 
         Request::RollbackTransaction { connection_id } => {
-            let bridge = {
+            let (bridge, lock) = {
                 let state_guard = state.read().await;
-                state_guard.bridge.clone()
+                let lock = state_guard.connection_locks.get(&connection_id).cloned();
+                (state_guard.bridge.clone(), lock)
+            };
+            let lock = match lock {
+                Some(lock) => lock,
+                None => {
+                    let mut state_guard = state.write().await;
+                    state_guard
+                        .connection_locks
+                        .entry(connection_id.clone())
+                        .or_insert_with(|| Arc::new(Mutex::new(())))
+                        .clone()
+                }
             };
             if let Some(bridge) = bridge {
+                let _guard = lock.lock().await;
                 match bridge.rollback_transaction(&connection_id).await {
                     Ok(_) => Response::Success {
                         id: None,
@@ -3716,10 +3755,67 @@ async fn process_request(
                             Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                         }
                     }
+                    "KEYS" => {
+                        let pattern = parts.get(1).map(|s| s.as_str()).unwrap_or("*");
+                        match bridge.nosql_kv_scan(&connection_id, "0", Some(pattern), 1000).await {
+                            Ok(res) => Response::Success {
+                                id: None,
+                                data: serde_json::json!({ "keys": res.keys }),
+                            },
+                            Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                        }
+                    }
+                    "PING" => {
+                        let msg = parts.get(1).map(|s| s.as_str()).unwrap_or("PONG");
+                        match bridge.nosql_kv_scan(&connection_id, "0", Some("__dbear_ping__"), 1).await {
+                            Ok(_) => Response::Success {
+                                id: None,
+                                data: serde_json::json!({ "result": msg }),
+                            },
+                            Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                        }
+                    }
+                    "EXISTS" if parts.len() >= 2 => {
+                        match bridge.nosql_kv_type(&connection_id, &parts[1]).await {
+                            Ok(t) => Response::Success {
+                                id: None,
+                                data: serde_json::json!({ "result": if t.eq_ignore_ascii_case("none") { 0 } else { 1 } }),
+                            },
+                            Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                        }
+                    }
+                    "MGET" if parts.len() >= 2 => {
+                        let mut values: Vec<Option<String>> = Vec::with_capacity(parts.len() - 1);
+                        for k in &parts[1..] {
+                            match bridge.nosql_kv_get(&connection_id, k).await {
+                                Ok(kv) => values.push(Some(kv.value)),
+                                Err(_) => values.push(None),
+                            }
+                        }
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({ "values": values }),
+                        }
+                    }
+                    "RENAME" if parts.len() >= 3 => {
+                        match bridge.nosql_kv_get(&connection_id, &parts[1]).await {
+                            Ok(kv) => {
+                                let ttl = bridge.nosql_kv_ttl(&connection_id, &parts[1]).await.ok().filter(|&t| t > 0);
+                                match bridge.nosql_kv_set(&connection_id, &parts[2], &kv.value, ttl).await {
+                                    Ok(_) => match bridge.nosql_kv_delete(&connection_id, vec![parts[1].clone()]).await {
+                                        Ok(_) => Response::Success { id: None, data: serde_json::json!({ "result": "OK" }) },
+                                        Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                                    },
+                                    Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                                }
+                            }
+                            Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                        }
+                    }
                     other => Response::Error {
                         id: None,
                         code: "UNSUPPORTED_KV_COMMAND".to_string(),
-                        message: format!("Unsupported KV command '{}'; supported: GET, SET, DEL, TTL, TYPE, EXPIRE, SCAN", other),
+                        message: format!("Unsupported KV command '{}'; supported: GET, SET, DEL, TTL, TYPE, EXPIRE, SCAN, KEYS, PING, EXISTS, MGET, RENAME", other),
                     },
                 }
             } else {

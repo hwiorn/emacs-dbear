@@ -249,6 +249,7 @@ jobs:
           for dir in artifacts/dbear-*; do
             target=$(basename "$dir" | sed 's/dbear-//')
             if [ -f "$dir/dbear" ]; then
+              chmod +x "$dir/dbear"
               tar -czvf "release/dbear-${target}.tar.gz" -C "$dir" dbear
             elif [ -f "$dir/dbear.exe" ]; then
               zip -j "release/dbear-${target}.zip" "$dir/dbear.exe"

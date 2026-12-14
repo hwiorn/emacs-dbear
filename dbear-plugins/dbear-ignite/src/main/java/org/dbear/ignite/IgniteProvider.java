@@ -61,7 +61,7 @@ public class IgniteProvider implements KeyValueProvider {
     @Override public void set(NoSqlConnection c, String k, String v, long ttl) throws NoSqlException {
         try {
             IgniteCache<String, String> cache = getCache(c, "default")
-                .withExpiryPolicy(new CreatedExpiryPolicy(new Duration(TimeUnit.SECONDS, ttl)));
+                .withExpiryPolicy(new javax.cache.expiry.ModifiedExpiryPolicy(new Duration(TimeUnit.SECONDS, ttl)));
             cache.put(k, v);
         } catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
     }

@@ -236,17 +236,16 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
   (unless dbear-nosql-query--collection
     (call-interactively #'dbear-nosql-query-set-collection))
   (when (and dbear-nosql-query--database dbear-nosql-query--collection)
-    (message "Executing query...")
-    (dbear-nosql-find
-     dbear-nosql-query--connection-id
-     dbear-nosql-query--database
-     dbear-nosql-query--collection
-     query nil 0 100
-     (lambda (docs total has-more)
-       (dbear-nosql-result-show docs total has-more
-                                dbear-nosql-query--connection-id
-                                dbear-nosql-query--database
-                                dbear-nosql-query--collection)))))
+    (let ((conn-id dbear-nosql-query--connection-id)
+          (db dbear-nosql-query--database)
+          (coll dbear-nosql-query--collection)
+          (flt query))
+      (message "Executing query...")
+      (dbear-nosql-find
+       conn-id db coll flt nil 0 100
+       (lambda (docs total has-more)
+         (dbear-nosql-result-show docs total has-more
+                                  conn-id db coll flt))))))
 
 (defun dbear-nosql-query--kv-raw (conn-id command args callback)
   "Send a raw Redis COMMAND with ARGS to CONN-ID, calling CALLBACK with response."
@@ -272,10 +271,33 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
         (lambda (value)
           (dbear-nosql-result-show-value (car args) value))))
       ("SET"
-       (dbear-nosql-kv-set conn-id (car args)
-        (string-join (cdr args) " ")
-        nil
-        (lambda () (message "OK"))))
+       (unless (>= (length args) 2)
+         (user-error "SET requires key and value"))
+       (let* ((key (car args))
+              (val (cadr args))
+              (opts (cddr args))
+              (ttl nil))
+         (while opts
+           (let ((opt (upcase (car opts))))
+             (cond
+              ((equal opt "EX")
+               (let ((secs (cadr opts)))
+                 (unless (and secs (string-match-p "\\`[0-9]+\\'" secs))
+                   (user-error "SET EX requires a non-negative integer seconds value"))
+                 (setq ttl (string-to-number secs)
+                       opts (cddr opts))))
+              ((equal opt "PX")
+               (let ((ms (cadr opts)))
+                 (unless (and ms (string-match-p "\\`[0-9]+\\'" ms))
+                   (user-error "SET PX requires a non-negative integer milliseconds value"))
+                 (setq ttl (max 1 (/ (+ (string-to-number ms) 999) 1000))
+                       opts (cddr opts))))
+              ((member opt '("NX" "XX" "GET" "KEEPTTL" "EXAT" "PXAT"))
+               (user-error "SET option '%s' is not supported by the generic KV backend" opt))
+              (t
+               (user-error "Unexpected extra SET argument '%s'; quote multi-word values or use EX <seconds>" (car opts))))))
+         (dbear-nosql-kv-set conn-id key val ttl
+          (lambda () (message "OK")))))
       ("DEL"
        (dbear-nosql-kv-delete conn-id args
         (lambda (count) (message "Deleted %d key(s)" count))))
@@ -291,6 +313,9 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
                                    ((= ttl -1) "No expiration")
                                    (t (format "%d seconds" ttl)))))))
       ("EXPIRE"
+       (unless (and (car args) (cadr args)
+                    (string-match-p "\\`[0-9]+\\'" (cadr args)))
+         (user-error "EXPIRE requires <key> <non-negative integer seconds>"))
        (dbear-nosql-kv-expire conn-id (car args)
         (string-to-number (cadr args))
         (lambda (success)
