@@ -1711,8 +1711,12 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
          ;; Whitespace
          ((memq ch '(?\s ?\t ?\n ?\r ?\f))
           (setq i (1+ i)))
-         ;; Line comment -- ...
-         ((and (= ch ?-) (< (1+ i) len) (= (aref s (1+ i)) ?-))
+         ;; Line comment -- ... (on MySQL/MariaDB, requires trailing whitespace/control/EOF)
+         ((and (= ch ?-) (< (1+ i) len) (= (aref s (1+ i)) ?-)
+               (let ((drv (downcase (or (dbear-result--active-driver) ""))))
+                 (or (not (string-match-p "mysql\\|mariadb\\|starrocks\\|tidb" drv))
+                     (>= (+ i 2) len)
+                     (memq (aref s (+ i 2)) '(?\s ?\t ?\n ?\r ?\f ?\v)))))
           (setq i (+ i 2))
           (while (and (< i len) (/= (aref s i) ?\n))
             (setq i (1+ i))))

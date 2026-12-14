@@ -64,6 +64,54 @@
       ("raw" (format "%S" rows))
       (_ (ob-dbear--format-org-table columns rows)))))
 
+(defun ob-dbear--fetch-all-pages (result-data deadline)
+  "Fetch remaining cursor pages for RESULT-DATA before DEADLINE.
+Closes the cursor on error or timeout so backend resources are never leaked."
+  (let* ((has-more (eq (alist-get 'has_more result-data) t))
+         (cursor-id (alist-get 'cursor_id result-data))
+         (all-rows (let ((r (alist-get 'rows result-data)))
+                     (if (vectorp r) (append r nil) (copy-sequence r)))))
+    (if (not (and has-more cursor-id))
+        result-data
+      (unwind-protect
+          (progn
+            (while (and has-more cursor-id)
+              (let ((remaining (- deadline (float-time))))
+                (when (<= remaining 0)
+                  (error "DBear Org-Babel pagination timed out (partial result discarded)")))
+              (let ((page-done nil)
+                    (page-data nil)
+                    (page-err nil))
+                (dbear-core-fetch-more
+                 cursor-id 1000
+                 :callback (lambda (resp)
+                             (let ((d (alist-get 'data resp)))
+                               (setq page-data (or (alist-get 'query_result d) d)
+                                     page-done t)))
+                 :error-callback (lambda (err)
+                                   (setq page-err err
+                                         page-done t)))
+                (while (and (not page-done) (< (float-time) deadline))
+                  (accept-process-output nil 0.05))
+                (cond
+                 (page-err (error "DBear Org-Babel fetch_more error: %s" page-err))
+                 ((not page-done) (error "DBear Org-Babel fetch_more timed out"))
+                 (t
+                  (let ((new-rows (alist-get 'rows page-data)))
+                    (setq all-rows (nconc all-rows
+                                          (if (vectorp new-rows)
+                                              (append new-rows nil)
+                                            (copy-sequence new-rows)))
+                          has-more (eq (alist-get 'has_more page-data) t)
+                          cursor-id (or (alist-get 'cursor_id page-data) cursor-id)))))))
+            (let ((merged (copy-alist result-data)))
+              (setf (alist-get 'rows merged) all-rows
+                    (alist-get 'has_more merged) :false)
+              merged))
+        (when (and cursor-id (fboundp 'dbear-core-close-cursor))
+          (ignore-errors
+            (dbear-core-close-cursor cursor-id :callback #'ignore :error-callback #'ignore)))))))
+
 ;;;###autoload
 (defun org-babel-execute:dbear (body params)
   "Execute SQL BODY via DBear using Org-Babel header PARAMS.
@@ -72,19 +120,23 @@ Supported headers: `:conn', `:format' (table|json|raw), `:timeout', `:var'."
   (require 'dbear-safety)
   (let* ((conn-id (cdr (assq :conn params)))
          (format-type (or (cdr (assq :format params)) "table"))
-         (timeout (or (cdr (assq :timeout params)) 30))
+         (timeout (max 1 (or (cdr (assq :timeout params)) 30)))
+         (timeout-ms (* (round timeout) 1000))
          (vars (ob-dbear--extract-vars params))
          (sql (if vars
                   (dbear-query--substitute-parameters body vars)
                 body))
          (done nil)
          (result-data nil)
-         (err-msg nil))
+         (err-msg nil)
+         (deadline (+ (float-time) timeout)))
     (unless conn-id
       (user-error "Org-Babel dbear block requires :conn header argument"))
     (dbear-safety-check-execution conn-id sql)
     (dbear-core-query
      conn-id sql
+     :timeout timeout
+     :timeout-ms timeout-ms
      :callback (lambda (resp)
                  (let ((data (alist-get 'data resp)))
                    (setq result-data (or (alist-get 'query_result data) data)
@@ -92,13 +144,24 @@ Supported headers: `:conn', `:format' (table|json|raw), `:timeout', `:var'."
      :error-callback (lambda (err)
                        (setq err-msg err
                              done t)))
-    (let ((deadline (+ (float-time) timeout)))
-      (while (and (not done) (< (float-time) deadline))
-        (accept-process-output nil 0.05)))
+    (while (and (not done) (< (float-time) deadline))
+      (accept-process-output nil 0.05))
     (cond
      (err-msg (error "DBear Org-Babel error: %s" err-msg))
-     ((not done) (error "DBear Org-Babel query timed out after %ds" timeout))
-     (t (ob-dbear--format-result result-data format-type)))))
+     ((not done)
+      (when (and (fboundp 'dbear-core-running-p) (dbear-core-running-p))
+        (ignore-errors
+          (dbear-core-request "cancel_query"
+                              `((connection_id . ,conn-id)
+                                (cancel_queued . t))
+                              :callback #'ignore
+                              :error-callback #'ignore
+                              :timeout 5)))
+      (error "DBear Org-Babel query timed out after %ds (cancel requested; verify DB state before retrying)"
+             timeout))
+     (t
+      (let ((complete-data (ob-dbear--fetch-all-pages result-data deadline)))
+        (ob-dbear--format-result complete-data format-type))))))
 
 (provide 'ob-dbear)
 ;;; ob-dbear.el ends here

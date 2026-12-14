@@ -590,11 +590,12 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
                         (properties . ,(alist-get 'properties data))
                         (editing-id . ,conn-id)))
                  (dbear-connect--apply-saved-properties (alist-get 'properties data))
-                 (pcase driver
-                   ("postgresql" (dbear-connect-postgresql))
-                   ("mysql" (dbear-connect-mysql))
-                   ("sqlite" (dbear-connect-sqlite))
-                   (_ (dbear-connect-generic)))))
+                 (let ((edit-params (copy-tree dbear-connect--current-params)))
+                   (pcase driver
+                     ("postgresql" (dbear-connect-postgresql edit-params))
+                     ("mysql" (dbear-connect-mysql edit-params))
+                     ("sqlite" (dbear-connect-sqlite edit-params))
+                     (_ (dbear-connect-generic edit-params))))))
    :error-callback (lambda (err)
                      (dbear-error-handle (format "Failed to load connection: %s" err)
                                          "Loading saved connection" t))))
@@ -622,11 +623,12 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
           (setq dbear-connect--ssh-jump-hosts (alist-get 'ssh-jump-hosts info)))
       (setq dbear-connect--ssh-params nil)
       (setq dbear-connect--ssh-jump-hosts nil))
-    (pcase driver
-      ("postgresql" (dbear-connect-postgresql))
-      ("mysql" (dbear-connect-mysql))
-      ("sqlite" (dbear-connect-sqlite))
-      (_ (dbear-connect-generic)))))
+    (let ((edit-params (copy-tree dbear-connect--current-params)))
+      (pcase driver
+        ("postgresql" (dbear-connect-postgresql edit-params))
+        ("mysql" (dbear-connect-mysql edit-params))
+        ("sqlite" (dbear-connect-sqlite edit-params))
+        (_ (dbear-connect-generic edit-params))))))
 
 (defun dbear-connect-clone (conn-id)
   "Clone saved connection CONN-ID as a new connection."
@@ -654,11 +656,12 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
                          (properties . ,(alist-get 'properties data))))
                  (dbear-connect--apply-saved-properties (alist-get 'properties data))
                  ;; Open the appropriate form WITHOUT editing-id (so it creates new)
-                 (pcase driver
-                   ("postgresql" (dbear-connect-postgresql))
-                   ("mysql" (dbear-connect-mysql))
-                   ("sqlite" (dbear-connect-sqlite))
-                   (_ (dbear-connect-generic)))))
+                 (let ((clone-params (copy-tree dbear-connect--current-params)))
+                   (pcase driver
+                     ("postgresql" (dbear-connect-postgresql clone-params))
+                     ("mysql" (dbear-connect-mysql clone-params))
+                     ("sqlite" (dbear-connect-sqlite clone-params))
+                     (_ (dbear-connect-generic clone-params))))))
    :error-callback (lambda (err)
                      (message "Failed to clone: %s" err))))
 
@@ -1137,6 +1140,8 @@ Proxy can be used for:
   "Apply network path settings."
   :transient nil
   (interactive)
+  (when (fboundp 'dbear-connect-form--sync-subdialog-state)
+    (dbear-connect-form--sync-subdialog-state))
   (let ((count (length dbear-connect--network-hops)))
     (message "Network path: %s"
              (if (> count 0)
@@ -1148,6 +1153,8 @@ Proxy can be used for:
   :transient t
   (interactive)
   (setq dbear-connect--network-hops nil)
+  (when (fboundp 'dbear-connect-form--sync-subdialog-state)
+    (dbear-connect-form--sync-subdialog-state))
   (message "Network path cleared"))
 
 ;;; Connection Pool Configuration
@@ -1246,6 +1253,8 @@ Proxy can be used for:
   "Apply pool settings."
   :transient nil
   (interactive)
+  (when (fboundp 'dbear-connect-form--sync-subdialog-state)
+    (dbear-connect-form--sync-subdialog-state))
   (message "Pool %s"
            (if (alist-get 'enabled dbear-connect--pool-params)
                (format "enabled: %d-%d connections"
@@ -1472,6 +1481,8 @@ Proxy can be used for:
   "Apply SSL settings and return to previous transient."
   :transient nil
   (interactive)
+  (when (fboundp 'dbear-connect-form--sync-subdialog-state)
+    (dbear-connect-form--sync-subdialog-state))
   (message "SSL settings applied (mode: %s)"
            (or (alist-get 'mode dbear-connect--ssl-params) "disable"))
   (transient-quit-one))
@@ -1481,6 +1492,8 @@ Proxy can be used for:
   :transient t
   (interactive)
   (setq dbear-connect--ssl-params '((mode . "disable")))
+  (when (fboundp 'dbear-connect-form--sync-subdialog-state)
+    (dbear-connect-form--sync-subdialog-state))
   (message "SSL settings cleared"))
 
 (defun dbear-connect--ssl-status ()
@@ -1500,17 +1513,17 @@ Proxy can be used for:
 
 ;;; PostgreSQL
 
-(defun dbear-connect-postgresql ()
+(defun dbear-connect-postgresql (&optional initial-params)
   "Open PostgreSQL connection form."
   (interactive)
-  (dbear-connect-form-open "postgresql"))
+  (dbear-connect-form-open "postgresql" initial-params))
 
 ;;; MySQL
 
-(defun dbear-connect-mysql ()
+(defun dbear-connect-mysql (&optional initial-params)
   "Open MySQL/MariaDB connection form."
   (interactive)
-  (dbear-connect-form-open "mysql"))
+  (dbear-connect-form-open "mysql" initial-params))
 
 ;;; Generic Driver
 
@@ -1519,28 +1532,29 @@ Proxy can be used for:
   (let* ((driver-id (alist-get 'id driver-info))
          (_driver-name (alist-get 'name driver-info))
          (default-port (alist-get 'default_port driver-info))
-         (_url-template (alist-get 'url_template driver-info)))
-    (setq dbear-connect--current-params
-          `((driver . ,driver-id)
-            (name . "")
-            (host . "localhost")
-            (port . ,(or default-port 0))
-            (database . "")
-            (user . "")))
-    (dbear-connect-generic)))
+         (_url-template (alist-get 'url_template driver-info))
+         (init-params `((driver . ,driver-id)
+                        (name . "")
+                        (host . "localhost")
+                        (port . ,(or default-port 0))
+                        (database . "")
+                        (user . ""))))
+    (setq dbear-connect--current-params (copy-tree init-params))
+    (dbear-connect-generic init-params)))
 
-(defun dbear-connect-generic ()
+(defun dbear-connect-generic (&optional initial-params)
   "Open generic database connection form."
   (interactive)
   (dbear-connect-form-open
-   (or (alist-get 'driver dbear-connect--current-params) "generic")))
+   (or (and initial-params (alist-get 'driver initial-params)) "generic")
+   initial-params))
 
 ;;; SQLite
 
-(defun dbear-connect-sqlite ()
+(defun dbear-connect-sqlite (&optional initial-params)
   "Open SQLite connection form."
   (interactive)
-  (dbear-connect-form-open "sqlite"))
+  (dbear-connect-form-open "sqlite" initial-params))
 
 ;;; Connection Actions
 

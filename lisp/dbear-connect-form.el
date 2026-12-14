@@ -399,40 +399,46 @@ When SAVE-PASSWORD is non-nil, persist the password; otherwise omit it."
         (dbear-connect--ssl-params dbear-connect-form--ssl-params))
     (dbear-connect--test-connection)))
 
+(defvar dbear-connect-form--active-form-buffer nil
+  "Originating connection form buffer while editing a network/pool/SSL sub-dialog.")
+
+(defun dbear-connect-form--sync-subdialog-state ()
+  "Copy updated global network/SSH/pool/SSL state back into the active form buffer."
+  (when (buffer-live-p dbear-connect-form--active-form-buffer)
+    (with-current-buffer dbear-connect-form--active-form-buffer
+      (when (boundp 'dbear-connect--network-hops)
+        (setq dbear-connect-form--network-hops (copy-tree dbear-connect--network-hops)))
+      (when (boundp 'dbear-connect--ssh-params)
+        (setq dbear-connect-form--ssh-params (copy-tree dbear-connect--ssh-params)))
+      (when (boundp 'dbear-connect--pool-params)
+        (setq dbear-connect-form--pool-params (copy-tree dbear-connect--pool-params)))
+      (when (boundp 'dbear-connect--ssl-params)
+        (setq dbear-connect-form--ssl-params (copy-tree dbear-connect--ssl-params))))))
+
 (defun dbear-connect-form--open-network ()
   "Open network path configuration from the widget form."
   (interactive)
   (dbear-connect-form--sync-params)
-  (let ((form-buf (current-buffer)))
-    (setq dbear-connect--network-hops (copy-tree dbear-connect-form--network-hops)
-          dbear-connect--ssh-params (copy-tree dbear-connect-form--ssh-params))
-    (call-interactively #'dbear-connect-network-path)
-    (when (buffer-live-p form-buf)
-      (with-current-buffer form-buf
-        (setq dbear-connect-form--network-hops (copy-tree dbear-connect--network-hops)
-              dbear-connect-form--ssh-params (copy-tree dbear-connect--ssh-params))))))
+  (setq dbear-connect-form--active-form-buffer (current-buffer)
+        dbear-connect--network-hops (copy-tree dbear-connect-form--network-hops)
+        dbear-connect--ssh-params (copy-tree dbear-connect-form--ssh-params))
+  (call-interactively #'dbear-connect-network-path))
 
 (defun dbear-connect-form--open-pool ()
   "Open pool configuration from the widget form."
   (interactive)
   (dbear-connect-form--sync-params)
-  (let ((form-buf (current-buffer)))
-    (setq dbear-connect--pool-params (copy-tree dbear-connect-form--pool-params))
-    (call-interactively #'dbear-connect-pool)
-    (when (buffer-live-p form-buf)
-      (with-current-buffer form-buf
-        (setq dbear-connect-form--pool-params (copy-tree dbear-connect--pool-params))))))
+  (setq dbear-connect-form--active-form-buffer (current-buffer)
+        dbear-connect--pool-params (copy-tree dbear-connect-form--pool-params))
+  (call-interactively #'dbear-connect-pool))
 
 (defun dbear-connect-form--open-ssl ()
   "Open SSL/TLS configuration from the widget form."
   (interactive)
   (dbear-connect-form--sync-params)
-  (let ((form-buf (current-buffer)))
-    (setq dbear-connect--ssl-params (copy-tree dbear-connect-form--ssl-params))
-    (call-interactively #'dbear-connect-ssl)
-    (when (buffer-live-p form-buf)
-      (with-current-buffer form-buf
-        (setq dbear-connect-form--ssl-params (copy-tree dbear-connect--ssl-params))))))
+  (setq dbear-connect-form--active-form-buffer (current-buffer)
+        dbear-connect--ssl-params (copy-tree dbear-connect-form--ssl-params))
+  (call-interactively #'dbear-connect-ssl))
 
 (defun dbear-connect-form--on-submit (values)
   "Handle form submission with VALUES."
