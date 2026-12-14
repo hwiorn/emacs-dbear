@@ -4400,6 +4400,12 @@ async fn process_request(
                 // (e.g. compound MongoDB $sort: {"z": 1, "a": 1}) is NEVER reordered
                 // by serde_json's BTreeMap.
                 fn split_json_array_raw(raw: &str) -> Option<Vec<String>> {
+                    // First strictly validate RFC 8259 JSON array syntax (rejects trailing
+                    // tokens like `[] [...]`, double commas `[a,,b]`, trailing commas `[a,]`).
+                    match serde_json::from_str::<serde_json::Value>(raw) {
+                        Ok(serde_json::Value::Array(_)) => {}
+                        _ => return None,
+                    }
                     let bytes = raw.as_bytes();
                     let mut i = 0;
                     while i < bytes.len() && bytes[i].is_ascii_whitespace() {
@@ -4417,6 +4423,9 @@ async fn process_request(
                         i += 1;
                     }
                     if i < bytes.len() && bytes[i] == b']' {
+                        if !raw[i + 1..].trim().is_empty() {
+                            return None;
+                        }
                         return Some(items);
                     }
                     let mut elem_start = i;
@@ -4444,18 +4453,20 @@ async fn process_request(
                                             return None;
                                         }
                                         let slice = raw[elem_start..i].trim();
-                                        if !slice.is_empty() {
-                                            items.push(slice.to_string());
+                                        if slice.is_empty() {
+                                            return None;
                                         }
+                                        items.push(slice.to_string());
                                         return Some(items);
                                     }
                                     depth -= 1;
                                 }
                                 b',' if depth == 0 => {
                                     let slice = raw[elem_start..i].trim();
-                                    if !slice.is_empty() {
-                                        items.push(slice.to_string());
+                                    if slice.is_empty() {
+                                        return None;
                                     }
+                                    items.push(slice.to_string());
                                     elem_start = i + 1;
                                 }
                                 _ => {}

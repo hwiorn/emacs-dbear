@@ -3349,20 +3349,12 @@ Uses dialect-appropriate row-limit syntax for MSSQL and Oracle."
     (dbear-analytics-show-chart title lbl-col val-col rows)))
 
 (defun dbear-result--disambiguated-column-alist ()
-  "Return alist of `(DISPLAY-NAME . COL-IDX)' with unique keys for duplicate column names."
-  (let ((counts (make-hash-table :test 'equal))
-        (seen (make-hash-table :test 'equal))
-        (raw-names (cl-loop for i from 0 below (length dbear-result--columns)
-                            collect (or (dbear-result--column-name i) (format "col#%d" i)))))
-    (dolist (n raw-names)
-      (puthash n (1+ (gethash n counts 0)) counts))
-    (cl-loop for n in raw-names
-             for i from 0
-             collect (if (> (gethash n counts 0) 1)
-                         (let ((occ (1+ (gethash n seen 0))))
-                           (puthash n occ seen)
-                           (cons (format "%s (#%d)" n occ) i))
-                       (cons n i)))))
+  "Return alist of `(DISPLAY-NAME . COL-IDX)' with guaranteed unique keys.
+Prefixes every entry with its 1-based column position `[N]' so duplicate
+aliases or literal names like `x (#1)' can never collide."
+  (cl-loop for i from 0 below (length dbear-result--columns)
+           for name = (or (dbear-result--column-name i) (format "col#%d" i))
+           collect (cons (format "[%d] %s" (1+ i) name) i)))
 
 (defun dbear-result-pivot (group-col value-col)
   "Compute an in-memory group-by pivot over the current result rows."
