@@ -639,7 +639,8 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
                 new com.mongodb.client.model.geojson.Polygon(positions)
             );
             
-            FindIterable<Document> iterable = coll.find(filter);
+            ClientSession session = activeSessions.get(conn);
+            FindIterable<Document> iterable = session != null ? coll.find(session, filter) : coll.find(filter);
             
             List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
             for (Document doc : iterable) {
@@ -703,7 +704,12 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
                 boolean unique = index.getBoolean("unique", false);
                 boolean sparse = index.getBoolean("sparse", false);
                 
-                indexes.add(MongoIndexInfo.of(name, keys.toJson(), unique, sparse));
+                Number expireNum = index.get("expireAfterSeconds", Number.class);
+                Long expireAfterSeconds = expireNum != null ? expireNum.longValue() : null;
+                Document partialFilterDoc = index.get("partialFilterExpression", Document.class);
+                String partialFilterExpression = partialFilterDoc != null ? partialFilterDoc.toJson() : null;
+                indexes.add(new MongoIndexInfo(name, keys.toJson(), unique, sparse,
+                    expireAfterSeconds, partialFilterExpression));
             }
             
             return indexes;

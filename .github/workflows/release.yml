@@ -99,6 +99,9 @@ jobs:
           - os: macos-latest
             target: aarch64-apple-darwin
             artifact: dbear
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: dbear.exe
             
     steps:
       - name: Checkout
@@ -286,6 +289,7 @@ jobs:
             - Linux (x86_64): `dbear-x86_64-unknown-linux-gnu.tar.gz`
             - macOS (Intel): `dbear-x86_64-apple-darwin.tar.gz`
             - macOS (Apple Silicon): `dbear-aarch64-apple-darwin.tar.gz`
+            - Windows (x86_64): `dbear-x86_64-pc-windows-msvc.zip`
             
             #### JDBC Bridge
             - `dbear-jdbc-*.jar`

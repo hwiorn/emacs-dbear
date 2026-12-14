@@ -11,8 +11,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.*;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +32,11 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
     private final NoSqlRequestHandler noSqlHandler;
     private final ExecutorService executor;
     private volatile boolean running;
-    private AFUNIXServerSocket serverSocket;
+    private ServerSocket serverSocket;
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase().contains("win");
+    }
 
     public ThriftUnixSocketHandler(Path socketPath, ThriftRequestHandler requestHandler) {
         this(socketPath, requestHandler, null);
@@ -47,16 +56,24 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
             socketFile.delete();
         }
 
-        serverSocket = AFUNIXServerSocket.newInstance();
-        serverSocket.bind(AFUNIXSocketAddress.of(socketPath));
-        running = true;
-
-        log.info("Thrift Unix socket server listening on: {}", socketPath);
+        if (isWindows()) {
+            serverSocket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+            int port = serverSocket.getLocalPort();
+            Files.writeString(socketPath, "127.0.0.1:" + port, StandardCharsets.UTF_8);
+            running = true;
+            log.info("Thrift loopback TCP server listening on 127.0.0.1:{} (endpoint file: {})", port, socketPath);
+        } else {
+            AFUNIXServerSocket unixServer = AFUNIXServerSocket.newInstance();
+            unixServer.bind(AFUNIXSocketAddress.of(socketPath));
+            serverSocket = unixServer;
+            running = true;
+            log.info("Thrift Unix socket server listening on: {}", socketPath);
+        }
 
         while (running) {
             try {
-                AFUNIXSocket clientSocket = serverSocket.accept();
-                log.debug("Client connected to Thrift Unix socket");
+                Socket clientSocket = serverSocket.accept();
+                log.debug("Client connected to Thrift IPC socket");
                 executor.submit(() -> handleClient(clientSocket));
             } catch (IOException e) {
                 if (running) {
@@ -66,7 +83,7 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         }
     }
 
-    private void handleClient(AFUNIXSocket socket) {
+    private void handleClient(Socket socket) {
         log.info("Client connected to Thrift Unix socket");
         try (socket;
              DataInputStream input = new DataInputStream(new BufferedInputStream(socket.getInputStream()));

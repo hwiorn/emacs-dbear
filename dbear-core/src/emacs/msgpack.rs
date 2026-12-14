@@ -2107,26 +2107,33 @@ async fn process_request(
                             let mut all_rows = qr.rows.clone();
                             let mut has_more = qr.has_more;
                             let cursor_id = qr.cursor_id.clone();
+                            let mut fetch_ok = true;
                             while has_more && !cursor_id.is_empty() {
                                 match bridge.fetch_more(&connection_id, &cursor_id, 100000).await {
                                     Ok(more) => {
                                         all_rows.extend(more.rows);
                                         has_more = more.has_more;
                                     }
-                                    Err(_) => break,
+                                    Err(e) => {
+                                        tracing::warn!("Completion metadata pagination failed: {}", e);
+                                        fetch_ok = false;
+                                        break;
+                                    }
                                 }
                             }
-                            let provider = SchemaProvider::new(bridge.clone());
-                            let data = provider.parse_metadata_response(
-                                "tables",
-                                &qr.columns,
-                                &all_rows,
-                                None,
-                            );
-                            if let Some(arr) = data.get("tables").and_then(|v| v.as_array()) {
-                                for item in arr {
-                                    if let Some(name) = item.get("name").and_then(|v| v.as_str()) {
-                                        tables.push(name.to_string());
+                            if fetch_ok {
+                                let provider = SchemaProvider::new(bridge.clone());
+                                let data = provider.parse_metadata_response(
+                                    "tables",
+                                    &qr.columns,
+                                    &all_rows,
+                                    None,
+                                );
+                                if let Some(arr) = data.get("tables").and_then(|v| v.as_array()) {
+                                    for item in arr {
+                                        if let Some(name) = item.get("name").and_then(|v| v.as_str()) {
+                                            tables.push(name.to_string());
+                                        }
                                     }
                                 }
                             }

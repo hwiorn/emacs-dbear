@@ -463,35 +463,33 @@ public class ThriftRequestHandler {
 
     private ResultSet getMetadataResultSet(DatabaseMetaData dbMeta, Connection conn, 
             String metadataType, String catalog, String schema, String table) throws SQLException {
+        String escSchema = escapeMetadataPattern(dbMeta, schema);
+        String escTable = escapeMetadataPattern(dbMeta, table);
         return switch (metadataType) {
             case "catalogs" -> dbMeta.getCatalogs();
-            case "schemas" -> dbMeta.getSchemas(catalog, schema != null ? schema : "%");
-            case "tables" -> dbMeta.getTables(catalog, schema, "%", new String[]{"TABLE"});
-            case "views" -> dbMeta.getTables(catalog, schema, "%", new String[]{"VIEW"});
-            case "materialized_views" -> dbMeta.getTables(catalog, schema, "%", new String[]{"MATERIALIZED VIEW"});
-            case "system_tables" -> dbMeta.getTables(catalog, schema, "%", new String[]{"SYSTEM TABLE"});
-            case "all_tables" -> dbMeta.getTables(catalog, schema, "%", null);
-            case "columns" -> dbMeta.getColumns(
-                    catalog,
-                    escapeMetadataPattern(dbMeta, schema),
-                    escapeMetadataPattern(dbMeta, table),
-                    "%");
+            case "schemas" -> dbMeta.getSchemas(catalog, escSchema != null ? escSchema : "%");
+            case "tables" -> dbMeta.getTables(catalog, escSchema, "%", new String[]{"TABLE"});
+            case "views" -> dbMeta.getTables(catalog, escSchema, "%", new String[]{"VIEW"});
+            case "materialized_views" -> dbMeta.getTables(catalog, escSchema, "%", new String[]{"MATERIALIZED VIEW"});
+            case "system_tables" -> dbMeta.getTables(catalog, escSchema, "%", new String[]{"SYSTEM TABLE"});
+            case "all_tables" -> dbMeta.getTables(catalog, escSchema, "%", null);
+            case "columns" -> dbMeta.getColumns(catalog, escSchema, escTable, "%");
             case "primary_keys" -> dbMeta.getPrimaryKeys(catalog, schema, table);
             case "foreign_keys" -> dbMeta.getImportedKeys(catalog, schema, table);
             case "exported_keys" -> dbMeta.getExportedKeys(catalog, schema, table);
             case "indexes" -> dbMeta.getIndexInfo(catalog, schema, table, false, false);
             case "unique_indexes" -> dbMeta.getIndexInfo(catalog, schema, table, true, false);
-            case "procedures" -> dbMeta.getProcedures(catalog, schema, "%");
-            case "procedure_columns" -> dbMeta.getProcedureColumns(catalog, schema, table, "%");
-            case "functions" -> dbMeta.getFunctions(catalog, schema, "%");
-            case "function_columns" -> dbMeta.getFunctionColumns(catalog, schema, table, "%");
+            case "procedures" -> dbMeta.getProcedures(catalog, escSchema, "%");
+            case "procedure_columns" -> dbMeta.getProcedureColumns(catalog, escSchema, escTable, "%");
+            case "functions" -> dbMeta.getFunctions(catalog, escSchema, "%");
+            case "function_columns" -> dbMeta.getFunctionColumns(catalog, escSchema, escTable, "%");
             case "table_types" -> dbMeta.getTableTypes();
             case "type_info" -> dbMeta.getTypeInfo();
-            case "udts" -> dbMeta.getUDTs(catalog, schema, "%", null);
-            case "super_types" -> dbMeta.getSuperTypes(catalog, schema, "%");
-            case "super_tables" -> dbMeta.getSuperTables(catalog, schema, "%");
-            case "table_privileges" -> dbMeta.getTablePrivileges(catalog, schema, table != null ? table : "%");
-            case "column_privileges" -> dbMeta.getColumnPrivileges(catalog, schema, table, "%");
+            case "udts" -> dbMeta.getUDTs(catalog, escSchema, "%", null);
+            case "super_types" -> dbMeta.getSuperTypes(catalog, escSchema, "%");
+            case "super_tables" -> dbMeta.getSuperTables(catalog, escSchema, "%");
+            case "table_privileges" -> dbMeta.getTablePrivileges(catalog, escSchema, escTable != null ? escTable : "%");
+            case "column_privileges" -> dbMeta.getColumnPrivileges(catalog, escSchema, escTable, "%");
             case "best_row_identifier" -> dbMeta.getBestRowIdentifier(catalog, schema, table, DatabaseMetaData.bestRowSession, true);
             case "version_columns" -> dbMeta.getVersionColumns(catalog, schema, table);
             case "cross_reference" -> {

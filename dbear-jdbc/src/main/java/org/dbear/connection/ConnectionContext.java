@@ -131,14 +131,19 @@ public class ConnectionContext implements AutoCloseable {
         if (rs == null) {
             return;
         }
+        Statement stmt = null;
         try {
-            Statement stmt = rs.getStatement();
-            rs.close();
-            if (stmt != null) {
-                stmt.close();
-                activeStatements.remove(stmt);
-            }
+            stmt = rs.getStatement();
         } catch (SQLException ignored) {}
+        try {
+            rs.close();
+        } catch (SQLException ignored) {}
+        if (stmt != null) {
+            try {
+                stmt.close();
+            } catch (SQLException ignored) {}
+            activeStatements.remove(stmt);
+        }
     }
     
     public synchronized void clearResultSet() {

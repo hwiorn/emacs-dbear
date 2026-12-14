@@ -598,7 +598,7 @@ Always quotes unquoted identifiers so SQL reserved words (e.g. `order',
                          (setq dbear-result--primary-keys pk-names)
                          (when pk-names
                            (message "DBear: Primary keys detected: %s"
-                                    (string-join pk-names ", ")))))))
+                                    (string-join pk-names ", "))))))))
      :error-callback (lambda (_err) nil))))
 
 (defun dbear-result--capture-cursor ()

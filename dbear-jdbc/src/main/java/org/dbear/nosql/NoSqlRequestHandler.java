@@ -311,8 +311,8 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                                 bodyMap = null;
                             }
                             if (bodyMap != null) {
-                                boolean includeMode = projectionSpec.entrySet().stream()
-                                    .anyMatch(e -> !"_id".equals(e.getKey()) && isProjectionTruthy(e.getValue()));
+                                boolean includeMode = projectionSpec.values().stream()
+                                    .anyMatch(NoSqlRequestHandler::isProjectionTruthy);
                                 Map<String, Object> projected = new LinkedHashMap<>();
                                 if (includeMode) {
                                     if (!projectionSpec.containsKey("_id") || isProjectionTruthy(projectionSpec.get("_id"))) {
@@ -1573,10 +1573,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
             
             org.dbear.plugin.api.nosql.mongodb.model.MongoTextSearchRequest searchRequest = 
-                org.dbear.plugin.api.nosql.mongodb.model.MongoTextSearchRequest.of(
+                new org.dbear.plugin.api.nosql.mongodb.model.MongoTextSearchRequest(
                     request.getDatabase(),
                     request.getCollection(),
                     request.getSearchText(),
+                    request.isSetLanguage() ? request.getLanguage() : null,
+                    request.isSetCaseSensitive() ? request.isCaseSensitive() : null,
+                    request.isSetDiacriticSensitive() ? request.isDiacriticSensitive() : null,
                     request.getSkip(),
                     request.getLimit()
                 );
@@ -1613,11 +1616,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 );
             
             org.dbear.plugin.api.nosql.mongodb.model.MongoGeoNearRequest geoRequest = 
-                org.dbear.plugin.api.nosql.mongodb.model.MongoGeoNearRequest.of(
+                new org.dbear.plugin.api.nosql.mongodb.model.MongoGeoNearRequest(
                     request.getDatabase(),
                     request.getCollection(),
                     request.getField(),
                     point,
+                    request.isSetMaxDistanceMeters() ? request.getMaxDistanceMeters() : null,
+                    request.isSetMinDistanceMeters() ? request.getMinDistanceMeters() : null,
                     request.getLimit()
                 );
             
@@ -1686,10 +1691,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
             
             org.dbear.plugin.api.nosql.mongodb.model.MongoCreateIndexRequest indexRequest = 
-                org.dbear.plugin.api.nosql.mongodb.model.MongoCreateIndexRequest.of(
+                new org.dbear.plugin.api.nosql.mongodb.model.MongoCreateIndexRequest(
                     request.getDatabase(),
                     request.getCollection(),
-                    request.getKeys()
+                    request.getKeys(),
+                    request.isSetName() ? request.getName() : null,
+                    request.isSetUnique() ? request.isUnique() : null,
+                    request.isSetSparse() ? request.isSparse() : null,
+                    request.isSetExpireAfterSeconds() ? request.getExpireAfterSeconds() : null,
+                    request.isSetPartialFilterExpression() ? request.getPartialFilterExpression() : null
                 );
             
             mongoProvider.createIndex(conn, indexRequest);
@@ -1783,9 +1793,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
             
             org.dbear.plugin.api.nosql.mongodb.model.MongoCreateCollectionRequest collRequest = 
-                org.dbear.plugin.api.nosql.mongodb.model.MongoCreateCollectionRequest.of(
+                new org.dbear.plugin.api.nosql.mongodb.model.MongoCreateCollectionRequest(
                     request.getDatabase(),
-                    request.getCollection()
+                    request.getCollection(),
+                    request.isSetCapped() ? request.isCapped() : null,
+                    request.isSetSizeInBytes() ? request.getSizeInBytes() : null,
+                    request.isSetMaxDocuments() ? request.getMaxDocuments() : null
                 );
             
             mongoProvider.createCollection(conn, collRequest);
@@ -1812,11 +1825,18 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
                 (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
             
+            org.dbear.plugin.api.nosql.mongodb.model.MongoTimeSeriesGranularity granularity = null;
+            if (request.isSetGranularity() && request.getGranularity() != null) {
+                granularity = org.dbear.plugin.api.nosql.mongodb.model.MongoTimeSeriesGranularity
+                    .valueOf(request.getGranularity().name());
+            }
             org.dbear.plugin.api.nosql.mongodb.model.MongoCreateTimeSeriesCollectionRequest tsRequest = 
-                org.dbear.plugin.api.nosql.mongodb.model.MongoCreateTimeSeriesCollectionRequest.of(
+                new org.dbear.plugin.api.nosql.mongodb.model.MongoCreateTimeSeriesCollectionRequest(
                     request.getDatabase(),
                     request.getCollection(),
-                    request.getTimeField()
+                    request.getTimeField(),
+                    request.isSetMetaField() ? request.getMetaField() : null,
+                    granularity
                 );
             
             mongoProvider.createTimeSeriesCollection(conn, tsRequest);
