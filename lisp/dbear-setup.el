@@ -122,17 +122,17 @@
   (make-directory dest-dir t)
   (let ((exit-code
          (if (string-suffix-p ".zip" archive)
-             (cond
-              ((executable-find "unzip")
-               (call-process "unzip" nil nil nil "-o" archive "-d" dest-dir))
-              ((executable-find "tar")
-               (call-process "tar" nil nil nil "-xf" archive "-C" dest-dir))
-              ((executable-find "powershell")
-               (call-process "powershell" nil nil nil "-NoProfile" "-Command"
-                             (format "Expand-Archive -Force -Path '%s' -DestinationPath '%s'"
-                                     (replace-regexp-in-string "'" "''" archive t t)
-                                     (replace-regexp-in-string "'" "''" dest-dir t t))))
-              (t (error "No zip extractor found (need unzip, tar, or powershell)")))
+             (let ((rc nil))
+               (when (and (or (null rc) (not (zerop rc))) (executable-find "unzip"))
+                 (setq rc (call-process "unzip" nil nil nil "-o" archive "-d" dest-dir)))
+               (when (and (or (null rc) (not (zerop rc))) (executable-find "tar"))
+                 (setq rc (call-process "tar" nil nil nil "-xf" archive "-C" dest-dir)))
+               (when (and (or (null rc) (not (zerop rc))) (executable-find "powershell"))
+                 (setq rc (call-process "powershell" nil nil nil "-NoProfile" "-Command"
+                                        (format "Expand-Archive -Force -Path '%s' -DestinationPath '%s'"
+                                                (replace-regexp-in-string "'" "''" archive t t)
+                                                (replace-regexp-in-string "'" "''" dest-dir t t)))))
+               (or rc (error "No zip extractor found (need unzip, tar, or powershell)")))
            (call-process "tar" nil nil nil "-xzf" archive "-C" dest-dir))))
     (unless (zerop exit-code)
       (error "Failed to extract %s (exit code %d)" archive exit-code)))

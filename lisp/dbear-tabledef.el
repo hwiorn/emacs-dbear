@@ -384,17 +384,35 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
 
 ;;; Commands
 
+(defun dbear-tabledef--connection-driver ()
+  "Return the driver string for the current tabledef connection, or nil."
+  (when (and dbear-tabledef--connection-id (fboundp 'dbear-connections-get))
+    (let ((conn (dbear-connections-get dbear-tabledef--connection-id)))
+      (cond
+       ((and conn (fboundp 'dbear-connection-driver) (cl-typep conn 'dbear-connection))
+        (dbear-connection-driver conn))
+       ((listp conn)
+        (or (plist-get conn :driver) (alist-get 'driver conn)))))))
+
 (defun dbear-tabledef-view-data ()
   "View data for this table."
   (interactive)
   (require 'dbear-query)
   (require 'dbear-core)
-  (let ((sql (if dbear-tabledef--schema-name
-                 (format "SELECT * FROM %s.%s LIMIT 100"
-                         (dbear-core-quote-identifier dbear-tabledef--schema-name)
-                         (dbear-core-quote-identifier dbear-tabledef--table-name))
-               (format "SELECT * FROM %s LIMIT 100"
-                       (dbear-core-quote-identifier dbear-tabledef--table-name)))))
+  (let* ((driver (dbear-tabledef--connection-driver))
+         (d (downcase (or driver "")))
+         (target (if dbear-tabledef--schema-name
+                     (format "%s.%s"
+                             (dbear-core-quote-identifier dbear-tabledef--schema-name driver)
+                             (dbear-core-quote-identifier dbear-tabledef--table-name driver))
+                   (dbear-core-quote-identifier dbear-tabledef--table-name driver)))
+         (sql (cond
+               ((string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" d)
+                (format "SELECT TOP 100 * FROM %s" target))
+               ((string-match-p "\\`oracle" d)
+                (format "SELECT * FROM %s FETCH FIRST 100 ROWS ONLY" target))
+               (t
+                (format "SELECT * FROM %s LIMIT 100" target)))))
     (dbear-query-execute-sql dbear-tabledef--connection-id sql)))
 
 (defun dbear-tabledef-open-query ()
@@ -591,11 +609,27 @@ OTHER
       (dbear-query-execute-sql dbear-tabledef--connection-id sql))))
 
 (defun dbear-tabledef-drop-index (index-name)
-  "Drop INDEX-NAME."
+  "Drop INDEX-NAME using dialect-appropriate syntax."
   (interactive
    (list (read-string "Index name to drop: ")))
-  (require 'dbear-tools)
-  (let ((sql (format "DROP INDEX %s;" (dbear-tools--quote-ident index-name))))
+  (require 'dbear-core)
+  (let* ((driver (dbear-tabledef--connection-driver))
+         (d (downcase (or driver "")))
+         (q-idx (dbear-core-quote-identifier index-name driver))
+         (q-tbl (if dbear-tabledef--schema-name
+                    (format "%s.%s"
+                            (dbear-core-quote-identifier dbear-tabledef--schema-name driver)
+                            (dbear-core-quote-identifier dbear-tabledef--table-name driver))
+                  (dbear-core-quote-identifier dbear-tabledef--table-name driver)))
+         (sql (cond
+               ((string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|mssql\\|sqlserver\\|sybase\\|sap_ase\\)" d)
+                (format "DROP INDEX %s ON %s;" q-idx q-tbl))
+               (dbear-tabledef--schema-name
+                (format "DROP INDEX %s.%s;"
+                        (dbear-core-quote-identifier dbear-tabledef--schema-name driver)
+                        q-idx))
+               (t
+                (format "DROP INDEX %s;" q-idx)))))
     (when (yes-or-no-p (format "Execute: %s ? " sql))
       (require 'dbear-query)
       (dbear-query-execute-sql dbear-tabledef--connection-id sql))))

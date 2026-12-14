@@ -803,14 +803,23 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
                 (cl-typep value 'dbear-view))
         (let* ((conn (dbear-entity-connection value))
                (conn-id (dbear-connection-id conn))
+               (driver (downcase (or (dbear-connection-driver conn) "")))
                (full-name (dbear-entity-full-name value))
-               (safe-name (dbear-entity-quoted-full-name value)))
+               (safe-name (dbear-entity-quoted-full-name value))
+               (select-sql
+                (cond
+                 ((string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" driver)
+                  (format "SELECT TOP 1000 * FROM %s" safe-name))
+                 ((string-match-p "\\`oracle" driver)
+                  (format "SELECT * FROM %s FETCH FIRST 1000 ROWS ONLY" safe-name))
+                 (t
+                  (format "SELECT * FROM %s LIMIT 1000" safe-name)))))
           (require 'dbear-core)
           (require 'dbear-result)
           (message "Loading data from %s..." full-name)
           (dbear-core-query
            conn-id
-           (format "SELECT * FROM %s LIMIT 1000" safe-name)
+           select-sql
            :callback
            (lambda (response)
              (let* ((data (alist-get 'data response))
@@ -823,7 +832,7 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
                    (dbear-result-display
                     columns rows
                     :title (format "Data: %s" full-name)
-                    :sql (format "SELECT * FROM %s LIMIT 1000" safe-name)
+                    :sql select-sql
                     :connection-id conn-id)
                  (message "No data returned for %s" full-name))))
            :error-callback

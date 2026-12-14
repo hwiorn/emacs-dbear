@@ -757,7 +757,9 @@ fn default_workspace_path() -> Option<std::path::PathBuf> {
 }
 
 fn ensure_dbear_extension(path: std::path::PathBuf) -> std::path::PathBuf {
-    if path.extension().and_then(|ext| ext.to_str()) == Some("dbear") {
+    if path.extension().and_then(|ext| ext.to_str()) == Some("dbear")
+        || path.file_name().and_then(|name| name.to_str()) == Some(".dbear")
+    {
         path
     } else {
         let mut with_ext = path.clone();

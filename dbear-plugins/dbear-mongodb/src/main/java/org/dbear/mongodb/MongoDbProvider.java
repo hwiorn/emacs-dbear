@@ -557,7 +557,17 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
                 .getCollection(request.collection());
             ClientSession session = activeSessions.get(conn);
             
-            Bson filter = Filters.text(request.searchText());
+            com.mongodb.client.model.TextSearchOptions textOpts = new com.mongodb.client.model.TextSearchOptions();
+            if (request.language() != null && !request.language().isBlank()) {
+                textOpts.language(request.language());
+            }
+            if (request.caseSensitive() != null) {
+                textOpts.caseSensitive(request.caseSensitive());
+            }
+            if (request.diacriticSensitive() != null) {
+                textOpts.diacriticSensitive(request.diacriticSensitive());
+            }
+            Bson filter = Filters.text(request.searchText(), textOpts);
             Bson projection = Projections.metaTextScore("score");
             Bson sort = Sorts.metaTextScore("score");
             

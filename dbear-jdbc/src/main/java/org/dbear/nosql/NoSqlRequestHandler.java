@@ -311,6 +311,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                                 bodyMap = null;
                             }
                             if (bodyMap != null) {
+                                if (!bodyMap.containsKey("_id") && idObj != null) {
+                                    bodyMap.put("_id", idObj);
+                                }
                                 boolean includeMode = projectionSpec.values().stream()
                                     .anyMatch(NoSqlRequestHandler::isProjectionTruthy);
                                 Map<String, Object> projected = new LinkedHashMap<>();

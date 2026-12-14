@@ -418,14 +418,21 @@ Returns an Emacs integer or float for values outside fixnum range."
 
 ;;; Process Management
 
+(defun dbear-core--setup-install-dir ()
+  "Return the configured DBear install directory (respecting `dbear-setup-install-dir')."
+  (require 'dbear-setup nil t)
+  (expand-file-name (or (bound-and-true-p dbear-setup-install-dir) "~/.dbear")))
+
 (defun dbear-core--find-binary ()
   "Find the dbear-core binary."
   (or dbear-core-binary-path
       (executable-find "dbear")
-      (let ((installed (expand-file-name
-                        (if (eq system-type 'windows-nt)
-                            "~/.dbear/bin/dbear.exe"
-                          "~/.dbear/bin/dbear"))))
+      (let* ((install-dir (dbear-core--setup-install-dir))
+             (installed (expand-file-name
+                         (if (eq system-type 'windows-nt)
+                             "bin/dbear.exe"
+                           "bin/dbear")
+                         install-dir)))
         (when (file-executable-p installed) installed))
       (let ((pkg-dir (file-name-directory (or load-file-name buffer-file-name "."))))
         (cl-some (lambda (name)
@@ -533,21 +540,22 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
       (user-error "Cannot find dbear binary. Run M-x dbear-setup or build with: cd dbear-core && cargo build --release"))
     (let* ((process-connection-type nil)
            (project-root (locate-dominating-file binary "AGENTS.md"))
-           (user-jdbc-jar (expand-file-name "~/.dbear/lib/dbear-jdbc.jar"))
+           (install-dir (dbear-core--setup-install-dir))
+           (user-jdbc-jar (expand-file-name "lib/dbear-jdbc.jar" install-dir))
            (jdbc-jar (or (getenv "DBEAR_JDBC_JAR")
                          (when (file-exists-p user-jdbc-jar) user-jdbc-jar)
                          (when project-root
                            (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.8.jar"
                                              project-root))))
            (driver-path (or (getenv "DBEAR_DRIVER_PATH")
-                            ;; Use ~/.dbear/drivers/ as primary, fallback to project drivers/
-                            (let ((user-drivers (expand-file-name "~/.dbear/drivers/")))
+                            ;; Use <install-dir>/drivers/ as primary, fallback to project drivers/
+                            (let ((user-drivers (expand-file-name "drivers/" install-dir)))
                               (if (file-directory-p user-drivers)
                                   user-drivers
                                 (when project-root
                                   (expand-file-name "drivers/" project-root))))))
            (plugin-path (or (getenv "DBEAR_PLUGIN_PATH")
-                            (let ((user-plugins (expand-file-name "~/.dbear/plugins/")))
+                            (let ((user-plugins (expand-file-name "plugins/" install-dir)))
                               (if (file-directory-p user-plugins)
                                   user-plugins
                                 (when project-root

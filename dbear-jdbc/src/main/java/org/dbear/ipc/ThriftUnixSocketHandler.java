@@ -57,11 +57,13 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         }
 
         if (isWindows()) {
-            serverSocket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+            InetAddress ipv4Loopback = InetAddress.getByName("127.0.0.1");
+            serverSocket = new ServerSocket(0, 50, ipv4Loopback);
             int port = serverSocket.getLocalPort();
-            Files.writeString(socketPath, "127.0.0.1:" + port, StandardCharsets.UTF_8);
+            String endpoint = ipv4Loopback.getHostAddress() + ":" + port;
+            Files.writeString(socketPath, endpoint, StandardCharsets.UTF_8);
             running = true;
-            log.info("Thrift loopback TCP server listening on 127.0.0.1:{} (endpoint file: {})", port, socketPath);
+            log.info("Thrift loopback TCP server listening on {} (endpoint file: {})", endpoint, socketPath);
         } else {
             AFUNIXServerSocket unixServer = AFUNIXServerSocket.newInstance();
             unixServer.bind(AFUNIXSocketAddress.of(socketPath));

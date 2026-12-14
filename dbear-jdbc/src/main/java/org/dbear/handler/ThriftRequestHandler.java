@@ -489,7 +489,7 @@ public class ThriftRequestHandler {
             case "super_types" -> dbMeta.getSuperTypes(catalog, escSchema, "%");
             case "super_tables" -> dbMeta.getSuperTables(catalog, escSchema, "%");
             case "table_privileges" -> dbMeta.getTablePrivileges(catalog, escSchema, escTable != null ? escTable : "%");
-            case "column_privileges" -> dbMeta.getColumnPrivileges(catalog, escSchema, escTable, "%");
+            case "column_privileges" -> dbMeta.getColumnPrivileges(catalog, schema, table, "%");
             case "best_row_identifier" -> dbMeta.getBestRowIdentifier(catalog, schema, table, DatabaseMetaData.bestRowSession, true);
             case "version_columns" -> dbMeta.getVersionColumns(catalog, schema, table);
             case "cross_reference" -> {

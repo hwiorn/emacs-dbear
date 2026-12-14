@@ -110,19 +110,23 @@ impl ThriftBridgeManager {
 
             tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
 
+            let mut connected = false;
+            let mut last_err: Option<anyhow::Error> = None;
             for attempt in 1..=5 {
                 let mut client = SocketClient::new();
                 match client.connect(&self.socket_path).await {
                     Ok(_) => {
-                        tracing::info!("Connected to Java Unix socket");
+                        tracing::info!("Connected to Java IPC socket");
+                        connected = true;
                         break;
                     }
                     Err(e) => {
                         if attempt == 5 {
-                            tracing::warn!(
-                                "Failed to connect to Unix socket after 5 attempts: {}",
+                            tracing::error!(
+                                "Failed to connect to IPC socket after 5 attempts: {}",
                                 e
                             );
+                            last_err = Some(e);
                         } else {
                             tracing::debug!(
                                 "Socket connection attempt {} failed, retrying...",
@@ -132,6 +136,18 @@ impl ThriftBridgeManager {
                         }
                     }
                 }
+            }
+            if !connected {
+                let mut bg = self.bridge.write().await;
+                if let Some(b) = bg.take() {
+                    let _ = b.shutdown().await;
+                }
+                if self.socket_path.exists() {
+                    let _ = std::fs::remove_file(&self.socket_path);
+                }
+                return Err(last_err.unwrap_or_else(|| {
+                    anyhow::anyhow!("Failed to connect to Java IPC socket after 5 attempts")
+                }));
             }
         }
         Ok(())
