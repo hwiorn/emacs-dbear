@@ -471,6 +471,15 @@ public class ThriftRequestHandler {
 
         Connection conn = ctx.connection();
         DatabaseMetaData dbMeta = conn.getMetaData();
+
+        if (catalog == null && schema != null && !schema.isEmpty()) {
+            try {
+                if (dbMeta.supportsCatalogsInTableDefinitions() && !dbMeta.supportsSchemasInTableDefinitions()) {
+                    catalog = schema;
+                    schema = null;
+                }
+            } catch (SQLException | AbstractMethodError ignored) {}
+        }
         
         ResultSet rs = getMetadataResultSet(dbMeta, conn, metadataType, catalog, schema, table);
         if (rs == null) {
@@ -481,6 +490,40 @@ public class ThriftRequestHandler {
         boolean keepCursorOpen = false;
         try {
             QueryResultData queryResult = buildQueryResultData(rs, 100000, cursorId);
+            if ("primary_keys".equals(metadataType) && (catalog != null || schema != null)
+                    && queryResult.getRows() != null && queryResult.getColumns() != null) {
+                int catIdx = -1;
+                int schIdx = -1;
+                var cols = queryResult.getColumns();
+                for (int ci = 0; ci < cols.size(); ci++) {
+                    String cname = cols.get(ci).getName();
+                    if ("TABLE_CAT".equalsIgnoreCase(cname)) catIdx = ci;
+                    else if ("TABLE_SCHEM".equalsIgnoreCase(cname)) schIdx = ci;
+                }
+                final String reqCat = catalog;
+                final String reqSch = schema;
+                final int fCatIdx = catIdx;
+                final int fSchIdx = schIdx;
+                List<List<String>> filtered = new ArrayList<>();
+                for (List<String> row : queryResult.getRows()) {
+                    boolean ok = true;
+                    if (reqCat != null && fCatIdx >= 0 && fCatIdx < row.size()) {
+                        String rowCat = row.get(fCatIdx);
+                        if (rowCat != null && !rowCat.isEmpty() && !reqCat.equalsIgnoreCase(rowCat)) {
+                            ok = false;
+                        }
+                    }
+                    if (reqSch != null && fSchIdx >= 0 && fSchIdx < row.size()) {
+                        String rowSch = row.get(fSchIdx);
+                        if (rowSch != null && !rowSch.isEmpty() && !reqSch.equalsIgnoreCase(rowSch)) {
+                            ok = false;
+                        }
+                    }
+                    if (ok) filtered.add(row);
+                }
+                queryResult.setRows(filtered);
+                queryResult.setRowCount(filtered.size());
+            }
             if (queryResult.isHasMore()) {
                 ctx.setCurrentResultSet(rs, cursorId);
                 keepCursorOpen = true;

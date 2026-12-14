@@ -841,18 +841,20 @@ enforces `dbear-safety-check-execution' before re-executing."
          (driver dbear-explain--driver)
          (buf (current-buffer)))
     (require 'dbear-safety)
-    (when (let ((case-fold-search t))
-            (string-match-p "\\`\\s-*EXPLAIN\\b[^;]*\\bANALY[SZ]E\\b" explain-sql))
-      (let ((inner-sql (dbear-explain--strip-explain-prefix explain-sql)))
-        (unless (and (eq (dbear-safety-classify-sql explain-sql) 'read)
-                     (eq (dbear-safety-classify-sql inner-sql) 'read))
-          (user-error "Refusing to refresh EXPLAIN ANALYZE on non-read-only SQL (could repeat data mutations)"))
-        (require 'dbear-result)
-        (let ((bad-fn (dlet ((dbear-result--connection-id conn-id))
-                        (dbear-result--watch-unsafe-call inner-sql))))
-          (when bad-fn
-            (user-error "Refusing to refresh EXPLAIN ANALYZE: invokes non-allowlisted function `%s' (could mutate state)"
-                        bad-fn)))))
+    (let* ((stripped (upcase (dbear-safety--strip-comments-and-strings explain-sql)))
+           (has-analyze (string-match-p "\\bANALY[SZ]E\\b" stripped)))
+      (when has-analyze
+        (let ((inner-sql (dbear-explain--strip-explain-prefix stripped)))
+          (unless (and (eq (dbear-safety-classify-sql explain-sql) 'read)
+                       (eq (dbear-safety-classify-sql inner-sql) 'read))
+            (user-error "Refusing to refresh EXPLAIN ANALYZE on non-read-only SQL (could repeat data mutations)"))
+          (require 'dbear-result)
+          (let ((bad-fn (dlet ((dbear-result--connection-id conn-id))
+                          (dbear-result--watch-unsafe-call
+                           (dbear-explain--strip-explain-prefix explain-sql)))))
+            (when bad-fn
+              (user-error "Refusing to refresh EXPLAIN ANALYZE: invokes non-allowlisted function `%s' (could mutate state)"
+                          bad-fn))))))
     (dbear-safety-check-execution conn-id explain-sql)
     (message "Re-running EXPLAIN...")
     (require 'dbear-session)

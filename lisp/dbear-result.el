@@ -648,8 +648,16 @@ Always quotes unquoted identifiers so SQL reserved words (e.g. `order',
   "Fetch primary keys for TABLE-NAME and set `dbear-result--primary-keys'."
   (let* ((buf (current-buffer))
          (parts (dbear-result--split-catalog-schema-table table-name))
-         (catalog (nth 0 parts))
-         (schema (nth 1 parts))
+         (driver (downcase (or (dbear-result--active-driver) "")))
+         (catalog-direct (string-match-p
+                          "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|singlestore\\)"
+                          driver))
+         (catalog (if (and catalog-direct (null (nth 0 parts)) (nth 1 parts))
+                      (nth 1 parts)
+                    (nth 0 parts)))
+         (schema (if (and catalog-direct (null (nth 0 parts)) (nth 1 parts))
+                     nil
+                   (nth 1 parts)))
          (tbl (nth 2 parts)))
     (dbear-core-metadata
      conn-id "primary_keys"
