@@ -409,7 +409,7 @@ public class PluginDownloader {
             BackupInfo latestBackup = backups.get(0);
             Path backupPath = Path.of(latestBackup.backupPath());
             
-            Path currentPlugin = findInstalledPlugin(pluginId);
+            List<Path> currentPlugins = findAllInstalledPlugins(pluginId);
             Path targetPath = pluginDir.resolve(backupPath.getFileName().toString()
                 .replaceFirst("\\.backup-\\d+$", ""));
             Path tempPath = Files.createTempFile(pluginDir, "rollback-", ".jar.tmp");
@@ -420,8 +420,10 @@ public class PluginDownloader {
                 Files.deleteIfExists(tempPath);
                 throw copyErr;
             }
-            if (currentPlugin != null && !currentPlugin.equals(targetPath)) {
-                Files.deleteIfExists(currentPlugin);
+            for (Path currentPlugin : currentPlugins) {
+                if (!currentPlugin.equals(targetPath)) {
+                    Files.deleteIfExists(currentPlugin);
+                }
             }
             
             Files.deleteIfExists(backupPath);

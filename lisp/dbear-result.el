@@ -1369,7 +1369,9 @@ Detects JSON, XML, and binary data for appropriate rendering."
     (let ((values (if (listp row)
                       row
                     (append row nil))))
-      (kill-new (mapconcat (lambda (v) (format "%s" (or v "")))
+      (kill-new (mapconcat (lambda (v)
+                             (dbear-result--tsv-escape
+                              (if (or (null v) (eq v :null)) "" (format "%s" v))))
                            values "\t"))
       (message "Row copied to kill ring"))))
 
@@ -3659,14 +3661,14 @@ legacy `((ROW-IDX . COL-IDX) . NEW-VAL)' entries."
     (nreverse stmts)))
 
 (defun dbear-result-preview-edits ()
-  "Preview all pending inline grid edits as SQL UPDATE statements before commit."
+  "Preview all pending inline grid edits as SQL statements matching commit order."
   (interactive)
-  (unless dbear-result--pending-edits
+  (unless (or dbear-result--pending-edits
+              dbear-result--pending-inserts
+              dbear-result--pending-deletes)
     (user-error "No pending edits to preview"))
-  (let* ((table (or (dbear-result--table-name) "unknown_table"))
-         (stmts (dbear-result--build-pending-edit-sql
-                 table dbear-result--primary-keys dbear-result--pending-edits
-                 dbear-result--rows dbear-result--columns))
+  (let* ((entries (dbear-result--build-pending-sql-entries nil))
+         (stmts (mapcar (lambda (e) (concat (nth 2 e) ";")) entries))
          (buf (get-buffer-create "*DBear Pending Edits*")))
     (with-current-buffer buf
       (let ((inhibit-read-only t))

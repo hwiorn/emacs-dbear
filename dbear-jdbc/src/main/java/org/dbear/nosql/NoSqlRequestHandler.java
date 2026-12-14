@@ -413,15 +413,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                                         }
                                     }
                                     for (Map.Entry<String, Object> pe : projectionSpec.entrySet()) {
-                                        if (isProjectionTruthy(pe.getValue()) && bodyMap.containsKey(pe.getKey())) {
-                                            projected.put(pe.getKey(), bodyMap.get(pe.getKey()));
+                                        if (isProjectionTruthy(pe.getValue())) {
+                                            applyNestedInclude(bodyMap, projected, pe.getKey().split("\\."), 0);
                                         }
                                     }
                                 } else {
-                                    projected.putAll(bodyMap);
+                                    projected.putAll(deepCopyMap(bodyMap));
                                     for (Map.Entry<String, Object> pe : projectionSpec.entrySet()) {
                                         if (!isProjectionTruthy(pe.getValue())) {
-                                            projected.remove(pe.getKey());
+                                            applyNestedExclude(projected, pe.getKey().split("\\."), 0);
                                         }
                                     }
                                 }
@@ -2370,6 +2370,92 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         if (val instanceof Boolean b) return b;
         if (val instanceof Number n) return n.doubleValue() != 0.0;
         return val != null && !"0".equals(val.toString()) && !"false".equalsIgnoreCase(val.toString());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> deepCopyMap(Map<?, ?> src) {
+        Map<String, Object> copy = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> e : src.entrySet()) {
+            String k = String.valueOf(e.getKey());
+            Object v = e.getValue();
+            if (v instanceof Map<?, ?> sub) {
+                copy.put(k, deepCopyMap(sub));
+            } else if (v instanceof List<?> list) {
+                List<Object> listCopy = new ArrayList<>(list.size());
+                for (Object item : list) {
+                    listCopy.add(item instanceof Map<?, ?> m ? deepCopyMap(m) : item);
+                }
+                copy.put(k, listCopy);
+            } else {
+                copy.put(k, v);
+            }
+        }
+        return copy;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void applyNestedInclude(Map<?, ?> src, Map<String, Object> dst, String[] parts, int idx) {
+        if (src == null || idx >= parts.length) {
+            return;
+        }
+        String key = parts[idx];
+        if (!src.containsKey(key)) {
+            return;
+        }
+        Object val = src.get(key);
+        if (idx == parts.length - 1) {
+            dst.put(key, val);
+            return;
+        }
+        if (val instanceof Map<?, ?> childSrc) {
+            Object existing = dst.get(key);
+            Map<String, Object> childDst = (existing instanceof Map<?, ?>)
+                ? (Map<String, Object>) existing
+                : new LinkedHashMap<>();
+            applyNestedInclude(childSrc, childDst, parts, idx + 1);
+            if (!childDst.isEmpty()) {
+                dst.put(key, childDst);
+            }
+        } else if (val instanceof List<?> srcList) {
+            List<Object> projList = new ArrayList<>();
+            for (Object item : srcList) {
+                if (item instanceof Map<?, ?> itemMap) {
+                    Map<String, Object> itemDst = new LinkedHashMap<>();
+                    applyNestedInclude(itemMap, itemDst, parts, idx + 1);
+                    if (!itemDst.isEmpty()) {
+                        projList.add(itemDst);
+                    }
+                }
+            }
+            if (!projList.isEmpty()) {
+                dst.put(key, projList);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void applyNestedExclude(Map<String, Object> target, String[] parts, int idx) {
+        if (target == null || idx >= parts.length) {
+            return;
+        }
+        String key = parts[idx];
+        if (!target.containsKey(key)) {
+            return;
+        }
+        if (idx == parts.length - 1) {
+            target.remove(key);
+            return;
+        }
+        Object val = target.get(key);
+        if (val instanceof Map<?, ?> childMap) {
+            applyNestedExclude((Map<String, Object>) childMap, parts, idx + 1);
+        } else if (val instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> itemMap) {
+                    applyNestedExclude((Map<String, Object>) itemMap, parts, idx + 1);
+                }
+            }
+        }
     }
 
     private DBearException createException(String code, String message) {
