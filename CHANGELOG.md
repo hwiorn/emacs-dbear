@@ -2,6 +2,14 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.2.5] - 2026-12-14
+
+### Added & Fixed
+- **Wired 7 Remaining NoSQL Thrift RPCs End-to-End (`nosql_thrift_helpers.rs`, `thrift_bridge.rs`, `msgpack.rs`)**: Added `nosql_document_aggregate` (124), `nosql_list_indexes` (125), `nosql_graph_get_node` (148), `nosql_graph_update_node` (156), `nosql_graph_update_relationship` (157), `nosql_graph_count_nodes` (158), and `nosql_graph_count_relationships` (159).
+- **Graph Query Response Unwrapping (`dbear-nosql.el`)**: Unwrapped `{type, data}` envelope and handled vector `records`/`keys` in `dbear-nosql-graph-query` / `dbear-nosql--parse-graph-result`.
+- **Explicit `NO_ACTIVE_QUERY` Cancel Response (`ThriftRequestHandler.java`)**: Returned explicit `NO_ACTIVE_QUERY` exception when no active statement exists to cancel.
+- **Full Plugin Tests in Release Pipeline (`.github/workflows/release.yml`)**: Enabled unit tests across all 65 plugins during release packaging.
+
 ## [0.2.4] - 2026-12-14
 
 ### Fixed

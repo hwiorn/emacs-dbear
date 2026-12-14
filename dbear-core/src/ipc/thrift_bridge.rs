@@ -860,6 +860,141 @@ impl ThriftBridgeManager {
         parse_nosql_response_with(&response_bytes, parse_void_result)
     }
 
+    pub async fn nosql_document_aggregate(
+        &self,
+        connection_id: &str,
+        database: &str,
+        collection: &str,
+        pipeline: Vec<String>,
+    ) -> Result<String> {
+        use super::nosql_thrift_helpers::{
+            parse_nosql_response_with, parse_string_result, SingleStructArgs,
+        };
+        self.ensure_started().await?;
+        let req = crate::generated::DocumentAggregateRequest::new(
+            connection_id.to_string(),
+            database.to_string(),
+            collection.to_string(),
+            pipeline,
+        );
+        let args = SingleStructArgs { request: req };
+        let request_bytes = serialize_thrift_with_type(124, &args)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_string_result)
+    }
+
+    pub async fn nosql_list_indexes(
+        &self,
+        connection_id: &str,
+        database: &str,
+        collection: &str,
+    ) -> Result<Vec<crate::generated::MongoIndexInfo>> {
+        use super::nosql_thrift_helpers::{
+            parse_nosql_response_with, parse_struct_list_result, ThreeStringArgs,
+        };
+        self.ensure_started().await?;
+        let args = ThreeStringArgs {
+            f1: connection_id.to_string(),
+            f2: database.to_string(),
+            f3: collection.to_string(),
+        };
+        let request_bytes = serialize_thrift_with_type(125, &args)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_struct_list_result)
+    }
+
+    pub async fn nosql_graph_get_node(
+        &self,
+        connection_id: &str,
+        node_id: &str,
+    ) -> Result<crate::generated::GraphNode> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_struct_result};
+        self.ensure_started().await?;
+        let request = crate::generated::KeyValueGetRequest::new(
+            connection_id.to_string(),
+            node_id.to_string(),
+        );
+        let request_bytes = serialize_thrift_with_type(148, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_struct_result)
+    }
+
+    pub async fn nosql_graph_update_node(
+        &self,
+        connection_id: &str,
+        node_id: &str,
+        properties: &str,
+    ) -> Result<crate::generated::GraphNode> {
+        use super::nosql_thrift_helpers::{
+            parse_nosql_response_with, parse_struct_result, ThreeStringArgs,
+        };
+        self.ensure_started().await?;
+        let args = ThreeStringArgs {
+            f1: connection_id.to_string(),
+            f2: node_id.to_string(),
+            f3: properties.to_string(),
+        };
+        let request_bytes = serialize_thrift_with_type(156, &args)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_struct_result)
+    }
+
+    pub async fn nosql_graph_update_relationship(
+        &self,
+        connection_id: &str,
+        relationship_id: &str,
+        properties: &str,
+    ) -> Result<crate::generated::GraphRelationship> {
+        use super::nosql_thrift_helpers::{
+            parse_nosql_response_with, parse_struct_result, ThreeStringArgs,
+        };
+        self.ensure_started().await?;
+        let args = ThreeStringArgs {
+            f1: connection_id.to_string(),
+            f2: relationship_id.to_string(),
+            f3: properties.to_string(),
+        };
+        let request_bytes = serialize_thrift_with_type(157, &args)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_struct_result)
+    }
+
+    pub async fn nosql_graph_count_nodes(
+        &self,
+        connection_id: &str,
+        label: Option<String>,
+    ) -> Result<i64> {
+        use super::nosql_thrift_helpers::{
+            parse_i64_result, parse_nosql_response_with, ConnIdOptionalStringArgs,
+        };
+        self.ensure_started().await?;
+        let args = ConnIdOptionalStringArgs {
+            connection_id: connection_id.to_string(),
+            optional_arg: label,
+        };
+        let request_bytes = serialize_thrift_with_type(158, &args)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_i64_result)
+    }
+
+    pub async fn nosql_graph_count_relationships(
+        &self,
+        connection_id: &str,
+        rel_type: Option<String>,
+    ) -> Result<i64> {
+        use super::nosql_thrift_helpers::{
+            parse_i64_result, parse_nosql_response_with, ConnIdOptionalStringArgs,
+        };
+        self.ensure_started().await?;
+        let args = ConnIdOptionalStringArgs {
+            connection_id: connection_id.to_string(),
+            optional_arg: rel_type,
+        };
+        let request_bytes = serialize_thrift_with_type(159, &args)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_nosql_response_with(&response_bytes, parse_i64_result)
+    }
+
     pub async fn nosql_vector_list_collections(
         &self,
         connection_id: &str,

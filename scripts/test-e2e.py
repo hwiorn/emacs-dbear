@@ -14,7 +14,7 @@ except ImportError:
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUST_BIN = os.path.join(PROJECT_ROOT, "dbear-core/target/debug/dbear")
-JAVA_JAR = os.path.join(PROJECT_ROOT, "dbear-jdbc/target/dbear-jdbc-0.2.4.jar")
+JAVA_JAR = os.path.join(PROJECT_ROOT, "dbear-jdbc/target/dbear-jdbc-0.2.5.jar")
 DRIVER_PATH = os.path.join(PROJECT_ROOT, "drivers")
 
 

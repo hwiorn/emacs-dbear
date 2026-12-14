@@ -381,6 +381,57 @@ pub enum Request {
         #[serde(rename = "relationshipId")]
         relationship_id: String,
     },
+    #[serde(rename = "nosql_document_aggregate")]
+    NoSqlDocumentAggregate {
+        #[serde(rename = "connectionId")]
+        connection_id: String,
+        database: String,
+        collection: String,
+        pipeline: serde_json::Value,
+    },
+    #[serde(rename = "nosql_list_indexes")]
+    NoSqlListIndexes {
+        #[serde(rename = "connectionId")]
+        connection_id: String,
+        database: String,
+        collection: String,
+    },
+    #[serde(rename = "nosql_graph_get_node")]
+    NoSqlGraphGetNode {
+        #[serde(rename = "connectionId")]
+        connection_id: String,
+        #[serde(rename = "nodeId")]
+        node_id: String,
+    },
+    #[serde(rename = "nosql_graph_update_node")]
+    NoSqlGraphUpdateNode {
+        #[serde(rename = "connectionId")]
+        connection_id: String,
+        #[serde(rename = "nodeId")]
+        node_id: String,
+        properties: Option<String>,
+    },
+    #[serde(rename = "nosql_graph_update_relationship")]
+    NoSqlGraphUpdateRel {
+        #[serde(rename = "connectionId")]
+        connection_id: String,
+        #[serde(rename = "relationshipId")]
+        relationship_id: String,
+        properties: Option<String>,
+    },
+    #[serde(rename = "nosql_graph_count_nodes")]
+    NoSqlGraphCountNodes {
+        #[serde(rename = "connectionId")]
+        connection_id: String,
+        label: Option<String>,
+    },
+    #[serde(rename = "nosql_graph_count_relationships")]
+    NoSqlGraphCountRels {
+        #[serde(rename = "connectionId")]
+        connection_id: String,
+        #[serde(rename = "relType")]
+        rel_type: Option<String>,
+    },
 
     // Vector
     #[serde(rename = "nosql_vector_list_collections")]
@@ -517,7 +568,7 @@ pub async fn run_message_loop() -> Result<()> {
         }
 
         let jar_path = std::env::var("DBEAR_JDBC_JAR")
-            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.2.4.jar".to_string());
+            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.2.5.jar".to_string());
         let driver_path = std::env::var("DBEAR_DRIVER_PATH")
             .unwrap_or_else(|_| "drivers/".to_string());
         let dbeaver_plugins_path = std::env::var("DBEAR_DBEAVER_PLUGINS").ok();
@@ -3306,6 +3357,247 @@ async fn process_request(
                     Err(e) => Response::Error {
                         id: None,
                         code: "NOSQL_GRAPH_CREATE_NODE_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::NoSqlDocumentAggregate {
+            connection_id,
+            database,
+            collection,
+            pipeline,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                let stages: Vec<String> = match pipeline {
+                    serde_json::Value::Array(arr) => arr.into_iter().map(|v| v.to_string()).collect(),
+                    serde_json::Value::String(s) => {
+                        if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&s) {
+                            arr.into_iter().map(|v| v.to_string()).collect()
+                        } else {
+                            vec![s]
+                        }
+                    }
+                    other => vec![other.to_string()],
+                };
+                match bridge.nosql_document_aggregate(&connection_id, &database, &collection, stages).await {
+                    Ok(res) => Response::Success {
+                        id: None,
+                        data: serde_json::from_str::<serde_json::Value>(&res)
+                            .unwrap_or_else(|_| serde_json::json!(res)),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "NOSQL_AGGREGATE_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::NoSqlListIndexes {
+            connection_id,
+            database,
+            collection,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.nosql_list_indexes(&connection_id, &database, &collection).await {
+                    Ok(indexes) => Response::Success {
+                        id: None,
+                        data: serde_json::json!(indexes
+                            .into_iter()
+                            .map(|idx| serde_json::json!({
+                                "name": idx.name,
+                                "keys": idx.keys,
+                                "unique": idx.unique,
+                            }))
+                            .collect::<Vec<_>>()),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "NOSQL_LIST_INDEXES_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::NoSqlGraphGetNode {
+            connection_id,
+            node_id,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.nosql_graph_get_node(&connection_id, &node_id).await {
+                    Ok(node) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({
+                            "id": node.id,
+                            "labels": node.labels,
+                            "properties": node.properties,
+                        }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "NOSQL_GRAPH_GET_NODE_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::NoSqlGraphUpdateNode {
+            connection_id,
+            node_id,
+            properties,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.nosql_graph_update_node(&connection_id, &node_id, properties.as_deref().unwrap_or("{}")).await {
+                    Ok(node) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({
+                            "id": node.id,
+                            "labels": node.labels,
+                            "properties": node.properties,
+                        }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "NOSQL_GRAPH_UPDATE_NODE_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::NoSqlGraphUpdateRel {
+            connection_id,
+            relationship_id,
+            properties,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.nosql_graph_update_relationship(&connection_id, &relationship_id, properties.as_deref().unwrap_or("{}")).await {
+                    Ok(rel) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({
+                            "id": rel.id,
+                            "type": rel.type_,
+                            "startNodeId": rel.start_node_id,
+                            "endNodeId": rel.end_node_id,
+                            "properties": rel.properties,
+                        }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "NOSQL_GRAPH_UPDATE_REL_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::NoSqlGraphCountNodes {
+            connection_id,
+            label,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.nosql_graph_count_nodes(&connection_id, label).await {
+                    Ok(count) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "count": count }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "NOSQL_GRAPH_COUNT_NODES_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::NoSqlGraphCountRels {
+            connection_id,
+            rel_type,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.nosql_graph_count_relationships(&connection_id, rel_type).await {
+                    Ok(count) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "count": count }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "NOSQL_GRAPH_COUNT_RELS_ERROR".to_string(),
                         message: e.to_string(),
                     },
                 }

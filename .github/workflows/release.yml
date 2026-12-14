@@ -59,10 +59,10 @@ jobs:
           cd dbear-plugins
           mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests
           
-      - name: Build All Plugins
+      - name: Build & Test All Plugins
         run: |
           cd dbear-plugins
-          mvn clean package -DskipTests -pl '!dbear-plugin-api'
+          mvn -B -ntp clean package -pl '!dbear-plugin-api'
           
       - name: Collect Plugin JARs
         run: |

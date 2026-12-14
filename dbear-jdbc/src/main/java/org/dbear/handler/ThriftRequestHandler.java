@@ -246,7 +246,7 @@ public class ThriftRequestHandler {
         ctx.clearResultSet();
         ctx.markIdle();
         if (!cancelled) {
-            log.debug("No active statement to cancel for connection: {}", connectionId);
+            throw createException("NO_ACTIVE_QUERY", "No active query to cancel for connection: " + connectionId, null);
         }
     }
 

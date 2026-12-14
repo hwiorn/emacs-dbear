@@ -156,6 +156,92 @@ impl TSerializable for ConnIdDatabaseRequest {
 /// Parse a Thrift result struct whose field 0 is a list<string>.
 /// Wire-compatible with: listDatabases_result, graphListLabels_result,
 /// graphListRelationshipTypes_result, graphListPropertyKeys_result
+/// Generic 3-string Thrift args wrapper (fields 1, 2, 3).
+pub struct ThreeStringArgs {
+    pub f1: String,
+    pub f2: String,
+    pub f3: String,
+}
+
+impl TSerializable for ThreeStringArgs {
+    fn read_from_in_protocol(_i_prot: &mut dyn TInputProtocol) -> thrift::Result<Self> {
+        Err(thrift::Error::Protocol(thrift::ProtocolError::new(
+            thrift::ProtocolErrorKind::NotImplemented,
+            "read not needed for request-only struct",
+        )))
+    }
+
+    fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+        let struct_ident = TStructIdentifier::new("ThreeStringArgs");
+        o_prot.write_struct_begin(&struct_ident)?;
+        o_prot.write_field_begin(&TFieldIdentifier::new("f1", TType::String, 1))?;
+        o_prot.write_string(&self.f1)?;
+        o_prot.write_field_end()?;
+        o_prot.write_field_begin(&TFieldIdentifier::new("f2", TType::String, 2))?;
+        o_prot.write_string(&self.f2)?;
+        o_prot.write_field_end()?;
+        o_prot.write_field_begin(&TFieldIdentifier::new("f3", TType::String, 3))?;
+        o_prot.write_string(&self.f3)?;
+        o_prot.write_field_end()?;
+        o_prot.write_field_stop()?;
+        o_prot.write_struct_end()
+    }
+}
+
+/// Generic 1-required-string + 1-optional-string Thrift args wrapper (fields 1, 2).
+pub struct ConnIdOptionalStringArgs {
+    pub connection_id: String,
+    pub optional_arg: Option<String>,
+}
+
+impl TSerializable for ConnIdOptionalStringArgs {
+    fn read_from_in_protocol(_i_prot: &mut dyn TInputProtocol) -> thrift::Result<Self> {
+        Err(thrift::Error::Protocol(thrift::ProtocolError::new(
+            thrift::ProtocolErrorKind::NotImplemented,
+            "read not needed for request-only struct",
+        )))
+    }
+
+    fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+        let struct_ident = TStructIdentifier::new("ConnIdOptionalStringArgs");
+        o_prot.write_struct_begin(&struct_ident)?;
+        o_prot.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+        o_prot.write_string(&self.connection_id)?;
+        o_prot.write_field_end()?;
+        if let Some(ref val) = self.optional_arg {
+            o_prot.write_field_begin(&TFieldIdentifier::new("arg", TType::String, 2))?;
+            o_prot.write_string(val)?;
+            o_prot.write_field_end()?;
+        }
+        o_prot.write_field_stop()?;
+        o_prot.write_struct_end()
+    }
+}
+
+/// Generic single-struct Thrift service args wrapper (field 1: request).
+pub struct SingleStructArgs<T: TSerializable> {
+    pub request: T,
+}
+
+impl<T: TSerializable> TSerializable for SingleStructArgs<T> {
+    fn read_from_in_protocol(_i_prot: &mut dyn TInputProtocol) -> thrift::Result<Self> {
+        Err(thrift::Error::Protocol(thrift::ProtocolError::new(
+            thrift::ProtocolErrorKind::NotImplemented,
+            "read not needed for request-only struct",
+        )))
+    }
+
+    fn write_to_out_protocol(&self, o_prot: &mut dyn TOutputProtocol) -> thrift::Result<()> {
+        let struct_ident = TStructIdentifier::new("SingleStructArgs");
+        o_prot.write_struct_begin(&struct_ident)?;
+        o_prot.write_field_begin(&TFieldIdentifier::new("request", TType::Struct, 1))?;
+        self.request.write_to_out_protocol(o_prot)?;
+        o_prot.write_field_end()?;
+        o_prot.write_field_stop()?;
+        o_prot.write_struct_end()
+    }
+}
+
 pub fn parse_string_list_result(payload: &[u8]) -> Result<Vec<String>> {
     // The result struct has field 0 = list<string> (success) or field 1 = DBearException
     use std::io::Cursor;

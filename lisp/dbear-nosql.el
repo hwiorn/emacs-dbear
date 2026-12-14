@@ -532,7 +532,7 @@ CALLBACK is called with the result."
      (query . ,query)
      (parameters . ,(json-encode (or parameters '()))))
    :callback (lambda (response)
-               (let ((result (dbear-nosql--parse-graph-result response)))
+               (let ((result (dbear-nosql--parse-graph-result (dbear-nosql--unwrap response))))
                  (when callback
                    (funcall callback result))))
    :error-callback (lambda (err)
@@ -540,11 +540,13 @@ CALLBACK is called with the result."
 
 (defun dbear-nosql--parse-graph-result (data)
   "Parse graph result DATA."
-  (dbear-nosql-graph-result-create
-   :records (mapcar (lambda (r) (json-read-from-string r))
-                    (alist-get 'records data))
-   :keys (alist-get 'keys data)
-   :total-count (alist-get 'totalCount data)))
+  (let* ((raw-recs (alist-get 'records data))
+         (rec-list (if (vectorp raw-recs) (append raw-recs nil) raw-recs))
+         (raw-keys (alist-get 'keys data)))
+    (dbear-nosql-graph-result-create
+     :records (mapcar (lambda (r) (if (stringp r) (json-read-from-string r) r)) rec-list)
+     :keys (if (vectorp raw-keys) (append raw-keys nil) raw-keys)
+     :total-count (or (alist-get 'totalCount data) (alist-get 'total_count data) 0))))
 
 (defun dbear-nosql-graph-list-labels (connection-id &optional callback)
   "List all node labels in the graph.
@@ -759,7 +761,7 @@ CALLBACK is called with the count."
   (dbear-core-request
    "nosql_graph_count_relationships"
    `((connectionId . ,connection-id)
-     (type . ,(or type "")))
+     (relType . ,(or type "")))
    :callback (lambda (response)
                (let* ((resp (dbear-nosql--unwrap response))
                       (cnt (if (numberp resp) resp (or (alist-get 'count resp) 0))))
