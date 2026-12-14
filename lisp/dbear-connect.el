@@ -454,8 +454,13 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
                               (user . ,(alist-get 'user data))
                               (properties . ,(alist-get 'properties data))))
                       (dbear-connect--apply-saved-properties (alist-get 'properties data))
-                      (when (alist-get 'has_password data)
-                        (dbear-connect--do-connect-with-saved-password id))))
+                      (if (eq (alist-get 'has_password data) t)
+                          (dbear-connect--do-connect-with-saved-password id)
+                        (let ((password (read-passwd
+                                         (format "Password for %s@%s: "
+                                                 (or (alist-get 'user data) "")
+                                                 (or (alist-get 'host data) "localhost")))))
+                          (dbear-connect--do-connect-with-explicit-password id password)))))
        :error-callback (lambda (err)
                          (dbear-error-handle (format "Failed to load connection: %s" err)
                                              "Loading saved connection" t))))))
@@ -1739,6 +1744,8 @@ connection path."
          (user (alist-get 'user params))
          (password (alist-get 'password params))
          ;; Collect network properties
+         (network-path (dbear-connect--build-network-path))
+         (ssh-config (unless network-path (dbear-connect--build-ssh-config)))
          (properties (dbear-connect--build-all-properties))
          (start-time (float-time)))
     (message "Testing connection to %s..." database)
@@ -1749,6 +1756,8 @@ connection path."
      :database database
      :user user
      :password password
+     :network-path network-path
+     :ssh-config ssh-config
      :properties properties
      :callback (lambda (_response)
                  (let ((elapsed (- (float-time) start-time)))
@@ -1809,7 +1818,7 @@ Otherwise prompts for password."
                          (user . ,(alist-get 'user data))
                          (properties . ,(alist-get 'properties data))))
                  (dbear-connect--apply-saved-properties (alist-get 'properties data))
-                 (if (alist-get 'has_password data)
+                 (if (eq (alist-get 'has_password data) t)
                      (dbear-connect--do-connect-with-saved-password saved-id)
                    (let ((password (read-passwd
                                     (format "Password for %s@%s: "

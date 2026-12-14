@@ -702,6 +702,8 @@ The database connection remains active."
       (format "SELECT TOP %d * FROM %s" n safe-name))
      ((string-match-p "\\`\\(?:oracle\\|db2\\|derby\\|informix\\)" driver)
       (format "SELECT * FROM %s FETCH FIRST %d ROWS ONLY" safe-name n))
+     ((string-match-p "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)" driver)
+      (format "SELECT * FROM ONLY %s LIMIT %d" safe-name n))
      (t
       (format "SELECT * FROM %s LIMIT %d" safe-name n)))))
 

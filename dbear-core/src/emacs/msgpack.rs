@@ -1241,8 +1241,8 @@ async fn process_request(
         Request::GetSavedConnection { id } => {
             let state_guard = state.read().await;
             if let Some(ref store) = state_guard.config_store {
-                match store.load_connection(&id) {
-                    Ok(Some(config)) => Response::Success {
+                match store.load_connection_with_password(&id) {
+                    Ok((Some(config), saved_pwd)) => Response::Success {
                         id: None,
                         data: serde_json::json!({
                             "id": config.id,
@@ -1253,10 +1253,10 @@ async fn process_request(
                             "database": config.database,
                             "user": config.user,
                             "properties": config.properties,
-                            "has_password": true, // Password is stored but not returned
+                            "has_password": saved_pwd.is_some(),
                         }),
                     },
-                    Ok(None) => Response::Error {
+                    Ok((None, _)) => Response::Error {
                         id: None,
                         code: "NOT_FOUND".to_string(),
                         message: format!("Connection {} not found", id),

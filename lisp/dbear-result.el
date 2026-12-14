@@ -1719,22 +1719,53 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
          ;; Block comment /* ... */
          ((and (= ch ?/) (< (1+ i) len) (= (aref s (1+ i)) ?*))
           (setq i (+ i 2))
-          (while (and (< (1+ i) len)
-                      (not (and (= (aref s i) ?*) (= (aref s (1+ i)) ?/))))
-            (setq i (1+ i)))
-          (setq i (min len (+ i 2))))
-         ;; Single-quoted string literal '...'
-         ((= ch ?')
+          (let ((closed nil))
+            (while (and (< (1+ i) len) (not closed))
+              (if (and (= (aref s i) ?*) (= (aref s (1+ i)) ?/))
+                  (setq i (+ i 2)
+                        closed t)
+                (setq i (1+ i))))
+            (unless closed
+              (setq i len)
+              (push '(unterminated . "/*") tokens))))
+         ;; PostgreSQL escape string literal E'...' / e'...' (handles \' and \\)
+         ((and (memq ch '(?E ?e)) (< (1+ i) len) (= (aref s (1+ i)) ?'))
           (let ((done nil))
-            (setq i (1+ i))
+            (setq i (+ i 2))
             (while (and (< i len) (not done))
-              (if (= (aref s i) ?')
+              (let ((c (aref s i)))
+                (cond
+                 ((= c ?\\)
+                  (setq i (min len (+ i 2))))
+                 ((= c ?')
                   (if (and (< (1+ i) len) (= (aref s (1+ i)) ?'))
                       (setq i (+ i 2))
                     (setq i (1+ i)
-                          done t))
-                (setq i (1+ i)))))
-          (push '(literal . "") tokens))
+                          done t)))
+                 (t
+                  (setq i (1+ i))))))
+            (push (if done '(literal . "") '(unterminated . "E'")) tokens)))
+         ;; Single-quoted string literal '...' (handles '' and dialect backslash escapes)
+         ((= ch ?')
+          (let* ((drv (downcase (or (dbear-result--active-driver) "")))
+                 (backslash-esc (string-match-p
+                                 "mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|snowflake\\|hive\\|spark"
+                                 drv))
+                 (done nil))
+            (setq i (1+ i))
+            (while (and (< i len) (not done))
+              (let ((c (aref s i)))
+                (cond
+                 ((and backslash-esc (= c ?\\))
+                  (setq i (min len (+ i 2))))
+                 ((= c ?')
+                  (if (and (< (1+ i) len) (= (aref s (1+ i)) ?'))
+                      (setq i (+ i 2))
+                    (setq i (1+ i)
+                          done t)))
+                 (t
+                  (setq i (1+ i))))))
+            (push (if done '(literal . "") '(unterminated . "'")) tokens)))
          ;; PostgreSQL dollar-quoted string $tag$...$tag$
          ((and (= ch ?$)
                (let ((case-fold-search nil))
@@ -1742,8 +1773,12 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
           (let* ((tag (match-string 0 (substring s i)))
                  (tag-len (length tag))
                  (close-pos (string-search tag s (+ i tag-len))))
-            (setq i (if close-pos (+ close-pos tag-len) len))
-            (push '(literal . "") tokens)))
+            (if close-pos
+                (progn
+                  (setq i (+ close-pos tag-len))
+                  (push '(literal . "") tokens))
+              (setq i len)
+              (push (cons 'unterminated tag) tokens))))
          ;; Quoted identifier: "...", `...`, and [...] only on MSSQL/Sybase dialects
          ((or (memq ch '(?\" ?`))
               (and (= ch ?\[)
@@ -1804,6 +1839,9 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
     (dolist (tok tokens)
       (unless unsafe
         (cond
+         ;; Unterminated literal/comment: refuse watch mode
+         ((eq (car tok) 'unterminated)
+          (setq unsafe (format "unterminated %s" (cdr tok))))
          ;; Function call: ident(...) or quoted(...) or schema.ident(...)
          ((eq (car tok) 'lparen)
           (cond
@@ -2372,6 +2410,19 @@ class cannot be reconstructed from string-serialized rows."
               qcol
               (dbear-result--sql-value-for-col col-name val)))))
 
+(defun dbear-result--dml-table-target (quoted-table)
+  "Return SQL target table clause for UPDATE/DELETE.
+On PostgreSQL-family databases, prefixes `ONLY ' so DML on an inherited parent
+table never mutates or deletes rows in child tables."
+  (let ((drv (downcase (or (dbear-result--active-driver) ""))))
+    (if (and quoted-table
+             (not (equal quoted-table "<table>"))
+             (string-match-p
+              "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
+              drv))
+        (format "ONLY %s" quoted-table)
+      quoted-table)))
+
 (defun dbear-result--build-pending-sql-entries (&optional allow-placeholder-table)
   "Build ordered SQL entries (KIND ITEMS SQL) for staged edits, inserts, and deletes.
 Uses primary-key WHERE clauses for UPDATE statements and refuses unsafe UPDATE
@@ -2380,6 +2431,7 @@ falls back to \"<table>\" if table name cannot be determined."
   (let* ((raw-table (or (dbear-result--table-name)
                         (when allow-placeholder-table "<table>")))
          (table (dbear-result--quote-table-name raw-table))
+         (dml-table (dbear-result--dml-table-target table))
          (pks dbear-result--primary-keys))
     (unless table
       (user-error "Cannot determine table name (query results may not be editable)"))
@@ -2413,7 +2465,7 @@ falls back to \"<table>\" if table name cannot be determined."
                                        pk-values)))
            (push (list 'edit edits
                        (format "UPDATE %s SET %s WHERE %s"
-                               table
+                               dml-table
                                (string-join set-clauses ", ")
                                (string-join where-clauses " AND ")))
                  sql-list)))
@@ -2431,7 +2483,7 @@ falls back to \"<table>\" if table name cannot be determined."
         (dbear-result--validate-pk-values del "DELETE")
         (push (list 'delete (list del)
                     (format "DELETE FROM %s WHERE %s"
-                            table
+                            dml-table
                             (mapconcat (lambda (kv)
                                          (dbear-result--where-clause-for-col (car kv) (cdr kv)))
                                        del " AND ")))
@@ -2691,7 +2743,9 @@ back into original bytes; otherwise encode as raw-text bytes."
                              (dbear-result--where-clause-for-col (car pkv) (cdr pkv)))
                            pk-values)
                    " AND "))
-           (sql (format "DELETE FROM %s WHERE %s" table where)))
+           (sql (format "DELETE FROM %s WHERE %s"
+                        (dbear-result--dml-table-target table)
+                        where)))
       (dbear-safety-check-execution conn-id sql)
       (when (yes-or-no-p (format "DELETE row where %s? " where))
         (require 'dbear-core)

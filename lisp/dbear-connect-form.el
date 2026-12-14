@@ -71,22 +71,54 @@
 (defvar-local dbear-connect-form--params nil
   "Buffer-local connection parameter alist isolated to this form buffer.")
 
+(defvar-local dbear-connect-form--network-hops nil
+  "Buffer-local network hops snapshot isolated to this form buffer.")
+
+(defvar-local dbear-connect-form--ssh-params nil
+  "Buffer-local SSH parameters snapshot isolated to this form buffer.")
+
+(defvar-local dbear-connect-form--pool-params nil
+  "Buffer-local pool parameters snapshot isolated to this form buffer.")
+
+(defvar-local dbear-connect-form--ssl-params nil
+  "Buffer-local SSL parameters snapshot isolated to this form buffer.")
+
+(defvar-local dbear-connect-form--password-entered nil
+  "Non-nil once a password has been entered in this form session.")
+
 (defun dbear-connect-form-open (driver &optional initial-params)
   "Open a widget form for DRIVER connection.
 DRIVER is one of \"postgresql\", \"mysql\", \"sqlite\", \"generic\".
-INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
+INITIAL-PARAMS is an optional alist to pre-fill the form (for editing).
+When INITIAL-PARAMS is nil, always starts fresh from DRIVER defaults without
+inheriting stale global `dbear-connect--current-params' or `editing-id'."
   (let* ((defaults (cdr (assoc driver dbear-connect-form--driver-defaults)))
          (title (or (cdr (assoc driver dbear-connect-form--driver-titles))
                     "Database Connection"))
-         (params (copy-tree
-                  (or initial-params
-                      dbear-connect--current-params
-                      (cons `(driver . ,driver) defaults))))
+         (params (if initial-params
+                     (copy-tree initial-params)
+                   (cons (cons 'driver driver) (copy-tree defaults))))
+         (init-hops (when initial-params
+                      (copy-tree (and (boundp 'dbear-connect--network-hops)
+                                      dbear-connect--network-hops))))
+         (init-ssh (when initial-params
+                     (copy-tree (and (boundp 'dbear-connect--ssh-params)
+                                     dbear-connect--ssh-params))))
+         (init-pool (when initial-params
+                      (copy-tree (and (boundp 'dbear-connect--pool-params)
+                                      dbear-connect--pool-params))))
+         (init-ssl (when initial-params
+                     (copy-tree (and (boundp 'dbear-connect--ssl-params)
+                                     dbear-connect--ssl-params))))
          (buf-name (format "*DBear: %s*" title)))
     ;; Ensure driver is set in params
     (unless (alist-get 'driver params)
       (setf (alist-get 'driver params) driver))
-    (let ((merged (copy-tree (dbear-connect-form--merge-defaults params driver))))
+    (let ((merged (copy-tree (dbear-connect-form--merge-defaults params driver)))
+          (dbear-connect--network-hops init-hops)
+          (dbear-connect--ssh-params init-ssh)
+          (dbear-connect--pool-params init-pool)
+          (dbear-connect--ssl-params init-ssl))
       ;; Create form
       (dbear-widget-form-create
        buf-name title
@@ -94,9 +126,14 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
        #'dbear-connect-form--on-submit
        #'dbear-connect-form--on-cancel
        14)
-      ;; Set buffer-local driver and isolated parameter snapshot
+      ;; Set buffer-local driver and isolated parameter/network snapshots
       (setq dbear-connect-form--driver driver
             dbear-connect-form--params merged
+            dbear-connect-form--network-hops init-hops
+            dbear-connect-form--ssh-params init-ssh
+            dbear-connect-form--pool-params init-pool
+            dbear-connect-form--ssl-params init-ssl
+            dbear-connect-form--password-entered nil
             dbear-connect--current-params (copy-tree merged))
       ;; Pre-fill values from buffer-local params
       (dbear-connect-form--fill-values (current-buffer) dbear-connect-form--params driver))
@@ -245,8 +282,14 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
                      (string-to-number val)
                    nil)))
           ('password
-           (when (and (stringp val) (not (string-empty-p val)))
-             (setf (alist-get 'password dbear-connect-form--params) val)))
+           (if (and (stringp val) (not (string-empty-p val)))
+               (progn
+                 (setq dbear-connect-form--password-entered t)
+                 (setf (alist-get 'password dbear-connect-form--params) val))
+             ;; Explicitly clear buffered password on new forms or when user cleared a previously typed value
+             (when (or (not (alist-get 'editing-id dbear-connect-form--params))
+                       dbear-connect-form--password-entered)
+               (setf (alist-get 'password dbear-connect-form--params) nil))))
           (_
            (setf (alist-get key dbear-connect-form--params)
                  (if (and (stringp val) (string-empty-p val)) nil val))))))
@@ -268,8 +311,31 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
 When SAVE-PASSWORD is non-nil, persist the password; otherwise omit it."
   (let* ((params (copy-tree (or dbear-connect-form--params dbear-connect--current-params)))
          (dbear-connect--current-params params)
+         (dbear-connect--network-hops dbear-connect-form--network-hops)
+         (dbear-connect--ssh-params dbear-connect-form--ssh-params)
+         (dbear-connect--pool-params dbear-connect-form--pool-params)
+         (dbear-connect--ssl-params dbear-connect-form--ssl-params)
          (editing-id (alist-get 'editing-id params))
          (persist-pass (if save-password t :false))
+         (network-path (dbear-connect--build-network-path))
+         (ssh-config (unless network-path (dbear-connect--build-ssh-config)))
+         (all-props (copy-alist (or (dbear-connect--build-all-properties) '())))
+         (_ (progn
+              (when network-path
+                (require 'dbear-eieio)
+                (dolist (prop (dbear-network-path-to-properties network-path))
+                  (push prop all-props)))
+              (when (and ssh-config (not network-path))
+                (require 'dbear-eieio)
+                (dolist (prop (dbear-ssh-config-to-properties ssh-config))
+                  (push prop all-props)))
+              (unless save-password
+                (setq all-props
+                      (cl-remove-if
+                       (lambda (kv)
+                         (let ((k (downcase (format "%s" (car kv)))))
+                           (or (string-match-p "password\\|passphrase\\|secret" k))))
+                       all-props)))))
          (conn-params `((driver   . ,(alist-get 'driver params))
                         (name     . ,(alist-get 'name params))
                         (host     . ,(alist-get 'host params))
@@ -279,7 +345,7 @@ When SAVE-PASSWORD is non-nil, persist the password; otherwise omit it."
                         (user     . ,(alist-get 'user params))
                         (password . ,(when save-password (alist-get 'password params)))
                         (save_password . ,persist-pass)
-                        (properties . ,(dbear-connect--build-all-properties)))))
+                        (properties . ,all-props))))
     (if editing-id
         (dbear-core-update-saved-connection
          editing-id conn-params
@@ -309,9 +375,13 @@ When SAVE-PASSWORD is non-nil, persist the password; otherwise omit it."
           (if (car save-flags) t nil))
     (setf (alist-get 'save-password local-params)
           (if (cdr save-flags) t nil))
-    ;; Kill form buffer, then connect using this form's isolated params
+    ;; Kill form buffer, then connect using this form's isolated params & network config
     (let ((buf (current-buffer))
-          (dbear-connect--current-params local-params))
+          (dbear-connect--current-params local-params)
+          (dbear-connect--network-hops dbear-connect-form--network-hops)
+          (dbear-connect--ssh-params dbear-connect-form--ssh-params)
+          (dbear-connect--pool-params dbear-connect-form--pool-params)
+          (dbear-connect--ssl-params dbear-connect-form--ssl-params))
       (dbear-connect--do-connect)
       (when (buffer-live-p buf)
         (kill-buffer buf)))))
@@ -322,26 +392,47 @@ When SAVE-PASSWORD is non-nil, persist the password; otherwise omit it."
   (dbear-connect-form--sync-params)
   (let ((dbear-connect--current-params
          (copy-tree (or dbear-connect-form--params
-                        dbear-connect--current-params))))
+                        dbear-connect--current-params)))
+        (dbear-connect--network-hops dbear-connect-form--network-hops)
+        (dbear-connect--ssh-params dbear-connect-form--ssh-params)
+        (dbear-connect--pool-params dbear-connect-form--pool-params)
+        (dbear-connect--ssl-params dbear-connect-form--ssl-params))
     (dbear-connect--test-connection)))
 
 (defun dbear-connect-form--open-network ()
   "Open network path configuration from the widget form."
   (interactive)
-   (dbear-connect-form--sync-params)
-   (call-interactively #'dbear-connect-network-path))
+  (dbear-connect-form--sync-params)
+  (let ((form-buf (current-buffer)))
+    (setq dbear-connect--network-hops (copy-tree dbear-connect-form--network-hops)
+          dbear-connect--ssh-params (copy-tree dbear-connect-form--ssh-params))
+    (call-interactively #'dbear-connect-network-path)
+    (when (buffer-live-p form-buf)
+      (with-current-buffer form-buf
+        (setq dbear-connect-form--network-hops (copy-tree dbear-connect--network-hops)
+              dbear-connect-form--ssh-params (copy-tree dbear-connect--ssh-params))))))
 
 (defun dbear-connect-form--open-pool ()
   "Open pool configuration from the widget form."
   (interactive)
-   (dbear-connect-form--sync-params)
-   (call-interactively #'dbear-connect-pool))
+  (dbear-connect-form--sync-params)
+  (let ((form-buf (current-buffer)))
+    (setq dbear-connect--pool-params (copy-tree dbear-connect-form--pool-params))
+    (call-interactively #'dbear-connect-pool)
+    (when (buffer-live-p form-buf)
+      (with-current-buffer form-buf
+        (setq dbear-connect-form--pool-params (copy-tree dbear-connect--pool-params))))))
 
 (defun dbear-connect-form--open-ssl ()
   "Open SSL/TLS configuration from the widget form."
   (interactive)
   (dbear-connect-form--sync-params)
-  (call-interactively #'dbear-connect-ssl))
+  (let ((form-buf (current-buffer)))
+    (setq dbear-connect--ssl-params (copy-tree dbear-connect-form--ssl-params))
+    (call-interactively #'dbear-connect-ssl)
+    (when (buffer-live-p form-buf)
+      (with-current-buffer form-buf
+        (setq dbear-connect-form--ssl-params (copy-tree dbear-connect--ssl-params))))))
 
 (defun dbear-connect-form--on-submit (values)
   "Handle form submission with VALUES."

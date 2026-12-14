@@ -128,14 +128,27 @@ public class QdrantProvider implements QdrantExtendedProvider {
     
     @Override
     public void insertBatch(NoSqlConnection conn, String collection, List<String> ids, List<float[]> vectors, List<Map<String, Object>> metadata) throws NoSqlException {
+        writePoints(conn, collection, ids, vectors, metadata, false);
+    }
+
+    private void writePoints(NoSqlConnection conn, String collection, List<String> ids, List<float[]> vectors,
+                             List<Map<String, Object>> metadata, boolean allowOverwrite) throws NoSqlException {
         try {
             List<Points.PointStruct> points = new ArrayList<>();
+            List<Points.PointId> pointIds = new ArrayList<>(ids.size());
+            Set<Points.PointId> seenIds = new HashSet<>();
             for (int i = 0; i < ids.size(); i++) {
+                Points.PointId pid = toPointId(ids.get(i));
+                if (!allowOverwrite && !seenIds.add(pid)) {
+                    throw new NoSqlException("DUPLICATE_ID",
+                        "Duplicate point ID in insert batch (use upsert to overwrite): " + ids.get(i));
+                }
+                pointIds.add(pid);
                 List<Float> vec = new ArrayList<>();
                 for (float v : vectors.get(i)) vec.add(v);
                 
                 Points.PointStruct.Builder pointBuilder = Points.PointStruct.newBuilder()
-                    .setId(toPointId(ids.get(i)))
+                    .setId(pid)
                     .setVectors(vectors(vec));
                 if (metadata != null && i < metadata.size() && metadata.get(i) != null) {
                     for (Map.Entry<String, Object> entry : metadata.get(i).entrySet()) {
@@ -147,10 +160,23 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 
                 points.add(pointBuilder.build());
             }
+
+            if (!allowOverwrite && !pointIds.isEmpty()) {
+                List<Points.RetrievedPoint> existing = getClient(conn)
+                    .retrieveAsync(collection, pointIds, false, false, null)
+                    .get();
+                if (existing != null && !existing.isEmpty()) {
+                    throw new NoSqlException("DUPLICATE_ID",
+                        "Point ID already exists (use upsert to overwrite): "
+                            + pointIdToString(existing.get(0).getId()));
+                }
+            }
             
             getClient(conn).upsertAsync(collection, points).get();
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
-            throw new NoSqlException("INSERT_FAILED", e.getMessage());
+            throw new NoSqlException(allowOverwrite ? "UPSERT_FAILED" : "INSERT_FAILED", e.getMessage());
         }
     }
     
@@ -192,12 +218,12 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 // Fall through to deterministic UTF-8 name UUID
             }
         }
-        return UUID.nameUUIDFromBytes(id.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        return UUID.nameUUIDFromBytes(("dbear-str:" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
     }
     
     @Override
     public void upsert(NoSqlConnection conn, String collection, String id, float[] vector, Map<String, Object> metadata) throws NoSqlException {
-        insert(conn, collection, id, vector, metadata);
+        writePoints(conn, collection, List.of(id), List.of(vector), metadata != null ? List.of(metadata) : null, true);
     }
     
     @Override

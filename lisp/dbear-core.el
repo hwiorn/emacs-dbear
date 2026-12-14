@@ -1097,21 +1097,31 @@ PROPERTIES is an alist of additional connection properties."
    :error-callback error-callback))
 
 (cl-defun dbear-core-test-connection (&key driver host port database user password
+                                           network-path ssh-config
                                            properties callback error-callback)
   "Test a database connection without saving.
-PROPERTIES is an optional alist of connection properties (SSH, proxy, etc.)."
-  (dbear-core-request
-   "test_connection"
-   (delq nil
-         `((driver . ,driver)
-           (host . ,host)
-           (port . ,port)
-           (database . ,database)
-           (user . ,user)
-           (password . ,password)
-           ,(when properties `(properties . ,properties))))
-   :callback callback
-   :error-callback error-callback))
+NETWORK-PATH, SSH-CONFIG, and PROPERTIES are merged identically to `dbear-core-connect'."
+  (let ((all-properties (copy-alist (or properties '()))))
+    (when network-path
+      (require 'dbear-eieio)
+      (dolist (prop (dbear-network-path-to-properties network-path))
+        (push prop all-properties)))
+    (when (and ssh-config (not network-path))
+      (require 'dbear-eieio)
+      (dolist (prop (dbear-ssh-config-to-properties ssh-config))
+        (push prop all-properties)))
+    (dbear-core-request
+     "test_connection"
+     (delq nil
+           `((driver . ,driver)
+             (host . ,host)
+             (port . ,port)
+             (database . ,database)
+             (user . ,user)
+             (password . ,password)
+             ,(when all-properties `(properties . ,all-properties))))
+     :callback callback
+     :error-callback error-callback)))
 
 (cl-defun dbear-core-list-saved-connections (&key callback error-callback)
   "List saved connections from Rust backend."

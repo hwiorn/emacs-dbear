@@ -894,6 +894,33 @@ public class ThriftRequestHandler {
                     } finally {
                         try { clob.free(); } catch (SQLException | AbstractMethodError | UnsupportedOperationException ignored) {}
                     }
+                } else if (value instanceof java.sql.Timestamp) {
+                    // Preserve timezone offset for TIMESTAMPTZ / DATETIMEOFFSET instead of
+                    // dropping offset via Timestamp.toString() in JVM local timezone.
+                    int colType = rs.getMetaData().getColumnType(i);
+                    String colTypeName = rs.getMetaData().getColumnTypeName(i);
+                    String lowerType = colTypeName != null ? colTypeName.toLowerCase(java.util.Locale.ROOT) : "";
+                    boolean hasTz = colType == java.sql.Types.TIMESTAMP_WITH_TIMEZONE
+                        || lowerType.contains("timestamptz")
+                        || lowerType.contains("with time zone")
+                        || lowerType.contains("datetimeoffset");
+                    if (hasTz) {
+                        String tzStr = null;
+                        try {
+                            java.time.OffsetDateTime odt = rs.getObject(i, java.time.OffsetDateTime.class);
+                            if (odt != null) {
+                                tzStr = odt.toString();
+                            }
+                        } catch (SQLException | AbstractMethodError | UnsupportedOperationException ignored) {}
+                        if (tzStr == null) {
+                            try {
+                                tzStr = rs.getString(i);
+                            } catch (SQLException ignored) {}
+                        }
+                        row.add(encodeSqlCellString(tzStr != null ? tzStr : value.toString()));
+                    } else {
+                        row.add(encodeSqlCellString(value.toString()));
+                    }
                 } else if (value instanceof java.sql.Time) {
                     // java.sql.Time.toString() drops fractional seconds; prefer rs.getString(i) / LocalTime
                     String timeStr = null;
