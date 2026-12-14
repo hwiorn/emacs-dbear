@@ -1659,14 +1659,16 @@ async fn process_request(
                         };
                     }
                     let rem_ms = remaining.as_millis().max(1) as i64;
+                    let exec_id = request_id.map(|rid| format!("req-{}", rid));
                     let state_for_check = Arc::clone(state);
                     let conn_id_for_check = connection_id.clone();
-                    let query_future = bridge.execute_query_checked(
+                    let query_future = bridge.execute_query_checked_with_id(
                         &connection_id,
                         &sql,
                         thrift_params,
                         fetch_size.unwrap_or(1000) as i32,
                         Some(rem_ms),
+                        exec_id.as_deref(),
                         move || async move {
                             let state_guard = state_for_check.read().await;
                             let current_cancel_gen = *state_guard
@@ -1709,7 +1711,7 @@ async fn process_request(
                             // send bounded priority cancel_query for queries already executing in JDBC.
                             let first_cancel = tokio::time::timeout(
                                 cancel_timeout,
-                                bridge.cancel_query(&connection_id),
+                                bridge.cancel_query_with_id(&connection_id, exec_id.as_deref()),
                             )
                             .await;
                             let need_retry = match first_cancel {
@@ -1741,7 +1743,7 @@ async fn process_request(
                                 tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
                                 let retry_cancel = tokio::time::timeout(
                                     cancel_timeout,
-                                    bridge.cancel_query(&connection_id),
+                                    bridge.cancel_query_with_id(&connection_id, exec_id.as_deref()),
                                 )
                                 .await;
                                 let retry_failed_reason: Option<String> = match retry_cancel {
@@ -1825,15 +1827,17 @@ async fn process_request(
                         }
                     }
                 } else {
+                    let exec_id = request_id.map(|rid| format!("req-{}", rid));
                     let state_for_check = Arc::clone(state);
                     let conn_id_for_check = connection_id.clone();
                     match bridge
-                        .execute_query_checked(
+                        .execute_query_checked_with_id(
                             &connection_id,
                             &sql,
                             thrift_params,
                             fetch_size.unwrap_or(1000) as i32,
                             None,
+                            exec_id.as_deref(),
                             move || async move {
                                 let state_guard = state_for_check.read().await;
                                 let current_cancel_gen = *state_guard
@@ -2238,10 +2242,11 @@ async fn process_request(
                     };
                 }
                 if let Some(bridge) = bridge {
-                    return match bridge.cancel_query(&connection_id).await {
-                        Ok(cancelled) => Response::Success {
+                    let exec_id = format!("req-{}", tid);
+                    return match bridge.cancel_query_with_id(&connection_id, Some(&exec_id)).await {
+                        Ok(_) => Response::Success {
                             id: None,
-                            data: serde_json::json!({ "cancelled": cancelled }),
+                            data: serde_json::json!({ "cancelled": true }),
                         },
                         Err(e) => Response::Error {
                             id: None,
@@ -4854,10 +4859,8 @@ async fn process_request(
                         Response::Success {
                             id: None,
                             data: serde_json::json!({
-                                "data": {
-                                    "matches": matches,
-                                    "totalCount": result.total_count,
-                                },
+                                "matches": matches,
+                                "totalCount": result.total_count,
                             }),
                         }
                     }
@@ -5028,12 +5031,17 @@ async fn process_request(
                         for (idx, entry) in entries.iter().enumerate() {
                             let id_str = match entry.get("id") {
                                 Some(serde_json::Value::String(s)) if !s.is_empty() => s.clone(),
-                                Some(serde_json::Value::Number(n)) => n.to_string(),
+                                Some(serde_json::Value::Number(n)) if n.is_i64() || n.is_u64() => {
+                                    n.to_string()
+                                }
                                 _ => {
                                     return Response::Error {
                                         id: None,
                                         code: "NOSQL_VECTOR_UPSERT_PARSE_ERROR".to_string(),
-                                        message: format!("Vector entry {} is missing a valid 'id'", idx),
+                                        message: format!(
+                                            "Vector entry {} is missing a valid 'id' (non-empty string or 64-bit integer)",
+                                            idx
+                                        ),
                                     };
                                 }
                             };

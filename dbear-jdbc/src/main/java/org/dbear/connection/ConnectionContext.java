@@ -26,10 +26,20 @@ public class ConnectionContext implements AutoCloseable {
     private volatile Instant lastUsedAt;
     public static final class ExecutionToken {
         public enum ExecState { PREPARING, REGISTERED, EXECUTING, CANCELLED_BEFORE_EXEC, FINISHED }
+        private final String executionId;
         private volatile boolean cancelled = false;
         private volatile ExecState state = ExecState.PREPARING;
         private volatile Statement statement;
 
+        public ExecutionToken() {
+            this(null);
+        }
+
+        public ExecutionToken(String executionId) {
+            this.executionId = executionId;
+        }
+
+        public String executionId() { return executionId; }
         public boolean isCancelled() { return cancelled; }
         public boolean isFinished() {
             return state == ExecState.FINISHED || state == ExecState.CANCELLED_BEFORE_EXEC;
@@ -40,6 +50,7 @@ public class ConnectionContext implements AutoCloseable {
     private final AtomicReference<State> state = new AtomicReference<>(State.CONNECTED);
     private final List<Statement> activeStatements = new ArrayList<>();
     private final List<ExecutionToken> activeExecutions = new ArrayList<>();
+    private final java.util.Set<String> preCancelledExecutionIds = new java.util.LinkedHashSet<>();
     private int inFlightQueries = 0;
     private boolean cancelRequested = false;
     private volatile ResultSet currentResultSet;
@@ -183,6 +194,18 @@ public class ConnectionContext implements AutoCloseable {
         return token;
     }
 
+    public synchronized ExecutionToken beginQueryExecution(String executionId) throws SQLException {
+        if (executionId != null && preCancelledExecutionIds.remove(executionId)) {
+            throw new SQLException("Query was cancelled before execution", "57014");
+        }
+        inFlightQueries++;
+        cancelRequested = false;
+        ExecutionToken token = new ExecutionToken(executionId);
+        activeExecutions.add(token);
+        markBusy();
+        return token;
+    }
+
     public synchronized void endQueryExecution(ExecutionToken token) {
         if (token != null) {
             if (token.state != ExecutionToken.ExecState.CANCELLED_BEFORE_EXEC) {
@@ -247,19 +270,52 @@ public class ConnectionContext implements AutoCloseable {
     }
 
     public boolean cancelActiveStatements() throws SQLException {
+        return cancelActiveStatements(null);
+    }
+
+    public boolean cancelActiveStatements(String targetExecutionId) throws SQLException {
         boolean hadInFlight;
         List<Statement> stmtsToCancel;
         List<ExecutionToken> tokensSnapshot;
         synchronized (this) {
-            hadInFlight = inFlightQueries > 0 || !activeExecutions.isEmpty();
-            if (hadInFlight) {
-                cancelRequested = true;
+            if (targetExecutionId != null) {
+                tokensSnapshot = new ArrayList<>();
+                stmtsToCancel = new ArrayList<>();
+                for (ExecutionToken t : activeExecutions) {
+                    if (targetExecutionId.equals(t.executionId)) {
+                        t.cancelled = true;
+                        tokensSnapshot.add(t);
+                        if (t.statement != null) {
+                            stmtsToCancel.add(t.statement);
+                        }
+                    }
+                }
+                if (tokensSnapshot.isEmpty()) {
+                    // Execution has not reached beginQueryExecution(targetExecutionId) yet
+                    // (or already finished). Record pre-cancellation atomically without
+                    // touching any other active query on this connection.
+                    if (preCancelledExecutionIds.size() >= 1024) {
+                        java.util.Iterator<String> it = preCancelledExecutionIds.iterator();
+                        if (it.hasNext()) {
+                            it.next();
+                            it.remove();
+                        }
+                    }
+                    preCancelledExecutionIds.add(targetExecutionId);
+                    return true;
+                }
+                hadInFlight = true;
+            } else {
+                hadInFlight = inFlightQueries > 0 || !activeExecutions.isEmpty();
+                if (hadInFlight) {
+                    cancelRequested = true;
+                }
+                tokensSnapshot = new ArrayList<>(activeExecutions);
+                for (ExecutionToken t : tokensSnapshot) {
+                    t.cancelled = true;
+                }
+                stmtsToCancel = new ArrayList<>(activeStatements);
             }
-            tokensSnapshot = new ArrayList<>(activeExecutions);
-            for (ExecutionToken t : tokensSnapshot) {
-                t.cancelled = true;
-            }
-            stmtsToCancel = new ArrayList<>(activeStatements);
         }
         boolean attemptedStmtCancel = false;
         boolean cancelledAnyStmt = false;

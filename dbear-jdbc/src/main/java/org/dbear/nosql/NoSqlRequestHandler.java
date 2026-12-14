@@ -1256,6 +1256,8 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 }
                 throw e;
             }
+        } catch (DBearException e) {
+            throw e;
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         } catch (Exception e) {

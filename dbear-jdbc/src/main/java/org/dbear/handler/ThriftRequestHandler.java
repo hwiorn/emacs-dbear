@@ -104,6 +104,10 @@ public class ThriftRequestHandler {
     }
 
     public QueryResult handleExecuteQuery(ExecuteQueryRequest request) throws SQLException, DBearException {
+        return handleExecuteQuery(request, null);
+    }
+
+    public QueryResult handleExecuteQuery(ExecuteQueryRequest request, String executionId) throws SQLException, DBearException {
         String connectionId = request.getConnectionId();
         String sql = request.getSql();
         int fetchSize = request.getFetchSize() > 0 ? request.getFetchSize() : 1000;
@@ -113,7 +117,17 @@ public class ThriftRequestHandler {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId, null);
         }
 
-        ConnectionContext.ExecutionToken execToken = ctx.beginQueryExecution();
+        ConnectionContext.ExecutionToken execToken;
+        try {
+            execToken = (executionId != null && !executionId.isEmpty())
+                ? ctx.beginQueryExecution(executionId)
+                : ctx.beginQueryExecution();
+        } catch (SQLException e) {
+            if ("57014".equals(e.getSQLState())) {
+                throw createException("QUERY_CANCELLED", "Query was cancelled before execution", null);
+            }
+            throw e;
+        }
         Statement stmt = null;
         try {
         boolean isResultSet;
@@ -285,6 +299,10 @@ public class ThriftRequestHandler {
     }
 
     public void handleCancelQuery(CancelQueryRequest request) throws SQLException, DBearException {
+        handleCancelQuery(request, null);
+    }
+
+    public void handleCancelQuery(CancelQueryRequest request, String targetExecutionId) throws SQLException, DBearException {
         String connectionId = request.getConnectionId();
 
         ConnectionContext ctx = connectionRegistry.getContext(connectionId);
@@ -292,7 +310,9 @@ public class ThriftRequestHandler {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId, null);
         }
 
-        boolean cancelled = ctx.cancelActiveStatements();
+        boolean cancelled = (targetExecutionId != null && !targetExecutionId.isEmpty())
+            ? ctx.cancelActiveStatements(targetExecutionId)
+            : ctx.cancelActiveStatements();
         if (!cancelled) {
             throw createException("NO_ACTIVE_QUERY", "No active query to cancel for connection: " + connectionId, null);
         }

@@ -163,6 +163,8 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 21 -> handleReloadPlugin(thriftBytes);
                 case 22 -> handleReloadAllPlugins(thriftBytes);
                 case 23 -> handleCloseCursor(thriftBytes);
+                case 24 -> handleExecuteQueryWithId(thriftBytes);
+                case 25 -> handleCancelQueryWithId(thriftBytes);
                 // NoSQL operations (100-199)
                 case 100 -> handleNoSqlConnect(thriftBytes);
                 case 101 -> handleNoSqlDisconnect(thriftBytes);
@@ -548,6 +550,53 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
             return createErrorResponse("NOSQL_NOT_AVAILABLE", "NoSQL handler not configured");
         }
         return null;
+    }
+
+    private byte[] handleExecuteQueryWithId(byte[] payload) throws TException {
+        if (payload.length < 4) {
+            return createErrorResponse("INVALID_REQUEST", "Missing execution ID header");
+        }
+        int idLen = ByteBuffer.wrap(payload, 0, 4).order(ByteOrder.BIG_ENDIAN).getInt();
+        if (idLen < 0 || 4 + idLen > payload.length) {
+            return createErrorResponse("INVALID_REQUEST", "Invalid execution ID length: " + idLen);
+        }
+        String executionId = new String(payload, 4, idLen, java.nio.charset.StandardCharsets.UTF_8);
+        byte[] innerThrift = new byte[payload.length - 4 - idLen];
+        System.arraycopy(payload, 4 + idLen, innerThrift, 0, innerThrift.length);
+        ExecuteQueryRequest request = ThriftTransport.deserialize(innerThrift, ExecuteQueryRequest.class);
+        try {
+            QueryResult result = requestHandler.handleExecuteQuery(request, executionId);
+            return wrapSuccess(ThriftTransport.serialize(result));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (java.sql.SQLException e) {
+            if ("57014".equals(e.getSQLState())) {
+                return createErrorResponse("QUERY_CANCELLED", "Query was cancelled");
+            }
+            return createErrorResponse("SQL_ERROR", e.getMessage());
+        }
+    }
+
+    private byte[] handleCancelQueryWithId(byte[] payload) throws TException {
+        if (payload.length < 4) {
+            return createErrorResponse("INVALID_REQUEST", "Missing execution ID header");
+        }
+        int idLen = ByteBuffer.wrap(payload, 0, 4).order(ByteOrder.BIG_ENDIAN).getInt();
+        if (idLen < 0 || 4 + idLen > payload.length) {
+            return createErrorResponse("INVALID_REQUEST", "Invalid execution ID length: " + idLen);
+        }
+        String executionId = new String(payload, 4, idLen, java.nio.charset.StandardCharsets.UTF_8);
+        byte[] innerThrift = new byte[payload.length - 4 - idLen];
+        System.arraycopy(payload, 4 + idLen, innerThrift, 0, innerThrift.length);
+        CancelQueryRequest request = ThriftTransport.deserialize(innerThrift, CancelQueryRequest.class);
+        try {
+            requestHandler.handleCancelQuery(request, executionId);
+            return wrapSuccess(new byte[0]);
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (java.sql.SQLException e) {
+            return createErrorResponse("CANCEL_ERROR", e.getMessage());
+        }
     }
 
     private byte[] handleNoSqlConnect(byte[] requestBytes) throws TException {

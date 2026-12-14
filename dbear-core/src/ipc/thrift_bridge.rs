@@ -256,6 +256,56 @@ impl ThriftBridgeManager {
         parse_response(&response_bytes)
     }
 
+    pub async fn execute_query_checked_with_id<F, Fut>(
+        &self,
+        connection_id: &str,
+        sql: &str,
+        parameters: Vec<SqlParameter>,
+        fetch_size: i32,
+        timeout_ms: Option<i64>,
+        execution_id: Option<&str>,
+        pre_send_check: F,
+    ) -> Result<QueryResult>
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = Result<()>>,
+    {
+        let Some(exec_id) = execution_id else {
+            return self
+                .execute_query_checked(
+                    connection_id,
+                    sql,
+                    parameters,
+                    fetch_size,
+                    timeout_ms,
+                    pre_send_check,
+                )
+                .await;
+        };
+        self.ensure_started().await?;
+
+        let request = ExecuteQueryRequest::new(
+            connection_id.to_string(),
+            sql.to_string(),
+            parameters,
+            fetch_size,
+            timeout_ms,
+        );
+        let typed_payload = serialize_thrift_with_type(4, &request)?;
+        let thrift_payload = &typed_payload[1..];
+        let id_bytes = exec_id.as_bytes();
+        let mut framed = Vec::with_capacity(1 + 4 + id_bytes.len() + thrift_payload.len());
+        framed.push(24u8);
+        framed.extend_from_slice(&(id_bytes.len() as u32).to_be_bytes());
+        framed.extend_from_slice(id_bytes);
+        framed.extend_from_slice(thrift_payload);
+
+        let response_bytes = self
+            .send_database_request_checked(&framed, pre_send_check)
+            .await?;
+        parse_response(&response_bytes)
+    }
+
     pub async fn close_cursor(&self, connection_id: &str, cursor_id: &str) -> Result<()> {
         let req = FetchMoreRequest::new(
             connection_id.to_string(),
@@ -299,6 +349,30 @@ impl ThriftBridgeManager {
         let request = CancelQueryRequest::new(connection_id.to_string());
         let request_bytes = serialize_thrift_with_type(6, &request)?;
         let response_bytes = self.send_priority_database_request(&request_bytes).await?;
+        parse_void_response(&response_bytes)
+    }
+
+    pub async fn cancel_query_with_id(
+        &self,
+        connection_id: &str,
+        execution_id: Option<&str>,
+    ) -> Result<()> {
+        let Some(exec_id) = execution_id else {
+            return self.cancel_query(connection_id).await;
+        };
+        self.ensure_started().await?;
+
+        let request = CancelQueryRequest::new(connection_id.to_string());
+        let typed_payload = serialize_thrift_with_type(6, &request)?;
+        let thrift_payload = &typed_payload[1..];
+        let id_bytes = exec_id.as_bytes();
+        let mut framed = Vec::with_capacity(1 + 4 + id_bytes.len() + thrift_payload.len());
+        framed.push(25u8);
+        framed.extend_from_slice(&(id_bytes.len() as u32).to_be_bytes());
+        framed.extend_from_slice(id_bytes);
+        framed.extend_from_slice(thrift_payload);
+
+        let response_bytes = self.send_priority_database_request(&framed).await?;
         parse_void_response(&response_bytes)
     }
 
