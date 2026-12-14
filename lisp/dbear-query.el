@@ -1414,9 +1414,15 @@ ACCUM is an alist tracking multi-result state across the chain."
 DURATION is the query execution time in seconds."
   (let* ((data (alist-get 'data response))
          (query-result (or (alist-get 'query_result data) data))
+         (update-result (alist-get 'update_result data))
          (columns (alist-get 'columns query-result))
          (rows (alist-get 'rows query-result))
-         (row-count (or (alist-get 'row_count query-result) (length rows) 0))
+         (cursor-id (alist-get 'cursor_id query-result))
+         (affected-rows (or (and update-result (alist-get 'affected_rows update-result))
+                            (alist-get 'affected_rows data)))
+         (row-count (or affected-rows
+                        (alist-get 'row_count query-result)
+                        (and rows (length rows))))
          (has-more (alist-get 'has_more query-result))
          (duration (or duration 0)))
     (when (vectorp columns)
@@ -1448,6 +1454,7 @@ DURATION is the query execution time in seconds."
                                      :title (format "Query Results (%d rows)" (length rows))
                                      :sql sql
                                      :connection-id conn-id
+                                     :cursor-id cursor-id
                                      :has-more has-more
                                      :source-buffer query-buf
                                      :target-buffer (and query-buf

@@ -16,8 +16,8 @@ use crate::generated::{
     ListPluginBackupsRequest, ListPluginBackupsResponse, ListPluginsRequest, ListPluginsResponse,
     QueryResult, ReinstallPluginRequest, ReinstallPluginResponse, ReloadAllPluginsRequest,
     ReloadAllPluginsResponse, ReloadPluginRequest, ReloadPluginResponse, RollbackPluginRequest,
-    RollbackPluginResponse, RollbackRequest, UninstallPluginRequest, UninstallPluginResponse,
-    UpdateAllPluginsRequest, UpdateAllPluginsResponse,
+    RollbackPluginResponse, RollbackRequest, SqlParameter, UninstallPluginRequest,
+    UninstallPluginResponse, UpdateAllPluginsRequest, UpdateAllPluginsResponse,
 };
 
 pub struct ThriftBridgeManager {
@@ -191,6 +191,7 @@ impl ThriftBridgeManager {
         &self,
         connection_id: &str,
         sql: &str,
+        params: Vec<SqlParameter>,
         fetch_size: i32,
         timeout_ms: Option<i64>,
     ) -> Result<QueryResult> {
@@ -199,7 +200,7 @@ impl ThriftBridgeManager {
         let request = ExecuteQueryRequest::new(
             connection_id.to_string(),
             sql.to_string(),
-            vec![],
+            params,
             fetch_size,
             timeout_ms,
         );

@@ -92,25 +92,36 @@ public class HazelcastProvider implements KeyValueProvider {
     public org.dbear.plugin.api.nosql.model.ScanResult scan(NoSqlConnection c, String cursor, String pattern, int count) throws NoSqlException {
         try {
             IMap<String, String> map = getMap(c, "default");
-            Set<String> allKeys = map.keySet();
-            List<String> filtered = allKeys.stream()
+            int offset = 0;
+            if (cursor != null && !cursor.isEmpty()) {
+                try { offset = Math.max(0, Integer.parseInt(cursor)); } catch (NumberFormatException ignored) {}
+            }
+            int limit = count > 0 ? count : 100;
+            List<String> matched = map.keySet().stream()
                 .filter(k -> pattern == null || pattern.isEmpty() || k.matches(pattern.replace("*", ".*")))
-                .limit(count)
+                .sorted()
                 .collect(Collectors.toList());
-            return org.dbear.plugin.api.nosql.model.ScanResult.of(filtered, "0", false);
+            int end = Math.min(offset + limit, matched.size());
+            List<String> page = offset < matched.size() ? matched.subList(offset, end) : List.of();
+            boolean hasMore = end < matched.size();
+            String nextCursor = hasMore ? String.valueOf(end) : "0";
+            return org.dbear.plugin.api.nosql.model.ScanResult.of(page, nextCursor, hasMore);
         } catch (Exception e) { throw new NoSqlException("SCAN_FAILED", e.getMessage()); }
     }
     
     @Override public long ttl(NoSqlConnection c, String k) throws NoSqlException {
-        return -1;
+        try {
+            var entry = getMap(c, "default").getEntryView(k);
+            if (entry == null) return -2;
+            long ttlMs = entry.getTtl();
+            return ttlMs > 0 ? ttlMs / 1000L : -1;
+        } catch (Exception e) { return -1; }
     }
     
     @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {
         try {
             IMap<String, String> map = getMap(c, "default");
-            String v = map.get(k);
-            if (v != null) { map.put(k, v, s, java.util.concurrent.TimeUnit.SECONDS); return true; }
-            return false;
+            return map.setTtl(k, s, java.util.concurrent.TimeUnit.SECONDS);
         } catch (Exception e) { throw new NoSqlException("EXPIRE_FAILED", e.getMessage()); }
     }
     

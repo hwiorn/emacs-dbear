@@ -104,16 +104,45 @@ public class ThriftRequestHandler {
         try {
             ctx.clearResultSet();
 
-        Statement stmt = ctx.connection().createStatement();
-        stmt.setFetchSize(fetchSize);
-        if (request.isSetTimeoutMs()) {
-            long timeoutMs = request.getTimeoutMs();
-            int timeoutSeconds = (int) Math.max(1, Math.ceil(timeoutMs / 1000.0));
-            stmt.setQueryTimeout(timeoutSeconds);
+        Statement stmt;
+        boolean isResultSet;
+        List<SqlParameter> params = request.isSetParameters() ? request.getParameters() : null;
+        if (params != null && !params.isEmpty()) {
+            PreparedStatement pstmt = ctx.connection().prepareStatement(sql);
+            pstmt.setFetchSize(fetchSize);
+            if (request.isSetTimeoutMs()) {
+                long timeoutMs = request.getTimeoutMs();
+                int timeoutSeconds = (int) Math.max(1, Math.ceil(timeoutMs / 1000.0));
+                pstmt.setQueryTimeout(timeoutSeconds);
+            }
+            for (int i = 0; i < params.size(); i++) {
+                SqlParameter p = params.get(i);
+                if (p == null || p.getType() == SqlParameterType.NULL) {
+                    pstmt.setObject(i + 1, null);
+                } else {
+                    switch (p.getType()) {
+                        case BOOLEAN -> pstmt.setBoolean(i + 1, p.isBoolValue());
+                        case INT -> pstmt.setInt(i + 1, p.getIntValue());
+                        case LONG -> pstmt.setLong(i + 1, p.getLongValue());
+                        case DOUBLE -> pstmt.setDouble(i + 1, p.getDoubleValue());
+                        default -> pstmt.setString(i + 1, p.getStringValue());
+                    }
+                }
+            }
+            ctx.addStatement(pstmt);
+            stmt = pstmt;
+            isResultSet = pstmt.execute();
+        } else {
+            stmt = ctx.connection().createStatement();
+            stmt.setFetchSize(fetchSize);
+            if (request.isSetTimeoutMs()) {
+                long timeoutMs = request.getTimeoutMs();
+                int timeoutSeconds = (int) Math.max(1, Math.ceil(timeoutMs / 1000.0));
+                stmt.setQueryTimeout(timeoutSeconds);
+            }
+            ctx.addStatement(stmt);
+            isResultSet = stmt.execute(sql);
         }
-        ctx.addStatement(stmt);
-
-            boolean isResultSet = stmt.execute(sql);
 
             QueryResult result = new QueryResult();
             result.setConnectionId(connectionId);
@@ -168,12 +197,14 @@ public class ThriftRequestHandler {
         try {
             List<List<String>> rows = new ArrayList<>();
             int rowCount = fetchRows(rs, rows, fetchSize);
-            
-            boolean hasMore;
-            try {
-                hasMore = !rs.isAfterLast();
-            } catch (SQLException isAfterLastEx) {
-                hasMore = rowCount >= fetchSize;
+
+            boolean hasMore = rowCount >= fetchSize;
+            if (hasMore) {
+                try {
+                    hasMore = !rs.isAfterLast();
+                } catch (SQLException ignored) {
+                    hasMore = true;
+                }
             }
 
             if (!hasMore) {
@@ -347,7 +378,7 @@ public class ThriftRequestHandler {
 
         String cursorId = UUID.randomUUID().toString();
         try {
-            QueryResultData queryResult = buildQueryResultData(rs, 1000, cursorId);
+            QueryResultData queryResult = buildQueryResultData(rs, 100000, cursorId);
 
             QueryResult result = new QueryResult();
             result.setConnectionId(connectionId);
@@ -683,28 +714,30 @@ public class ThriftRequestHandler {
 
         List<List<String>> rows = new ArrayList<>();
         int rowCount = fetchRows(rs, rows, fetchSize);
-        
-        // Some JDBC drivers (e.g., DuckDB) don't support isAfterLast()
-        boolean hasMore;
-        try {
-            hasMore = !rs.isAfterLast();
-        } catch (SQLException e) {
-            // Fallback: assume no more rows if we fetched less than fetchSize
-            hasMore = rowCount >= fetchSize;
+
+        boolean hasMore = rowCount >= fetchSize;
+        if (hasMore) {
+            try {
+                hasMore = !rs.isAfterLast();
+            } catch (SQLException ignored) {
+                hasMore = true;
+            }
         }
 
         return ThriftTransport.createQueryResultData(columns, rows, rowCount, hasMore, cursorId);
     }
 
+    private static final String SQL_NULL_SENTINEL = "\u0000NULL\u0000";
+
     private int fetchRows(ResultSet rs, List<List<String>> rows, int fetchSize) throws SQLException {
         int columnCount = rs.getMetaData().getColumnCount();
         int rowCount = 0;
 
-        while (rs.next() && rowCount < fetchSize) {
+        while (rowCount < fetchSize && rs.next()) {
             List<String> row = new ArrayList<>();
             for (int i = 1; i <= columnCount; i++) {
                 Object value = rs.getObject(i);
-                row.add(value == null ? null : value.toString());
+                row.add(value == null ? SQL_NULL_SENTINEL : value.toString());
             }
             rows.add(row);
             rowCount++;

@@ -31,6 +31,7 @@ import java.util.stream.StreamSupport;
 @Extension
 public class MongoDbProvider implements MongoDbExtendedProvider {
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
+    private final Map<NoSqlConnection, ClientSession> activeSessions = new ConcurrentHashMap<>();
     private static final Logger log = LoggerFactory.getLogger(MongoDbProvider.class);
     
     @Override
@@ -176,7 +177,12 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             MongoCollection<Document> coll = client.getDatabase(database).getCollection(collection);
             
             Document doc = Document.parse(documentJson);
-            coll.insertOne(doc);
+            ClientSession activeSession = activeSessions.get(conn);
+            if (activeSession != null) {
+                coll.insertOne(activeSession, doc);
+            } else {
+                coll.insertOne(doc);
+            }
             
             String id = doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "";
             return InsertResult.of(1, List.of(id));
@@ -197,7 +203,12 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
                 .map(Document::parse)
                 .collect(Collectors.toList());
             
-            coll.insertMany(docs);
+            ClientSession activeSession = activeSessions.get(conn);
+            if (activeSession != null) {
+                coll.insertMany(activeSession, docs);
+            } else {
+                coll.insertMany(docs);
+            }
             
             List<String> ids = docs.stream()
                 .map(doc -> doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "")
@@ -220,7 +231,10 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             Document filter = Document.parse(filterJson);
             Document update = Document.parse(updateJson);
             
-            com.mongodb.client.result.UpdateResult result = coll.updateOne(filter, update);
+            ClientSession activeSession = activeSessions.get(conn);
+            com.mongodb.client.result.UpdateResult result = activeSession != null
+                ? coll.updateOne(activeSession, filter, update)
+                : coll.updateOne(filter, update);
             
             return UpdateResult.of(result.getMatchedCount(), result.getModifiedCount());
             
@@ -239,7 +253,10 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             Document filter = Document.parse(filterJson);
             Document update = Document.parse(updateJson);
             
-            com.mongodb.client.result.UpdateResult result = coll.updateMany(filter, update);
+            ClientSession activeSession = activeSessions.get(conn);
+            com.mongodb.client.result.UpdateResult result = activeSession != null
+                ? coll.updateMany(activeSession, filter, update)
+                : coll.updateMany(filter, update);
             
             return UpdateResult.of(result.getMatchedCount(), result.getModifiedCount());
             
@@ -256,7 +273,10 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             MongoCollection<Document> coll = client.getDatabase(database).getCollection(collection);
             
             Document filter = Document.parse(filterJson);
-            com.mongodb.client.result.DeleteResult result = coll.deleteOne(filter);
+            ClientSession activeSession = activeSessions.get(conn);
+            com.mongodb.client.result.DeleteResult result = activeSession != null
+                ? coll.deleteOne(activeSession, filter)
+                : coll.deleteOne(filter);
             
             return DeleteResult.of(result.getDeletedCount());
             
@@ -393,6 +413,7 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             
             String sessionId = UUID.randomUUID().toString();
             sessions.put(sessionId, session);
+            activeSessions.put(conn, session);
             
             return sessionId;
             
@@ -413,6 +434,7 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             session.commitTransaction();
             session.close();
             sessions.remove(sessionId);
+            activeSessions.remove(conn, session);
             
         } catch (Exception e) {
             throw new NoSqlException("TRANSACTION_COMMIT_FAILED", e.getMessage());
@@ -431,6 +453,7 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             session.abortTransaction();
             session.close();
             sessions.remove(sessionId);
+            activeSessions.remove(conn, session);
             
         } catch (Exception e) {
             throw new NoSqlException("TRANSACTION_ABORT_FAILED", e.getMessage());

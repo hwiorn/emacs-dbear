@@ -132,6 +132,14 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 Points.PointStruct.Builder pointBuilder = Points.PointStruct.newBuilder()
                     .setId(id(UUID.fromString(padUuid(ids.get(i)))))
                     .setVectors(vectors(vec));
+                if (metadata != null && i < metadata.size() && metadata.get(i) != null) {
+                    for (Map.Entry<String, Object> entry : metadata.get(i).entrySet()) {
+                        if (entry.getValue() != null) {
+                            pointBuilder.putPayload(entry.getKey(),
+                                io.qdrant.client.ValueFactory.value(entry.getValue().toString()));
+                        }
+                    }
+                }
                 
                 points.add(pointBuilder.build());
             }
@@ -177,11 +185,23 @@ public class QdrantProvider implements QdrantExtendedProvider {
             ).get();
             
             List<VectorSearchResult.VectorMatch> matches = results.stream()
-                .map(r -> VectorSearchResult.VectorMatch.of(
-                    r.getId().getUuid(),
-                    r.getScore(),
-                    Map.of()
-                ))
+                .map(r -> {
+                    Map<String, Object> payload = new HashMap<>();
+                    r.getPayloadMap().forEach((k, v) -> {
+                        switch (v.getKindCase()) {
+                            case STRING_VALUE -> payload.put(k, v.getStringValue());
+                            case INTEGER_VALUE -> payload.put(k, v.getIntegerValue());
+                            case DOUBLE_VALUE -> payload.put(k, v.getDoubleValue());
+                            case BOOL_VALUE -> payload.put(k, v.getBoolValue());
+                            default -> payload.put(k, v.toString());
+                        }
+                    });
+                    return VectorSearchResult.VectorMatch.of(
+                        r.getId().getUuid(),
+                        r.getScore(),
+                        payload
+                    );
+                })
                 .collect(Collectors.toList());
             
             return VectorSearchResult.of(matches);
@@ -326,11 +346,23 @@ public class QdrantProvider implements QdrantExtendedProvider {
             var results = getClient(conn).recommendAsync(builder.build()).get();
             
             List<VectorSearchResult.VectorMatch> matches = results.stream()
-                .map(r -> VectorSearchResult.VectorMatch.of(
-                    r.getId().getUuid(),
-                    r.getScore(),
-                    Map.of()
-                ))
+                .map(r -> {
+                    Map<String, Object> payload = new HashMap<>();
+                    r.getPayloadMap().forEach((k, v) -> {
+                        switch (v.getKindCase()) {
+                            case STRING_VALUE -> payload.put(k, v.getStringValue());
+                            case INTEGER_VALUE -> payload.put(k, v.getIntegerValue());
+                            case DOUBLE_VALUE -> payload.put(k, v.getDoubleValue());
+                            case BOOL_VALUE -> payload.put(k, v.getBoolValue());
+                            default -> payload.put(k, v.toString());
+                        }
+                    });
+                    return VectorSearchResult.VectorMatch.of(
+                        r.getId().getUuid(),
+                        r.getScore(),
+                        payload
+                    );
+                })
                 .collect(Collectors.toList());
             
             return VectorSearchResult.of(matches);

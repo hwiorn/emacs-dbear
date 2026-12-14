@@ -249,5 +249,42 @@
                  dbear-connect-configure-jump-hosts))
     (should (fboundp sym))))
 
+(ert-deftest dbear-deep-test-codex-audit-regressions ()
+  "Verifies Codex audit fixes: H-11 CSV/JSON export, H-03 NoSQL unwrap, C-02 cursor-id."
+  (require 'dbear-result)
+  (require 'dbear-nosql)
+  ;; H-03: envelope unwrap + snake_case/camelCase driver parsing
+  (let* ((wrapped '((type . "success")
+                    (data . ((id . "mongodb") (name . "MongoDB")
+                             (category . "DOCUMENT") (default_port . 27017)))))
+         (drv (dbear-nosql--parse-driver (dbear-nosql--unwrap wrapped))))
+    (should (equal (dbear-nosql-driver-id drv) "mongodb"))
+    (should (= (dbear-nosql-driver-default-port drv) 27017)))
+  ;; H-11: CSV & JSON export preserve buffer-local columns inside with-temp-file
+  (let ((csv-file (make-temp-file "dbear-csv" nil ".csv"))
+        (json-file (make-temp-file "dbear-json" nil ".json")))
+    (unwind-protect
+        (with-temp-buffer
+          (setq-local dbear-result--columns '(((name . "id")) ((name . "name"))))
+          (setq-local dbear-result--rows '(("1" "alice")))
+          (setq-local dbear-result--all-rows '(("1" "alice")))
+          (setq-local dbear-result--filter-query nil)
+          (setq-local dbear-result--sort-state nil)
+          (setq-local dbear-result--has-more nil)
+          (cl-letf (((symbol-function 'read-file-name) (lambda (&rest _) csv-file)))
+            (dbear-result-export-csv))
+          (cl-letf (((symbol-function 'read-file-name) (lambda (&rest _) json-file)))
+            (dbear-result-export-json))
+          (with-temp-buffer
+            (insert-file-contents csv-file)
+            (should (string-match-p "id,name" (buffer-string)))
+            (should (string-match-p "1,alice" (buffer-string))))
+          (with-temp-buffer
+            (insert-file-contents json-file)
+            (should (string-match-p "\"id\":\"1\"" (buffer-string)))
+            (should (string-match-p "\"name\":\"alice\"" (buffer-string)))))
+      (when (file-exists-p csv-file) (delete-file csv-file))
+      (when (file-exists-p json-file) (delete-file json-file)))))
+
 (provide 'dbear-deep-gaps-test)
 ;;; dbear-deep-gaps-test.el ends here

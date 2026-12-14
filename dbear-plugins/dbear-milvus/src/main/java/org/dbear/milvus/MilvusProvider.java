@@ -160,6 +160,17 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 com.google.gson.JsonArray vecArray = new com.google.gson.JsonArray();
                 for (float v : vectors.get(i)) vecArray.add(v);
                 row.add("vector", vecArray);
+                if (metadata != null && i < metadata.size() && metadata.get(i) != null) {
+                    for (Map.Entry<String, Object> entry : metadata.get(i).entrySet()) {
+                        if (entry.getValue() instanceof Number num) {
+                            row.addProperty(entry.getKey(), num);
+                        } else if (entry.getValue() instanceof Boolean b) {
+                            row.addProperty(entry.getKey(), b);
+                        } else if (entry.getValue() != null) {
+                            row.addProperty(entry.getKey(), entry.getValue().toString());
+                        }
+                    }
+                }
                 data.add(row);
             }
             
@@ -180,6 +191,17 @@ public class MilvusProvider implements MilvusExtendedProvider {
             com.google.gson.JsonArray vecArray = new com.google.gson.JsonArray();
             for (float v : vector) vecArray.add(v);
             row.add("vector", vecArray);
+            if (metadata != null) {
+                for (Map.Entry<String, Object> entry : metadata.entrySet()) {
+                    if (entry.getValue() instanceof Number num) {
+                        row.addProperty(entry.getKey(), num);
+                    } else if (entry.getValue() instanceof Boolean b) {
+                        row.addProperty(entry.getKey(), b);
+                    } else if (entry.getValue() != null) {
+                        row.addProperty(entry.getKey(), entry.getValue().toString());
+                    }
+                }
+            }
             
             getClient(conn).upsert(UpsertReq.builder()
                 .collectionName(collection)

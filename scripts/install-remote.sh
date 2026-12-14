@@ -155,7 +155,10 @@ if $BUILD_FIRST; then
 fi
 
 # Check local files exist
-CORE_BINARY="$PROJECT_ROOT/dbear-core/target/release/dbear-core"
+CORE_BINARY="$PROJECT_ROOT/dbear-core/target/release/dbear"
+if [ ! -f "$CORE_BINARY" ]; then
+    CORE_BINARY="$PROJECT_ROOT/dbear-core/target/release/dbear-core"
+fi
 JDBC_JAR="$PROJECT_ROOT/dbear-jdbc/target/dbear-jdbc-0.2.0.jar"
 
 if [[ ! -f "$CORE_BINARY" ]]; then

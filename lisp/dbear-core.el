@@ -1060,14 +1060,17 @@ TIMEOUT-MS optionally limits execution time in milliseconds."
    :callback callback
    :error-callback error-callback))
 
-(cl-defun dbear-core-fetch-more (connection-id &key fetch-size callback error-callback)
-  "Fetch more rows for CONNECTION-ID."
-  (dbear-core-request
-   "fetch_more"
-   `((connection_id . ,connection-id)
-     (fetch_size . ,(or fetch-size 1000)))
-   :callback callback
-   :error-callback error-callback))
+(cl-defun dbear-core-fetch-more (connection-id &key cursor-id fetch-size callback error-callback)
+  "Fetch more rows for CONNECTION-ID using optional CURSOR-ID."
+  (let ((params `((connection_id . ,connection-id)
+                  (fetch_size . ,(or fetch-size 1000)))))
+    (when cursor-id
+      (push (cons 'cursor_id cursor-id) params))
+    (dbear-core-request
+     "fetch_more"
+     params
+     :callback callback
+     :error-callback error-callback)))
 
 ;;; Query Cancellation
 

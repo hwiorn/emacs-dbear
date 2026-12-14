@@ -80,6 +80,12 @@
 (defvar dbear-nosql--connections (make-hash-table :test 'equal)
   "Hash table of active NoSQL connections.")
 
+(defun dbear-nosql--unwrap (response)
+  "Unwrap Rust `((type . \"success\") (data . PAYLOAD))' envelope if present."
+  (if (and (listp response) (assq 'data response))
+      (alist-get 'data response)
+    response))
+
 (defun dbear-nosql-list-drivers (&optional callback)
   "List available NoSQL drivers.
 If CALLBACK is provided, call it with the list of drivers."
@@ -87,7 +93,14 @@ If CALLBACK is provided, call it with the list of drivers."
    "nosql_list_drivers"
    nil
    :callback (lambda (response)
-               (let ((drivers (mapcar #'dbear-nosql--parse-driver response)))
+               (let* ((payload (dbear-nosql--unwrap response))
+                      (raw (cond
+                            ((and (listp payload) (assq 'drivers payload))
+                             (alist-get 'drivers payload))
+                            ((vectorp payload) (append payload nil))
+                            (t payload)))
+                      (drivers (mapcar #'dbear-nosql--parse-driver
+                                       (if (vectorp raw) (append raw nil) raw))))
                  (when callback
                    (funcall callback drivers))))
    :error-callback (lambda (err)
@@ -100,8 +113,8 @@ If CALLBACK is provided, call it with the list of drivers."
    :name (alist-get 'name data)
    :category (alist-get 'category data)
    :available (alist-get 'available data)
-   :default-port (alist-get 'defaultPort data)
-   :url-template (alist-get 'urlTemplate data)))
+   :default-port (or (alist-get 'default_port data) (alist-get 'defaultPort data))
+   :url-template (or (alist-get 'url_template data) (alist-get 'urlTemplate data))))
 
 (defun dbear-nosql-connect (driver url &optional user password properties callback)
   "Connect to a NoSQL database.
@@ -113,14 +126,14 @@ CALLBACK is called with the connection info on success."
   (let ((connection-id (format "nosql-%s" (md5 (format "%s%s%s%d" driver url (format-time-string "%s.%N") (random 1000000))))))
     (dbear-core-request
      "nosql_connect"
-     `((connectionId . ,connection-id)
+     `((connection_id . ,connection-id)
        (driver . ,driver)
        (url . ,url)
        (user . ,(or user ""))
        (password . ,(or password ""))
        (properties . ,(or properties '())))
      :callback (lambda (response)
-                 (let ((conn (dbear-nosql--parse-connection response)))
+                 (let ((conn (dbear-nosql--parse-connection (dbear-nosql--unwrap response))))
                    (puthash connection-id conn dbear-nosql--connections)
                    (message "Connected to %s" (dbear-nosql-connection-driver conn))
                    (when callback
@@ -131,13 +144,13 @@ CALLBACK is called with the connection info on success."
 (defun dbear-nosql--parse-connection (data)
   "Parse connection DATA into a `dbear-nosql-connection' struct."
   (dbear-nosql-connection-create
-   :id (alist-get 'connectionId data)
+   :id (or (alist-get 'connection_id data) (alist-get 'connectionId data))
    :driver (alist-get 'driver data)
    :category (alist-get 'category data)
    :host (alist-get 'host data)
    :port (alist-get 'port data)
    :state (alist-get 'state data)
-   :connected-at (alist-get 'connectedAt data)))
+   :connected-at (or (alist-get 'connected_at data) (alist-get 'connectedAt data))))
 
 (defun dbear-nosql-disconnect (connection-id &optional callback)
   "Disconnect from a NoSQL database.

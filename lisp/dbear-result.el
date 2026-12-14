@@ -424,7 +424,10 @@ Debounced with idle timer to avoid excessive calls."
 (defvar dbear-result--buffer-counter 0
   "Counter for result buffer names.")
 
-(cl-defun dbear-result-display (columns rows &key title sql connection-id has-more total-available target-buffer source-buffer source-table duration affected-rows)
+(defvar-local dbear-result--cursor-id nil
+  "Backend cursor ID associated with this result buffer.")
+
+(cl-defun dbear-result-display (columns rows &key title sql connection-id cursor-id has-more total-available target-buffer source-buffer source-table duration affected-rows)
   "Display query results with COLUMNS and ROWS.
 TITLE is the buffer title.
 SQL is the query that produced the results.
@@ -450,6 +453,7 @@ SOURCE-TABLE is the table name if viewing table data."
         (dbear-result--invalidate-caches)
         (setq dbear-result--sql sql)
         (setq dbear-result--connection-id connection-id)
+        (setq dbear-result--cursor-id cursor-id)
         (setq dbear-result--current-page 0)
         (setq dbear-result--has-more has-more)
         (setq dbear-result--total-available total-available)
@@ -483,8 +487,24 @@ SOURCE-TABLE is the table name if viewing table data."
                  (when (buffer-live-p buf)
                    (with-current-buffer buf
                      (let* ((data (alist-get 'data response))
+                            (structured-pks (alist-get 'primary_keys data))
                             (rows (alist-get 'rows data))
-                            (pk-names (mapcar (lambda (row) (nth 3 row)) rows)))
+                            (pk-names
+                             (cond
+                              (structured-pks
+                               (delq nil
+                                     (mapcar (lambda (pk)
+                                               (or (alist-get 'column pk)
+                                                   (alist-get 'column_name pk)))
+                                             (if (vectorp structured-pks)
+                                                 (append structured-pks nil)
+                                               structured-pks))))
+                              (rows
+                               (delq nil
+                                     (mapcar (lambda (row)
+                                               (if (vectorp row) (aref row 3) (nth 3 row)))
+                                             (if (vectorp rows) (append rows nil) rows))))
+                              (t nil))))
                        (setq dbear-result--primary-keys pk-names)
                        (when pk-names
                          (message "DBear: Primary keys detected: %s"
@@ -1197,12 +1217,17 @@ Empty QUERY clears the filter."
 (defun dbear-result--export-rows ()
   "Return the rows to export, respecting filter/sort state.
 When a filter or sort is active, ask the user which rows to export."
+  (when dbear-result--has-more
+    (message "Note: exporting %d loaded rows (more rows remain unloaded on server)"
+             (length dbear-result--all-rows)))
   (if (or dbear-result--filter-query dbear-result--sort-state)
-      (let ((choice (completing-read
-                     "Export: "
-                     '("Current view (filtered/sorted)"
-                       "All rows (original)")
-                     nil t)))
+      (let* ((all-label (if dbear-result--has-more
+                            "All loaded rows (original, partial)"
+                          "All rows (original)"))
+             (choice (completing-read
+                      "Export: "
+                      (list "Current view (filtered/sorted)" all-label)
+                      nil t)))
         (if (string-prefix-p "Current" choice)
             dbear-result--rows
           dbear-result--all-rows))
@@ -1222,7 +1247,8 @@ current view or all original rows."
 (defun dbear-result-export-csv ()
   "Export results to CSV."
   (interactive)
-  (let* ((rows (dbear-result--export-rows))
+  (let* ((cols dbear-result--columns)
+         (rows (dbear-result--export-rows))
          (file (read-file-name "Export to CSV: " nil nil nil "results.csv"))
          (row-count (length rows))
          (is-large (> row-count dbear-result-large-dataset-threshold))
@@ -1233,7 +1259,7 @@ current view or all original rows."
       (insert (mapconcat (lambda (c)
                            (dbear-result--csv-escape
                             (if (stringp c) c (alist-get 'name c))))
-                         dbear-result--columns ","))
+                         cols ","))
       (insert "\n")
       ;; Rows with progress for large datasets
       (cl-loop for row in rows
@@ -1264,7 +1290,8 @@ current view or all original rows."
 (defun dbear-result-export-tsv ()
   "Export results to TSV."
   (interactive)
-  (let* ((rows (dbear-result--export-rows))
+  (let* ((cols dbear-result--columns)
+         (rows (dbear-result--export-rows))
          (file (read-file-name "Export to TSV: " nil nil nil "results.tsv"))
          (row-count (length rows)))
     (with-temp-file file
@@ -1272,7 +1299,7 @@ current view or all original rows."
       (insert (mapconcat (lambda (c)
                            (dbear-result--tsv-escape
                             (if (stringp c) c (alist-get 'name c))))
-                         dbear-result--columns "\t"))
+                         cols "\t"))
       (insert "\n")
       ;; Rows
       (dolist (row rows)
@@ -1286,7 +1313,8 @@ current view or all original rows."
 (defun dbear-result-export-json ()
   "Export results to JSON."
   (interactive)
-  (let* ((rows (dbear-result--export-rows))
+  (let* ((cols dbear-result--columns)
+         (rows (dbear-result--export-rows))
          (file (read-file-name "Export to JSON: " nil nil nil "results.json"))
          (row-count (length rows))
          (is-large (> row-count dbear-result-large-dataset-threshold))
@@ -1301,7 +1329,7 @@ current view or all original rows."
                     (unless first (insert ",\n"))
                     ;; Build row as alist and use json-encode for correct output
                     (let ((row-alist nil))
-                      (cl-loop for col in (reverse dbear-result--columns)
+                      (cl-loop for col in (reverse cols)
                                for val in (reverse row)
                                do (push (cons (if (stringp col) col
                                                 (alist-get 'name col))
@@ -1334,6 +1362,7 @@ current view or all original rows."
     (let ((result-buf (current-buffer)))
       (dbear-core-fetch-more
        dbear-result--connection-id
+       :cursor-id dbear-result--cursor-id
        :fetch-size dbear-result-page-size
        :callback (lambda (response)
                    (let* ((data (alist-get 'data response))
@@ -1886,26 +1915,33 @@ to send the UPDATE statement to the database."
                                            (dbear-result--sql-escape (format "%s" (cdr kv)))))
                                  del " AND "))
               sql-list))
-      (let ((full-sql (string-join (nreverse sql-list) ";\n")))
+      (let* ((ordered-stmts (nreverse sql-list))
+             (full-sql (string-join ordered-stmts ";\n")))
         (when (yes-or-no-p (format "Execute %d statement(s)?\n%s\n"
-                                   (length sql-list) full-sql))
+                                   (length ordered-stmts) full-sql))
           (require 'dbear-core)
           (let ((result-buf (current-buffer)))
-            (dbear-core-request
-             "query"
-             `((connection_id . ,conn-id)
-               (sql . ,full-sql))
-             :callback (lambda (_response)
-                         (when (buffer-live-p result-buf)
-                           (with-current-buffer result-buf
-                             (setq dbear-result--pending-edits nil
-                                   dbear-result--pending-inserts nil
-                                   dbear-result--pending-deletes nil)
-                             (dbear-result--clear-edit-overlays)
-                             (message "Changes submitted successfully")
-                             (dbear-result-refresh))))
-             :error-callback (lambda (err)
-                               (message "Failed to submit changes: %s" err)))))))))
+            (cl-labels
+                ((run-next (remaining idx)
+                   (if (null remaining)
+                       (when (buffer-live-p result-buf)
+                         (with-current-buffer result-buf
+                           (setq dbear-result--pending-edits nil
+                                 dbear-result--pending-inserts nil
+                                 dbear-result--pending-deletes nil)
+                           (dbear-result--clear-edit-overlays)
+                           (message "All %d changes submitted successfully" (length ordered-stmts))
+                           (dbear-result-refresh)))
+                     (dbear-core-request
+                      "query"
+                      `((connection_id . ,conn-id)
+                        (sql . ,(car remaining)))
+                      :callback (lambda (_response)
+                                  (run-next (cdr remaining) (1+ idx)))
+                      :error-callback (lambda (err)
+                                        (message "Failed at statement %d/%d: %s"
+                                                 idx (length ordered-stmts) err))))))
+              (run-next ordered-stmts 1))))))))
 
 (defun dbear-result-discard-changes ()
   "Discard all pending UPDATE, INSERT, and DELETE edits."

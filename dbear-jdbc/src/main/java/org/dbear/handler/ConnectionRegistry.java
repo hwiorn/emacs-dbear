@@ -145,6 +145,10 @@ public class ConnectionRegistry {
                 );
                 pooledCtx.markIdle();
                 pooledConnections.put(id, pooledCtx);
+                Connection primaryConn = pooledCtx.getConnection();
+                ConnectionContext ctx = new ConnectionContext(id, primaryConn, descriptor, effectiveHost, effectivePort, database, user);
+                ctx.markIdle();
+                connections.put(id, ctx);
                 log.info("Connected (pooled): {} -> {} (driver: {}, pool: {}-{})",
                     id, effectiveUrl, driverId, poolConfig.minimumIdle(), poolConfig.maximumPoolSize());
             } catch (Exception e) {

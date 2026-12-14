@@ -97,6 +97,8 @@ pub enum Request {
     #[serde(rename = "fetch_more")]
     FetchMore {
         connection_id: String,
+        #[serde(default)]
+        cursor_id: Option<String>,
         fetch_size: Option<u32>,
     },
     #[serde(rename = "cancel_query")]
@@ -580,8 +582,11 @@ pub async fn run_message_loop() -> Result<()> {
             Ok(req) => req,
             Err(e) => {
                 tracing::error!("Failed to deserialize request: {}", e);
+                let recovered_id = rmp_serde::from_slice::<serde_json::Value>(&data)
+                    .ok()
+                    .and_then(|v| v.get("id").and_then(|id| id.as_u64()));
                 let response = Response::Error {
-                    id: None,
+                    id: recovered_id,
                     code: "PARSE_ERROR".to_string(),
                     message: e.to_string(),
                 };
@@ -1239,7 +1244,7 @@ async fn process_request(
         Request::Query {
             connection_id,
             sql,
-            params: _,
+            params,
             fetch_size,
             timeout_ms,
         } => {
@@ -1280,9 +1285,55 @@ async fn process_request(
 
                 let query_start = std::time::Instant::now();
 
+                let thrift_params: Vec<crate::generated::SqlParameter> = params
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|v| {
+                        use crate::generated::{SqlParameter, SqlParameterType};
+                        match v {
+                            serde_json::Value::Null => {
+                                SqlParameter::new(SqlParameterType::NULL, None, None, None, None, None)
+                            }
+                            serde_json::Value::Bool(b) => {
+                                SqlParameter::new(SqlParameterType::BOOLEAN, Some(b), None, None, None, None)
+                            }
+                            serde_json::Value::Number(n) => {
+                                if let Some(i) = n.as_i64() {
+                                    if i >= i32::MIN as i64 && i <= i32::MAX as i64 {
+                                        SqlParameter::new(SqlParameterType::INT, None, Some(i as i32), None, None, None)
+                                    } else {
+                                        SqlParameter::new(SqlParameterType::LONG, None, None, Some(i), None, None)
+                                    }
+                                } else {
+                                    SqlParameter::new(
+                                        SqlParameterType::DOUBLE,
+                                        None,
+                                        None,
+                                        None,
+                                        n.as_f64().map(thrift::OrderedFloat),
+                                        None,
+                                    )
+                                }
+                            }
+                            serde_json::Value::String(s) => {
+                                SqlParameter::new(SqlParameterType::STRING, None, None, None, None, Some(s))
+                            }
+                            other => SqlParameter::new(
+                                SqlParameterType::STRING,
+                                None,
+                                None,
+                                None,
+                                None,
+                                Some(other.to_string()),
+                            ),
+                        }
+                    })
+                    .collect();
+
                 let query_future = bridge.execute_query(
                     &connection_id,
                     &sql,
+                    thrift_params,
                     fetch_size.unwrap_or(1000) as i32,
                     timeout_value.map(|value| value as i64),
                 );
@@ -1370,7 +1421,16 @@ async fn process_request(
                                             if last_sent + 1 >= total {
                                                 break;
                                             }
-                                            notify.notified().await;
+                                            if tokio::time::timeout(
+                                                std::time::Duration::from_secs(30),
+                                                notify.notified(),
+                                            )
+                                            .await
+                                            .is_err()
+                                            {
+                                                tracing::warn!("Chunk ack timed out for request {}", id);
+                                                break;
+                                            }
 
                                             let (next_index, chunk_state) = {
                                                 let state_guard = state.read().await;
@@ -1417,7 +1477,7 @@ async fn process_request(
                                         data: serde_json::json!({
                                             "query_result": {
                                                 "columns": columns,
-                                                "rows": first_chunk,
+                                                "rows": decode_sql_null_rows(&first_chunk),
                                                 "row_count": qr.row_count,
                                                 "has_more": qr.has_more,
                                                 "cursor_id": qr.cursor_id,
@@ -1436,7 +1496,7 @@ async fn process_request(
                                 data: serde_json::json!({
                                     "query_result": {
                                         "columns": columns,
-                                        "rows": qr.rows,
+                                        "rows": decode_sql_null_rows(&qr.rows),
                                         "row_count": qr.row_count,
                                         "has_more": qr.has_more,
                                         "cursor_id": qr.cursor_id,
@@ -1488,12 +1548,24 @@ async fn process_request(
 
         Request::FetchMore {
             connection_id,
+            cursor_id: requested_cursor_id,
             fetch_size,
         } => {
             let (bridge, cursor_id, lock) = {
                 let state_guard = state.read().await;
-                let cursor = state_guard.connections.get(&connection_id)
+                let active_cursor = state_guard.connections.get(&connection_id)
                     .and_then(|c| c.cursor_id.clone());
+                let cursor = match (&requested_cursor_id, &active_cursor) {
+                    (Some(req), Some(act)) if req != act => {
+                        return Response::Error {
+                            id: None,
+                            code: "CURSOR_MISMATCH".to_string(),
+                            message: format!("Requested cursor {} does not match active cursor {}", req, act),
+                        };
+                    }
+                    (Some(req), _) => Some(req.clone()),
+                    (None, act) => act.clone(),
+                };
                 let lock = state_guard.connection_locks.get(&connection_id).cloned();
                 (state_guard.bridge.clone(), cursor, lock)
             };
@@ -1533,7 +1605,7 @@ async fn process_request(
                         Response::Success {
                             id: None,
                             data: serde_json::json!({
-                                "rows": result.rows,
+                                "rows": decode_sql_null_rows(&result.rows),
                                 "row_count": result.row_count,
                                 "has_more": result.has_more,
                             }),
@@ -3523,7 +3595,7 @@ fn build_query_chunk_response(
         data: serde_json::json!({
             "query_result": {
                 "columns": state.columns.clone(),
-                "rows": rows,
+                "rows": decode_sql_null_rows(&rows),
                 "row_count": state.row_count,
                 "has_more": state.has_more,
                 "cursor_id": state.cursor_id.clone(),
@@ -3536,9 +3608,26 @@ fn build_query_chunk_response(
     }
 }
 
+fn decode_sql_null_rows(rows: &[Vec<String>]) -> Vec<Vec<serde_json::Value>> {
+    rows.iter()
+        .map(|row| {
+            row.iter()
+                .map(|cell| {
+                    if cell == "\u{0000}NULL\u{0000}" {
+                        serde_json::Value::Null
+                    } else {
+                        serde_json::Value::String(cell.clone())
+                    }
+                })
+                .collect()
+        })
+        .collect()
+}
+
 fn build_jdbc_url(driver: &str, host: Option<&str>, port: Option<u16>, database: &str) -> String {
     match driver {
         "sqlite" => format!("jdbc:sqlite:{}", database),
+        "duckdb" => format!("jdbc:duckdb:{}", database),
         "postgresql" => {
             let h = host.unwrap_or("localhost");
             let p = port.unwrap_or(5432);
@@ -3549,7 +3638,18 @@ fn build_jdbc_url(driver: &str, host: Option<&str>, port: Option<u16>, database:
             let p = port.unwrap_or(3306);
             format!("jdbc:mysql://{}:{}/{}", h, p, database)
         }
-        _ => format!("jdbc:{}://{}/{}", driver, host.unwrap_or("localhost"), database),
+        "mariadb" => {
+            let h = host.unwrap_or("localhost");
+            let p = port.unwrap_or(3306);
+            format!("jdbc:mariadb://{}:{}/{}", h, p, database)
+        }
+        _ => {
+            let h = host.unwrap_or("localhost");
+            match port {
+                Some(p) => format!("jdbc:{}://{}:{}/{}", driver, h, p, database),
+                None => format!("jdbc:{}://{}/{}", driver, h, database),
+            }
+        }
     }
 }
 
@@ -3801,5 +3901,32 @@ mod format_tests {
         assert!(matches!(begin, Request::BeginTransaction { connection_id } if connection_id == "c1"));
         assert!(matches!(commit, Request::CommitTransaction { connection_id } if connection_id == "c1"));
         assert!(matches!(rollback, Request::RollbackTransaction { connection_id } if connection_id == "c1"));
+    }
+
+    #[test]
+    fn test_codex_audit_fixes_jdbc_url_null_and_cursor() {
+        // H-04: custom port preserved for fallback drivers
+        assert_eq!(
+            build_jdbc_url("clickhouse", Some("ch.local"), Some(8123), "analytics"),
+            "jdbc:clickhouse://ch.local:8123/analytics"
+        );
+        // H-01: SQL NULL sentinel decoded to JSON null while empty string preserved
+        let decoded = decode_sql_null_rows(&[vec![
+            "\u{0000}NULL\u{0000}".to_string(),
+            "".to_string(),
+            "hello".to_string(),
+        ]]);
+        assert_eq!(decoded[0][0], serde_json::Value::Null);
+        assert_eq!(decoded[0][1], serde_json::Value::String("".to_string()));
+        assert_eq!(decoded[0][2], serde_json::Value::String("hello".to_string()));
+        // C-02: FetchMore carries cursor_id
+        let fm: Request = serde_json::from_str(
+            r#"{"type":"fetch_more","connection_id":"c1","cursor_id":"cur-99","fetch_size":100}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            fm,
+            Request::FetchMore { cursor_id: Some(ref cur), .. } if cur == "cur-99"
+        ));
     }
 }
