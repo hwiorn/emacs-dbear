@@ -7,8 +7,18 @@ on:
         description: "JDBC URL for cancel_inflight test"
         required: true
       driver:
-        description: "Driver id for cancel_inflight test (e.g. postgresql)"
+        description: "Driver id for cancel_inflight test"
         required: true
+        type: choice
+        options:
+          - postgresql
+          - mysql
+          - mariadb
+          - sqlite
+          - h2
+          - mssql
+          - duckdb
+          - clickhouse
       cancel_sql:
         description: "SQL that runs long enough to cancel"
         required: true
@@ -54,7 +64,12 @@ jobs:
             sqlite)     ARTIFACT="org.xerial:sqlite-jdbc:3.46.0.0" ;;
             h2)         ARTIFACT="com.h2database:h2:2.2.224" ;;
             mssql)      ARTIFACT="com.microsoft.sqlserver:mssql-jdbc:12.6.1.jre11" ;;
-            *)          ARTIFACT="" ;;
+            duckdb)     ARTIFACT="org.duckdb:duckdb_jdbc:0.10.0" ;;
+            clickhouse) ARTIFACT="com.clickhouse:clickhouse-jdbc:0.6.0" ;;
+            *)
+              echo "Unsupported driver for cancel-inflight workflow: ${{ inputs.driver }}" >&2
+              exit 1
+              ;;
           esac
           if [ -n "$ARTIFACT" ]; then
             mvn -B -ntp org.apache.maven.plugins:maven-dependency-plugin:3.6.1:copy \

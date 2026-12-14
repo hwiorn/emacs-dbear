@@ -1260,9 +1260,10 @@ and PostgreSQL `$$' dollar-quoted blocks."
             (display-buffer result-buf))
           (message "Script complete: %d statement(s) executed" (length stmts)))))
    (t
-    (let ((sql (nth idx stmts)))
+    (let ((sql (nth idx stmts))
+          (timeout-ms (* (or (and (boundp 'dbear-core-request-timeout) dbear-core-request-timeout) 60) 1000)))
       (dbear-core-request "query"
-        `((connection_id . ,conn-id) (sql . ,sql))
+        `((connection_id . ,conn-id) (sql . ,sql) (timeout_ms . ,timeout-ms))
         :callback (lambda (resp)
                     (when (buffer-live-p result-buf)
                       (with-current-buffer result-buf
@@ -1293,6 +1294,8 @@ and PostgreSQL `$$' dollar-quoted blocks."
       (require 'dbear-safety)
       (dolist (stmt stmts)
         (dbear-safety-check-execution conn-id stmt))
+      (unless (dbear-query--confirm-destructive stmts)
+        (user-error "Execution cancelled"))
       (require 'dbear-result)
       (let ((result-buf (get-buffer-create (format "*DBear Result: %s*"
                                                    (or conn-id "script")))))
@@ -1392,9 +1395,10 @@ Supports multi-statement execution via semicolon splitting."
   "Execute a single SQL statement on CONN-ID.
 QUERY-BUF is the source buffer, START-TIME the execution start."
   (message "Executing query...")
-  (dbear-session-request
-   "query"
-   `((connection_id . ,conn-id) (sql . ,sql) (fetch_size . 1000))
+  (let ((timeout-ms (* (or (and (boundp 'dbear-core-request-timeout) dbear-core-request-timeout) 60) 1000)))
+    (dbear-session-request
+     "query"
+     `((connection_id . ,conn-id) (sql . ,sql) (fetch_size . 1000) (timeout_ms . ,timeout-ms))
    :buffer query-buf
    :callback (lambda (response)
                (let ((duration (- (float-time) start-time)))
@@ -1424,7 +1428,7 @@ QUERY-BUF is the source buffer, START-TIME the execution start."
                          (dbear-query--stop-progress)
                          (force-mode-line-update)))
                      (dbear-error-query-failed sql (format "%s" err))
-                     (dbear-notify-query-error sql (format "%s" err)))))
+                     (dbear-notify-query-error sql (format "%s" err))))))
 
 (defun dbear-query--select-p (sql)
   "Return non-nil if SQL is a SELECT (or similar result-returning) statement."
@@ -1457,7 +1461,10 @@ ACCUM is an alist tracking multi-result state across the chain."
     (message "Executing statement %d/%d..." index total)
     (dbear-session-request
      "query"
-     `((connection_id . ,conn-id) (sql . ,sql) (fetch_size . 1000))
+     `((connection_id . ,conn-id)
+       (sql . ,sql)
+       (fetch_size . 1000)
+       (timeout_ms . ,(* (or (and (boundp 'dbear-core-request-timeout) dbear-core-request-timeout) 60) 1000)))
      :buffer query-buf
      :callback (lambda (response)
                  ;; Process this statement's result
@@ -1624,6 +1631,7 @@ DURATION is the query execution time in seconds."
   "Explain the current SQL query."
   (interactive)
   (let* ((sql (string-trim (dbear-query--get-sql)))
+         (stmts (dbear-query--split-statements sql))
          (info (dbear-connect-get-active dbear-query--connection-id))
          (driver (or (alist-get 'driver info) ""))
          (explain-sql (pcase (downcase driver)
@@ -1632,6 +1640,8 @@ DURATION is the query execution time in seconds."
                         (_ (format "EXPLAIN %s" sql)))))
     (when (string-empty-p sql)
       (user-error "No SQL to explain"))
+    (when (> (length stmts) 1)
+      (user-error "EXPLAIN supports a single SQL statement (found %d); select one statement first" (length stmts)))
     (dbear-query-execute-sql dbear-query--connection-id explain-sql)))
 
 (defun dbear-query-explain-analyze ()
@@ -1639,6 +1649,7 @@ DURATION is the query execution time in seconds."
 This actually executes the query to get real timing information."
   (interactive)
   (let* ((sql (string-trim (dbear-query--get-sql)))
+         (stmts (dbear-query--split-statements sql))
          (info (dbear-connect-get-active dbear-query--connection-id))
          (driver (alist-get 'driver info))
          ;; Different databases have different EXPLAIN ANALYZE syntax
@@ -1656,6 +1667,8 @@ This actually executes the query to get real timing information."
                          (format "EXPLAIN ANALYZE %s" sql)))))
     (when (string-empty-p sql)
       (user-error "No SQL to explain"))
+    (when (> (length stmts) 1)
+      (user-error "EXPLAIN ANALYZE supports a single SQL statement (found %d); select one statement first" (length stmts)))
     (when (yes-or-no-p "EXPLAIN ANALYZE will execute the query. Continue? ")
       (dbear-query-execute-sql dbear-query--connection-id explain-sql))))
 
@@ -1964,14 +1977,30 @@ Returns list of (START END TOKEN) in source order."
                               (= c ?_))))
               (setq i (1+ i)))
             (push (list start i (substring sql start i)) hits)))
-         ;; Positional $1
-         ((and (= ch ?$) (< (1+ i) len)
-               (>= (aref sql (1+ i)) ?0) (<= (aref sql (1+ i)) ?9))
-          (let ((start i))
-            (setq i (1+ i))
-            (while (and (< i len) (>= (aref sql i) ?0) (<= (aref sql i) ?9))
-              (setq i (1+ i)))
-            (push (list start i (substring sql start i)) hits)))
+         ;; PostgreSQL dollar-quoted string ($tag$...$tag$ or $$...$$)
+         ((= ch ?$)
+          (let ((j (1+ i)))
+            (while (and (< j len)
+                        (let ((c (aref sql j)))
+                          (or (and (>= c ?a) (<= c ?z))
+                              (and (>= c ?A) (<= c ?Z))
+                              (and (>= c ?0) (<= c ?9))
+                              (= c ?_))))
+              (setq j (1+ j)))
+            (if (and (< j len) (= (aref sql j) ?$))
+                ;; Matched opening $tag$ — skip until closing $tag$
+                (let* ((tag (substring sql i (1+ j)))
+                       (close-pos (string-search tag sql (1+ j))))
+                  (setq i (if close-pos (+ close-pos (length tag)) len)))
+              ;; Otherwise check positional $1..$N
+              (if (and (< (1+ i) len)
+                       (>= (aref sql (1+ i)) ?0) (<= (aref sql (1+ i)) ?9))
+                  (let ((start i))
+                    (setq i (1+ i))
+                    (while (and (< i len) (>= (aref sql i) ?0) (<= (aref sql i) ?9))
+                      (setq i (1+ i)))
+                    (push (list start i (substring sql start i)) hits))
+                (setq i (1+ i))))))
          ;; Positional ?
          ((= ch ??)
           (push (list i (1+ i) "?") hits)
@@ -2411,18 +2440,27 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
       (user-error "No SQL to benchmark"))
     (unless conn-id
       (user-error "No active DBear connection in this buffer"))
+    (dbear-query--ensure-tx-ready conn-id)
     (require 'dbear-safety)
-    (dbear-safety-check-execution conn-id sql)
+    (dolist (stmt (dbear-query--split-statements sql))
+      (dbear-safety-check-execution conn-id stmt))
+    (dbear-query--begin-conn-op conn-id)
     (let ((samples nil)
           (run-next nil))
       (setq run-next
             (lambda (remaining)
-              (if (<= remaining 0)
-                  (let ((st (dbear-query--compute-benchmark-stats (nreverse samples))))
-                    (message "Benchmark (%d runs): min=%.1fms median=%.1fms p95=%.1fms max=%.1fms avg=%.1fms"
-                             (plist-get st :runs) (plist-get st :min)
-                             (plist-get st :median) (plist-get st :p95)
-                             (plist-get st :max) (plist-get st :avg)))
+              (cond
+               ((dbear-query--conn-op-aborted-p conn-id)
+                (dbear-query--end-conn-op conn-id)
+                (message "Benchmark aborted (%d/%d runs completed)" (length samples) runs))
+               ((<= remaining 0)
+                (dbear-query--end-conn-op conn-id)
+                (let ((st (dbear-query--compute-benchmark-stats (nreverse samples))))
+                  (message "Benchmark (%d runs): min=%.1fms median=%.1fms p95=%.1fms max=%.1fms avg=%.1fms"
+                           (plist-get st :runs) (plist-get st :min)
+                           (plist-get st :median) (plist-get st :p95)
+                           (plist-get st :max) (plist-get st :avg))))
+               (t
                 (let ((t0 (float-time)))
                   (dbear-core-query
                    conn-id sql
@@ -2430,7 +2468,8 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
                                (push (* 1000.0 (- (float-time) t0)) samples)
                                (funcall run-next (1- remaining)))
                    :error-callback (lambda (err)
-                                     (message "Benchmark aborted: %s" err)))))))
+                                     (dbear-query--end-conn-op conn-id)
+                                     (message "Benchmark aborted: %s" err))))))))
       (message "Benchmarking query (%d runs)..." runs)
       (funcall run-next runs))))
 

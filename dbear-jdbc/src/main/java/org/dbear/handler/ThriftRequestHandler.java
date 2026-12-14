@@ -147,14 +147,14 @@ public class ThriftRequestHandler {
             result.setConnectionId(connectionId);
 
             if (isResultSet) {
-                // Statement is no longer actively executing; remove from cancel list so
-                // cancelling a later query will not close this open cursor's ResultSet.
-                ctx.removeStatement(stmt);
                 ResultSet rs = stmt.getResultSet();
                 String cursorId = UUID.randomUUID().toString();
                 ctx.setCurrentResultSet(rs, cursorId);
 
                 QueryResultData queryResult = buildQueryResultData(rs, fetchSize, cursorId);
+                // Keep statement in activeStatements through first-page fetch so long rs.next()
+                // calls can still be cancelled, then remove once first page completes.
+                ctx.removeStatement(stmt);
                 result.setQueryResult(queryResult);
             } else {
                 int updateCount = stmt.getUpdateCount();

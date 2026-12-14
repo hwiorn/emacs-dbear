@@ -451,14 +451,23 @@ Returns plist with `:inserted', `:deleted', and `:updated' entries."
           :deleted (nreverse deleted)
           :updated (nreverse updated))))
 
-(defun dbear-tools--generate-row-sync-sql (table headers pk-col row-diff)
-  "Generate INSERT/UPDATE/DELETE SQL statements to sync TABLE from ROW-DIFF."
+(defun dbear-tools--generate-row-sync-sql (table headers pk-col row-diff &optional col-types)
+  "Generate INSERT/UPDATE/DELETE SQL statements to sync TABLE from ROW-DIFF.
+When COL-TYPES is provided, preserves binary/BLOB columns as hex literals X'...'."
   (let* ((pk-idx (cl-position pk-col headers :test #'equal))
+         (pk-type (and pk-idx col-types (nth pk-idx col-types)))
          (qtable (dbear-tools--quote-ident table))
          (qpk (dbear-tools--quote-ident pk-col))
+         (col-str (mapconcat #'dbear-tools--quote-ident headers ", "))
          (stmts nil))
     (dolist (r (plist-get row-diff :inserted))
-      (push (car (dbear-tools--build-insert-statements table headers (list r))) stmts))
+      (let ((vals (cl-loop for v in r
+                           for idx from 0
+                           for ct = (and col-types (nth idx col-types))
+                           collect (dbear-tools--sql-literal-for-col v ct))))
+        (push (format "INSERT INTO %s (%s) VALUES (%s);"
+                      qtable col-str (mapconcat #'identity vals ", "))
+              stmts)))
     (dolist (u (plist-get row-diff :updated))
       (let* ((from (plist-get u :from))
              (to (plist-get u :to))
@@ -467,18 +476,20 @@ Returns plist with `:inserted', `:deleted', and `:updated' entries."
               (cl-loop for col in headers
                        for old-v in from
                        for new-v in to
+                       for idx from 0
+                       for ct = (and col-types (nth idx col-types))
                        unless (equal old-v new-v)
                        collect (format "%s = %s"
                                        (dbear-tools--quote-ident col)
-                                       (dbear-tools--sql-literal new-v)))))
+                                       (dbear-tools--sql-literal-for-col new-v ct)))))
         (when sets
           (push (format "UPDATE %s SET %s WHERE %s = %s;"
                         qtable (mapconcat #'identity sets ", ")
-                        qpk (dbear-tools--sql-literal pk))
+                        qpk (dbear-tools--sql-literal-for-col pk pk-type))
                 stmts))))
     (dolist (r (plist-get row-diff :deleted))
       (push (format "DELETE FROM %s WHERE %s = %s;"
-                    qtable qpk (dbear-tools--sql-literal (nth pk-idx r)))
+                    qtable qpk (dbear-tools--sql-literal-for-col (nth pk-idx r) pk-type))
             stmts))
     (if stmts
         (mapconcat #'identity (nreverse stmts) "\n")
@@ -1053,7 +1064,9 @@ Preserves binary/BLOB columns as SQL hex literals X'...' instead of text strings
                                    :updated (plist-get raw-diff :updated)
                                    :deleted nil)
                            raw-diff))
-                   (sync-sql (dbear-tools--generate-row-sync-sql table headers pk-col diff))
+                   (col-types (mapcar (lambda (c) (when (listp c) (or (alist-get 'type c) (alist-get 'type_name c))))
+                                      (if (vectorp scols) (append scols nil) scols)))
+                   (sync-sql (dbear-tools--generate-row-sync-sql table headers pk-col diff col-types))
                    (buf (get-buffer-create
                          (format "*DBear Data Diff: %s*" table))))
               (with-current-buffer buf

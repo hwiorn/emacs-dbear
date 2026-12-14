@@ -75,12 +75,99 @@ public class DriverRegistry {
                     added++;
                 }
             }
+            for (org.dbear.plugin.api.DriverProvider dp : pm.getExtensions(org.dbear.plugin.api.DriverProvider.class)) {
+                if (dp == null) {
+                    continue;
+                }
+                org.dbear.plugin.api.DriverInfo info = dp.getDriverInfo();
+                if (info == null || info.getId() == null || info.getId().isEmpty()) {
+                    continue;
+                }
+                String id = info.getId();
+                if (!drivers.containsKey(id)) {
+                    List<String> coords = info.getMavenArtifacts() != null
+                        ? info.getMavenArtifacts().stream().map(org.dbear.plugin.api.MavenArtifact::toCoordinate).toList()
+                        : List.of();
+                    String urlTpl = info.getUrlTemplate() != null && !info.getUrlTemplate().isEmpty()
+                        ? info.getUrlTemplate()
+                        : (info.getSampleUrl() != null ? info.getSampleUrl() : "");
+                    register(DriverDescriptor.create(
+                        id,
+                        info.getName() != null && !info.getName().isEmpty() ? info.getName() : id,
+                        info.getDriverClass() != null ? info.getDriverClass() : "",
+                        urlTpl,
+                        info.getDefaultPort(),
+                        coords
+                    ));
+                    added++;
+                }
+            }
+            // Also scan plugin.xml inside started PF4J plugin JARs for XML-only SQL plugins
+            for (org.pf4j.PluginWrapper wrapper : pm.getStartedPlugins()) {
+                Path pluginPath = wrapper.getPluginPath();
+                if (pluginPath != null && Files.isRegularFile(pluginPath) && pluginPath.toString().endsWith(".jar")) {
+                    added += loadDriversFromPluginJarXml(pluginPath);
+                }
+            }
             if (added > 0) {
                 log.info("Registered {} SQL driver(s) from PF4J plugins", added);
             }
         } catch (Exception e) {
             log.warn("Failed to synchronize PF4J SQL drivers: {}", e.getMessage());
         }
+    }
+
+    private int loadDriversFromPluginJarXml(Path jarPath) {
+        int added = 0;
+        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(jarPath.toFile())) {
+            java.util.jar.JarEntry entry = jar.getJarEntry("plugin.xml");
+            if (entry == null) {
+                return 0;
+            }
+            try (InputStream is = jar.getInputStream(entry)) {
+                DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+                Document doc = factory.newDocumentBuilder().parse(is);
+                NodeList driverNodes = doc.getElementsByTagName("driver");
+                for (int i = 0; i < driverNodes.getLength(); i++) {
+                    Node node = driverNodes.item(i);
+                    if (!(node instanceof Element elem)) continue;
+                    String id = elem.getAttribute("id");
+                    String className = elem.getAttribute("class");
+                    if (id == null || id.isEmpty() || className == null || className.isEmpty() || drivers.containsKey(id)) {
+                        continue;
+                    }
+                    String label = elem.getAttribute("label");
+                    String sampleUrl = elem.getAttribute("sampleURL");
+                    String portStr = elem.getAttribute("defaultPort");
+                    int port = 0;
+                    if (portStr != null && !portStr.isEmpty()) {
+                        try { port = Integer.parseInt(portStr.trim()); } catch (NumberFormatException ignored) {}
+                    }
+                    List<String> coords = new ArrayList<>();
+                    NodeList fileNodes = elem.getElementsByTagName("file");
+                    for (int j = 0; j < fileNodes.getLength(); j++) {
+                        if (fileNodes.item(j) instanceof Element fe) {
+                            String pathAttr = fe.getAttribute("path");
+                            if (pathAttr != null && pathAttr.startsWith("maven:/")) {
+                                coords.add(pathAttr.substring("maven:/".length()));
+                            }
+                        }
+                    }
+                    register(DriverDescriptor.create(
+                        id,
+                        label != null && !label.isEmpty() ? label : id,
+                        className,
+                        sampleUrl != null ? sampleUrl : "",
+                        port,
+                        coords
+                    ));
+                    added++;
+                }
+            }
+        } catch (Exception e) {
+            log.debug("Could not load plugin.xml from {}: {}", jarPath.getFileName(), e.getMessage());
+        }
+        return added;
     }
 
     private void registerBuiltinDrivers() {

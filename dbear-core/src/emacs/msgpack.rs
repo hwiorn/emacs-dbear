@@ -506,6 +506,7 @@ struct AppState {
     completion_cache: HashMap<String, CompletionData>,
     bridge: Option<Arc<ThriftBridgeManager>>,
     connection_locks: HashMap<String, Arc<Mutex<()>>>,
+    connection_cancel_gen: HashMap<String, u64>,
     chunk_states: HashMap<u64, ChunkState>,
     chunk_notifiers: HashMap<u64, Arc<Notify>>,
 }
@@ -526,6 +527,7 @@ impl AppState {
             completion_cache: HashMap::new(),
             bridge: None,
             connection_locks: HashMap::new(),
+            connection_cancel_gen: HashMap::new(),
             chunk_states: HashMap::new(),
             chunk_notifiers: HashMap::new(),
         }
@@ -1356,6 +1358,11 @@ async fn process_request(
                 let deadline = timeout_value
                     .map(|ms| tokio::time::Instant::now() + std::time::Duration::from_millis(ms));
 
+                let cancel_gen_snapshot = {
+                    let state_guard = state.read().await;
+                    *state_guard.connection_cancel_gen.get(&connection_id).unwrap_or(&0)
+                };
+
                 let _guard = if let Some(dl) = deadline {
                     match tokio::time::timeout_at(dl, lock.lock()).await {
                         Ok(g) => g,
@@ -1373,6 +1380,18 @@ async fn process_request(
                 } else {
                     lock.lock().await
                 };
+
+                let current_cancel_gen = {
+                    let state_guard = state.read().await;
+                    *state_guard.connection_cancel_gen.get(&connection_id).unwrap_or(&0)
+                };
+                if current_cancel_gen != cancel_gen_snapshot {
+                    return Response::Error {
+                        id: None,
+                        code: "QUERY_CANCELLED".to_string(),
+                        message: "Queued query was cancelled before execution".to_string(),
+                    };
+                }
 
                 let query_start = std::time::Instant::now();
 
@@ -1744,7 +1763,12 @@ async fn process_request(
 
         Request::CancelQuery { connection_id } => {
             let bridge = {
-                let state_guard = state.read().await;
+                let mut state_guard = state.write().await;
+                let entry = state_guard
+                    .connection_cancel_gen
+                    .entry(connection_id.clone())
+                    .or_insert(0);
+                *entry = entry.wrapping_add(1);
                 state_guard.bridge.clone()
             };
 

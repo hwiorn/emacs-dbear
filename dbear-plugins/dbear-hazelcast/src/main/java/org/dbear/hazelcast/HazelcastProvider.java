@@ -27,7 +27,10 @@ public class HazelcastProvider implements KeyValueProvider {
     @Override
     public NoSqlConnection connect(String url, String user, String password, Map<String, String> properties) throws NoSqlException {
         try {
-            if (url != null && url.contains("embedded")) {
+            String trimmedUrl = url != null ? url.trim() : "";
+            if ("embedded".equalsIgnoreCase(trimmedUrl)
+                    || "hazelcast://embedded".equalsIgnoreCase(trimmedUrl)
+                    || "hazelcast://embedded/".equalsIgnoreCase(trimmedUrl)) {
                 Config config = new Config();
                 config.setClusterName("dbear-" + UUID.randomUUID().toString().substring(0, 8));
                 config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);

@@ -1573,9 +1573,18 @@ current view or all original rows."
   (let ((col (nth idx dbear-result--columns)))
     (if (stringp col) col (or (alist-get 'name col) (format "col%d" idx)))))
 
+(defun dbear-result--binary-col-p (col-index)
+  "Return non-nil if column at COL-INDEX has a binary/BLOB SQL type."
+  (let* ((col (nth col-index dbear-result--columns))
+         (ctype (and (listp col) (or (alist-get 'type col) (alist-get 'type_name col)))))
+    (and (stringp ctype)
+         (let ((case-fold-search t))
+           (string-match-p "BLOB\\|BYTEA\\|BINARY\\|RAW\\|IMAGE" ctype)))))
+
 (defun dbear-result--rows-as-insert (rows &optional table-name)
   "Generate INSERT statement(s) for ROWS.
-TABLE-NAME defaults to the source table or \"table_name\"."
+TABLE-NAME defaults to the source table or \"table_name\".
+Emits SQL hex literals X'...' for binary/BLOB columns."
   (let* ((tbl (dbear-core-quote-identifier
                (or table-name dbear-result--source-table "table_name")))
          (col-count (length dbear-result--columns))
@@ -1589,9 +1598,14 @@ TABLE-NAME defaults to the source table or \"table_name\"."
         (insert (format "INSERT INTO %s (%s) VALUES (" tbl col-names))
         (let ((vals nil))
           (dotimes (i col-count)
-            (push (dbear-result--sql-escape-value
-                   (dbear-result--row-value row i))
-                  vals))
+            (let ((v (dbear-result--row-value row i)))
+              (push (if (and (dbear-result--binary-col-p i)
+                             (stringp v)
+                             (string-match "\\`0x\\([0-9a-fA-F]*\\)\\'" v)
+                             (zerop (% (length (match-string 1 v)) 2)))
+                        (format "X'%s'" (match-string 1 v))
+                      (dbear-result--sql-escape-value v))
+                    vals)))
           (insert (mapconcat #'identity (nreverse vals) ", ")))
         (insert ");\n"))
       (buffer-string))))

@@ -40,8 +40,13 @@ public class QdrantProvider implements QdrantExtendedProvider {
             int port = parts.length > 1 ? Integer.parseInt(parts[1]) : 6334;
             
             QdrantGrpcClient.Builder builder = QdrantGrpcClient.newBuilder(host, port, false);
-            if (password != null && !password.isEmpty()) {
-                builder.withApiKey(password);
+            String apiKey = (properties != null && properties.get("apiKey") != null && !properties.get("apiKey").isBlank())
+                ? properties.get("apiKey").trim()
+                : (properties != null && properties.get("api-key") != null && !properties.get("api-key").isBlank()
+                    ? properties.get("api-key").trim()
+                    : password);
+            if (apiKey != null && !apiKey.isEmpty()) {
+                builder.withApiKey(apiKey);
             }
             
             QdrantClient client = new QdrantClient(builder.build());
