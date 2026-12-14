@@ -1412,14 +1412,17 @@ BOUNDS is (R1 C1 R2 C2). If INCLUDE-HEADER is non-nil, prepend headers."
           (view-rows (dbear-result--current-view-rows)))
       (when include-header
         (push (mapconcat (lambda (col-idx)
-                           (dbear-result--column-name col-idx))
+                           (dbear-result--tsv-escape
+                            (format "%s" (or (dbear-result--column-name col-idx) ""))))
                          (number-sequence c1 c2)
                          "\t")
               lines))
       (cl-loop for row-idx from r1 to r2 do
                (let ((row (nth row-idx view-rows)))
                  (push (mapconcat (lambda (col-idx)
-                                    (format "%s" (or (dbear-result--row-value row col-idx) "")))
+                                    (let ((v (dbear-result--row-value row col-idx)))
+                                      (dbear-result--tsv-escape
+                                       (if (or (null v) (eq v :null)) "" (format "%s" v)))))
                                   (number-sequence c1 c2)
                                   "\t")
                        lines)))
@@ -2274,6 +2277,8 @@ SEPARATOR defaults to \",\"."
                          (if (string-empty-p s)
                              "\"\""
                            (dbear-result--csv-escape s))))
+                      ((string= sep "\t")
+                       (dbear-result--tsv-escape (format "%s" raw)))
                       (t (format "%s" raw)))))
                  (number-sequence 0 (1- col-count))
                  sep))
@@ -3583,11 +3588,11 @@ aliases or literal names like `x (#1)' can never collide."
       (dbear-layout-pop-to-buffer buf 'bottom dbear-result--connection-id))))
 
 (defun dbear-result--format-tsv (columns rows)
-  "Format COLUMNS and ROWS as a tab-separated values (TSV) string."
+  "Format COLUMNS and ROWS as a lossless tab-separated values (TSV) string."
   (let* ((col-names (mapcar (lambda (c) (or (alist-get 'name c) (format "%s" c))) columns))
          (clean (lambda (v)
-                  (replace-regexp-in-string "[\t\r\n]+" " "
-                                            (if (or (null v) (eq v :null)) "" (format "%s" v))))))
+                  (dbear-result--tsv-escape
+                   (if (or (null v) (eq v :null)) "" (format "%s" v))))))
     (concat
      (mapconcat clean col-names "\t") "\n"
      (mapconcat (lambda (r)
@@ -3610,7 +3615,7 @@ aliases or literal names like `x (#1)' can never collide."
 Supports both `(ROW-IDX COL-NAME OLD-VAL NEW-VAL &optional PK-SNAPSHOT)' and
 legacy `((ROW-IDX . COL-IDX) . NEW-VAL)' entries."
   (require 'dbear-tools)
-  (let ((qtable (dbear-tools--quote-ident table))
+  (let ((qtable (dbear-result--dml-table-target (dbear-result--quote-table-name table)))
         (stmts nil))
     (dolist (edit pending-edits)
       (let* ((legacy-p (consp (car edit)))
@@ -3632,22 +3637,22 @@ legacy `((ROW-IDX . COL-IDX) . NEW-VAL)' entries."
                                                                         :test (lambda (k c) (equal k (alist-get 'name c))))))
                                                (and pk-idx (dbear-result--row-value row pk-idx))))))
                               (if (null pk-val)
-                                  (format "%s IS NULL" (dbear-tools--quote-ident pk))
+                                  (format "%s IS NULL" (dbear-result--quote-column pk))
                                 (format "%s = %s"
-                                        (dbear-tools--quote-ident pk)
+                                        (dbear-result--quote-column pk)
                                         (dbear-tools--sql-literal pk-val)))))
                           pk-cols)
                 (when pk-snap
                   (mapcar (lambda (pkv)
                             (if (null (cdr pkv))
-                                (format "%s IS NULL" (dbear-tools--quote-ident (car pkv)))
+                                (format "%s IS NULL" (dbear-result--quote-column (car pkv)))
                               (format "%s = %s"
-                                      (dbear-tools--quote-ident (car pkv))
+                                      (dbear-result--quote-column (car pkv))
                                       (dbear-tools--sql-literal (cdr pkv)))))
                           pk-snap)))))
         (push (format "UPDATE %s SET %s = %s WHERE %s;"
                       qtable
-                      (dbear-tools--quote-ident col-name)
+                      (dbear-result--quote-column col-name)
                       (dbear-tools--sql-literal new-val)
                       (if where-parts (mapconcat #'identity where-parts " AND ") "1=0"))
               stmts)))

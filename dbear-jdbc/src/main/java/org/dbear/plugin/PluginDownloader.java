@@ -298,13 +298,15 @@ public class PluginDownloader {
                 throw e;
             }
             
-            Path existingPlugin = findInstalledPlugin(pluginId);
-            if (existingPlugin != null) {
+            List<Path> existingPlugins = findAllInstalledPlugins(pluginId);
+            for (Path existingPlugin : existingPlugins) {
                 backupPlugin(existingPlugin);
             }
             Files.move(stagedPath, targetPath, StandardCopyOption.REPLACE_EXISTING);
-            if (existingPlugin != null && !existingPlugin.equals(targetPath)) {
-                Files.deleteIfExists(existingPlugin);
+            for (Path existingPlugin : existingPlugins) {
+                if (!existingPlugin.equals(targetPath)) {
+                    Files.deleteIfExists(existingPlugin);
+                }
             }
             
             log.info("Plugin downloaded successfully: {}", targetPath);

@@ -445,6 +445,15 @@ Refreshes the plugin list UI after successful reload."
                          (lambda (f) (string-suffix-p ".jar" f)))))
   (dbear-plugin--install-local-jar jar-path))
 
+(defun dbear-plugin--extract-jar-id (jar-name)
+  "Extract normalized plugin ID from JAR-NAME (matching Java PluginDownloader)."
+  (let ((base (replace-regexp-in-string "\\.jar\\'" "" jar-name)))
+    (setq base (replace-regexp-in-string "-[0-9]+\\(?:\\.[0-9]+\\)*\\(?:-[A-Za-z0-9._-]+\\)?\\'" "" base))
+    (cond
+     ((string-prefix-p "dbear-plugin-" base) (substring base (length "dbear-plugin-")))
+     ((string-prefix-p "dbear-" base) (substring base (length "dbear-")))
+     (t base))))
+
 (defun dbear-plugin--install-local-jar (jar-path)
   "Copy JAR-PATH to plugin directory and reload."
   (let* ((env-dir (getenv "DBEAR_PLUGIN_PATH"))
@@ -457,18 +466,18 @@ Refreshes the plugin list UI after successful reload."
                         (dbear-setup-plugins-dir))
                        (t (expand-file-name "~/.dbear/plugins/")))))
          (jar-name (file-name-nondirectory jar-path))
+         (target-id (dbear-plugin--extract-jar-id jar-name))
          (dest-path (expand-file-name jar-name plugin-dir)))
     (unless (file-directory-p plugin-dir)
       (make-directory plugin-dir t))
-    ;; Remove any older versions of the same plugin JAR so uninstall/reload never leaves stale copies
-    (when (string-match "\\`\\(.+?\\)-[0-9].*\\.jar\\'" jar-name)
-      (let ((prefix (concat (match-string 1 jar-name) "-")))
-        (dolist (existing (directory-files plugin-dir t "\\.jar\\'"))
-          (let ((ename (file-name-nondirectory existing)))
-            (when (and (string-prefix-p prefix ename)
-                       (not (string= ename jar-name)))
-              (ignore-errors (delete-file existing)))))))
+    ;; Copy new JAR FIRST so a failed copy never deletes existing plugin versions
     (copy-file jar-path dest-path t)
+    ;; Only after copy succeeds, remove older JAR versions with the EXACT same plugin ID
+    (dolist (existing (directory-files plugin-dir t "\\.jar\\'"))
+      (let ((ename (file-name-nondirectory existing)))
+        (when (and (not (string= ename jar-name))
+                   (string= (dbear-plugin--extract-jar-id ename) target-id))
+          (ignore-errors (delete-file existing)))))
     (message "Copied %s to %s" jar-name plugin-dir)
     (when (dbear-core-running-p)
       (dbear-plugin--reload-after-change dest-path))
