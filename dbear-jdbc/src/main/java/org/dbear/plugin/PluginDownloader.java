@@ -331,12 +331,8 @@ public class PluginDownloader {
     
     public ReinstallResult reinstallPlugin(String pluginId, String version) {
         try {
-            Path installedPlugin = findInstalledPlugin(pluginId);
-            if (installedPlugin != null) {
-                backupPlugin(installedPlugin);
-                Files.delete(installedPlugin);
-            }
-            
+            // downloadPlugin downloads to a staged file first, then backs up and
+            // atomically replaces the existing JAR so a failed download never loses it.
             DownloadResult downloadResult = downloadPlugin(pluginId, version);
             
             return new ReinstallResult(

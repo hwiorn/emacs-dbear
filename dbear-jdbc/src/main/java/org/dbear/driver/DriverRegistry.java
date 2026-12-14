@@ -16,7 +16,19 @@ public class DriverRegistry {
     private final Map<String, DriverDescriptor> drivers = new HashMap<>();
     private final Map<String, Driver> loadedDrivers = new HashMap<>();
     private Path driverPath;
+    private final List<Path> extraDriverPaths = new java.util.concurrent.CopyOnWriteArrayList<>();
     private Path dbeaverPluginsPath;
+
+    public void addDriverSearchPath(Path path) {
+        if (path == null) {
+            return;
+        }
+        if (this.driverPath == null) {
+            this.driverPath = path;
+        } else if (!this.driverPath.equals(path) && !extraDriverPaths.contains(path)) {
+            extraDriverPaths.add(path);
+        }
+    }
 
     private final java.util.Set<String> pluginRegisteredDriverIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
@@ -493,23 +505,32 @@ public class DriverRegistry {
     }
 
     private ClassLoader findOrCreateClassLoader(String driverId, DriverDescriptor desc) throws Exception {
-        if (driverPath == null) {
+        List<Path> searchPaths = new ArrayList<>();
+        if (driverPath != null) {
+            searchPaths.add(driverPath);
+        }
+        searchPaths.addAll(extraDriverPaths);
+        if (searchPaths.isEmpty()) {
             return getClass().getClassLoader();
         }
 
         List<URL> jarUrls = new ArrayList<>();
-        
-        try (var stream = Files.list(driverPath)) {
-            stream.filter(p -> p.toString().endsWith(".jar"))
-                  .filter(p -> matchesDriver(p, driverId))
-                  .forEach(p -> {
-                      try {
-                          jarUrls.add(p.toUri().toURL());
-                          log.info("Found driver JAR: {}", p);
-                      } catch (Exception e) {
-                          log.warn("Failed to add JAR: {}", p, e);
-                      }
-                  });
+        for (Path dir : searchPaths) {
+            if (!Files.isDirectory(dir)) {
+                continue;
+            }
+            try (var stream = Files.list(dir)) {
+                stream.filter(p -> p.toString().endsWith(".jar"))
+                      .filter(p -> matchesDriver(p, driverId))
+                      .forEach(p -> {
+                          try {
+                              jarUrls.add(p.toUri().toURL());
+                              log.info("Found driver JAR: {}", p);
+                          } catch (Exception e) {
+                              log.warn("Failed to add JAR: {}", p, e);
+                          }
+                      });
+            }
         }
 
         if (jarUrls.isEmpty()) {

@@ -320,10 +320,25 @@ Cancels any pending refresh timer to prevent concurrent refreshes."
       (insert (propertize "[Loading databases...]\n" 'face 'dbear-info))
       (dbear-browser--load-databases conn))))
 
+(defun dbear-browser--on-entity-loaded (entity)
+  "Re-render the browser buffer when ENTITY finishes asynchronous child loading."
+  (when-let* ((conn (and (fboundp 'dbear-entity-connection)
+                         (dbear-entity-connection entity)))
+              (conn-id (dbear-connection-id conn))
+              (buf (get-buffer (dbear-browser--buffer-name conn-id))))
+    (when (buffer-live-p buf)
+      (with-current-buffer buf
+        (when (eq major-mode 'dbear-browser-mode)
+          (if (object-of-class-p entity 'dbear-connection)
+              (dbear-browser--render-databases conn)
+            (dbear-browser--render)))))))
+
+(add-hook 'dbear-entity-loaded-hook #'dbear-browser--on-entity-loaded)
+
 (defun dbear-browser--load-databases (conn)
   "Load databases for connection entity CONN."
   (dbear-entity-load-children conn)
-  ;; Wait a bit for async load, then render (cancels any pending timer)
+  ;; Fallback timer in case a synchronous or legacy loader does not fire the hook
   (let ((buf (current-buffer)))
     (when dbear-browser--refresh-timer
       (cancel-timer dbear-browser--refresh-timer))
@@ -334,7 +349,8 @@ Cancels any pending refresh timer to prevent concurrent refreshes."
              (when (buffer-live-p buf)
                (with-current-buffer buf
                  (setq dbear-browser--refresh-timer nil)
-                 (dbear-browser--render-databases conn))))))))
+                 (when (dbear-entity-loaded-p conn)
+                   (dbear-browser--render-databases conn)))))))))
 
 (defun dbear-browser--render-databases (conn)
   "Render databases for connection entity CONN."
@@ -397,7 +413,10 @@ Cancels any pending refresh timer to prevent concurrent refreshes."
     (magit-insert-heading
       (format "  %s %s\n"
               (propertize dbear-icon-schema 'face 'dbear-schema-name)
-              (propertize (dbear-entity-name schema) 'face 'dbear-schema-name)))
+              (propertize (if (string-empty-p (dbear-entity-name schema))
+                              "(default)"
+                            (dbear-entity-name schema))
+                          'face 'dbear-schema-name)))
     (magit-insert-section-body
       ;; Load tables/views/procedures on expand
       (unless (dbear-entity-loaded-p schema)
@@ -722,7 +741,7 @@ The database connection remains active."
                                                 :cursor-id cursor-id
                                                 :has-more has-more
                                                 :source-buffer browser-buf
-                                                :source-table table-name)))))
+                                                :source-table safe-name)))))
          :error-callback (lambda (err)
                            (dbear-error-handle err (format "Loading %s" table-name))))))
      (t

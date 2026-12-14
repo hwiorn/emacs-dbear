@@ -1356,10 +1356,18 @@ VERSION if specified downloads that specific version, otherwise latest."
 
 ;;; Utility
 
-(defun dbear-core-quote-identifier (name)
-  "Quote SQL identifier NAME to prevent injection.
-Doubles any embedded double-quotes and wraps in double-quotes."
-  (concat "\"" (replace-regexp-in-string "\"" "\"\"" name) "\""))
+(defun dbear-core-quote-identifier (name &optional driver)
+  "Quote SQL identifier NAME to prevent injection, using DRIVER dialect rules.
+Uses backticks for MySQL/MariaDB/StarRocks/TiDB/ClickHouse/BigQuery,
+brackets for SQL Server/MSSQL, and double-quotes for ANSI SQL dialects."
+  (let ((d (downcase (or driver ""))))
+    (cond
+     ((member d '("mysql" "mariadb" "starrocks" "tidb" "clickhouse" "bigquery" "hive" "spark"))
+      (concat "`" (replace-regexp-in-string "`" "``" name) "`"))
+     ((member d '("mssql" "sqlserver" "sybase" "sap_ase"))
+      (concat "[" (replace-regexp-in-string "\\]" "]]" name) "]"))
+     (t
+      (concat "\"" (replace-regexp-in-string "\"" "\"\"" name) "\"")))))
 
 (defun dbear-core-ensure-started ()
   "Ensure the dbear-core process is running."

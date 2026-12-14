@@ -174,6 +174,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                     .map(org.dbear.plugin.api.nosql.turso.TursoDatabaseInfo::name)
                     .collect(Collectors.toList());
             }
+            if (rawProvider instanceof org.dbear.plugin.api.nosql.datastax.DataStaxProvider dsp) {
+                return dsp.listNamespaces(connection);
+            }
             throw createException("UNSUPPORTED_OPERATION",
                 "Driver does not support listing databases: " + connection.getDriverId());
         } catch (NoSqlException e) {
@@ -225,6 +228,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                     })
                     .collect(Collectors.toList());
             }
+            if (rawProvider instanceof org.dbear.plugin.api.nosql.datastax.DataStaxProvider dsp) {
+                return dsp.listCollections(connection, database).stream()
+                    .map(dc -> {
+                        org.dbear.thrift.CollectionInfo ci = new org.dbear.thrift.CollectionInfo();
+                        ci.setName(dc.name());
+                        return ci;
+                    })
+                    .collect(Collectors.toList());
+            }
             throw createException("UNSUPPORTED_OPERATION",
                 "Driver does not support listing collections: " + connection.getDriverId());
         } catch (NoSqlException e) {
@@ -236,6 +248,31 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     public org.dbear.thrift.DocumentResult documentFind(DocumentFindRequest request) 
             throws DBearException, TException {
         NoSqlConnection connection = getConnection(request.getConnectionId());
+        NoSqlDriverProvider rawProvider = providerRegistry.get(connection.getDriverId());
+        if (rawProvider instanceof org.dbear.plugin.api.nosql.datastax.DataStaxProvider dsp) {
+            try {
+                String whereClause = request.isSetFilter() ? request.getFilter() : null;
+                int limit = request.isSetLimit() ? request.getLimit() : 100;
+                var dsRes = dsp.searchDocuments(connection, request.getDatabase(), request.getCollection(),
+                    whereClause, limit, null);
+                List<org.dbear.thrift.Document> docs = new ArrayList<>();
+                if (dsRes != null && dsRes.documents() != null) {
+                    for (var entry : dsRes.documents().entrySet()) {
+                        org.dbear.thrift.Document d = new org.dbear.thrift.Document();
+                        d.setId(entry.getKey());
+                        d.setJson(entry.getValue());
+                        docs.add(d);
+                    }
+                }
+                org.dbear.thrift.DocumentResult out = new org.dbear.thrift.DocumentResult();
+                out.setDocuments(docs);
+                out.setTotalCount(docs.size());
+                out.setHasMore(dsRes != null && dsRes.pageState() != null && !dsRes.pageState().isEmpty());
+                return out;
+            } catch (NoSqlException e) {
+                throw createException(e.getErrorCode(), e.getMessage());
+            }
+        }
         DocumentProvider provider = getDocumentProvider(request.getConnectionId());
         
         try {

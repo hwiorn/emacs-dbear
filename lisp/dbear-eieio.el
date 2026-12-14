@@ -84,21 +84,26 @@
         (concat (dbear-entity-full-name parent) "." (dbear-entity-name entity))
       (dbear-entity-name entity))))
 
+(defvar dbear-entity-loaded-hook nil
+  "Hook run with ENTITY when asynchronous child loading finishes.")
+
 (cl-defmethod dbear-entity-quoted-full-name ((entity dbear-entity))
   "Return the SQL-safe qualified identifier for ENTITY, excluding the connection name.
-Applies dialect-appropriate qualification (omitting catalog when a schema parent
-is present for dialects like PostgreSQL/SQLite/Oracle)."
+Applies dialect-appropriate quoting and qualification."
   (require 'dbear-core)
   (let* ((conn (dbear-entity-connection entity))
          (driver (downcase (or (and conn (dbear-connection-driver conn)) "")))
          (parts nil)
          (cur entity))
     (while (and cur (not (object-of-class-p cur 'dbear-connection)))
-      (unless (and (object-of-class-p cur 'dbear-database)
-                   parts
-                   (member driver '("postgresql" "postgres" "cockroachdb" "timescaledb"
-                                    "redshift" "greenplum" "sqlite" "libsql" "oracle" "duckdb")))
-        (push (dbear-core-quote-identifier (dbear-entity-name cur)) parts))
+      (let ((name (dbear-entity-name cur)))
+        (unless (or (null name)
+                    (string-empty-p name)
+                    (and (object-of-class-p cur 'dbear-database)
+                         parts
+                         (member driver '("postgresql" "postgres" "cockroachdb" "timescaledb"
+                                          "redshift" "greenplum" "sqlite" "libsql" "oracle" "duckdb"))))
+          (push (dbear-core-quote-identifier name driver) parts)))
       (setq cur (dbear-entity-parent cur)))
     (mapconcat #'identity parts ".")))
 
@@ -1104,7 +1109,8 @@ Resets the entity to Tier 1 state (metadata only).")
                (push (dbear-make-database db-name conn) databases)))
            (setf (dbear-connection-databases conn) (nreverse databases))
            (setf (dbear-entity-loaded-p conn) t)
-           (setf (dbear-entity-loading-p conn) nil))))
+           (setf (dbear-entity-loading-p conn) nil)
+           (run-hook-with-args 'dbear-entity-loaded-hook conn))))
      :error-callback
      (lambda (err)
        (when (= gen (dbear-entity-load-generation conn))
@@ -1140,9 +1146,14 @@ Resets the entity to Tier 1 state (metadata only).")
            (dolist (schema-data schema-list)
              (let ((schema-name (alist-get 'name schema-data)))
                (push (dbear-make-schema schema-name db) schemas)))
+           ;; For databases without schemas (e.g. MySQL/SQLite), expose a default
+           ;; catalog-direct schema node so tables remain browsable.
+           (unless schemas
+             (push (dbear-make-schema "" db) schemas))
            (setf (dbear-database-schemas db) (nreverse schemas))
            (setf (dbear-entity-loaded-p db) t)
-           (setf (dbear-entity-loading-p db) nil))))
+           (setf (dbear-entity-loading-p db) nil)
+           (run-hook-with-args 'dbear-entity-loaded-hook db))))
      :error-callback
      (lambda (err)
        (when (= gen (dbear-entity-load-generation db))

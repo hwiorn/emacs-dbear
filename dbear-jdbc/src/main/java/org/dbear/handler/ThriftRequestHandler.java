@@ -351,7 +351,7 @@ public class ThriftRequestHandler {
             }
         }
 
-        connectionRegistry.driverRegistry().setDriverPath(driverPath.toString());
+        connectionRegistry.driverRegistry().addDriverSearchPath(driverPath);
 
         return ThriftTransport.createDriverInfo(
                 driver.id(),

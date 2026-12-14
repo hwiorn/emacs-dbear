@@ -2162,9 +2162,12 @@ If no parameters found, return SQL unchanged."
   "Toggle auto-commit mode for the current query buffer.
 State transitions only complete after the underlying transaction RPC succeeds."
   (interactive)
-  (when dbear-query--autocommit-pending
-    (user-error "Transaction state transition already in progress"))
-  (let ((conn-id dbear-query--connection-id))
+  (let* ((conn-id dbear-query--connection-id)
+         (st (dbear-query--get-conn-tx-state conn-id)))
+    (when (plist-get st :uncertain)
+      (user-error "Transaction state on %s is uncertain after a timeout. Run ROLLBACK (C-c t r) or reconnect first" (or conn-id "connection")))
+    (when (or dbear-query--autocommit-pending (plist-get st :pending))
+      (user-error "Transaction state transition already in progress"))
     (if dbear-query--autocommit
         (if dbear-query--transaction-active
             (progn
@@ -2212,8 +2215,11 @@ State transitions only complete after the underlying transaction RPC succeeds."
   "Start a transaction on the current connection.
 Optional ON-SUCCESS is called after BEGIN succeeds; ON-ERROR is called with ERR on failure."
   (interactive)
-  (let ((req-conn-id dbear-query--connection-id))
-    (when (plist-get (dbear-query--get-conn-tx-state req-conn-id) :pending)
+  (let* ((req-conn-id dbear-query--connection-id)
+         (st (dbear-query--get-conn-tx-state req-conn-id)))
+    (when (plist-get st :uncertain)
+      (user-error "Transaction state on %s is uncertain after a timeout. Run ROLLBACK (C-c t r) or reconnect first" (or req-conn-id "connection")))
+    (when (plist-get st :pending)
       (user-error "Transaction transition already in progress on %s" req-conn-id))
     (when dbear-query--transaction-active
       (user-error "Transaction already active"))
@@ -2262,10 +2268,12 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
                                         (dbear-query--sync-conn-tx-state req-conn-id :active t :pending nil)
                                         (when on-success (funcall on-success)))
                             :error-callback (lambda (err)
-                                              (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil)
+                                              (if (dbear-query--timeout-error-p err)
+                                                  (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :uncertain t)
+                                                (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :uncertain nil))
                                               (when on-error (funcall on-error err))
                                               (message "Re-BEGIN after COMMIT failed: %s" err))))
-                      (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil)
+                      (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :uncertain nil)
                       (if on-success
                           (funcall on-success)
                         (message "Transaction committed")))))
@@ -2337,9 +2345,30 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
 
 ;;; Connection Loss Awareness
 
+(defun dbear-query--on-core-stopped ()
+  "Reset all shared transaction state and query buffers when dbear-core stops."
+  (clrhash dbear-query--conn-tx-state)
+  (clrhash dbear-query--conn-busy-ops)
+  (clrhash dbear-query--conn-batch-aborted)
+  (dolist (buf (buffer-list))
+    (when (buffer-live-p buf)
+      (with-current-buffer buf
+        (when (derived-mode-p 'dbear-query-mode)
+          (setq dbear-query--autocommit t
+                dbear-query--transaction-active nil
+                dbear-query--autocommit-pending nil)
+          (when (fboundp 'dbear-query--header-line)
+            (setq header-line-format (dbear-query--header-line))
+            (force-mode-line-update)))))))
+
+(add-hook 'dbear-connect--connection-removed-hook #'dbear-query--on-connection-lost)
+(add-hook 'dbear-core-stopped-hook #'dbear-query--on-core-stopped)
+
 (defun dbear-query--on-connection-lost (conn-id)
-  "Handle connection loss for CONN-ID."
+  "Handle connection loss or manual disconnect for CONN-ID."
   (remhash conn-id dbear-query--conn-tx-state)
+  (remhash conn-id dbear-query--conn-busy-ops)
+  (remhash conn-id dbear-query--conn-batch-aborted)
   (dolist (buf (buffer-list))
     (with-current-buffer buf
       (when (and (eq major-mode 'dbear-query-mode)
