@@ -406,7 +406,8 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
       (error "dbear-jdbc.jar not found. Run: cd dbear-jdbc && mvn package -DskipTests"))
     ;; Create remote directories
     (message "Creating remote directories on %s..." host)
-    (let ((mkdir-cmd (format "mkdir -p %s/{bin,lib,plugins,drivers}" remote-base)))
+    (let ((mkdir-cmd (format "mkdir -p %s/bin %s/lib %s/plugins %s/drivers"
+                             remote-base remote-base remote-base remote-base)))
       (apply #'call-process "ssh" nil nil nil
              (append (cdr (dbear-remote--ssh-command-for-target target mkdir-cmd)))))
     ;; Copy files using scp
@@ -606,16 +607,17 @@ Optional JUMP-HOSTS is a list of intermediate bastion hops (`-J')."
                                (string-join (or dbear-remote-jump-hosts nil) ","))))
            (unless (string-empty-p j) (split-string j "," t "[ \t]+")))
          (read-string "Release version (latest or v0.1.0): " "latest")))
-  (let* ((ssh-args (dbear-remote--build-hop-ssh-args target-host jump-hosts))
+  (let* ((effective-jumps (or jump-hosts dbear-remote-jump-hosts))
+         (ssh-args (dbear-remote--build-hop-ssh-args target-host effective-jumps))
          (script (dbear-remote--build-bootstrap-script version))
          (buf (get-buffer-create "*DBear Remote Bootstrap*")))
     (setq dbear-remote-host target-host
-          dbear-remote-jump-hosts jump-hosts)
+          dbear-remote-jump-hosts effective-jumps)
     (with-current-buffer buf
       (erase-buffer)
       (insert (format "Bootstrapping DBear on %s%s...\n\n"
                       target-host
-                      (if jump-hosts (format " via %s" (string-join jump-hosts " -> ")) ""))))
+                      (if effective-jumps (format " via %s" (string-join effective-jumps " -> ")) ""))))
     (apply #'start-process "dbear-remote-bootstrap" buf "ssh"
            (append ssh-args (list script)))
     (require 'dbear-layout)

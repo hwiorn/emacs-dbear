@@ -1675,6 +1675,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             .collect(Collectors.toList());
         
         thrift.setMatches(matches);
+        thrift.setTotalCount(result.totalCount());
         return thrift;
     }
     

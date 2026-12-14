@@ -630,7 +630,7 @@ public class ThriftRequestHandler {
         return switch (metadataType) {
             case "catalogs" -> dbMeta.getCatalogs();
             case "schemas" -> dbMeta.getSchemas(catalog, escSchema != null ? escSchema : "%");
-            case "tables" -> dbMeta.getTables(catalog, escSchema, "%", new String[]{"TABLE"});
+            case "tables" -> dbMeta.getTables(catalog, escSchema, "%", new String[]{"TABLE", "PARTITIONED TABLE"});
             case "views" -> dbMeta.getTables(catalog, escSchema, "%", new String[]{"VIEW"});
             case "materialized_views" -> dbMeta.getTables(catalog, escSchema, "%", new String[]{"MATERIALIZED VIEW"});
             case "system_tables" -> dbMeta.getTables(catalog, escSchema, "%", new String[]{"SYSTEM TABLE"});
@@ -1123,16 +1123,33 @@ public class ThriftRequestHandler {
                     } catch (SQLException ignored) {}
                     row.add(encodeSqlCellString(dateStr != null ? dateStr : value.toString()));
                 } else if (value instanceof Boolean) {
-                    // MySQL Connector/J tinyInt1isBit=true/transformedBitIsBoolean=true collapses
-                    // TINYINT(1) values 1 and 2 into Boolean.TRUE; preserve the exact integer value.
+                    // MySQL Connector/J tinyInt1isBit=true&transformedBitIsBoolean=true converts
+                    // TINYINT(1) metadata typeName to "BOOLEAN" and collapses values 1, 2, -1 into
+                    // Boolean.TRUE. Check the underlying integer value on MySQL/MariaDB so
+                    // non-0/1 TINYINT(1) primary keys never lose identity.
                     String colTypeName = null;
+                    boolean isMysqlFamily = false;
                     try {
                         colTypeName = rs.getMetaData().getColumnTypeName(i);
                     } catch (SQLException ignored) {}
-                    if (colTypeName != null && colTypeName.toUpperCase().contains("TINYINT")) {
+                    try {
+                        Statement st = rs.getStatement();
+                        if (st != null && st.getConnection() != null && st.getConnection().getMetaData() != null) {
+                            String prod = st.getConnection().getMetaData().getDatabaseProductName();
+                            if (prod != null) {
+                                String lower = prod.toLowerCase();
+                                isMysqlFamily = lower.contains("mysql") || lower.contains("mariadb");
+                            }
+                        }
+                    } catch (SQLException ignored) {}
+                    if (isMysqlFamily || (colTypeName != null && colTypeName.toUpperCase().contains("TINYINT"))) {
                         String intStr = null;
                         try {
-                            intStr = String.valueOf(rs.getInt(i));
+                            int rawInt = rs.getInt(i);
+                            if ((colTypeName != null && colTypeName.toUpperCase().contains("TINYINT"))
+                                    || (rawInt != 0 && rawInt != 1)) {
+                                intStr = String.valueOf(rawInt);
+                            }
                         } catch (SQLException ignored) {}
                         row.add(encodeSqlCellString(intStr != null ? intStr : value.toString()));
                     } else {

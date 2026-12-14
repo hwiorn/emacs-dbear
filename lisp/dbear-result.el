@@ -2643,12 +2643,15 @@ instead of failing with `operator does not exist'."
         (when (and nonzero-mant (= fval 0.0))
           (user-error "Numeric value %S for %s underflows 64-bit float to 0" str-val col-name))
         (cons "?" fval)))
-     ;; Boolean types -> bind as t / :false (Rust BOOLEAN -> JDBC setBoolean)
+     ;; Boolean types -> bind as t / :false (Rust BOOLEAN -> JDBC setBoolean);
+     ;; preserve non-0/1 integers (e.g. MySQL TINYINT(1) storing 2 or -1) as exact integers.
      ((member base-type '("BOOL" "BOOLEAN"))
       (let ((lc (downcase (string-trim str-val))))
         (cond
          ((or (eq val t) (member lc '("t" "true" "1"))) (cons "?" t))
          ((or (eq val :false) (member lc '("f" "false" "0"))) (cons "?" :false))
+         ((string-match-p "\\`-?[0-9]+\\'" (string-trim str-val))
+          (cons "?" (string-to-number (string-trim str-val))))
          (t (cons "?" str-val)))))
      ;; PostgreSQL strict non-varchar types -> explicit CAST(? AS <type>)
      ((and is-pg

@@ -691,18 +691,23 @@ The database connection remains active."
   (interactive)
   (quit-window))
 
-(defun dbear-browser--select-preview-sql (safe-name conn-id &optional limit)
-  "Build dialect-aware SELECT preview SQL for SAFE-NAME on CONN-ID."
+(defun dbear-browser--select-preview-sql (safe-name conn-id &optional limit table-type)
+  "Build dialect-aware SELECT preview SQL for SAFE-NAME on CONN-ID.
+When TABLE-TYPE is \"PARTITIONED TABLE\", omit PostgreSQL ONLY so rows from
+child partitions are returned."
   (let* ((n (or limit 100))
          (info (and conn-id (fboundp 'dbear-connect-get-active)
                     (dbear-connect-get-active conn-id)))
-         (driver (downcase (or (alist-get 'driver info) ""))))
+         (driver (downcase (or (alist-get 'driver info) "")))
+         (is-partitioned (and (stringp table-type)
+                              (string-match-p "partitioned" (downcase table-type)))))
     (cond
      ((string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" driver)
       (format "SELECT TOP %d * FROM %s" n safe-name))
      ((string-match-p "\\`\\(?:oracle\\|db2\\|derby\\|informix\\)" driver)
       (format "SELECT * FROM %s FETCH FIRST %d ROWS ONLY" safe-name n))
-     ((string-match-p "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)" driver)
+     ((and (not is-partitioned)
+           (string-match-p "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)" driver))
       (format "SELECT * FROM ONLY %s LIMIT %d" safe-name n))
      (t
       (format "SELECT * FROM %s LIMIT %d" safe-name n)))))
@@ -718,8 +723,11 @@ The database connection remains active."
           (cl-typep entity 'dbear-view))
       (let* ((table-name (dbear-entity-full-name entity))
              (safe-name (dbear-entity-quoted-full-name entity))
+             (table-type (and (cl-typep entity 'dbear-table)
+                              (slot-boundp entity 'table-type)
+                              (oref entity table-type)))
              (conn-id dbear-browser--connection-id)
-             (sql (dbear-browser--select-preview-sql safe-name conn-id 100))
+             (sql (dbear-browser--select-preview-sql safe-name conn-id 100 table-type))
              (browser-buf (current-buffer)))
         (message "Loading %s..." table-name)
         (dbear-core-query
