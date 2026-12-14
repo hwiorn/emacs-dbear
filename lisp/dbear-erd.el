@@ -1501,7 +1501,7 @@ Otherwise, show entity information."
                              (fboundp 'dbear-browser--select-preview-sql))
                       (dbear-browser--select-preview-sql
                        full-name dbear-erd--connection-id 100
-                       (or (plist-get data :table-type) "PARTITIONED TABLE"))
+                       (plist-get data :table-type))
                     (format "SELECT * FROM %s LIMIT 100" full-name))))
         (require 'dbear-query)
         (dbear-query-execute-sql dbear-erd--connection-id sql)
@@ -2592,6 +2592,7 @@ Returns a plist `(:entities ... :associations ...)' suitable for `dbear-erd-show
                       :catalog tbl-cat
                       :schema tbl-schema
                       :table tbl-name
+                      :table-type (or (alist-get 'table_type tbl) (alist-get 'type tbl))
                       :schemaIndex schema-idx
                       :attributes (nreverse attrs))
                 entities))))

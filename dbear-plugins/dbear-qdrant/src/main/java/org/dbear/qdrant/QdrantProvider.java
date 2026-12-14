@@ -599,12 +599,25 @@ public class QdrantProvider implements QdrantExtendedProvider {
             if (!(keyObj instanceof String field) || field.isEmpty()) {
                 throw new NoSqlException("INVALID_FILTER", "Condition 'key' must be a non-empty string");
             }
-            if (condMap.containsKey("match")) {
+            boolean hasMatch = condMap.containsKey("match");
+            boolean hasRange = condMap.containsKey("range");
+            if (hasMatch && hasRange) {
+                throw new NoSqlException("INVALID_FILTER",
+                    "Condition for key '" + field
+                    + "' cannot combine both 'match' and 'range'; split into separate must conditions");
+            }
+            for (String k : condMap.keySet()) {
+                if (!"key".equals(k) && !"match".equals(k) && !"range".equals(k)) {
+                    throw new NoSqlException("INVALID_FILTER",
+                        "Unsupported key '" + k + "' in condition for field '" + field + "'");
+                }
+            }
+            if (hasMatch) {
                 Object matchObj = condMap.get("match");
                 Object matchVal = (matchObj instanceof Map<?, ?> m && m.containsKey("value")) ? m.get("value") : matchObj;
                 return buildMatchCondition(field, matchVal);
             }
-            if (condMap.containsKey("range")) {
+            if (hasRange) {
                 Object rangeObj = condMap.get("range");
                 if (!(rangeObj instanceof Map<?, ?> rangeMap)) {
                     throw new NoSqlException("INVALID_FILTER", "Condition 'range' must be a JSON object");
@@ -762,6 +775,9 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 skipWhitespace();
                 expect(':');
                 Object val = parseAny();
+                if (map.containsKey(key)) {
+                    throw new IllegalArgumentException("Duplicate JSON key '" + key + "'");
+                }
                 map.put(key, val);
                 skipWhitespace();
                 if (peek(',')) {

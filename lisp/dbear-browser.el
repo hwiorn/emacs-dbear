@@ -753,7 +753,8 @@ child partitions are returned."
                                                 :cursor-id cursor-id
                                                 :has-more has-more
                                                 :source-buffer browser-buf
-                                                :source-table safe-name)))))
+                                                :source-table safe-name
+                                                :table-type table-type)))))
          :error-callback (lambda (err)
                            (dbear-error-handle err (format "Loading %s" table-name))))))
      (t

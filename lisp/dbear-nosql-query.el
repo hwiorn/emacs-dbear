@@ -293,12 +293,11 @@ valid subnormals like 1e-45 are accepted while 1e-50 and 1e-400 are rejected."
                     10))
          (raw-filter (alist-get 'filter parsed))
          (filter-str (cond
-                      ((null raw-filter) nil)
+                      ((or (null raw-filter-json)
+                           (string= raw-filter-json "null"))
+                       nil)
                       ((stringp raw-filter) raw-filter)
-                      ((and raw-filter-json
-                            (not (string= raw-filter-json "null")))
-                       raw-filter-json)
-                      (t (json-encode raw-filter)))))
+                      (t raw-filter-json))))
     (when (and action (not (equal (downcase (format "%s" action)) "search")))
       (user-error "Vector action \"%s\" is not supported by vector search; omit \"action\" or use \"search\"" action))
     (unless (and (stringp collection) (not (string-empty-p collection)))

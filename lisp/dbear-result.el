@@ -458,7 +458,10 @@ Debounced with idle timer to avoid excessive calls."
       dbear-result--pending-inserts
       dbear-result--pending-deletes))
 
-(cl-defun dbear-result-display (columns rows &key title sql connection-id cursor-id has-more total-available target-buffer source-buffer source-table duration affected-rows preserve-watch-timer)
+(defvar-local dbear-result--table-type nil
+  "Table type metadata for `dbear-result--source-table' (e.g. \"PartitionedTable\").")
+
+(cl-defun dbear-result-display (columns rows &key title sql connection-id cursor-id has-more total-available target-buffer source-buffer source-table table-type duration affected-rows preserve-watch-timer)
   "Display query results with COLUMNS and ROWS.
 TITLE is the buffer title.
 SQL is the query that produced the results.
@@ -509,6 +512,7 @@ SOURCE-TABLE is the table name if viewing table data."
         (setq dbear-result--rows rows)
         (dbear-result--invalidate-caches)
         (setq dbear-result--sql sql)
+        (setq dbear-result--table-type table-type)
         (setq dbear-result--connection-id connection-id)
         (setq dbear-result--cursor-id cursor-id)
         (setq dbear-result--generation (1+ prev-gen))
@@ -2078,7 +2082,8 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
               (src-buf dbear-result--source-buffer)
               (src-tbl dbear-result--source-table)
               (title (buffer-name))
-              (expected-gen dbear-result--generation))
+              (expected-gen dbear-result--generation)
+              (src-tt dbear-result--table-type))
           (message "Refreshing results...")
           (dbear-core-query
            conn-id sql
@@ -2106,6 +2111,7 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
                       :target-buffer buf
                       :source-buffer src-buf
                       :source-table src-tbl
+                      :table-type src-tt
                       :preserve-watch-timer t))))
                (when (and (not applied) hm cid (dbear-core-running-p))
                  (ignore-errors
@@ -2581,9 +2587,14 @@ class cannot be reconstructed from string-serialized rows."
 (defun dbear-result--dml-table-target (quoted-table)
   "Return SQL target table clause for UPDATE/DELETE.
 On PostgreSQL-family databases, prefixes `ONLY ' so DML on an inherited parent
-table never mutates or deletes rows in child tables."
-  (let ((drv (downcase (or (dbear-result--active-driver) ""))))
+table never mutates or deletes rows in child tables, except for declarative
+partitioned parent tables (`PartitionedTable') whose rows live in partitions."
+  (let ((drv (downcase (or (dbear-result--active-driver) "")))
+        (is-partitioned (and (stringp dbear-result--table-type)
+                             (string-match-p "partitioned"
+                                             (downcase dbear-result--table-type)))))
     (if (and quoted-table
+             (not is-partitioned)
              (not (equal quoted-table "<table>"))
              (string-match-p
               "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
