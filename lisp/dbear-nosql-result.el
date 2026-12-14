@@ -639,31 +639,53 @@ CONN-ID is the connection ID for further operations."
       (insert "\n")
       (cl-incf index))))
 
+(defun dbear-nosql-result--graph-entity-kind (value)
+  "Return `node' or `relationship' only when VALUE is an actual serialized graph entity.
+Plain Cypher MAP values that merely happen to contain `_type' are NOT treated
+as graph entities so user fields are never dropped."
+  (when (and (or (hash-table-p value) (listp value))
+             (eq (dbear-nosql-result--graph-get value "__dbear_graph_entity") t))
+    (let ((type (dbear-nosql-result--graph-get value "_type"))
+          (key-count (if (hash-table-p value) (hash-table-count value) (length value))))
+      (cond
+       ((and (stringp type) (string= type "node")
+             (= key-count 5)
+             (not (eq (dbear-nosql-result--graph-get value "id" :dbear-missing) :dbear-missing))
+             (let ((labels (dbear-nosql-result--graph-get value "labels" :dbear-missing)))
+               (or (vectorp labels) (listp labels)))
+             (let ((props (dbear-nosql-result--graph-get value "properties" :dbear-missing)))
+               (or (hash-table-p props) (listp props))))
+        'node)
+       ((and (stringp type) (string= type "relationship")
+             (= key-count 7)
+             (not (eq (dbear-nosql-result--graph-get value "id" :dbear-missing) :dbear-missing))
+             (not (eq (dbear-nosql-result--graph-get value "type" :dbear-missing) :dbear-missing))
+             (not (eq (dbear-nosql-result--graph-get value "startNodeId" :dbear-missing) :dbear-missing))
+             (not (eq (dbear-nosql-result--graph-get value "endNodeId" :dbear-missing) :dbear-missing))
+             (let ((props (dbear-nosql-result--graph-get value "properties" :dbear-missing)))
+               (or (hash-table-p props) (listp props))))
+        'relationship)))))
+
 (defun dbear-nosql-result--insert-graph-value (value)
   "Insert graph VALUE with appropriate formatting."
-  (cond
-   ((or (eq value :null) (null value))
-    (insert (propertize "null" 'face 'dbear-nosql-result-null-face)))
-   ((or (eq value t) (eq value :false))
-    (dbear-nosql-result--insert-json-value value 0))
-   ((and (or (hash-table-p value) (listp value))
-         (stringp (dbear-nosql-result--graph-get value "_type")))
-    (let ((type (dbear-nosql-result--graph-get value "_type")))
-      (cond
-       ((string= type "node")
-        (dbear-nosql-result--insert-graph-node value))
-       ((string= type "relationship")
-        (dbear-nosql-result--insert-graph-relationship value))
-       (t
-        (dbear-nosql-result--insert-json-value value 0)))))
-   ((or (hash-table-p value) (listp value) (vectorp value))
-    (dbear-nosql-result--insert-json-value value 0))
-   ((stringp value)
-    (insert (propertize (format "\"%s\"" value) 'face 'dbear-nosql-result-string-face)))
-   ((numberp value)
-    (insert (propertize (number-to-string value) 'face 'dbear-nosql-result-number-face)))
-   (t
-    (insert (format "%S" value)))))
+  (let ((entity-kind (dbear-nosql-result--graph-entity-kind value)))
+    (cond
+     ((or (eq value :null) (null value))
+      (insert (propertize "null" 'face 'dbear-nosql-result-null-face)))
+     ((or (eq value t) (eq value :false))
+      (dbear-nosql-result--insert-json-value value 0))
+     ((eq entity-kind 'node)
+      (dbear-nosql-result--insert-graph-node value))
+     ((eq entity-kind 'relationship)
+      (dbear-nosql-result--insert-graph-relationship value))
+     ((or (hash-table-p value) (listp value) (vectorp value))
+      (dbear-nosql-result--insert-json-value value 0))
+     ((stringp value)
+      (insert (propertize (format "\"%s\"" value) 'face 'dbear-nosql-result-string-face)))
+     ((numberp value)
+      (insert (propertize (number-to-string value) 'face 'dbear-nosql-result-number-face)))
+     (t
+      (insert (format "%S" value))))))
 
 (defun dbear-nosql-result--insert-graph-node (node)
   "Insert formatted graph NODE."
@@ -724,25 +746,45 @@ In table view, uses the vtable row at point rather than the stale single-view in
     (when (fboundp 'dbear-nosql-document-id)
       (dbear-nosql-document-id doc))))
 
+(defun dbear-nosql-result--datastax-connection-p (conn-id)
+  "Return non-nil if CONN-ID refers to a DataStax Document API connection."
+  (let ((driver
+         (or (and conn-id (boundp 'dbear-nosql--connections)
+                  (hash-table-p dbear-nosql--connections)
+                  (let ((conn (gethash conn-id dbear-nosql--connections)))
+                    (and conn (fboundp 'dbear-nosql-connection-driver)
+                         (dbear-nosql-connection-driver conn))))
+             (and conn-id (boundp 'dbear-connect--active-connections)
+                  (hash-table-p dbear-connect--active-connections)
+                  (let ((info (gethash conn-id dbear-connect--active-connections)))
+                    (and (listp info) (alist-get 'driver info)))))))
+    (and (stringp driver)
+         (string-match-p "datastax" (downcase driver)))))
+
 (defun dbear-nosql-result--document-filter-id (doc)
-  "Extract the lossless typed `_id' value from DOC's JSON to preserve BSON types.
-Returns `:dbear-missing' when DOC has no `_id' field."
-  (let* ((json-str (and doc (fboundp 'dbear-nosql-document-json)
-                        (dbear-nosql-document-json doc)))
-         (parsed (when (stringp json-str)
-                   (condition-case nil
-                       (dbear-nosql-result--parse-json-lossless json-str)
-                     (error nil)))))
-    (if (hash-table-p parsed)
-        (let ((val (gethash "_id" parsed :dbear-missing)))
-          (if (not (eq val :dbear-missing))
-              val
-            (or (and doc (fboundp 'dbear-nosql-document-id)
-                     (dbear-nosql-document-id doc))
-                :dbear-missing)))
-      (or (and doc (fboundp 'dbear-nosql-document-id)
-               (dbear-nosql-document-id doc))
-          :dbear-missing))))
+  "Extract the authoritative `_id' value for deleting DOC.
+For DataStax Document API, uses the Stargate document ID (`doc.id') rather than
+any arbitrary `_id' field inside the document body.  For MongoDB, extracts the
+lossless typed `_id' from DOC's JSON to preserve BSON types.
+Returns `:dbear-missing' when DOC has no usable ID."
+  (let ((doc-id (and doc (fboundp 'dbear-nosql-document-id)
+                     (dbear-nosql-document-id doc))))
+    (if (dbear-nosql-result--datastax-connection-p dbear-nosql-result--connection-id)
+        (if (and (stringp doc-id) (not (string-empty-p doc-id)))
+            doc-id
+          :dbear-missing)
+      (let* ((json-str (and doc (fboundp 'dbear-nosql-document-json)
+                            (dbear-nosql-document-json doc)))
+             (parsed (when (stringp json-str)
+                       (condition-case nil
+                           (dbear-nosql-result--parse-json-lossless json-str)
+                         (error nil)))))
+        (if (hash-table-p parsed)
+            (let ((val (gethash "_id" parsed :dbear-missing)))
+              (if (not (eq val :dbear-missing))
+                  val
+                (or doc-id :dbear-missing)))
+          (or doc-id :dbear-missing))))))
 
 (defun dbear-nosql-result--encode-id-filter (typed-id)
   "Encode a MongoDB `_id' filter for TYPED-ID without losing empty objects/arrays/null."
@@ -753,12 +795,14 @@ Returns `:dbear-missing' when DOC has no `_id' field."
 (defun dbear-nosql-result-delete-current ()
   "Delete the currently viewed NoSQL document via the active connection."
   (interactive)
+  (when (> dbear-nosql-result--pending-deletes 0)
+    (user-error "A NoSQL document delete is already in progress; please wait"))
   (let* ((doc (dbear-nosql-result--current-document))
          (typed-id (dbear-nosql-result--document-filter-id doc))
-         (display-id (or (and doc (fboundp 'dbear-nosql-document-id)
-                              (dbear-nosql-document-id doc))
-                         (unless (eq typed-id :dbear-missing)
-                           (json-serialize typed-id :null-object :null :false-object :false))))
+         (display-id (unless (eq typed-id :dbear-missing)
+                       (if (stringp typed-id)
+                           typed-id
+                         (json-serialize typed-id :null-object :null :false-object :false))))
          (result-buf (current-buffer))
          (expected-gen dbear-nosql-result--generation))
     (unless (and doc (not (eq typed-id :dbear-missing)) dbear-nosql-result--connection-id)

@@ -205,6 +205,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
             case "NODE":
                 Node node = value.asNode();
                 return Map.of(
+                    "__dbear_graph_entity", Boolean.TRUE,
                     "_type", "node",
                     "id", String.valueOf(node.id()),
                     "labels", StreamSupport.stream(node.labels().spliterator(), false).collect(Collectors.toList()),
@@ -213,6 +214,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
             case "RELATIONSHIP":
                 Relationship rel = value.asRelationship();
                 return Map.of(
+                    "__dbear_graph_entity", Boolean.TRUE,
                     "_type", "relationship",
                     "id", String.valueOf(rel.id()),
                     "type", rel.type(),
