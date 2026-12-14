@@ -1430,19 +1430,19 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     }
     
     private org.dbear.thrift.GraphResult convertGraphResult(
-            org.dbear.plugin.api.nosql.model.GraphResult result) {
+            org.dbear.plugin.api.nosql.model.GraphResult result) throws DBearException {
         org.dbear.thrift.GraphResult thrift = new org.dbear.thrift.GraphResult();
         
-        List<String> records = result.records().stream()
-            .map(record -> {
-                try {
-                    return objectMapper.writeValueAsString(record);
-                } catch (Exception e) {
-                    log.warn("Failed to serialize graph record", e);
-                    return "{}";
-                }
-            })
-            .collect(Collectors.toList());
+        List<String> records = new ArrayList<>(result.records().size());
+        for (Map<String, Object> record : result.records()) {
+            try {
+                records.add(objectMapper.writeValueAsString(record));
+            } catch (Exception e) {
+                log.error("Failed to serialize graph record", e);
+                throw createException("SERIALIZATION_ERROR",
+                    "Failed to serialize graph result record: " + e.getMessage());
+            }
+        }
         
         thrift.setRecords(records);
         thrift.setKeys(result.keys());

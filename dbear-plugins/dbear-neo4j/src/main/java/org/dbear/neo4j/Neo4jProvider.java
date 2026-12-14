@@ -85,10 +85,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public List<String> listLabels(NoSqlConnection conn) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
-            
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             Result result = session.run("CALL db.labels()");
             List<String> labels = new ArrayList<>();
             while (result.hasNext()) {
@@ -103,10 +100,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public List<String> listRelationshipTypes(NoSqlConnection conn) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
-            
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             Result result = session.run("CALL db.relationshipTypes()");
             List<String> types = new ArrayList<>();
             while (result.hasNext()) {
@@ -121,10 +115,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public List<String> listPropertyKeys(NoSqlConnection conn) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
-            
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             Result result = session.run("CALL db.propertyKeys()");
             List<String> keys = new ArrayList<>();
             while (result.hasNext()) {
@@ -139,10 +130,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public GraphResult executeQuery(NoSqlConnection conn, String query, Map<String, Object> parameters) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
-            
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             Map<String, Object> params = parameters != null ? parameters : Map.of();
             Result result = session.run(query, params);
             
@@ -165,6 +153,43 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
         }
     }
     
+    private Object sanitizeJsonValue(Object obj) {
+        if (obj == null || obj instanceof String || obj instanceof Number || obj instanceof Boolean) {
+            return obj;
+        }
+        if (obj instanceof java.time.temporal.TemporalAccessor
+                || obj instanceof java.time.temporal.TemporalAmount
+                || obj instanceof org.neo4j.driver.types.IsoDuration) {
+            return obj.toString();
+        }
+        if (obj instanceof org.neo4j.driver.types.Point pt) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("srid", pt.srid());
+            m.put("x", pt.x());
+            m.put("y", pt.y());
+            if (!Double.isNaN(pt.z())) m.put("z", pt.z());
+            return m;
+        }
+        if (obj instanceof byte[] bytes) {
+            return java.util.Base64.getEncoder().encodeToString(bytes);
+        }
+        if (obj instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                copy.put(String.valueOf(entry.getKey()), sanitizeJsonValue(entry.getValue()));
+            }
+            return copy;
+        }
+        if (obj instanceof Collection<?> col) {
+            List<Object> copy = new ArrayList<>(col.size());
+            for (Object item : col) {
+                copy.add(sanitizeJsonValue(item));
+            }
+            return copy;
+        }
+        return obj.toString();
+    }
+
     private Object convertValue(Value value) {
         if (value == null || value.isNull()) {
             return null;
@@ -177,7 +202,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
                     "_type", "node",
                     "id", String.valueOf(node.id()),
                     "labels", StreamSupport.stream(node.labels().spliterator(), false).collect(Collectors.toList()),
-                    "properties", node.asMap()
+                    "properties", sanitizeJsonValue(node.asMap(this::convertValue))
                 );
             case "RELATIONSHIP":
                 Relationship rel = value.asRelationship();
@@ -187,7 +212,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
                     "type", rel.type(),
                     "startNodeId", String.valueOf(rel.startNodeId()),
                     "endNodeId", String.valueOf(rel.endNodeId()),
-                    "properties", rel.asMap()
+                    "properties", sanitizeJsonValue(rel.asMap(this::convertValue))
                 );
             case "PATH":
                 return value.asPath().toString();
@@ -196,15 +221,13 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
             case "MAP":
                 return value.asMap(this::convertValue);
             default:
-                return value.asObject();
+                return sanitizeJsonValue(value.asObject());
         }
     }
     
     @Override
     public GraphNode createNode(NoSqlConnection conn, List<String> labels, Map<String, Object> properties) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             String labelStr = labels.stream()
                 .map(l -> ":" + l)
@@ -232,9 +255,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     @Override
     public GraphRelationship createRelationship(NoSqlConnection conn, String startNodeId, String endNodeId,
                                                 String type, Map<String, Object> properties) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             String query = "MATCH (a), (b) WHERE id(a) = $startId AND id(b) = $endId " +
                           "CREATE (a)-[r:" + type + " $props]->(b) RETURN r";
@@ -267,9 +288,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public GraphNode getNodeById(NoSqlConnection conn, String nodeId) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             Result result = session.run("MATCH (n) WHERE id(n) = $id RETURN n", 
                 Map.of("id", Long.parseLong(nodeId)));
@@ -290,9 +309,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public GraphRelationship getRelationshipById(NoSqlConnection conn, String relationshipId) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             Result result = session.run("MATCH ()-[r]->() WHERE id(r) = $id RETURN r",
                 Map.of("id", Long.parseLong(relationshipId)));
@@ -315,9 +332,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public void deleteNode(NoSqlConnection conn, String nodeId) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             session.run("MATCH (n) WHERE id(n) = $id DETACH DELETE n",
                 Map.of("id", Long.parseLong(nodeId)));
@@ -328,9 +343,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public void deleteRelationship(NoSqlConnection conn, String relationshipId) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             session.run("MATCH ()-[r]->() WHERE id(r) = $id DELETE r",
                 Map.of("id", Long.parseLong(relationshipId)));
@@ -341,9 +354,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public GraphNode updateNode(NoSqlConnection conn, String nodeId, Map<String, Object> properties) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             Result result = session.run("MATCH (n) WHERE id(n) = $id SET n += $props RETURN n",
                 Map.of("id", Long.parseLong(nodeId), "props", properties));
@@ -366,9 +377,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public GraphRelationship updateRelationship(NoSqlConnection conn, String relationshipId, Map<String, Object> properties) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             Result result = session.run("MATCH ()-[r]->() WHERE id(r) = $id SET r += $props RETURN r",
                 Map.of("id", Long.parseLong(relationshipId), "props", properties));
@@ -393,9 +402,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public long countNodes(NoSqlConnection conn, String label) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             String query = label != null && !label.isEmpty() 
                 ? "MATCH (n:" + label + ") RETURN count(n) as count"
@@ -413,9 +420,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public long countRelationships(NoSqlConnection conn, String type) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             String query = type != null && !type.isEmpty()
                 ? "MATCH ()-[r:" + type + "]->() RETURN count(r) as count"
@@ -543,9 +548,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     @Override
     public List<GraphResult> executeBatch(NoSqlConnection conn, List<String> queries, 
             List<Map<String, Object>> paramsList) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             List<GraphResult> results = new ArrayList<>();
             
@@ -639,9 +642,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public List<Map<String, Object>> listIndexes(NoSqlConnection conn) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             Result result = session.run("SHOW INDEXES");
             List<Map<String, Object>> indexes = new ArrayList<>();
@@ -663,9 +664,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     @Override
     public void createIndex(NoSqlConnection conn, String name, String label, List<String> properties, 
             String indexType) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             String propsStr = properties.stream()
                 .map(p -> "n." + p)
@@ -691,9 +690,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public void dropIndex(NoSqlConnection conn, String name) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             session.run("DROP INDEX " + name);
         } catch (Exception e) {
@@ -703,9 +700,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public List<Map<String, Object>> listConstraints(NoSqlConnection conn) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             Result result = session.run("SHOW CONSTRAINTS");
             List<Map<String, Object>> constraints = new ArrayList<>();
@@ -727,9 +722,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     @Override
     public void createConstraint(NoSqlConnection conn, String name, String label, List<String> properties, 
             String constraintType) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             String propsStr = properties.stream()
                 .map(p -> "n." + p)
@@ -759,9 +752,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public void dropConstraint(NoSqlConnection conn, String name) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             session.run("DROP CONSTRAINT " + name);
         } catch (Exception e) {
@@ -771,9 +762,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     
     @Override
     public Map<String, Object> getServerInfo(NoSqlConnection conn) throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             Result result = session.run("CALL dbms.components()");
             Map<String, Object> info = new LinkedHashMap<>();
@@ -802,9 +791,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     @Override
     public GraphResult explainQuery(NoSqlConnection conn, String query, Map<String, Object> parameters) 
             throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             String explainQuery = "EXPLAIN " + query;
             Map<String, Object> params = parameters != null ? parameters : Map.of();
@@ -828,9 +815,7 @@ public class Neo4jProvider implements Neo4jExtendedProvider {
     @Override
     public GraphResult profileQuery(NoSqlConnection conn, String query, Map<String, Object> parameters) 
             throws NoSqlException {
-        try {
-            Neo4jConnection neo4jConn = getNeo4jConnection(conn);
-            Session session = neo4jConn.getSession();
+        try (Session session = getNeo4jConnection(conn).newSession()) {
             
             String profileQuery = "PROFILE " + query;
             Map<String, Object> params = parameters != null ? parameters : Map.of();

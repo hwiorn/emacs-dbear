@@ -70,9 +70,8 @@ impl CompletionProvider {
                 | CompletionContext::AfterOrderBy
                 | CompletionContext::AfterSet => {
                     if let Some(alias) = &table_alias {
-                        let referenced_tables = Self::find_tables_in_query(text);
                         if let Some(table) =
-                            Self::resolve_table_alias(alias, &referenced_tables, &schema_ctx.tables)
+                            Self::resolve_table_alias_in_query(alias, text, &schema_ctx.tables)
                         {
                             items.extend(Self::column_completions(
                                 &table.columns,
@@ -425,6 +424,81 @@ impl CompletionProvider {
         tables
     }
 
+    pub fn find_table_aliases(text: &str) -> std::collections::HashMap<String, String> {
+        let upper = text.to_ascii_uppercase();
+        let mut aliases = std::collections::HashMap::new();
+        let clause_keywords = [
+            "ON", "WHERE", "SET", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "CROSS",
+            "OUTER", "NATURAL", "LATERAL", "USING", "GROUP", "ORDER", "HAVING", "LIMIT",
+            "OFFSET", "FETCH", "UNION", "INTERSECT", "EXCEPT", "VALUES", "SELECT", "FROM",
+            "INTO", "UPDATE", "DELETE", "AND", "OR", "AS",
+        ];
+
+        let patterns = ["FROM ", "JOIN ", "UPDATE ", "INTO "];
+        for pattern in patterns {
+            let mut search_start = 0;
+            while let Some(pos) = upper[search_start..].find(pattern) {
+                let start = search_start + pos + pattern.len();
+                let remaining = &text[start..];
+                let trimmed = remaining.trim_start();
+                let table_token: String = trimmed
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '.' || *c == '"' || *c == '`')
+                    .collect();
+
+                if !table_token.is_empty() {
+                    let clean_table = table_token
+                        .split('.')
+                        .last()
+                        .unwrap_or(&table_token)
+                        .trim_matches(|c| c == '"' || c == '`');
+                    if !clean_table.is_empty() {
+                        let after_table = trimmed[table_token.len()..].trim_start();
+                        let after_as = if after_table.len() >= 3
+                            && after_table[..2].eq_ignore_ascii_case("AS")
+                            && after_table.as_bytes()[2].is_ascii_whitespace()
+                        {
+                            after_table[2..].trim_start()
+                        } else {
+                            after_table
+                        };
+                        let alias_token: String = after_as
+                            .chars()
+                            .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '"' || *c == '`')
+                            .collect();
+                        let clean_alias = alias_token.trim_matches(|c| c == '"' || c == '`');
+                        if !clean_alias.is_empty()
+                            && !clause_keywords.iter().any(|kw| clean_alias.eq_ignore_ascii_case(kw))
+                        {
+                            aliases.insert(clean_alias.to_lowercase(), clean_table.to_string());
+                        }
+                    }
+                }
+
+                search_start = start;
+            }
+        }
+        aliases
+    }
+
+    pub fn resolve_table_alias_in_query<'a>(
+        alias: &str,
+        text: &str,
+        schema_tables: &'a [TableInfo],
+    ) -> Option<&'a TableInfo> {
+        let aliases = Self::find_table_aliases(text);
+        if let Some(real_table) = aliases.get(&alias.to_lowercase()) {
+            if let Some(found) = schema_tables
+                .iter()
+                .find(|t| t.name.eq_ignore_ascii_case(real_table))
+            {
+                return Some(found);
+            }
+        }
+        let referenced = Self::find_tables_in_query(text);
+        Self::resolve_table_alias(alias, &referenced, schema_tables)
+    }
+
     pub fn resolve_table_alias<'a>(
         alias: &str,
         referenced_tables: &[String],
@@ -648,6 +722,13 @@ mod tests {
         // Unicode char whose uppercasing changes UTF-8 byte length ('ȿ' 2B -> 'Ȿ' 3B)
         let uni = CompletionProvider::find_tables_in_query("SELECT 'ȿ' FROM 가");
         assert_eq!(uni, vec!["가".to_string()]);
+
+        // Explicit and implicit SQL table alias resolution
+        let aliases = CompletionProvider::find_table_aliases(
+            "SELECT u.id, o.total FROM users AS u JOIN orders o ON u.id = o.user_id",
+        );
+        assert_eq!(aliases.get("u").map(String::as_str), Some("users"));
+        assert_eq!(aliases.get("o").map(String::as_str), Some("orders"));
     }
 
     #[test]

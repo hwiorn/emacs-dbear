@@ -242,59 +242,36 @@ resolved to a concrete tag so Core and JDBC versions never drift."
         (and (or (null pid) (<= pid 0)) (> age 60)))))
 
 (defun dbear-setup--acquire-lock (lock-dir)
-  "Acquire an exclusive setup lock at LOCK-DIR and return a lock handle.
-Uses kernel `flock' (process-lifetime OS lock with automatic cleanup on crash)
-when available; otherwise uses an atomic directory lock without racy reclamation."
-  (if (and (not (eq system-type 'windows-nt)) (executable-find "flock"))
-      (let* ((lock-file (concat lock-dir ".flock"))
-             (buf (generate-new-buffer " *dbear-setup-lock*"))
-             (proc (start-process
-                    "dbear-setup-lock" buf
-                    "flock" "-n" lock-file
-                    "sh" "-c" "echo READY; read _"))
-             (deadline (+ (float-time) 5.0))
-             (ready nil))
-        (set-process-query-on-exit-flag proc nil)
-        (while (and (process-live-p proc) (not ready) (< (float-time) deadline))
-          (accept-process-output proc 0.05)
-          (with-current-buffer buf
-            (when (string-match-p "READY" (buffer-string))
-              (setq ready t))))
-        (if ready
-            (list :kind 'flock :proc proc :buf buf :file lock-file)
-          (when (process-live-p proc) (ignore-errors (delete-process proc)))
-          (when (buffer-live-p buf) (kill-buffer buf))
-          (user-error "Another DBear setup is already in progress (lock: %s)" lock-file)))
-    ;; Fallback when `flock' is unavailable (e.g. Windows): atomic directory creation
-    (let ((owner-token (format "%d:%s:%d" (emacs-pid) (format-time-string "%s") (random 1000000000))))
-      (condition-case nil
-          (progn
-            (make-directory lock-dir nil)
-            (with-temp-file (expand-file-name "owner" lock-dir)
-              (insert (format "%d\n%s\n" (emacs-pid) owner-token)))
-            (list :kind 'dir :dir lock-dir :token owner-token))
-        (file-already-exists
-         (user-error "Another DBear setup is already in progress (lock: %s); remove it manually if stale" lock-dir))))))
+  "Acquire an exclusive atomic directory lock at LOCK-DIR and return a lock handle.
+All processes on all platforms use the same LOCK-DIR path, and an internal
+`unwind-protect' ensures any error or `C-g' during acquisition cleans up LOCK-DIR."
+  (let ((owner-token (format "%d:%s:%d" (emacs-pid) (format-time-string "%s") (random 1000000000)))
+        (created nil)
+        (completed nil))
+    (unwind-protect
+        (progn
+          (condition-case nil
+              (progn
+                (make-directory lock-dir nil)
+                (setq created t))
+            (file-already-exists
+             (user-error "Another DBear setup is already in progress (lock: %s); remove it manually if stale" lock-dir)))
+          (with-temp-file (expand-file-name "owner" lock-dir)
+            (insert (format "%d\n%s\n" (emacs-pid) owner-token)))
+          (setq completed t)
+          (list :kind 'dir :dir lock-dir :token owner-token))
+      (when (and created (not completed))
+        (ignore-errors (delete-directory lock-dir t))))))
 
 (defun dbear-setup--release-lock (lock-dir lock-handle)
   "Release LOCK-HANDLE acquired by `dbear-setup--acquire-lock'."
   (when lock-handle
-    (pcase (plist-get lock-handle :kind)
-      ('flock
-       (let ((proc (plist-get lock-handle :proc))
-             (buf (plist-get lock-handle :buf)))
-         (when (and proc (process-live-p proc))
-           (ignore-errors (process-send-eof proc))
-           (ignore-errors (delete-process proc)))
-         (when (and buf (buffer-live-p buf))
-           (kill-buffer buf))))
-      ('dir
-       (let ((dir (or (plist-get lock-handle :dir) lock-dir))
-             (tok (plist-get lock-handle :token)))
-         (when (and tok (file-directory-p dir))
-           (let ((meta (dbear-setup--read-lock-meta dir)))
-             (when (equal (cdr meta) tok)
-               (ignore-errors (delete-directory dir t))))))))))
+    (let ((dir (or (plist-get lock-handle :dir) lock-dir))
+          (tok (plist-get lock-handle :token)))
+      (when (and tok (file-directory-p dir))
+        (let ((meta (dbear-setup--read-lock-meta dir)))
+          (when (equal (cdr meta) tok)
+            (ignore-errors (delete-directory dir t))))))))
 
 ;;; Public Interactive Commands
 

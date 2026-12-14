@@ -66,13 +66,17 @@ public class Neo4jConnection implements NoSqlConnection {
         return database != null ? database : "neo4j";
     }
     
-    public Session getSession() {
+    public Session newSession() {
+        SessionConfig.Builder configBuilder = SessionConfig.builder();
+        if (database != null && !database.isEmpty()) {
+            configBuilder.withDatabase(database);
+        }
+        return driver.session(configBuilder.build());
+    }
+
+    public synchronized Session getSession() {
         if (session == null || !session.isOpen()) {
-            SessionConfig.Builder configBuilder = SessionConfig.builder();
-            if (database != null && !database.isEmpty()) {
-                configBuilder.withDatabase(database);
-            }
-            session = driver.session(configBuilder.build());
+            session = newSession();
         }
         return session;
     }

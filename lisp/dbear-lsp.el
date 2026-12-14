@@ -76,9 +76,11 @@ Set by `dbear-lsp-sync-schema' when schema data arrives.")
     (and (fboundp 'dbear-connect-get-active)
          (dbear-connect-get-active conn-id))))
 
-(defun dbear-lsp--fetch-schema (conn-id callback)
+(defun dbear-lsp--fetch-schema (conn-id callback &optional error-callback)
   "Fetch schema information from database for CONN-ID.
-Calls CALLBACK with list of tables with columns when done."
+Calls CALLBACK with list of tables with columns when all metadata succeeds.
+If ERROR-CALLBACK is non-nil and table or column metadata fails, calls
+ERROR-CALLBACK instead of CALLBACK."
   (require 'dbear-core)
   (require 'dbear-async)
   ;; First, get list of tables
@@ -111,7 +113,9 @@ Calls CALLBACK with list of tables with columns when done."
                          :callback
                          (lambda (results errors)
                            (dbear-async-barrier-report-errors errors "schema-fetch")
-                           (funcall callback (mapcar #'cdr results))))))
+                           (if (and errors error-callback)
+                               (funcall error-callback errors)
+                             (funcall callback (mapcar #'cdr results)))))))
            (dolist (entry table-entries)
              (let ((schema-name (car entry))
                    (table-name (cdr entry)))
@@ -168,7 +172,9 @@ Calls CALLBACK with list of tables with columns when done."
    :error-callback
    (lambda (err)
      (message "Failed to fetch tables: %s" err)
-     (funcall callback '()))))
+     (if error-callback
+         (funcall error-callback err)
+       (funcall callback '())))))
 
 (defvar-local dbear-lsp--sync-gen 0
   "Monotonic generation counter for schema sync requests in this buffer.")
@@ -263,8 +269,15 @@ the server's normalized `Url' keys."
                             (when (and (= dbear-lsp--sync-gen gen)
                                        (equal dbear-query--connection-id conn-id))
                               (setq dbear-lsp--schema-synced t))))))
-                     (message "Schema sync sent (%d tables)" (length tables)))))))
-        (message "No active connection for this buffer"))))))
+                     (message "Schema sync sent (%d tables)" (length tables))))))
+             (lambda (err)
+               (when (buffer-live-p buf)
+                 (with-current-buffer buf
+                   (when (= dbear-lsp--sync-gen gen)
+                     (setq dbear-lsp--schema-synced nil)
+                     (message "Schema fetch incomplete/failed for %s (%s); LSP schema not marked synced"
+                              conn-id err)))))))
+        (message "No active connection for this buffer")))))
 
 ;;; Eglot Integration
 
@@ -498,6 +511,16 @@ Returns one of: table, column, keyword, function, alias."
 ;;; Public API
 
 ;;;###autoload
+(defun dbear-lsp--maybe-auto-sync ()
+  "Trigger schema sync for the current buffer when LSP becomes ready."
+  (when (and (derived-mode-p 'dbear-query-mode)
+             dbear-lsp-auto-sync-schema
+             (not dbear-lsp--schema-synced)
+             (bound-and-true-p dbear-query--connection-id)
+             (or (and (featurep 'eglot) (eglot-current-server))
+                 (and (featurep 'lsp-mode) (lsp-workspaces))))
+    (dbear-lsp-sync-schema)))
+
 (defun dbear-lsp-start ()
   "Start LSP server connection for current query buffer."
   (interactive)
@@ -509,6 +532,7 @@ Returns one of: table, column, keyword, function, alias."
     (cond
      ((dbear-lsp--lsp-mode-available-p)
       (dbear-lsp-register-lsp-mode)
+      (add-hook 'lsp-after-open-hook #'dbear-lsp--maybe-auto-sync nil t)
       (lsp-deferred)
       (when (and dbear-lsp-auto-sync-schema
                  (not dbear-lsp--schema-synced))
@@ -517,9 +541,10 @@ Returns one of: table, column, keyword, function, alias."
          (lambda ()
            (when (buffer-live-p buf)
              (with-current-buffer buf
-               (dbear-lsp-sync-schema)))))))
+               (dbear-lsp--maybe-auto-sync)))))))
      ((featurep 'eglot)
       (dbear-lsp-register-eglot)
+      (add-hook 'eglot-managed-mode-hook #'dbear-lsp--maybe-auto-sync nil t)
       (eglot-ensure)
       (when (and dbear-lsp-auto-sync-schema
                  (not dbear-lsp--schema-synced))
@@ -528,7 +553,7 @@ Returns one of: table, column, keyword, function, alias."
          (lambda ()
            (when (buffer-live-p buf)
              (with-current-buffer buf
-               (dbear-lsp-sync-schema)))))))
+               (dbear-lsp--maybe-auto-sync)))))))
      (t
       (add-hook 'completion-at-point-functions
                 #'dbear-lsp--completion-at-point nil t)

@@ -255,10 +255,9 @@ impl LanguageServer for DbearLanguageServer {
 
         if let Some((table_part, column_part)) = Self::get_qualified_name_at_offset(&text, offset) {
             if let Some(schema) = self.get_schema_for_uri(uri.as_str()).await {
-                let referenced_tables = CompletionProvider::find_tables_in_query(&text);
-                let table = CompletionProvider::resolve_table_alias(
+                let table = CompletionProvider::resolve_table_alias_in_query(
                     &table_part,
-                    &referenced_tables,
+                    &text,
                     &schema.tables,
                 )
                 .or_else(|| {
