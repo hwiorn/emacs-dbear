@@ -92,38 +92,79 @@
     (setq s (replace-regexp-in-string "'\\(?:''\\|[^']\\)*'" "''" s))
     (string-trim s)))
 
-(defun dbear-safety--after-with-cte (clean)
-  "Return the top-level SQL statement following a leading WITH CTE clause in CLEAN.
-Skips balanced parenthesized CTE column lists and bodies so WHERE clauses inside
-CTEs are not mistaken for top-level WHERE clauses."
+(defun dbear-safety--severity (kind)
+  "Return numeric severity rank for SQL risk category KIND."
+  (pcase kind
+    ('read 0)
+    ('transaction 1)
+    ('ddl-other 2)
+    ('dml-write 3)
+    ('dml-unbounded 4)
+    ('ddl-destructive 5)
+    (_ 2)))
+
+(defun dbear-safety--has-top-level-where-p (clean)
+  "Return non-nil if CLEAN contains a WHERE keyword at parenthesis depth 0."
   (let ((len (length clean))
         (i 0)
         (depth 0)
-        (seen-body nil)
-        (result nil)
+        (chars nil)
         (case-fold-search nil))
-    (while (and (< i len) (not result))
+    (while (< i len)
+      (let ((ch (aref clean i)))
+        (cond
+         ((= ch ?\() (setq depth (1+ depth)) (push ?\s chars))
+         ((= ch ?\)) (setq depth (max 0 (1- depth))) (push ?\s chars))
+         ((= depth 0) (push ch chars))
+         (t (push ?\s chars))))
+      (setq i (1+ i)))
+    (string-match-p "\\bWHERE\\b" (apply #'string (nreverse chars)))))
+
+(defun dbear-safety--split-with-parts (clean)
+  "Split leading WITH CTE query CLEAN into (CTE-BODIES . MAIN-STMT).
+CTE-BODIES is a list of inner SQL strings for each CTE body (excluding column
+lists). MAIN-STMT is the top-level SQL statement following the CTEs."
+  (let ((len (length clean))
+        (i 0)
+        (depth 0)
+        (body-start nil)
+        (bodies nil)
+        (main-stmt nil)
+        (case-fold-search nil))
+    (while (and (< i len) (not main-stmt))
       (let ((ch (aref clean i)))
         (cond
          ((= ch ?\()
+          (when (= depth 0)
+            (setq body-start (1+ i)))
           (setq depth (1+ depth)
-                seen-body t
                 i (1+ i)))
          ((= ch ?\))
-          (setq depth (max 0 (1- depth))
-                i (1+ i))
-          (when (and (= depth 0) seen-body)
-            (let ((k i))
+          (setq depth (max 0 (1- depth)))
+          (when (= depth 0)
+            (let ((inner (when body-start (string-trim (substring clean body-start i))))
+                  (k (1+ i)))
               (while (and (< k len) (memq (aref clean k) '(?\s ?\t ?\n ?\r)))
                 (setq k (1+ k)))
-              (when (< k len)
-                (let ((rest (substring clean k)))
-                  (unless (or (= (aref clean k) ?,)
-                              (string-match-p "\\`AS\\b" rest))
-                    (setq result rest)))))))
+              (let ((rest (if (< k len) (substring clean k) "")))
+                (cond
+                 ;; Column list `(col1, col2) AS (...)` -> not a CTE body
+                 ((string-match-p "\\`AS\\b" rest)
+                  nil)
+                 ;; Another CTE follows -> record this CTE body and continue
+                 ((and (< k len) (= (aref clean k) ?,))
+                  (when (and inner (not (string-empty-p inner)))
+                    (push inner bodies)))
+                 ;; Top-level main statement starts at k -> record last CTE body & finish
+                 (t
+                  (when (and inner (not (string-empty-p inner)))
+                    (push inner bodies))
+                  (when (< k len)
+                    (setq main-stmt rest)))))))
+          (setq i (1+ i)))
          (t
           (setq i (1+ i))))))
-    result))
+    (cons (nreverse bodies) main-stmt)))
 
 (defun dbear-safety-classify-sql (sql)
   "Classify SQL into a risk category symbol.
@@ -149,24 +190,21 @@ Returns one of:
      ((string-match-p "\\`\\(SELECT\\|SHOW\\|DESCRIBE\\|DESC\\|PRAGMA\\|VALUES\\)\\b" clean)
       'read)
      ((string-match-p "\\`WITH\\b" clean)
-      (let ((main-stmt (dbear-safety--after-with-cte clean)))
-        (cond
-         ((string-match-p "\\b\\(DROP\\|TRUNCATE\\)\\b" clean) 'ddl-destructive)
-         ((and main-stmt
-               (string-match-p "\\`\\(UPDATE\\|DELETE\\)\\b" main-stmt)
-               (not (string-match-p "\\bWHERE\\b" main-stmt)))
-          'dml-unbounded)
-         ((string-match-p "\\b\\(INSERT\\|UPDATE\\|DELETE\\|MERGE\\|REPLACE\\)\\b" clean)
-          'dml-write)
-         ((string-match-p "\\b\\(CREATE\\|ALTER\\|GRANT\\|REVOKE\\|CALL\\|EXEC\\|EXECUTE\\|COPY\\)\\b" clean)
-          'ddl-other)
-         ((and main-stmt (string-match-p "\\`\\(SELECT\\|VALUES\\|TABLE\\)\\b" main-stmt))
-          'read)
-         (t 'ddl-other))))
+      (let* ((parts (dbear-safety--split-with-parts clean))
+             (cte-bodies (car parts))
+             (main-stmt (cdr parts))
+             (worst 'read))
+        (if (not main-stmt)
+            'ddl-other
+          (dolist (sub (append cte-bodies (list main-stmt)))
+            (let ((k (dbear-safety-classify-sql sub)))
+              (when (> (dbear-safety--severity k) (dbear-safety--severity worst))
+                (setq worst k))))
+          worst)))
      ((string-match-p "\\b\\(DROP\\|TRUNCATE\\)\\b" clean)
       'ddl-destructive)
      ((and (string-match-p "\\`\\(UPDATE\\|DELETE\\)\\b" clean)
-           (not (string-match-p "\\bWHERE\\b" clean)))
+           (not (dbear-safety--has-top-level-where-p clean)))
       'dml-unbounded)
      ((string-match-p "\\`\\(INSERT\\|UPDATE\\|DELETE\\|MERGE\\|REPLACE\\)\\b" clean)
       'dml-write)

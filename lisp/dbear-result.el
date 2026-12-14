@@ -1900,8 +1900,12 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
   (when dbear-result--submitting
     (user-error "Cannot refresh while submission is in progress"))
   (when (and dbear-result--connection-id dbear-result--sql)
-    (unless (dbear-result--read-only-sql-p dbear-result--sql)
-      (user-error "Refusing to refresh non-read-only SQL (could repeat write/DDL side effects)"))
+    (unless (dbear-result--watch-safe-sql-p dbear-result--sql)
+      (let ((bad-fn (dbear-result--watch-unsafe-call dbear-result--sql)))
+        (user-error "Refusing to refresh query: %s"
+                    (if bad-fn
+                        (format "invokes non-allowlisted function `%s' (could mutate state)" bad-fn)
+                      "query is not strictly read-only"))))
     (let ((proceed t))
       (when (dbear-result--has-unsaved-changes-p)
         (if (called-interactively-p 'any)

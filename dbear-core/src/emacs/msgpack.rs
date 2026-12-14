@@ -1112,7 +1112,7 @@ async fn process_request(
                 .collect();
 
             if let Some(bridge) = bridge {
-                let url = match resolve_jdbc_url(&bridge, &driver, host.as_deref(), port, &database).await {
+                let url = match resolve_jdbc_url(&bridge, &driver, host.as_deref(), port, &database, &props).await {
                     Ok(u) => u,
                     Err(msg) => {
                         return Response::Error {
@@ -1309,7 +1309,11 @@ async fn process_request(
                     chrono::Utc::now().timestamp_millis(),
                     rand::random::<u16>()
                 );
-                let url = match resolve_jdbc_url(&bridge, &driver, host.as_deref(), port, &database).await {
+                let props: std::collections::BTreeMap<String, String> = properties
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect();
+                let url = match resolve_jdbc_url(&bridge, &driver, host.as_deref(), port, &database, &props).await {
                     Ok(u) => u,
                     Err(msg) => {
                         return Response::Error {
@@ -1319,10 +1323,6 @@ async fn process_request(
                         };
                     }
                 };
-                let props: std::collections::BTreeMap<String, String> = properties
-                    .unwrap_or_default()
-                    .into_iter()
-                    .collect();
 
                 match bridge
                     .connect_with_url(
@@ -5471,19 +5471,20 @@ async fn resolve_jdbc_url(
     host: Option<&str>,
     port: Option<u16>,
     database: &str,
+    props: &std::collections::BTreeMap<String, String>,
 ) -> Result<String, String> {
     if let Ok(status) = bridge.list_drivers().await {
         if let Some(info) = status.loaded_drivers.into_iter().find(|d| d.id == driver) {
             if let Some(tpl) = info.url_template.as_deref().filter(|t| !t.is_empty()) {
                 let default_port = info.default_port.and_then(|p| u16::try_from(p).ok());
-                return render_jdbc_url_template(tpl, host, port.or(default_port), database);
+                return render_jdbc_url_template(tpl, host, port.or(default_port), database, props);
             }
         }
     }
     let builtin = crate::driver::DriverRegistry::new();
     if let Some(desc) = builtin.get(driver) {
         if !desc.url_template.is_empty() {
-            return render_jdbc_url_template(&desc.url_template, host, port.or(desc.default_port), database);
+            return render_jdbc_url_template(&desc.url_template, host, port.or(desc.default_port), database, props);
         }
     }
     Ok(build_jdbc_url(driver, host, port, database))
@@ -5494,6 +5495,7 @@ fn render_jdbc_url_template(
     host: Option<&str>,
     port: Option<u16>,
     database: &str,
+    props: &std::collections::BTreeMap<String, String>,
 ) -> Result<String, String> {
     let h = host.unwrap_or("localhost");
     let port_str = port.map(|p| p.to_string()).unwrap_or_default();
@@ -5518,7 +5520,7 @@ fn render_jdbc_url_template(
                 } else if seg.contains("{host}") {
                     !h.is_empty()
                 } else {
-                    false
+                    props.iter().any(|(k, v)| !v.is_empty() && seg.contains(&format!("{{{}}}", k)))
                 };
                 if include {
                     expanded.push_str(&seg);
@@ -5542,6 +5544,15 @@ fn render_jdbc_url_template(
         url = url.replace("{port}", &port_str);
     } else {
         url = url.replace(":{port}", "").replace("{port}", "");
+    }
+    // Substitute driver-specific placeholders (e.g. {server}, {region}, {instance}) from properties
+    for (k, v) in props {
+        if !v.is_empty() {
+            let placeholder = format!("{{{}}}", k);
+            if url.contains(&placeholder) {
+                url = url.replace(&placeholder, v);
+            }
+        }
     }
     if url.contains('{') && url.contains('}') {
         return Err(format!(
