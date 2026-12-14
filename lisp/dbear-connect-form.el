@@ -68,6 +68,9 @@
 (defvar-local dbear-connect-form--driver nil
   "Driver type for this form buffer.")
 
+(defvar-local dbear-connect-form--params nil
+  "Buffer-local connection parameter alist isolated to this form buffer.")
+
 (defun dbear-connect-form-open (driver &optional initial-params)
   "Open a widget form for DRIVER connection.
 DRIVER is one of \"postgresql\", \"mysql\", \"sqlite\", \"generic\".
@@ -75,27 +78,28 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
   (let* ((defaults (cdr (assoc driver dbear-connect-form--driver-defaults)))
          (title (or (cdr (assoc driver dbear-connect-form--driver-titles))
                     "Database Connection"))
-         (params (or initial-params
-                     dbear-connect--current-params
-                     (cons `(driver . ,driver) defaults)))
+         (params (copy-tree
+                  (or initial-params
+                      dbear-connect--current-params
+                      (cons `(driver . ,driver) defaults))))
          (buf-name (format "*DBear: %s*" title)))
     ;; Ensure driver is set in params
     (unless (alist-get 'driver params)
       (setf (alist-get 'driver params) driver))
-    ;; Initialize current-params with merged defaults
-    (setq dbear-connect--current-params
-          (dbear-connect-form--merge-defaults params driver))
-    ;; Create form
-    (dbear-widget-form-create
-     buf-name title
-     (lambda () (dbear-connect-form--insert-fields driver))
-     #'dbear-connect-form--on-submit
-     #'dbear-connect-form--on-cancel
-     14)
-    ;; Set buffer-local driver
-    (setq dbear-connect-form--driver driver)
-    ;; Pre-fill values from params
-    (dbear-connect-form--fill-values (current-buffer) dbear-connect--current-params driver)
+    (let ((merged (copy-tree (dbear-connect-form--merge-defaults params driver))))
+      ;; Create form
+      (dbear-widget-form-create
+       buf-name title
+       (lambda () (dbear-connect-form--insert-fields driver))
+       #'dbear-connect-form--on-submit
+       #'dbear-connect-form--on-cancel
+       14)
+      ;; Set buffer-local driver and isolated parameter snapshot
+      (setq dbear-connect-form--driver driver
+            dbear-connect-form--params merged
+            dbear-connect--current-params (copy-tree merged))
+      ;; Pre-fill values from buffer-local params
+      (dbear-connect-form--fill-values (current-buffer) dbear-connect-form--params driver))
     ;; Check driver availability and show warning if missing
     (when (fboundp 'dbear-core-check-driver)
       (dbear-core-check-driver
@@ -224,9 +228,11 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
 ;;; Form → Params Sync
 
 (defun dbear-connect-form--sync-params ()
-  "Sync form field values to `dbear-connect--current-params'."
+  "Sync form field values to buffer-local `dbear-connect-form--params'."
   (let ((values (dbear-widget-form-read (current-buffer))))
-    ;; Update current-params from form values
+    (unless dbear-connect-form--params
+      (setq dbear-connect-form--params (copy-tree dbear-connect--current-params)))
+    ;; Update buffer-local params from form values
     (dolist (pair values)
       (let ((key (car pair))
             (val (cdr pair)))
@@ -234,19 +240,19 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
           ('save-connection nil)  ; handled separately
           ('save-password nil)    ; handled separately
           ('port
-           (setf (alist-get 'port dbear-connect--current-params)
+           (setf (alist-get 'port dbear-connect-form--params)
                  (if (and (stringp val) (not (string-empty-p val)))
                      (string-to-number val)
                    nil)))
           ('password
            (when (and (stringp val) (not (string-empty-p val)))
-             (setf (alist-get 'password dbear-connect--current-params) val)))
+             (setf (alist-get 'password dbear-connect-form--params) val)))
           (_
-           (setf (alist-get key dbear-connect--current-params)
+           (setf (alist-get key dbear-connect-form--params)
                  (if (and (stringp val) (string-empty-p val)) nil val))))))
-    ;; Return save flags
-    (let ((save-conn (alist-get 'save-connection values))
-          (save-pass (alist-get 'save-password values)))
+    ;; Return explicit boolean save flags
+    (let ((save-conn (and (alist-get 'save-connection values) t))
+          (save-pass (and (alist-get 'save-password values) t)))
       (cons save-conn save-pass))))
 
 ;;; Actions
@@ -254,13 +260,16 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
 (defun dbear-connect-form--do-save ()
   "Save connection without connecting."
   (interactive)
-  (dbear-connect-form--sync-params)
-  (dbear-connect-form--save-only))
+  (let ((save-flags (dbear-connect-form--sync-params)))
+    (dbear-connect-form--save-only (cdr save-flags))))
 
-(defun dbear-connect-form--save-only ()
-  "Save or update the connection based on whether editing-id is set."
-  (let* ((params dbear-connect--current-params)
+(defun dbear-connect-form--save-only (&optional save-password)
+  "Save or update the connection based on whether editing-id is set.
+When SAVE-PASSWORD is non-nil, persist the password; otherwise omit it."
+  (let* ((params (copy-tree (or dbear-connect-form--params dbear-connect--current-params)))
+         (dbear-connect--current-params params)
          (editing-id (alist-get 'editing-id params))
+         (persist-pass (if save-password t :false))
          (conn-params `((driver   . ,(alist-get 'driver params))
                         (name     . ,(alist-get 'name params))
                         (host     . ,(alist-get 'host params))
@@ -268,8 +277,8 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
                                        (if (stringp p) (string-to-number p) p)))
                         (database . ,(alist-get 'database params))
                         (user     . ,(alist-get 'user params))
-                        (password . ,(alist-get 'password params))
-                        (save_password . t)
+                        (password . ,(when save-password (alist-get 'password params)))
+                        (save_password . ,persist-pass)
                         (properties . ,(dbear-connect--build-all-properties)))))
     (if editing-id
         (dbear-core-update-saved-connection
@@ -292,14 +301,17 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
 (defun dbear-connect-form--do-connect ()
   "Connect from the widget form."
   (interactive)
-  (let ((save-flags (dbear-connect-form--sync-params)))
-    ;; Store save flags in params so --do-connect can read them
-    (setf (alist-get 'save-connection dbear-connect--current-params)
-          (car save-flags))
-    (setf (alist-get 'save-password dbear-connect--current-params)
-          (cdr save-flags))
-    ;; Kill form buffer, then connect
-    (let ((buf (current-buffer)))
+  (let* ((save-flags (dbear-connect-form--sync-params))
+         (local-params (copy-tree (or dbear-connect-form--params
+                                      dbear-connect--current-params))))
+    ;; Store explicit boolean save flags in isolated params
+    (setf (alist-get 'save-connection local-params)
+          (if (car save-flags) t nil))
+    (setf (alist-get 'save-password local-params)
+          (if (cdr save-flags) t nil))
+    ;; Kill form buffer, then connect using this form's isolated params
+    (let ((buf (current-buffer))
+          (dbear-connect--current-params local-params))
       (dbear-connect--do-connect)
       (when (buffer-live-p buf)
         (kill-buffer buf)))))
@@ -308,7 +320,10 @@ INITIAL-PARAMS is an optional alist to pre-fill the form (for editing)."
   "Test connection from the widget form."
   (interactive)
   (dbear-connect-form--sync-params)
-  (dbear-connect--test-connection))
+  (let ((dbear-connect--current-params
+         (copy-tree (or dbear-connect-form--params
+                        dbear-connect--current-params))))
+    (dbear-connect--test-connection)))
 
 (defun dbear-connect-form--open-network ()
   "Open network path configuration from the widget form."

@@ -1764,10 +1764,11 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
                 (push (aref s i) buf)
                 (setq i (1+ i))))
             (push (cons 'quoted (apply #'string (nreverse buf))) tokens)))
-         ;; Bare identifier
+         ;; Bare identifier (ASCII + non-ASCII Unicode letters/identifiers)
          ((or (and (>= ch ?A) (<= ch ?Z))
               (and (>= ch ?a) (<= ch ?z))
-              (= ch ?_))
+              (= ch ?_)
+              (>= ch 128))
           (let ((start i))
             (setq i (1+ i))
             (while (and (< i len)
@@ -1776,7 +1777,8 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
                               (and (>= c ?a) (<= c ?z))
                               (and (>= c ?0) (<= c ?9))
                               (= c ?_)
-                              (= c ?$))))
+                              (= c ?$)
+                              (>= c 128))))
               (setq i (1+ i)))
             (push (cons 'ident (substring s start i)) tokens)))
          ;; Dot
@@ -2324,8 +2326,11 @@ to send the UPDATE statement to the database."
 (defun dbear-result--validate-pk-values (pk-values &optional action)
   "Ensure PK-VALUES has non-NULL values for every primary key component.
 Signals a `user-error' if PK-VALUES is empty, missing any column in
-`dbear-result--primary-keys', or contains a NULL (:null or nil) component."
-  (let ((act (or action "statement")))
+`dbear-result--primary-keys', contains a NULL (:null or nil) component,
+or targets a SQLite/LibSQL dynamic-typed primary key whose per-cell storage
+class cannot be reconstructed from string-serialized rows."
+  (let ((act (or action "statement"))
+        (driver (downcase (or (dbear-result--active-driver) ""))))
     (unless (and (listp pk-values) pk-values)
       (user-error "Primary key values missing — cannot generate safe %s" act))
     (when dbear-result--primary-keys
@@ -2338,7 +2343,25 @@ Signals a `user-error' if PK-VALUES is empty, missing any column in
             (val (cdr pkv)))
         (when (or (null val) (eq val :null))
           (user-error "Primary key column %s is NULL or missing — cannot generate safe %s"
-                      col act))))))
+                      col act))
+        ;; SQLite/LibSQL dynamic typing allows 1 (INTEGER) and '1' (TEXT) to coexist
+        ;; in any primary key except a single-column INTEGER PRIMARY KEY (rowid alias).
+        (when (string-match-p "sqlite\\|libsql" driver)
+          (let* ((col-info (cl-find-if (lambda (c)
+                                         (and (listp c)
+                                              (equal (alist-get 'name c) col)))
+                                       dbear-result--columns))
+                 (col-type (upcase (string-trim
+                                    (or (alist-get 'type col-info)
+                                        (alist-get 'type_name col-info)
+                                        ""))))
+                 (strict-rowid-pk (and (= (length pk-values) 1)
+                                       (string= col-type "INTEGER")
+                                       (stringp val)
+                                       (string-match-p "\\`-?[0-9]+\\'" val))))
+            (unless strict-rowid-pk
+              (user-error "Refusing SQLite %s on dynamic-typed primary key %s (type=%s): per-cell storage class is not preserved; execute explicit SQL instead"
+                          act col (if (string-empty-p col-type) "NONE" col-type)))))))))
 
 (defun dbear-result--where-clause-for-col (col-name val)
   "Format WHERE predicate for COL-NAME = VAL, handling NULL and binary X'...' literals."

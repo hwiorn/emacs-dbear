@@ -328,17 +328,38 @@ Call this from the core process sentinel when running remotely."
 
 ;;; Installation
 
+(defun dbear-remote--resolve-target (&optional host)
+  "Resolve canonical target plist for HOST, inheriting TRAMP port/jumps when HOST matches."
+  (let ((detected (dbear-remote-detect-target)))
+    (if (and detected (or (null host) (equal host (plist-get detected :host))))
+        detected
+      (list :host host
+            :port (or dbear-remote-port 22)
+            :hop nil
+            :jumps dbear-remote-jump-hosts
+            :identity dbear-remote-identity-file
+            :options dbear-remote-ssh-options))))
+
+(defun dbear-remote--ssh-command-for-target (target command)
+  "Build SSH command to run COMMAND on canonical TARGET plist."
+  (dbear-remote--ssh-command
+   (plist-get target :host)
+   command
+   (plist-get target :port)
+   (plist-get target :jumps)))
+
 (defun dbear-remote-check-installation (host)
   "Check if DBear is installed on HOST.
 Returns an alist with installation status."
   (interactive
    (list (read-string "Remote host: " (dbear-remote-detect-host))))
-  (let* ((check-cmd (format "test -x %s/bin/dbear-core && echo 'core:ok' || echo 'core:missing'; \
+  (let* ((target (dbear-remote--resolve-target host))
+         (check-cmd (format "test -x %s/bin/dbear-core && echo 'core:ok' || echo 'core:missing'; \
 test -f %s/lib/dbear-jdbc.jar && echo 'jdbc:ok' || echo 'jdbc:missing'; \
 java -version 2>&1 | head -1 || echo 'java:missing'"
                             dbear-remote-dbear-path
                             dbear-remote-dbear-path))
-         (ssh-args (dbear-remote--ssh-command host check-cmd))
+         (ssh-args (dbear-remote--ssh-command-for-target target check-cmd))
          (output (with-temp-buffer
                    (apply #'call-process (car ssh-args) nil t nil (cdr ssh-args))
                    (buffer-string)))
@@ -375,6 +396,7 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
                             cand
                           (expand-file-name "dbear-core/target/release/dbear-core" source-dir))))
          (jdbc-jar (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.8.jar" source-dir))
+         (target (dbear-remote--resolve-target host))
          (remote-base dbear-remote-dbear-path))
     ;; Verify local files exist
     (unless (file-exists-p core-binary)
@@ -385,28 +407,38 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
     (message "Creating remote directories on %s..." host)
     (let ((mkdir-cmd (format "mkdir -p %s/{bin,lib,plugins,drivers}" remote-base)))
       (apply #'call-process "ssh" nil nil nil
-             (append (cdr (dbear-remote--ssh-command host mkdir-cmd)))))
+             (append (cdr (dbear-remote--ssh-command-for-target target mkdir-cmd)))))
     ;; Copy files using scp
     (message "Copying dbear binary to %s..." host)
-    (dbear-remote--scp-file core-binary host (format "%s/bin/dbear" remote-base))
+    (dbear-remote--scp-file core-binary target (format "%s/bin/dbear" remote-base))
     (message "Copying dbear-jdbc.jar to %s..." host)
-    (dbear-remote--scp-file jdbc-jar host (format "%s/lib/dbear-jdbc.jar" remote-base))
+    (dbear-remote--scp-file jdbc-jar target (format "%s/lib/dbear-jdbc.jar" remote-base))
     ;; Make binary executable
     (let ((chmod-cmd (format "chmod +x %s/bin/dbear" remote-base)))
       (apply #'call-process "ssh" nil nil nil
-             (append (cdr (dbear-remote--ssh-command host chmod-cmd)))))
+             (append (cdr (dbear-remote--ssh-command-for-target target chmod-cmd)))))
     (message "DBear installed on %s at %s" host remote-base)))
 
-(defun dbear-remote--scp-args (local-path host remote-path)
-  "Build `scp' command arguments for LOCAL-PATH to HOST:REMOTE-PATH."
-  (let ((args (list "scp")))
-    (unless (= dbear-remote-port 22)
-      (setq args (append args (list "-P" (number-to-string dbear-remote-port)))))
-    (when dbear-remote-jump-hosts
+(defun dbear-remote--scp-args (local-path host-or-target remote-path)
+  "Build `scp' command arguments for LOCAL-PATH to HOST-OR-TARGET:REMOTE-PATH."
+  (let* ((target (if (listp host-or-target)
+                     host-or-target
+                   (dbear-remote--resolve-target host-or-target)))
+         (host (plist-get target :host))
+         (port (or (plist-get target :port) dbear-remote-port 22))
+         (jumps (plist-get target :jumps))
+         (identity (or (plist-get target :identity) dbear-remote-identity-file))
+         (options (or (plist-get target :options) dbear-remote-ssh-options))
+         (args (list "scp")))
+    (unless (= port 22)
+      (setq args (append args (list "-P" (number-to-string port)))))
+    (when (and jumps (> (length jumps) 0))
       (setq args (append args (list "-o" (format "ProxyJump=%s"
-                                                 (mapconcat #'identity dbear-remote-jump-hosts ","))))))
-    (when dbear-remote-identity-file
-      (setq args (append args (list "-i" (expand-file-name dbear-remote-identity-file)))))
+                                                 (mapconcat #'identity jumps ","))))))
+    (when identity
+      (setq args (append args (list "-i" (expand-file-name identity)))))
+    (when options
+      (setq args (append args options)))
     (append args (list local-path (format "%s:%s" host remote-path)))))
 
 (defun dbear-remote--scp-file-async (local-path host remote-path &optional callback)

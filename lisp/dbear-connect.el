@@ -1647,8 +1647,8 @@ or from transient args if called from a transient context."
      :database database
      :user user
      :password password
-     :save-connection (or save-connection save-password editing-id)
-     :save-password (or save-password editing-id)
+     :save-connection (and (or save-connection save-password editing-id) t)
+     :save-password (and save-password t)
      :network-path network-path
      :ssh-config ssh-config
      :properties (dbear-connect--build-all-properties)
