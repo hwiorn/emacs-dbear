@@ -1040,9 +1040,10 @@ public class ThriftRequestHandler {
 
     private static final String SQL_NULL_SENTINEL = "\u0000NULL\u0000";
     private static final String SQL_ESC_PREFIX = "\u0000ESC\u0000";
+    private static final String SQL_BIN_PREFIX = "\u0000BIN\u0000";
 
     private static String encodeSqlCellString(String s) {
-        if (s.equals(SQL_NULL_SENTINEL) || s.startsWith(SQL_ESC_PREFIX)) {
+        if (s.equals(SQL_NULL_SENTINEL) || s.startsWith(SQL_ESC_PREFIX) || s.startsWith(SQL_BIN_PREFIX)) {
             return SQL_ESC_PREFIX + s;
         }
         return s;
@@ -1059,12 +1060,12 @@ public class ThriftRequestHandler {
                 if (value == null) {
                     row.add(SQL_NULL_SENTINEL);
                 } else if (value instanceof byte[] bytes) {
-                    row.add("0x" + java.util.HexFormat.of().formatHex(bytes));
+                    row.add(SQL_BIN_PREFIX + "0x" + java.util.HexFormat.of().formatHex(bytes));
                 } else if (value instanceof java.sql.Blob blob) {
                     try {
                         long len = blob.length();
                         byte[] bytes = len == 0 ? new byte[0] : blob.getBytes(1, (int) Math.min(len, Integer.MAX_VALUE));
-                        row.add("0x" + java.util.HexFormat.of().formatHex(bytes));
+                        row.add(SQL_BIN_PREFIX + "0x" + java.util.HexFormat.of().formatHex(bytes));
                     } finally {
                         try { blob.free(); } catch (SQLException | AbstractMethodError | UnsupportedOperationException ignored) {}
                     }

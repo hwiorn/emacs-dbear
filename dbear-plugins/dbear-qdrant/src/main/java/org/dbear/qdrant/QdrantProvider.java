@@ -586,8 +586,15 @@ public class QdrantProvider implements QdrantExtendedProvider {
     @SuppressWarnings("unchecked")
     private Points.Condition buildCondition(Map<String, Object> condMap) throws NoSqlException {
         if (condMap.containsKey("is_null")) {
+            if (condMap.size() != 1) {
+                throw new NoSqlException("INVALID_FILTER",
+                    "Condition with 'is_null' cannot contain additional keys: " + condMap.keySet());
+            }
             Object isNullObj = condMap.get("is_null");
-            if (isNullObj instanceof Map<?, ?> isNullMap && isNullMap.get("key") instanceof String key) {
+            if (isNullObj instanceof Map<?, ?> isNullMap
+                    && isNullMap.size() == 1
+                    && isNullMap.get("key") instanceof String key
+                    && !key.isEmpty()) {
                 return Points.Condition.newBuilder()
                     .setIsNull(Points.IsNullCondition.newBuilder().setKey(key).build())
                     .build();
@@ -614,7 +621,16 @@ public class QdrantProvider implements QdrantExtendedProvider {
             }
             if (hasMatch) {
                 Object matchObj = condMap.get("match");
-                Object matchVal = (matchObj instanceof Map<?, ?> m && m.containsKey("value")) ? m.get("value") : matchObj;
+                Object matchVal;
+                if (matchObj instanceof Map<?, ?> m) {
+                    if (m.size() != 1 || !m.containsKey("value")) {
+                        throw new NoSqlException("INVALID_FILTER",
+                            "Condition 'match' object for field '" + field + "' must contain only 'value'");
+                    }
+                    matchVal = m.get("value");
+                } else {
+                    matchVal = matchObj;
+                }
                 return buildMatchCondition(field, matchVal);
             }
             if (hasRange) {

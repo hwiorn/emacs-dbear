@@ -745,7 +745,9 @@ child partitions are returned."
                        (when (and columns (listp rows))
                          (require 'dbear-result)
                          (let* ((has-more (eq (alist-get 'has_more query-result) t))
-                                (cursor-id (alist-get 'cursor_id query-result)))
+                                (cursor-id (alist-get 'cursor_id query-result))
+                                (bin-cells (alist-get 'binary_cells query-result))
+                                (bin-present (and (assq 'binary_cells query-result) t)))
                            (dbear-result-display columns rows
                                                 :title (format "%s (%d rows)" table-name (length rows))
                                                 :sql sql
@@ -754,7 +756,9 @@ child partitions are returned."
                                                 :has-more has-more
                                                 :source-buffer browser-buf
                                                 :source-table safe-name
-                                                :table-type table-type)))))
+                                                :table-type table-type
+                                                :binary-cells bin-cells
+                                                :binary-cells-present bin-present)))))
          :error-callback (lambda (err)
                            (dbear-error-handle err (format "Loading %s" table-name))))))
      (t

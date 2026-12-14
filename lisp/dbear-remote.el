@@ -214,13 +214,21 @@ Returns host string or nil for local execution."
     (setq args (append args (list command)))
     args))
 
+(defun dbear-remote--shell-quote-path (path)
+  "Quote remote filesystem PATH safely for POSIX shells, expanding leading `~/'."
+  (cond
+   ((string= path "~") "\"$HOME\"")
+   ((string-prefix-p "~/" path)
+    (concat "\"$HOME/\"" (shell-quote-argument (substring path 2))))
+   (t (shell-quote-argument path))))
+
 (defun dbear-remote--build-remote-command ()
   "Build the command to run dbear on remote host."
-  (let* ((dbear-bin (concat dbear-remote-dbear-path "/bin/dbear"))
-         (dbear-legacy-bin (concat dbear-remote-dbear-path "/bin/dbear-core"))
-         (jdbc-jar (concat dbear-remote-dbear-path "/lib/dbear-jdbc.jar"))
-         (plugins-dir (concat dbear-remote-dbear-path "/plugins"))
-         (drivers-dir (concat dbear-remote-dbear-path "/drivers"))
+  (let* ((dbear-bin (dbear-remote--shell-quote-path (concat dbear-remote-dbear-path "/bin/dbear")))
+         (dbear-legacy-bin (dbear-remote--shell-quote-path (concat dbear-remote-dbear-path "/bin/dbear-core")))
+         (jdbc-jar (dbear-remote--shell-quote-path (concat dbear-remote-dbear-path "/lib/dbear-jdbc.jar")))
+         (plugins-dir (dbear-remote--shell-quote-path (concat dbear-remote-dbear-path "/plugins")))
+         (drivers-dir (dbear-remote--shell-quote-path (concat dbear-remote-dbear-path "/drivers")))
          (workspace-file (dbear-remote--workspace-file))
          (env-vars (list (format "DBEAR_JDBC_JAR=%s" jdbc-jar)
                          (format "DBEAR_DRIVER_PATH=%s" drivers-dir)
@@ -354,12 +362,13 @@ Returns an alist with installation status."
   (interactive
    (list (read-string "Remote host: " (dbear-remote-detect-host))))
   (let* ((target (dbear-remote--resolve-target host))
-         (check-cmd (format "(test -x %s/bin/dbear || test -x %s/bin/dbear-core) && echo 'core:ok' || echo 'core:missing'; \
-test -f %s/lib/dbear-jdbc.jar && echo 'jdbc:ok' || echo 'jdbc:missing'; \
+         (q-bin (dbear-remote--shell-quote-path (concat dbear-remote-dbear-path "/bin/dbear")))
+         (q-legacy (dbear-remote--shell-quote-path (concat dbear-remote-dbear-path "/bin/dbear-core")))
+         (q-jar (dbear-remote--shell-quote-path (concat dbear-remote-dbear-path "/lib/dbear-jdbc.jar")))
+         (check-cmd (format "(test -x %s || test -x %s) && echo 'core:ok' || echo 'core:missing'; \
+test -f %s && echo 'jdbc:ok' || echo 'jdbc:missing'; \
 java -version 2>&1 | head -1 || echo 'java:missing'"
-                            dbear-remote-dbear-path
-                            dbear-remote-dbear-path
-                            dbear-remote-dbear-path))
+                            q-bin q-legacy q-jar))
          (ssh-args (dbear-remote--ssh-command-for-target target check-cmd))
          (output (with-temp-buffer
                    (apply #'call-process (car ssh-args) nil t nil (cdr ssh-args))
@@ -406,8 +415,11 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
       (error "dbear-jdbc.jar not found. Run: cd dbear-jdbc && mvn package -DskipTests"))
     ;; Create remote directories
     (message "Creating remote directories on %s..." host)
-    (let ((mkdir-cmd (format "mkdir -p %s/bin %s/lib %s/plugins %s/drivers"
-                             remote-base remote-base remote-base remote-base)))
+    (let ((mkdir-cmd (format "mkdir -p %s %s %s %s"
+                             (dbear-remote--shell-quote-path (concat remote-base "/bin"))
+                             (dbear-remote--shell-quote-path (concat remote-base "/lib"))
+                             (dbear-remote--shell-quote-path (concat remote-base "/plugins"))
+                             (dbear-remote--shell-quote-path (concat remote-base "/drivers")))))
       (with-temp-buffer
         (let ((rc (apply #'call-process "ssh" nil t nil
                          (append (cdr (dbear-remote--ssh-command-for-target target mkdir-cmd))))))
@@ -420,7 +432,8 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
     (message "Copying dbear-jdbc.jar to %s..." host)
     (dbear-remote--scp-file jdbc-jar target (format "%s/lib/dbear-jdbc.jar" remote-base))
     ;; Make binary executable
-    (let ((chmod-cmd (format "chmod +x %s/bin/dbear" remote-base)))
+    (let ((chmod-cmd (format "chmod +x %s"
+                             (dbear-remote--shell-quote-path (concat remote-base "/bin/dbear")))))
       (with-temp-buffer
         (let ((rc (apply #'call-process "ssh" nil t nil
                          (append (cdr (dbear-remote--ssh-command-for-target target chmod-cmd))))))
@@ -592,7 +605,7 @@ Optional PLUGINS is a list of plugin slugs (e.g. `(\"postgresql\" \"mongodb\")')
            plugins "")))
     (concat
      "set -eu; "
-     (format "DIR=%s; " dir)
+     (format "DIR=%s; " (dbear-remote--shell-quote-path dir))
      "mkdir -p \"$DIR/bin\" \"$DIR/lib\" \"$DIR/plugins\" \"$DIR/drivers\"; "
      "OS=$(uname -s); ARCH=$(uname -m); "
      "if [ \"$OS\" = \"Darwin\" ]; then "

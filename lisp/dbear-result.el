@@ -461,7 +461,37 @@ Debounced with idle timer to avoid excessive calls."
 (defvar-local dbear-result--table-type nil
   "Table type metadata for `dbear-result--source-table' (e.g. \"PartitionedTable\").")
 
-(cl-defun dbear-result-display (columns rows &key title sql connection-id cursor-id has-more total-available target-buffer source-buffer source-table table-type duration affected-rows preserve-watch-timer)
+(defvar-local dbear-result--stale-after-partial-submit nil
+  "Non-nil when a batch submit partially mutated the database before failing.
+Requires refreshing the result buffer before any further edits or deletes.")
+
+(defvar-local dbear-result--has-binary-cell-meta nil
+  "Non-nil when backend supplied cell-level `binary_cells' metadata for this buffer.")
+
+(defun dbear-result--tag-binary-cells (rows binary-cells)
+  "Mark cells listed in BINARY-CELLS (`((row col) ...)') with text property `dbear-binary'."
+  (when (and rows binary-cells)
+    (let ((cell-list (if (vectorp binary-cells) (append binary-cells nil) binary-cells))
+          (row-vec (if (vectorp rows) rows (vconcat rows))))
+      (dolist (pair cell-list)
+        (let* ((coords (if (vectorp pair) (append pair nil) pair))
+               (r-idx (car coords))
+               (c-idx (cadr coords)))
+          (when (and (integerp r-idx) (integerp c-idx)
+                     (>= r-idx 0) (< r-idx (length row-vec)))
+            (let ((row (aref row-vec r-idx)))
+              (cond
+               ((and (vectorp row) (>= c-idx 0) (< c-idx (length row)))
+                (let ((val (aref row c-idx)))
+                  (when (stringp val)
+                    (aset row c-idx (propertize val 'dbear-binary t)))))
+               ((and (listp row) (>= c-idx 0) (< c-idx (length row)))
+                (let ((cell (nthcdr c-idx row)))
+                  (when (stringp (car cell))
+                    (setcar cell (propertize (car cell) 'dbear-binary t))))))))))))
+  rows)
+
+(cl-defun dbear-result-display (columns rows &key title sql connection-id cursor-id has-more total-available target-buffer source-buffer source-table table-type binary-cells binary-cells-present duration affected-rows preserve-watch-timer)
   "Display query results with COLUMNS and ROWS.
 TITLE is the buffer title.
 SQL is the query that produced the results.
@@ -507,6 +537,10 @@ SOURCE-TABLE is the table name if viewing table data."
               (add-hook 'kill-buffer-hook #'dbear-result--stop-watch nil t)))
           (add-hook 'kill-buffer-hook #'dbear-result--release-open-cursors nil t)
         ;; Store metadata
+        (when (or binary-cells binary-cells-present)
+          (dbear-result--tag-binary-cells rows binary-cells))
+        (setq dbear-result--has-binary-cell-meta (and (or binary-cells binary-cells-present) t))
+        (setq dbear-result--stale-after-partial-submit nil)
         (setq dbear-result--columns columns)
         (setq dbear-result--all-rows (copy-sequence rows))
         (setq dbear-result--rows rows)
@@ -2093,6 +2127,8 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
                     (qr (or (alist-get 'query_result data) data))
                     (cols (alist-get 'columns qr))
                     (rows (alist-get 'rows qr))
+                    (bin-cells (alist-get 'binary_cells qr))
+                    (bin-present (and (assq 'binary_cells qr) t))
                     (cid (alist-get 'cursor_id qr))
                     (hm (eq (alist-get 'has_more qr) t))
                     (applied nil))
@@ -2112,6 +2148,8 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
                       :source-buffer src-buf
                       :source-table src-tbl
                       :table-type src-tt
+                      :binary-cells bin-cells
+                      :binary-cells-present bin-present
                       :preserve-watch-timer t))))
                (when (and (not applied) hm cid (dbear-core-running-p))
                  (ignore-errors
@@ -2173,6 +2211,7 @@ Emits SQL hex literals X'...' for binary/BLOB columns."
                            (dbear-core-quote-identifier (dbear-result--unquote-ident seg) driver))
                          (dbear-result--split-qualified-name raw-tbl) "."))
          (col-count (length dbear-result--columns))
+         (has-bin-meta dbear-result--has-binary-cell-meta)
          (binary-cols (mapcar #'dbear-result--binary-col-p
                               (number-sequence 0 (1- col-count))))
          (col-names (mapconcat
@@ -2186,8 +2225,10 @@ Emits SQL hex literals X'...' for binary/BLOB columns."
         (let ((vals nil))
           (dotimes (i col-count)
             (let ((v (dbear-result--row-value row i)))
-              (push (if (and (nth i binary-cols)
-                             (stringp v)
+              (push (if (and (stringp v)
+                             (or (get-text-property 0 'dbear-binary v)
+                                 (and (not has-bin-meta)
+                                      (nth i binary-cols)))
                              (string-match "\\`0x\\([0-9a-fA-F]*\\)\\'" v)
                              (zerop (% (length (match-string 1 v)) 2)))
                         (dbear-result--format-binary-literal (match-string 1 v) driver)
@@ -2218,10 +2259,15 @@ SEPARATOR defaults to \",\"."
       (dolist (row rows)
         (insert (mapconcat
                  (lambda (i)
-                   (let ((val (format "%s" (or (dbear-result--row-value row i) ""))))
-                     (if (string= sep ",")
-                         (dbear-result--csv-escape val)
-                       val)))
+                   (let ((raw (dbear-result--row-value row i)))
+                     (cond
+                      ((or (null raw) (eq raw :null)) "")
+                      ((string= sep ",")
+                       (let ((s (format "%s" raw)))
+                         (if (string-empty-p s)
+                             "\"\""
+                           (dbear-result--csv-escape s))))
+                      (t (format "%s" raw)))))
                  (number-sequence 0 (1- col-count))
                  sep))
         (insert "\n"))
@@ -2341,6 +2387,8 @@ to send the UPDATE statement to the database."
   (interactive)
   (when dbear-result--submitting
     (user-error "Cannot edit cells while submission is in progress"))
+  (when dbear-result--stale-after-partial-submit
+    (user-error "Result buffer is stale after a partial submit; press g to refresh before deleting rows"))
   (let* ((row-idx (dbear-result--current-row-index))
          (col-name (dbear-result--current-column-name)))
     (unless row-idx (user-error "No row at point"))
@@ -2356,6 +2404,8 @@ to send the UPDATE statement to the database."
                                    (truncate-string-to-width (format "%s" old-value) 30)
                                  "NULL"))
                        (when old-value (format "%s" old-value)))))
+      (when dbear-result--stale-after-partial-submit
+        (user-error "Result buffer is stale after a partial submit; press g to refresh before editing"))
       (when dbear-result--submitting
         (user-error "Cannot edit cells while submission is in progress"))
       (let* ((pks dbear-result--primary-keys)
@@ -2493,6 +2543,8 @@ to send the UPDATE statement to the database."
                      (let ((name (if (stringp c) c (alist-get 'name c))))
                        (cons name (read-string (format "Insert %s: " name)))))
                    cols))))
+  (when dbear-result--stale-after-partial-submit
+    (user-error "Result buffer is stale after a partial submit; press g to refresh before modifying rows"))
   (when dbear-result--submitting
     (user-error "Cannot modify pending edits while submission is in progress"))
   (push row-alist dbear-result--pending-inserts)
@@ -2502,10 +2554,14 @@ to send the UPDATE statement to the database."
 (defun dbear-result-stage-delete-row (pk-alist)
   "Stage a DELETE row identified by PK-ALIST ((pk-col . pk-val) ...)."
   (interactive
-   (let* ((row-idx (dbear-result--current-row-index))
+   (when dbear-result--stale-after-partial-submit
+    (user-error "Result buffer is stale after a partial submit; press g to refresh before deleting rows"))
+  (let* ((row-idx (dbear-result--current-row-index))
           (pks (or dbear-result--primary-keys (user-error "No primary key detected"))))
      (unless row-idx (user-error "No row at point"))
      (list (mapcar (lambda (pk) (cons pk (dbear-result--cell-value row-idx pk))) pks))))
+  (when dbear-result--stale-after-partial-submit
+    (user-error "Result buffer is stale after a partial submit; press g to refresh before modifying rows"))
   (when dbear-result--submitting
     (user-error "Cannot modify pending edits while submission is in progress"))
   (dbear-result--validate-pk-values pk-alist "DELETE")
@@ -2865,7 +2921,9 @@ back into original bytes; otherwise encode as raw-text bytes."
 (defun dbear-result-inspect-blob (value &optional save-path)
   "Inspect binary/BLOB VALUE as hex dump, optionally writing to SAVE-PATH."
   (interactive
-   (let* ((row-idx (dbear-result--current-row-index))
+   (when dbear-result--stale-after-partial-submit
+    (user-error "Result buffer is stale after a partial submit; press g to refresh before deleting rows"))
+  (let* ((row-idx (dbear-result--current-row-index))
           (col-name (dbear-result--current-column-name))
           (val (and row-idx col-name (dbear-result--cell-value row-idx col-name))))
      (list val (when current-prefix-arg
@@ -2898,6 +2956,8 @@ back into original bytes; otherwise encode as raw-text bytes."
 (defun dbear-result-submit-changes ()
   "Submit all pending edits (UPDATE, INSERT, DELETE) as SQL statements."
   (interactive)
+  (when dbear-result--stale-after-partial-submit
+    (user-error "Result buffer is stale after a partial submit; press g to refresh before submitting further changes"))
   (when dbear-result--submitting
     (user-error "Submission already in progress"))
   (unless (or dbear-result--pending-edits
@@ -2940,7 +3000,9 @@ back into original bytes; otherwise encode as raw-text bytes."
                      (dbear-query--end-conn-op conn-id)
                      (when (buffer-live-p result-buf)
                        (with-current-buffer result-buf
-                         (setq dbear-result--submitting nil)))
+                         (setq dbear-result--submitting nil)
+                         (when (> idx 1)
+                           (setq dbear-result--stale-after-partial-submit t))))
                      (message "Submission aborted before statement %d/%d" idx (length ordered-entries)))
                     ((null remaining)
                        (progn
@@ -2963,9 +3025,14 @@ back into original bytes; otherwise encode as raw-text bytes."
                                (dbear-query--end-conn-op conn-id)
                                (when (buffer-live-p result-buf)
                                  (with-current-buffer result-buf
-                                   (setq dbear-result--submitting nil)))
-                               (message "Failed at statement %d/%d (%d succeeded & cleared): %s"
-                                        idx (length ordered-entries) (1- idx) err-msg))))
+                                   (setq dbear-result--submitting nil)
+                                   (when (> idx 1)
+                                     (setq dbear-result--stale-after-partial-submit t))))
+                               (if (> idx 1)
+                                   (message "Failed at statement %d/%d (%d succeeded & mutated DB). Press g to refresh before further edits/deletes: %s"
+                                            idx (length ordered-entries) (1- idx) err-msg)
+                                 (message "Failed at statement %d/%d (%d succeeded & cleared): %s"
+                                          idx (length ordered-entries) (1- idx) err-msg)))))
                        (condition-case err
                            (dbear-core-query
                             conn-id stmt-sql
@@ -2982,7 +3049,9 @@ back into original bytes; otherwise encode as raw-text bytes."
                                                 (dbear-query--end-conn-op conn-id)
                                                 (when (buffer-live-p result-buf)
                                                   (with-current-buffer result-buf
-                                                    (setq dbear-result--submitting nil)))
+                                                    (setq dbear-result--submitting nil)
+                                                    (when (> idx 1)
+                                                      (setq dbear-result--stale-after-partial-submit t))))
                                                 (message "Aborted at statement %d/%d: 0 rows affected (stale row?); pending edit kept"
                                                          idx (length ordered-entries)))
                                             (remove-entry kind items)
@@ -3069,6 +3138,8 @@ back into original bytes; otherwise encode as raw-text bytes."
 (defun dbear-result-delete-row ()
   "Delete the row at point using a WHERE clause on the primary key(s)."
   (interactive)
+  (when dbear-result--stale-after-partial-submit
+    (user-error "Result buffer is stale after a partial submit; press g to refresh before deleting rows"))
   (let* ((row-idx (dbear-result--current-row-index))
          (raw-table (dbear-result--table-name))
          (table (dbear-result--quote-table-name raw-table))

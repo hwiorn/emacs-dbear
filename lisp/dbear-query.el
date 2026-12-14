@@ -2281,18 +2281,22 @@ DURATION is the query execution time in seconds."
             (dbear-notify-query-complete sql (length rows) duration))
         ;; Regular result display
         (require 'dbear-result)
-        (let ((result-buf
-               (dbear-result-display columns rows
-                                     :title (format "Query Results (%d rows)" (length rows))
-                                     :sql sql
-                                     :connection-id conn-id
-                                     :cursor-id cursor-id
-                                     :has-more has-more
-                                     :source-buffer query-buf
-                                     :target-buffer (and query-buf
-                                                         (buffer-live-p query-buf)
-                                                         (with-current-buffer query-buf
-                                                           dbear-query--result-buffer)))))
+        (let* ((bin-cells (alist-get 'binary_cells query-result))
+               (bin-present (and (assq 'binary_cells query-result) t))
+               (result-buf
+                (dbear-result-display columns rows
+                                      :title (format "Query Results (%d rows)" (length rows))
+                                      :sql sql
+                                      :connection-id conn-id
+                                      :cursor-id cursor-id
+                                      :has-more has-more
+                                      :binary-cells bin-cells
+                                      :binary-cells-present bin-present
+                                      :source-buffer query-buf
+                                      :target-buffer (and query-buf
+                                                          (buffer-live-p query-buf)
+                                                          (with-current-buffer query-buf
+                                                            dbear-query--result-buffer)))))
           (when (and query-buf (buffer-live-p query-buf))
             (with-current-buffer query-buf
               (setq dbear-query--result-buffer result-buf)))

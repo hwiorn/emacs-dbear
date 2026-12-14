@@ -2459,12 +2459,14 @@ async fn process_request(
                                         .and_then(|state| state.chunks.get(0).cloned())
                                         .unwrap_or_default();
 
+                                    let (decoded_rows, binary_cells) = decode_sql_rows_with_binary(&first_chunk);
                                     return Response::Success {
                                         id: None,
                                         data: serde_json::json!({
                                             "query_result": {
                                                 "columns": columns,
-                                                "rows": decode_sql_null_rows(&first_chunk),
+                                                "rows": decoded_rows,
+                                                "binary_cells": binary_cells,
                                                 "row_count": qr.row_count,
                                                 "has_more": qr.has_more,
                                                 "cursor_id": qr.cursor_id,
@@ -2478,12 +2480,14 @@ async fn process_request(
                                 }
                             }
 
+                            let (decoded_rows, binary_cells) = decode_sql_rows_with_binary(&qr.rows);
                             Response::Success {
                                 id: None,
                                 data: serde_json::json!({
                                     "query_result": {
                                         "columns": columns,
-                                        "rows": decode_sql_null_rows(&qr.rows),
+                                        "rows": decoded_rows,
+                                        "binary_cells": binary_cells,
                                         "row_count": qr.row_count,
                                         "has_more": qr.has_more,
                                         "cursor_id": qr.cursor_id,
@@ -2609,10 +2613,12 @@ async fn process_request(
                             }
                         }
                         
+                        let (decoded_rows, binary_cells) = decode_sql_rows_with_binary(&result.rows);
                         Response::Success {
                             id: None,
                             data: serde_json::json!({
-                                "rows": decode_sql_null_rows(&result.rows),
+                                "rows": decoded_rows,
+                                "binary_cells": binary_cells,
                                 "row_count": result.row_count,
                                 "has_more": result.has_more,
                             }),
@@ -5878,12 +5884,14 @@ fn build_query_chunk_response(
     rows: Vec<Vec<crate::generated::JsonString>>,
     index: usize,
 ) -> Response {
+    let (decoded_rows, binary_cells) = decode_sql_rows_with_binary(&rows);
     Response::Success {
         id: Some(request_id),
         data: serde_json::json!({
             "query_result": {
                 "columns": state.columns.clone(),
-                "rows": decode_sql_null_rows(&rows),
+                "rows": decoded_rows,
+                "binary_cells": binary_cells,
                 "row_count": state.row_count,
                 "has_more": state.has_more,
                 "cursor_id": state.cursor_id.clone(),
@@ -5911,13 +5919,20 @@ fn nosql_category_to_str(cat: crate::generated::NoSqlCategory) -> &'static str {
     }
 }
 
-fn decode_sql_null_rows(rows: &[Vec<String>]) -> Vec<Vec<serde_json::Value>> {
-    rows.iter()
-        .map(|row| {
+fn decode_sql_rows_with_binary(rows: &[Vec<String>]) -> (Vec<Vec<serde_json::Value>>, Vec<[usize; 2]>) {
+    let mut binary_cells = Vec::new();
+    let decoded = rows
+        .iter()
+        .enumerate()
+        .map(|(r_idx, row)| {
             row.iter()
-                .map(|cell| {
+                .enumerate()
+                .map(|(c_idx, cell)| {
                     if cell == "\u{0000}NULL\u{0000}" {
                         serde_json::Value::Null
+                    } else if let Some(bin_hex) = cell.strip_prefix("\u{0000}BIN\u{0000}") {
+                        binary_cells.push([r_idx, c_idx]);
+                        serde_json::Value::String(bin_hex.to_string())
                     } else if let Some(unescaped) = cell.strip_prefix("\u{0000}ESC\u{0000}") {
                         serde_json::Value::String(unescaped.to_string())
                     } else {
@@ -5926,7 +5941,15 @@ fn decode_sql_null_rows(rows: &[Vec<String>]) -> Vec<Vec<serde_json::Value>> {
                 })
                 .collect()
         })
-        .collect()
+        .collect();
+    (decoded, binary_cells)
+}
+
+#[cfg(test)]
+#[cfg(test)]
+#[cfg(test)]
+fn decode_sql_null_rows(rows: &[Vec<String>]) -> Vec<Vec<serde_json::Value>> {
+    decode_sql_rows_with_binary(rows).0
 }
 
 async fn resolve_jdbc_url(
