@@ -597,6 +597,15 @@ including doubled escape quotes."
         (push tail parts)))
     (nreverse parts)))
 
+(defun dbear-result--quote-column (col)
+  "Always SQL-quote raw column name COL using the active connection's dialect.
+Unlike `dbear-result--quote-ident', never treats outer quote characters as
+already-quoted, because raw JDBC metadata column names may legitimately
+contain literal quote characters (e.g. a column named '\"id\"')."
+  (let ((s (format "%s" col))
+        (driver (dbear-result--active-driver)))
+    (dbear-core-quote-identifier s driver)))
+
 (defun dbear-result--quote-ident (ident)
   "Quote SQL identifier IDENT using the active connection's dialect rules.
 Always quotes unquoted identifiers so SQL reserved words (e.g. `order',
@@ -1652,6 +1661,57 @@ current view or all original rows."
 
 ;;; Refresh
 
+(defconst dbear-result--watch-safe-functions
+  '("COUNT" "SUM" "AVG" "MIN" "MAX"
+    "COALESCE" "NULLIF" "IFNULL" "NVL" "IIF" "GREATEST" "LEAST"
+    "CAST" "CONVERT" "TYPEOF"
+    "LOWER" "UPPER" "LENGTH" "CHAR_LENGTH" "OCTET_LENGTH" "BIT_LENGTH"
+    "SUBSTR" "SUBSTRING" "TRIM" "LTRIM" "RTRIM" "CONCAT" "CONCAT_WS"
+    "LEFT" "RIGHT" "REPLACE" "POSITION" "STRPOS" "INSTR" "LPAD" "RPAD"
+    "ABS" "ROUND" "FLOOR" "CEIL" "CEILING" "MOD" "POWER" "SQRT" "SIGN"
+    "EXTRACT" "DATE_TRUNC" "DATE_PART" "DATE" "TIME" "TIMESTAMP"
+    "YEAR" "MONTH" "DAY" "HOUR" "MINUTE" "SECOND"
+    "NOW" "CURRENT_DATE" "CURRENT_TIME" "CURRENT_TIMESTAMP" "LOCALTIME" "LOCALTIMESTAMP"
+    "JSON_EXTRACT" "JSON_VALUE" "JSONB_EXTRACT_PATH" "JSONB_EXTRACT_PATH_TEXT"
+    ;; SQL syntax keywords that precede '('
+    "EXISTS" "IN" "ANY" "ALL" "SOME" "NOT" "AND" "OR" "OVER" "FILTER" "WITHIN"
+    "ARRAY" "ROW" "VALUES" "USING" "ON" "WHEN" "THEN" "ELSE" "CASE" "AS"
+    "FROM" "WHERE" "HAVING" "GROUP" "ORDER" "PARTITION" "DISTINCT"
+    "SELECT" "UNION" "INTERSECT" "EXCEPT" "LIMIT" "OFFSET" "FETCH"
+    "LEFT" "RIGHT" "INNER" "OUTER" "CROSS" "JOIN" "NATURAL" "FULL")
+  "Allowlist of pure SQL functions and keywords permitted in Watch mode.")
+
+(defun dbear-result--strip-sql-literals-and-comments (sql)
+  "Strip SQL comments and string literals from SQL for static call inspection."
+  (let ((s (or sql "")))
+    (setq s (replace-regexp-in-string "/\\*\\(?:.\\|\n\\)*?\\*/" " " s))
+    (setq s (replace-regexp-in-string "--[^\n]*" " " s))
+    (setq s (replace-regexp-in-string "'\\(?:''\\|[^']\\)*'" "''" s))
+    (setq s (replace-regexp-in-string "\\$\\([A-Za-z0-9_]*\\)\\$\\(?:.\\|\n\\)*?\\$\\1\\$" "''" s))
+    s))
+
+(defun dbear-result--watch-unsafe-call (sql)
+  "Return the first disallowed function call name in SQL, or nil if watch-safe."
+  (let ((stripped (dbear-result--strip-sql-literals-and-comments sql))
+        (pos 0)
+        (unsafe nil)
+        (case-fold-search t))
+    (while (and (not unsafe)
+                (string-match "\\([A-Za-z_][A-Za-z0-9_$.]*\\)\\s-*(" stripped pos))
+      (let* ((raw (match-string 1 stripped))
+             (upper (upcase raw)))
+        (setq pos (match-end 0))
+        ;; Any schema-qualified call (contains '.') or non-allowlisted function is unsafe
+        (unless (and (not (string-match-p "\\." raw))
+                     (member upper dbear-result--watch-safe-functions))
+          (setq unsafe raw))))
+    unsafe))
+
+(defun dbear-result--watch-safe-sql-p (sql)
+  "Return non-nil if SQL is strictly read-only and free of mutating function calls."
+  (and (dbear-result--read-only-sql-p sql)
+       (null (dbear-result--watch-unsafe-call sql))))
+
 (defun dbear-result--read-only-sql-p (sql)
   "Return non-nil if SQL is a side-effect-free read-only query safe to re-execute."
   (let* ((cleaned (string-trim
@@ -2150,11 +2210,12 @@ Signals a `user-error' if PK-VALUES is empty, missing any column in
 
 (defun dbear-result--where-clause-for-col (col-name val)
   "Format WHERE predicate for COL-NAME = VAL, handling NULL and binary X'...' literals."
-  (if (or (null val) (eq val :null))
-      (format "%s IS NULL" (dbear-result--quote-ident col-name))
-    (format "%s = %s"
-            (dbear-result--quote-ident col-name)
-            (dbear-result--sql-value-for-col col-name val))))
+  (let ((qcol (dbear-result--quote-column col-name)))
+    (if (or (null val) (eq val :null))
+        (format "%s IS NULL" qcol)
+      (format "%s = %s"
+              qcol
+              (dbear-result--sql-value-for-col col-name val)))))
 
 (defun dbear-result--build-pending-sql-entries (&optional allow-placeholder-table)
   "Build ordered SQL entries (KIND ITEMS SQL) for staged edits, inserts, and deletes.
@@ -2188,7 +2249,7 @@ falls back to \"<table>\" if table name cannot be determined."
                                      pks)))
                 (set-clauses (mapcar (lambda (edit)
                                        (format "%s = %s"
-                                               (dbear-result--quote-ident (nth 1 edit))
+                                               (dbear-result--quote-column (nth 1 edit))
                                                (dbear-result--sql-value-for-col (nth 1 edit) (nth 3 edit))))
                                      edits))
                 (_ (dbear-result--validate-pk-values pk-values "UPDATE"))
@@ -2206,7 +2267,7 @@ falls back to \"<table>\" if table name cannot be determined."
         (push (list 'insert (list ins)
                     (format "INSERT INTO %s (%s) VALUES (%s)"
                             table
-                            (mapconcat (lambda (kv) (dbear-result--quote-ident (car kv))) ins ", ")
+                            (mapconcat (lambda (kv) (dbear-result--quote-column (car kv))) ins ", ")
                             (mapconcat (lambda (kv)
                                          (dbear-result--sql-value-for-col (car kv) (cdr kv)))
                                        ins ", ")))
@@ -2419,7 +2480,7 @@ back into original bytes; otherwise encode as raw-text bytes."
       (user-error "Another operation is already running on connection %s" conn-id))
     (let ((sql (format "INSERT INTO %s (%s) VALUES (%s)"
                        table
-                       (string-join (mapcar (lambda (v) (dbear-result--quote-ident (car v))) values) ", ")
+                       (string-join (mapcar (lambda (v) (dbear-result--quote-column (car v))) values) ", ")
                        (string-join (mapcar (lambda (v)
                                               (format "'%s'" (dbear-result--sql-escape (cdr v))))
                                             values)
@@ -2707,6 +2768,12 @@ Uses dialect-appropriate row-limit syntax for MSSQL and Oracle."
         (message "DBear watch mode stopped"))
     (let ((buf (current-buffer))
           (interval (max 1 (or seconds 5))))
+      (unless (dbear-result--watch-safe-sql-p dbear-result--sql)
+        (let ((bad-fn (dbear-result--watch-unsafe-call dbear-result--sql)))
+          (user-error "Refusing to start watch mode: %s"
+                      (if bad-fn
+                          (format "query invokes non-allowlisted function `%s' (could mutate data)" bad-fn)
+                        "query is not strictly read-only"))))
       (add-hook 'kill-buffer-hook #'dbear-result--stop-watch nil t)
       (setq dbear-result--watch-interval interval
             dbear-result--watch-timer
@@ -2715,8 +2782,10 @@ Uses dialect-appropriate row-limit syntax for MSSQL and Oracle."
              (lambda ()
                (if (buffer-live-p buf)
                    (with-current-buffer buf
-                     (when (fboundp 'dbear-result-refresh)
-                       (ignore-errors (dbear-result-refresh))))
+                     (if (dbear-result--watch-safe-sql-p dbear-result--sql)
+                         (when (fboundp 'dbear-result-refresh)
+                           (ignore-errors (dbear-result-refresh)))
+                       (dbear-result--stop-watch)))
                  (cancel-timer dbear-result--watch-timer)))))
       (message "DBear watch mode started (every %ds)" interval))))
 

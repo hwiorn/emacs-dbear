@@ -517,20 +517,26 @@ Keys: 1-9, then a-z (skipping keys used by other transient groups)."
          (prompt (if detected
                      (format "Remote host (detected: %s): " detected)
                    "Remote host (empty for local): "))
-         (input (read-string prompt current)))
-    (setq dbear-remote-host (if (string-empty-p input) nil input))
-    (if dbear-remote-host
-        (progn
+         (input (read-string prompt current))
+         (new-host (if (string-empty-p input) nil input))
+         (active-host (and (boundp 'dbear-core--active-remote-host)
+                           dbear-core--active-remote-host)))
+    (if (and (dbear-core-running-p)
+             (not (equal active-host new-host)))
+        (if (y-or-n-p
+             (format "DBear core is running on %s. Restart core to switch to %s? "
+                     (or active-host "local")
+                     (or new-host "local")))
+            (progn
+              (setq dbear-remote-host new-host)
+              (dbear-core-restart)
+              (message "DBear is now running on: %s" (or new-host "local")))
+          (message "Host switch cancelled; DBear core remains running on: %s"
+                   (or active-host "local")))
+      (setq dbear-remote-host new-host)
+      (if dbear-remote-host
           (message "DBear will run on: %s" dbear-remote-host)
-          (when (dbear-core-running-p)
-            (when (y-or-n-p "Restart DBear core to apply remote host change? ")
-              (dbear-core-restart))))
-      (message "DBear will run locally")
-      (when (and (dbear-core-running-p)
-                 (fboundp 'dbear-remote--current-host)
-                 dbear-remote--current-host)
-        (when (y-or-n-p "Restart DBear core to switch to local execution? ")
-          (dbear-core-restart))))))
+        (message "DBear will run locally")))))
 
 (transient-define-suffix dbear-connect-edit ()
   "Edit an existing saved or active connection."

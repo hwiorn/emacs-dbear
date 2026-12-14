@@ -894,6 +894,21 @@ public class ThriftRequestHandler {
                     } finally {
                         try { clob.free(); } catch (SQLException | AbstractMethodError | UnsupportedOperationException ignored) {}
                     }
+                } else if (value instanceof java.sql.Time) {
+                    // java.sql.Time.toString() drops fractional seconds; prefer rs.getString(i) / LocalTime
+                    String timeStr = null;
+                    try {
+                        timeStr = rs.getString(i);
+                    } catch (SQLException ignored) {}
+                    if (timeStr == null) {
+                        try {
+                            java.time.LocalTime lt = rs.getObject(i, java.time.LocalTime.class);
+                            if (lt != null) {
+                                timeStr = lt.toString();
+                            }
+                        } catch (SQLException | AbstractMethodError | UnsupportedOperationException ignored) {}
+                    }
+                    row.add(encodeSqlCellString(timeStr != null ? timeStr : value.toString()));
                 } else {
                     row.add(encodeSqlCellString(value.toString()));
                 }
