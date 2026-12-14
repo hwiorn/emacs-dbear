@@ -1200,7 +1200,13 @@ public class ThriftRequestHandler {
         boolean dryRun = request.isSetDryRun() && request.isDryRun();
         log.info("Updating all plugins (dryRun: {})", dryRun);
         
-        PluginDownloader.UpdateAllResult result = pluginDownloader.updateAllPlugins(dryRun);
+        PluginDownloader.UpdateAllResult result;
+        try {
+            result = pluginDownloader.updateAllPlugins(dryRun);
+        } catch (java.io.IOException e) {
+            throw createException("PLUGIN_UPDATE_CHECK_FAILED",
+                "Failed to check for plugin updates: " + e.getMessage(), null);
+        }
         
         UpdateAllPluginsResponse response = new UpdateAllPluginsResponse();
         List<PluginUpdateInfo> updates = new ArrayList<>();

@@ -45,7 +45,11 @@
     (should (= (length stmts-dq) 2))
     (should (equal params-dq nil))
     (should (equal (mapcar #'car (dbear-query--detect-params "SELECT foo$tag$bar FROM t WHERE id = $1"))
-                   '("$1")))))
+                   '("$1")))
+    (should (equal (mapcar #'car (dbear-query--detect-params "SELECT foo$1, $1 FROM t"))
+                   '("$1")))
+    (should (equal (dbear-query--substitute-params "SELECT foo$1, $1 FROM t" '(("$1" . "42")))
+                   "SELECT foo$1, '42' FROM t"))))
 
 (provide 'dbear-query-params-test)
 ;;; dbear-query-params-test.el ends here

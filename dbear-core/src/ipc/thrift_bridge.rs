@@ -226,6 +226,36 @@ impl ThriftBridgeManager {
         parse_response(&response_bytes)
     }
 
+    pub async fn execute_query_checked<F, Fut>(
+        &self,
+        connection_id: &str,
+        sql: &str,
+        parameters: Vec<SqlParameter>,
+        fetch_size: i32,
+        timeout_ms: Option<i64>,
+        pre_send_check: F,
+    ) -> Result<QueryResult>
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = Result<()>>,
+    {
+        self.ensure_started().await?;
+
+        let request = ExecuteQueryRequest::new(
+            connection_id.to_string(),
+            sql.to_string(),
+            parameters,
+            fetch_size,
+            timeout_ms,
+        );
+
+        let request_bytes = serialize_thrift_with_type(4, &request)?;
+        let response_bytes = self
+            .send_database_request_checked(&request_bytes, pre_send_check)
+            .await?;
+        parse_response(&response_bytes)
+    }
+
     pub async fn close_cursor(&self, connection_id: &str, cursor_id: &str) -> Result<()> {
         let req = FetchMoreRequest::new(
             connection_id.to_string(),
@@ -1108,6 +1138,19 @@ impl ThriftBridgeManager {
     }
 
     pub async fn send_database_request(&self, request_bytes: &[u8]) -> Result<Vec<u8>> {
+        self.send_database_request_checked(request_bytes, || async { Ok(()) })
+            .await
+    }
+
+    pub async fn send_database_request_checked<F, Fut>(
+        &self,
+        request_bytes: &[u8],
+        pre_send_check: F,
+    ) -> Result<Vec<u8>>
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = Result<()>>,
+    {
         let _permit = self.socket_semaphore.acquire().await?;
         let mut client = {
             let mut pool = self.socket_pool.lock().await;
@@ -1118,6 +1161,14 @@ impl ThriftBridgeManager {
         if client.ensure_connected(&self.socket_path).await.is_err() {
             client = SocketClient::new();
             client.ensure_connected(&self.socket_path).await?;
+        }
+
+        if let Err(e) = pre_send_check().await {
+            let mut pool = self.socket_pool.lock().await;
+            if pool.len() < pool.capacity() {
+                pool.push(client);
+            }
+            return Err(e);
         }
 
         let response = match client.send_raw(request_bytes).await {

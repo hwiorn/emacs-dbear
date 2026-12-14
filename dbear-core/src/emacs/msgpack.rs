@@ -1616,14 +1616,36 @@ async fn process_request(
                         };
                     }
                     let rem_ms = remaining.as_millis().max(1) as i64;
-                    let query_future = bridge.execute_query(
+                    let state_for_check = Arc::clone(state);
+                    let conn_id_for_check = connection_id.clone();
+                    let query_future = bridge.execute_query_checked(
                         &connection_id,
                         &sql,
                         thrift_params,
                         fetch_size.unwrap_or(1000) as i32,
                         Some(rem_ms),
+                        move || async move {
+                            let state_guard = state_for_check.read().await;
+                            let current_cancel_gen = *state_guard
+                                .connection_cancel_gen
+                                .get(&conn_id_for_check)
+                                .unwrap_or(&0);
+                            if current_cancel_gen != cancel_gen_snapshot
+                                || !state_guard.connections.contains_key(&conn_id_for_check)
+                            {
+                                return Err(anyhow::anyhow!("QUERY_CANCELLED"));
+                            }
+                            Ok(())
+                        },
                     );
                     match tokio::time::timeout(remaining, query_future).await {
+                        Ok(Err(e)) if e.to_string().contains("QUERY_CANCELLED") => {
+                            return Response::Error {
+                                id: None,
+                                code: "QUERY_CANCELLED".to_string(),
+                                message: "Query was cancelled before dispatch".to_string(),
+                            };
+                        }
                         Ok(res) => res,
                         Err(_) => {
                             let is_no_active_query = |err: &anyhow::Error| -> bool {
@@ -1751,13 +1773,40 @@ async fn process_request(
                         }
                     }
                 } else {
-                    bridge.execute_query(
-                        &connection_id,
-                        &sql,
-                        thrift_params,
-                        fetch_size.unwrap_or(1000) as i32,
-                        None,
-                    ).await
+                    let state_for_check = Arc::clone(state);
+                    let conn_id_for_check = connection_id.clone();
+                    match bridge
+                        .execute_query_checked(
+                            &connection_id,
+                            &sql,
+                            thrift_params,
+                            fetch_size.unwrap_or(1000) as i32,
+                            None,
+                            move || async move {
+                                let state_guard = state_for_check.read().await;
+                                let current_cancel_gen = *state_guard
+                                    .connection_cancel_gen
+                                    .get(&conn_id_for_check)
+                                    .unwrap_or(&0);
+                                if current_cancel_gen != cancel_gen_snapshot
+                                    || !state_guard.connections.contains_key(&conn_id_for_check)
+                                {
+                                    return Err(anyhow::anyhow!("QUERY_CANCELLED"));
+                                }
+                                Ok(())
+                            },
+                        )
+                        .await
+                    {
+                        Err(e) if e.to_string().contains("QUERY_CANCELLED") => {
+                            return Response::Error {
+                                id: None,
+                                code: "QUERY_CANCELLED".to_string(),
+                                message: "Query was cancelled before dispatch".to_string(),
+                            };
+                        }
+                        res => res,
+                    }
                 };
 
                 match result {
@@ -2082,17 +2131,15 @@ async fn process_request(
 
         Request::CancelQuery {
             connection_id,
-            cancel_queued,
+            cancel_queued: _,
         } => {
             let bridge = {
                 let mut state_guard = state.write().await;
-                if cancel_queued {
-                    let entry = state_guard
-                        .connection_cancel_gen
-                        .entry(connection_id.clone())
-                        .or_insert(0);
-                    *entry = entry.wrapping_add(1);
-                }
+                let entry = state_guard
+                    .connection_cancel_gen
+                    .entry(connection_id.clone())
+                    .or_insert(0);
+                *entry = entry.wrapping_add(1);
                 state_guard.bridge.clone()
             };
 

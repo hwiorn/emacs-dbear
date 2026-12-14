@@ -129,6 +129,10 @@ public class PluginDownloader {
     ) {}
     
     public List<PluginInfo> listPlugins(boolean includeInstalled, boolean includeAvailable) throws IOException {
+        return listPlugins(includeInstalled, includeAvailable, false);
+    }
+
+    public List<PluginInfo> listPlugins(boolean includeInstalled, boolean includeAvailable, boolean failOnFetchError) throws IOException {
         List<PluginInfo> result = new ArrayList<>();
         Map<String, InstalledPlugin> installedPlugins = new HashMap<>();
         Map<String, AssetInfo> latestVersions = new HashMap<>();
@@ -151,6 +155,9 @@ public class PluginDownloader {
                     }
                 }
             } catch (IOException e) {
+                if (failOnFetchError) {
+                    throw e;
+                }
                 log.warn("Failed to fetch releases from GitHub: {}", e.getMessage());
             }
         }
@@ -349,45 +356,40 @@ public class PluginDownloader {
         }
     }
     
-    public UpdateAllResult updateAllPlugins(boolean dryRun) {
+    public UpdateAllResult updateAllPlugins(boolean dryRun) throws IOException {
         List<PluginUpdateInfo> updates = new ArrayList<>();
         int successCount = 0;
         int failureCount = 0;
         
-        try {
-            List<PluginInfo> plugins = listPlugins(true, true);
-            
-            for (PluginInfo plugin : plugins) {
-                if (plugin.installed() && plugin.hasUpdate()) {
-                    if (dryRun) {
-                        updates.add(new PluginUpdateInfo(
-                            plugin.pluginId(),
-                            plugin.installedVersion(),
-                            plugin.latestVersion(),
-                            true,
-                            null
-                        ));
+        List<PluginInfo> plugins = listPlugins(true, true, true);
+        
+        for (PluginInfo plugin : plugins) {
+            if (plugin.installed() && plugin.hasUpdate()) {
+                if (dryRun) {
+                    updates.add(new PluginUpdateInfo(
+                        plugin.pluginId(),
+                        plugin.installedVersion(),
+                        plugin.latestVersion(),
+                        true,
+                        null
+                    ));
+                    successCount++;
+                } else {
+                    DownloadResult result = downloadPlugin(plugin.pluginId(), plugin.latestVersion());
+                    updates.add(new PluginUpdateInfo(
+                        plugin.pluginId(),
+                        plugin.installedVersion(),
+                        plugin.latestVersion(),
+                        result.success(),
+                        result.errorMessage()
+                    ));
+                    if (result.success()) {
                         successCount++;
                     } else {
-                        DownloadResult result = downloadPlugin(plugin.pluginId(), plugin.latestVersion());
-                        updates.add(new PluginUpdateInfo(
-                            plugin.pluginId(),
-                            plugin.installedVersion(),
-                            plugin.latestVersion(),
-                            result.success(),
-                            result.errorMessage()
-                        ));
-                        if (result.success()) {
-                            successCount++;
-                        } else {
-                            failureCount++;
-                        }
+                        failureCount++;
                     }
                 }
             }
-            
-        } catch (Exception e) {
-            log.error("Failed to update plugins", e);
         }
         
         return new UpdateAllResult(updates, successCount, failureCount);

@@ -367,10 +367,12 @@ public class IgniteProvider implements KeyValueProvider {
                 .collect(Collectors.toList());
             int size = ordered.size();
             if (size == 0) return List.of();
-            int from = (int) (start < 0 ? Math.max(0, size + start) : Math.min(size, start));
-            int to = (int) (stop < 0 ? size + stop : Math.min(size - 1, stop));
-            if (from > to || from >= size || to < 0) return List.of();
-            return new ArrayList<>(ordered.subList(from, to + 1));
+            long s = start < 0 ? size + start : start;
+            long e = stop < 0 ? size + stop : stop;
+            if (s < 0) s = 0;
+            if (e >= size) e = size - 1;
+            if (s > e || s >= size || e < 0) return List.of();
+            return new ArrayList<>(ordered.subList((int) s, (int) e + 1));
         } catch (Exception e) { throw new NoSqlException("LRANGE_FAILED", e.getMessage()); }
     }
     

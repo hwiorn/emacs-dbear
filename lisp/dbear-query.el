@@ -693,7 +693,9 @@ Shows elapsed time in the echo area every second."
           dbear-query--autocommit-pending (plist-get st :pending))))
 
 (defun dbear-query--ensure-can-change-connection ()
-  "Signal `user-error' if the current buffer has an active, pending, or uncertain transaction."
+  "Signal `user-error' if the current buffer is executing or has an active/pending/uncertain transaction."
+  (when dbear-query--executing
+    (user-error "Cannot switch connection while a query or script is executing — cancel (C-c C-g) first"))
   (let ((st (and dbear-query--connection-id
                  (dbear-query--get-conn-tx-state dbear-query--connection-id))))
     (when (or dbear-query--transaction-active
@@ -854,6 +856,9 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
 (defvar-local dbear-query--exec-gen 0
   "Monotonic generation counter for query execution/cancellation in this buffer.")
 
+(defvar-local dbear-query--executing-connection-id nil
+  "Connection ID that owns the currently executing query or script in this buffer.")
+
 (defun dbear-query-cancel ()
   "Cancel the currently executing query."
   (interactive)
@@ -861,7 +866,7 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
     (user-error "No query is executing"))
   (message "Cancelling query...")
   (let* ((buf (current-buffer))
-         (conn-id dbear-query--connection-id)
+         (conn-id (or dbear-query--executing-connection-id dbear-query--connection-id))
          ;; Capture current exec-gen WITHOUT bumping it so that if async cancel
          ;; fails, the original query's completion callback still clears UI state.
          (cancel-gen dbear-query--exec-gen))
@@ -1645,6 +1650,7 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
                                                    (or conn-id "script"))))
             (exec-gen (cl-incf dbear-query--exec-gen)))
         (setq dbear-query--executing t
+              dbear-query--executing-connection-id conn-id
               dbear-query--start-time (float-time))
         (force-mode-line-update)
         (dbear-query--start-progress)
@@ -1741,6 +1747,7 @@ Supports multi-statement execution via semicolon splitting."
       ;; Update UI
       (cl-incf dbear-query--exec-gen)
       (setq dbear-query--executing t)
+      (setq dbear-query--executing-connection-id conn-id)
       (setq dbear-query--start-time start-time)
       (force-mode-line-update)
       (dbear-query--start-progress)
@@ -2434,9 +2441,16 @@ Returns list of (START END TOKEN) in source order."
                 ;; Matched opening $tag$ — skip until closing $tag$
                 (let ((close-pos (string-search tag sql (+ i (length tag)))))
                   (setq i (if close-pos (+ close-pos (length tag)) len)))
-              ;; Otherwise check positional $1..$N
+              ;; Otherwise check positional $1..$N (reject identifier-embedded foo$1)
               (if (and (< (1+ i) len)
-                       (>= (aref sql (1+ i)) ?0) (<= (aref sql (1+ i)) ?9))
+                       (>= (aref sql (1+ i)) ?0) (<= (aref sql (1+ i)) ?9)
+                       (or (= i 0)
+                           (let ((prev (aref sql (1- i))))
+                             (not (or (and (>= prev ?a) (<= prev ?z))
+                                      (and (>= prev ?A) (<= prev ?Z))
+                                      (and (>= prev ?0) (<= prev ?9))
+                                      (= prev ?_)
+                                      (= prev ?$))))))
                   (let ((start i))
                     (setq i (1+ i))
                     (while (and (< i len) (>= (aref sql i) ?0) (<= (aref sql i) ?9))
