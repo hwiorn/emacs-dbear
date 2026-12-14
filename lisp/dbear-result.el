@@ -1610,14 +1610,17 @@ current view or all original rows."
   "Generate INSERT statement(s) for ROWS.
 TABLE-NAME defaults to the source table or \"table_name\".
 Emits SQL hex literals X'...' for binary/BLOB columns."
-  (let* ((tbl (dbear-core-quote-identifier
-               (or table-name dbear-result--source-table "table_name")))
+  (let* ((driver (dbear-result--active-driver))
+         (raw-tbl (or table-name dbear-result--source-table "table_name"))
+         (tbl (mapconcat (lambda (seg)
+                           (dbear-core-quote-identifier (dbear-result--unquote-ident seg) driver))
+                         (split-string raw-tbl "\\." t) "."))
          (col-count (length dbear-result--columns))
          (binary-cols (mapcar #'dbear-result--binary-col-p
                               (number-sequence 0 (1- col-count))))
          (col-names (mapconcat
                      (lambda (i) (dbear-core-quote-identifier
-                                  (dbear-result--plain-column-name i)))
+                                  (dbear-result--plain-column-name i) driver))
                      (number-sequence 0 (1- col-count))
                      ", ")))
     (with-temp-buffer
@@ -1788,7 +1791,22 @@ to send the UPDATE statement to the database."
                                  "NULL"))
                        (when old-value (format "%s" old-value)))))
       (unless (equal (format "%s" old-value) new-value)
-        (push (list row-idx col-name old-value new-value row-snapshot) dbear-result--pending-edits)
+        ;; Deduplicate pending edits for the same row/PK + column, keeping only the latest value
+        (let* ((pks dbear-result--primary-keys)
+               (pk-key (when pks
+                         (mapcar (lambda (pk) (cons pk (alist-get pk row-snapshot nil nil #'equal))) pks)))
+               (existing (cl-find-if
+                          (lambda (e)
+                            (and (equal (nth 1 e) col-name)
+                                 (if pk-key
+                                     (equal (mapcar (lambda (pk) (cons pk (alist-get pk (nth 4 e) nil nil #'equal))) pks)
+                                            pk-key)
+                                   (eql (nth 0 e) row-idx))))
+                          dbear-result--pending-edits))
+               (orig-old (if existing (nth 2 existing) old-value)))
+          (when existing
+            (setq dbear-result--pending-edits (delq existing dbear-result--pending-edits)))
+          (push (list row-idx col-name orig-old new-value row-snapshot) dbear-result--pending-edits))
         (dbear-result--mark-cell-edited row-idx col-name)
         (message "Edit recorded: %s.%s = '%s' (C-c C-c to submit, C-c C-k to discard)"
                  (or (dbear-result--table-name) "?") col-name new-value)))))

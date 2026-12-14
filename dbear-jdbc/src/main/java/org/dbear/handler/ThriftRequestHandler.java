@@ -155,6 +155,10 @@ public class ThriftRequestHandler {
                 // Keep statement in activeStatements through first-page fetch so long rs.next()
                 // calls can still be cancelled, then remove once first page completes.
                 ctx.removeStatement(stmt);
+                if (!queryResult.isHasMore()) {
+                    ctx.closeCursor(cursorId);
+                    queryResult.unsetCursorId();
+                }
                 result.setQueryResult(queryResult);
             } else {
                 int updateCount = stmt.getUpdateCount();

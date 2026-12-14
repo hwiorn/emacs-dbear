@@ -258,11 +258,12 @@ Cancels any pending refresh timer to prevent concurrent refreshes."
 ;;; Buffer Management
 
 (defun dbear-browser--buffer-name (conn-id)
-  "Generate buffer name for connection CONN-ID."
-  (let ((info (dbear-connect-get-active conn-id)))
-    (format "*DBear: %s*"
-            (or (alist-get 'database info)
-                conn-id))))
+  "Generate buffer name uniquely scoped to connection CONN-ID."
+  (let* ((info (dbear-connect-get-active conn-id))
+         (db (alist-get 'database info)))
+    (if (and db (not (string-empty-p db)) (not (equal db conn-id)))
+        (format "*DBear: %s (%s)*" db conn-id)
+      (format "*DBear: %s*" conn-id))))
 
 (defun dbear-browser-open (conn-id)
   "Open a database browser for connection CONN-ID."
@@ -328,10 +329,11 @@ Cancels any pending refresh timer to prevent concurrent refreshes."
               (buf (get-buffer (dbear-browser--buffer-name conn-id))))
     (when (buffer-live-p buf)
       (with-current-buffer buf
-        (when (eq major-mode 'dbear-browser-mode)
+        (when (and (eq major-mode 'dbear-browser-mode)
+                   (equal dbear-browser--connection-id conn-id))
           (if (object-of-class-p entity 'dbear-connection)
               (dbear-browser--render-databases conn)
-            (dbear-browser--render)))))))
+            (dbear-browser--refresh-content)))))))
 
 (add-hook 'dbear-entity-loaded-hook #'dbear-browser--on-entity-loaded)
 
@@ -1053,24 +1055,49 @@ For views and procedures, shows the DDL (CREATE statement)."
       (user-error "No table at point"))
     entity))
 
+(defun dbear-browser--rename-table-sql (safe-old new-name driver)
+  "Build dialect-appropriate table rename SQL for SAFE-OLD to NEW-NAME."
+  (let* ((d (downcase (or driver "")))
+         (safe-new (dbear-core-quote-identifier new-name driver)))
+    (cond
+     ((string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" d)
+      (format "EXEC sp_rename '%s', '%s'"
+              (replace-regexp-in-string "'" "''" safe-old)
+              (replace-regexp-in-string "'" "''" new-name)))
+     ((string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\)" d)
+      (let* ((prefix (and (string-match "\\`\\(.+\\.\\)[^.]+\\'" safe-old)
+                          (match-string 1 safe-old)))
+             (qualified-new (if prefix (concat prefix safe-new) safe-new)))
+        (format "RENAME TABLE %s TO %s" safe-old qualified-new)))
+     (t
+      (format "ALTER TABLE %s RENAME TO %s" safe-old safe-new)))))
+
 (defun dbear-browser-drop-table ()
   "Drop the table at point after confirmation."
   (interactive)
   (let* ((entity (dbear-browser--current-table-entity))
          (safe-name (dbear-entity-quoted-full-name entity))
          (conn-id dbear-browser--connection-id)
+         (browser-buf (current-buffer))
          (sql (format "DROP TABLE %s" safe-name)))
+    (require 'dbear-query)
     (require 'dbear-safety)
+    (dbear-query--ensure-tx-ready conn-id)
     (dbear-safety-check-execution conn-id sql)
     (when (yes-or-no-p (format "DROP TABLE %s? This cannot be undone! " safe-name))
-      (require 'dbear-session)
-      (dbear-session-request "query"
+      (require 'dbear-core)
+      (dbear-query--begin-conn-op conn-id)
+      (dbear-core-request "query"
         `((connection_id . ,conn-id)
           (sql . ,sql))
         :callback (lambda (_response)
+                    (dbear-query--end-conn-op conn-id)
                     (message "Table %s dropped successfully" safe-name)
-                    (dbear-browser-refresh))
+                    (when (buffer-live-p browser-buf)
+                      (with-current-buffer browser-buf
+                        (dbear-browser-refresh))))
         :error-callback (lambda (err)
+                          (dbear-query--end-conn-op conn-id)
                           (message "Failed to drop table: %s" err))))))
 
 (defun dbear-browser-rename-table ()
@@ -1082,21 +1109,28 @@ For views and procedures, shows the DDL (CREATE statement)."
          (conn (dbear-entity-connection entity))
          (driver (and conn (dbear-connection-driver conn)))
          (conn-id dbear-browser--connection-id)
+         (browser-buf (current-buffer))
          (new-name (read-string (format "Rename '%s' to: " table-name) table-name)))
     (when (and new-name (not (string-empty-p new-name))
                (not (equal new-name table-name)))
-      (let* ((safe-new (dbear-core-quote-identifier new-name driver))
-             (sql (format "ALTER TABLE %s RENAME TO %s" safe-name safe-new)))
+      (let ((sql (dbear-browser--rename-table-sql safe-name new-name driver)))
+        (require 'dbear-query)
         (require 'dbear-safety)
+        (dbear-query--ensure-tx-ready conn-id)
         (dbear-safety-check-execution conn-id sql)
-        (require 'dbear-session)
-        (dbear-session-request "query"
+        (require 'dbear-core)
+        (dbear-query--begin-conn-op conn-id)
+        (dbear-core-request "query"
           `((connection_id . ,conn-id)
             (sql . ,sql))
           :callback (lambda (_response)
-                      (message "Table renamed: %s -> %s" safe-name safe-new)
-                      (dbear-browser-refresh))
+                      (dbear-query--end-conn-op conn-id)
+                      (message "Table renamed: %s -> %s" safe-name new-name)
+                      (when (buffer-live-p browser-buf)
+                        (with-current-buffer browser-buf
+                          (dbear-browser-refresh))))
           :error-callback (lambda (err)
+                            (dbear-query--end-conn-op conn-id)
                             (message "Failed to rename table: %s" err)))))))
 
 (defun dbear-browser-truncate-table ()
@@ -1105,18 +1139,26 @@ For views and procedures, shows the DDL (CREATE statement)."
   (let* ((entity (dbear-browser--current-table-entity))
          (safe-name (dbear-entity-quoted-full-name entity))
          (conn-id dbear-browser--connection-id)
+         (browser-buf (current-buffer))
          (sql (format "TRUNCATE TABLE %s" safe-name)))
+    (require 'dbear-query)
     (require 'dbear-safety)
+    (dbear-query--ensure-tx-ready conn-id)
     (dbear-safety-check-execution conn-id sql)
     (when (yes-or-no-p (format "TRUNCATE TABLE %s? All data will be deleted! " safe-name))
-      (require 'dbear-session)
-      (dbear-session-request "query"
+      (require 'dbear-core)
+      (dbear-query--begin-conn-op conn-id)
+      (dbear-core-request "query"
         `((connection_id . ,conn-id)
           (sql . ,sql))
         :callback (lambda (_response)
+                    (dbear-query--end-conn-op conn-id)
                     (message "Table %s truncated" safe-name)
-                    (dbear-browser-refresh))
+                    (when (buffer-live-p browser-buf)
+                      (with-current-buffer browser-buf
+                        (dbear-browser-refresh))))
         :error-callback (lambda (err)
+                          (dbear-query--end-conn-op conn-id)
                           (message "Failed to truncate table: %s" err))))))
 
 ;;; Connection Management
