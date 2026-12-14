@@ -16,6 +16,9 @@ import java.util.stream.Collectors;
 public class NoSqlRequestHandler implements NoSqlService.Iface {
     private static final Logger log = LoggerFactory.getLogger(NoSqlRequestHandler.class);
     private static final ObjectMapper objectMapper = new ObjectMapper();
+    private static final ObjectMapper exactNumberMapper = new ObjectMapper()
+        .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+        .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_INTEGER_FOR_INTS);
     
     private final NoSqlProviderRegistry providerRegistry;
     private record NoSqlSession(NoSqlConnection connection, NoSqlDriverProvider provider) {}
@@ -551,13 +554,19 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 if (filterJson == null || filterJson.isBlank()) {
                     throw createException("INVALID_ARGUMENT", "DataStax delete requires a filter containing _id");
                 }
-                Map<String, Object> filterMap = objectMapper.readValue(
-                    filterJson, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
-                if (filterMap == null || filterMap.size() != 1 || !filterMap.containsKey("_id") || filterMap.get("_id") == null) {
+                com.fasterxml.jackson.databind.JsonNode root = exactNumberMapper.readTree(filterJson);
+                if (root == null || !root.isObject() || root.size() != 1 || !root.has("_id")) {
                     throw createException("INVALID_ARGUMENT",
                         "DataStax delete filter must specify a single non-null _id");
                 }
-                String docId = String.valueOf(filterMap.get("_id"));
+                com.fasterxml.jackson.databind.JsonNode idNode = root.get("_id");
+                if (idNode == null || idNode.isNull() || !idNode.isValueNode()) {
+                    throw createException("INVALID_ARGUMENT",
+                        "DataStax delete filter must specify a single non-null scalar _id");
+                }
+                String docId = idNode.isTextual()
+                    ? idNode.textValue()
+                    : (idNode.isBigDecimal() ? idNode.decimalValue().toPlainString() : idNode.asText());
                 dsp.deleteDocument(connection, request.getDatabase(), request.getCollection(), docId);
                 return new org.dbear.thrift.DeleteResult().setDeletedCount(1L);
             } catch (DBearException e) {
@@ -1478,8 +1487,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     }
     
     private org.dbear.thrift.Document jsonToDocument(String json) {
+        return jsonToDocument("", json);
+    }
+
+    private org.dbear.thrift.Document jsonToDocument(String id, String json) {
         org.dbear.thrift.Document doc = new org.dbear.thrift.Document();
-        doc.setId("");
+        doc.setId(id != null ? id : "");
         doc.setJson(json);
         return doc;
     }
@@ -1498,9 +1511,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             org.dbear.plugin.api.nosql.model.DocumentResult result) {
         org.dbear.thrift.DocumentResult thrift = new org.dbear.thrift.DocumentResult();
         thrift.setDocuments(result.documents().stream()
-            .map(doc -> jsonToDocument(doc.json()))
+            .map(doc -> jsonToDocument(doc.id(), doc.json()))
             .collect(Collectors.toList()));
         thrift.setTotalCount(result.totalCount());
+        thrift.setHasMore(result.hasMore());
+        if (result.cursorId() != null) {
+            thrift.setCursorId(result.cursorId());
+        }
         return thrift;
     }
     

@@ -277,10 +277,19 @@ inheriting stale global `dbear-connect--current-params' or `editing-id'."
           ('save-connection nil)  ; handled separately
           ('save-password nil)    ; handled separately
           ('port
-           (setf (alist-get 'port dbear-connect-form--params)
-                 (if (and (stringp val) (not (string-empty-p val)))
-                     (string-to-number val)
-                   nil)))
+           (let ((trimmed (if (stringp val) (string-trim val) val)))
+             (cond
+              ((or (null trimmed) (and (stringp trimmed) (string-empty-p trimmed)))
+               (setf (alist-get 'port dbear-connect-form--params) nil))
+              ((and (stringp trimmed) (string-match-p "\\`[0-9]+\\'" trimmed))
+               (let ((num (string-to-number trimmed)))
+                 (unless (and (integerp num) (<= 1 num) (<= num 65535))
+                   (user-error "Invalid port: %s (must be 1-65535)" trimmed))
+                 (setf (alist-get 'port dbear-connect-form--params) num)))
+              ((and (integerp trimmed) (<= 1 trimmed) (<= trimmed 65535))
+               (setf (alist-get 'port dbear-connect-form--params) trimmed))
+              (t
+               (user-error "Invalid port: %s (must be 1-65535)" trimmed)))))
           ('password
            (if (and (stringp val) (not (string-empty-p val)))
                (progn
@@ -339,8 +348,18 @@ When SAVE-PASSWORD is non-nil, persist the password; otherwise omit it."
          (conn-params `((driver   . ,(alist-get 'driver params))
                         (name     . ,(alist-get 'name params))
                         (host     . ,(alist-get 'host params))
-                        (port     . ,(let ((p (alist-get 'port params)))
-                                       (if (stringp p) (string-to-number p) p)))
+                        (port     . ,(let* ((p (alist-get 'port params))
+                                              (parsed (cond
+                                                       ((null p) nil)
+                                                       ((integerp p) p)
+                                                       ((and (stringp p)
+                                                             (string-match-p "\\`[0-9]+\\'" (string-trim p)))
+                                                        (string-to-number (string-trim p)))
+                                                       (t (user-error "Invalid port: %s (must be 1-65535)" p)))))
+                                         (when parsed
+                                           (unless (and (<= 1 parsed) (<= parsed 65535))
+                                             (user-error "Invalid port: %s (must be 1-65535)" parsed)))
+                                         parsed))
                         (database . ,(alist-get 'database params))
                         (user     . ,(alist-get 'user params))
                         (password . ,(when save-password (alist-get 'password params)))

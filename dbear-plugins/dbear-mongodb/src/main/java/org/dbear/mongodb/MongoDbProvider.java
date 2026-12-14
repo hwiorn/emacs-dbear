@@ -160,7 +160,7 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             long totalCount = activeSession != null
                 ? coll.countDocuments(activeSession, filter)
                 : coll.countDocuments(filter);
-            boolean hasMore = skip + limit < totalCount;
+            boolean hasMore = limit > 0 && ((long) skip + limit) < totalCount;
             
             return DocumentResult.of(documents, totalCount, hasMore, null);
             

@@ -140,13 +140,14 @@ Returns the widget object."
       (puthash id w dbear-widget-form--fields))
     w))
 
-(defun dbear-widget-number-field (label value &optional size notify-fn field-id)
+(defun dbear-widget-number-field (label value &optional size notify-fn field-id min-val max-val)
   "Insert a labeled number field.
 LABEL is displayed left of the field.
 VALUE should be a number (displayed as string).
 SIZE is the field width (default 10).
 NOTIFY-FN is called with (FIELD-ID NEW-VALUE) on change.
 FIELD-ID is a symbol identifying this field.
+MIN-VAL and MAX-VAL optionally enforce an inclusive integer range.
 Returns the widget object."
   (dbear-widget--insert-label label)
   (let* ((sz (or size 10))
@@ -156,10 +157,18 @@ Returns the widget object."
                            :format "%v"
                            :validate (lambda (widget)
                                        (let ((value (widget-value widget)))
-                                         (unless (or (string-empty-p value)
-                                                     (string-match-p "\\`[0-9]+\\'" value))
+                                         (cond
+                                          ((string-empty-p value) nil)
+                                          ((not (string-match-p "\\`[0-9]+\\'" value))
                                            (widget-put widget :error "Must be a number")
-                                           widget)))
+                                           widget)
+                                          ((or (and min-val (< (string-to-number value) min-val))
+                                               (and max-val (> (string-to-number value) max-val)))
+                                           (widget-put widget :error
+                                                       (format "Must be between %s and %s"
+                                                               (or min-val 0) (or max-val "∞")))
+                                           widget)
+                                          (t nil))))
                            :notify (lambda (widget &rest _args)
                                      (when notify-fn
                                        (funcall notify-fn id (widget-value widget))))

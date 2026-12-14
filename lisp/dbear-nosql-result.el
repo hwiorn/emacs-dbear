@@ -922,12 +922,15 @@ Returns `:dbear-missing' when DOC has no usable ID."
                        (condition-case nil
                            (dbear-nosql-result--parse-json-lossless json-str)
                          (error nil)))))
-        (if (hash-table-p parsed)
-            (let ((val (gethash "_id" parsed :dbear-missing)))
-              (if (not (eq val :dbear-missing))
-                  val
-                (or doc-id :dbear-missing)))
-          (or doc-id :dbear-missing))))))
+        (let ((fallback-id (if (and (stringp doc-id) (not (string-empty-p doc-id)))
+                               doc-id
+                             :dbear-missing)))
+          (if (hash-table-p parsed)
+              (let ((val (gethash "_id" parsed :dbear-missing)))
+                (if (not (eq val :dbear-missing))
+                    val
+                  fallback-id))
+            fallback-id))))))
 
 (defun dbear-nosql-result--encode-id-filter (typed-id)
   "Encode a MongoDB `_id' filter for TYPED-ID without losing empty objects/arrays/null."

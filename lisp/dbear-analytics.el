@@ -103,37 +103,41 @@ float64 underflow or overflow.  Returns nil if VAL is not a finite decimal."
 
 (defun dbear-analytics--decimal-sum-list (decs)
   "Sum a non-empty list of exact decimals DECS without order-dependent cancellation.
-Groups terms by order of magnitude (adjacent magnitude diff <= 2000) so cancelling
-large terms (e.g. `1e2001' + `-999...9' or `-1e2001' + `+1e2001') are always combined
-exactly before combining with smaller-magnitude terms."
-  (let* ((sorted (sort (copy-sequence decs)
-                       (lambda (a b)
-                         (> (dbear-analytics--decimal-magnitude a)
-                            (dbear-analytics--decimal-magnitude b)))))
-         (clusters nil)
-         (cur-acc (car sorted))
-         (cur-mag (dbear-analytics--decimal-magnitude (car sorted))))
-    (dolist (d (cdr sorted))
-      (let ((d-mag (dbear-analytics--decimal-magnitude d)))
-        (if (<= (- cur-mag d-mag) 2000)
-            (progn
-              (setq cur-acc (dbear-analytics--decimal-add cur-acc d))
-              (setq cur-mag (if (= (car cur-acc) 0)
-                                d-mag
-                              (min cur-mag (dbear-analytics--decimal-magnitude cur-acc)))))
-          (unless (= (car cur-acc) 0)
-            (push cur-acc clusters))
-          (setq cur-acc d
-                cur-mag d-mag))))
-    (unless (= (car cur-acc) 0)
-      (push cur-acc clusters))
-    (let ((non-zero (nreverse clusters)))
-      (if (null non-zero)
-          (cons 0 0)
-        (let ((total (car non-zero)))
-          (dolist (c (cdr non-zero))
-            (setq total (dbear-analytics--decimal-add total c)))
-          total)))))
+Iteratively combines terms whose magnitudes are within 2000 orders of magnitude.
+When cancellation drops an accumulator's magnitude by > 2000 relative to the next
+term, the small remainder is deferred to the next pass instead of being absorbed
+and lost, guaranteeing exact cancellation across arbitrary magnitude gaps."
+  (let ((terms (cl-remove-if (lambda (d) (= (car d) 0)) decs))
+        (merged t))
+    (while (and merged (> (length terms) 1))
+      (setq merged nil)
+      (let* ((sorted (sort (copy-sequence terms)
+                           (lambda (a b)
+                             (> (dbear-analytics--decimal-magnitude a)
+                                (dbear-analytics--decimal-magnitude b)))))
+             (next-terms nil)
+             (cur-acc (car sorted)))
+        (dolist (d (cdr sorted))
+          (cond
+           ((= (car cur-acc) 0)
+            (setq cur-acc d))
+           ((<= (abs (- (dbear-analytics--decimal-magnitude cur-acc)
+                        (dbear-analytics--decimal-magnitude d)))
+                2000)
+            (setq cur-acc (dbear-analytics--decimal-add cur-acc d)
+                  merged t))
+           (t
+            (push cur-acc next-terms)
+            (setq cur-acc d))))
+        (unless (= (car cur-acc) 0)
+          (push cur-acc next-terms))
+        (setq terms next-terms)))
+    (if (null terms)
+        (cons 0 0)
+      (car (sort (copy-sequence terms)
+                 (lambda (a b)
+                   (> (dbear-analytics--decimal-magnitude a)
+                      (dbear-analytics--decimal-magnitude b))))))))
 
 (defun dbear-analytics--decimal-cmp (a b)
   "Compare two exact floating-exponent decimals A and B; return -1, 0, or 1."

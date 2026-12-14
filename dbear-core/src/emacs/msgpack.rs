@@ -1652,6 +1652,16 @@ async fn process_request(
             save_password,
             properties,
         } => {
+            if let Some(p) = port {
+                if p == 0 {
+                    return Response::Error {
+                        id: None,
+                        code: "INVALID_PORT".to_string(),
+                        message: format!("Port must be between 1 and 65535, got {}", p),
+                    };
+                }
+            }
+
             let conn_id = format!(
                 "conn-{}-{}",
                 chrono::Utc::now().timestamp(),
@@ -1714,6 +1724,18 @@ async fn process_request(
         } => {
             tracing::info!("Update saved connection: {}", id);
 
+            let validated_port = match port {
+                Some(p) if (1..=65535).contains(&p) => Some(Some(p as u16)),
+                Some(p) => {
+                    return Response::Error {
+                        id: None,
+                        code: "INVALID_PORT".to_string(),
+                        message: format!("Port must be between 1 and 65535, got {}", p),
+                    };
+                }
+                None => None,
+            };
+
             let state_guard = state.read().await;
             if let Some(ref store) = state_guard.config_store {
                 match store.update_connection(
@@ -1721,7 +1743,7 @@ async fn process_request(
                     driver.as_deref(),
                     name.as_deref(),
                     host.as_deref().map(Some),
-                    port.map(|p| Some(p as u16)),
+                    validated_port,
                     database.as_deref(),
                     user.as_deref().map(Some),
                     password.as_deref().map(Some),
