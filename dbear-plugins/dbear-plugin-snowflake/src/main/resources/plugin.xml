@@ -4,7 +4,7 @@
     <description>%datasource.snowflake.description</description>
 
     <drivers>
-        <driver id="snowflake_jdbc"
+        <driver id="snowflake"
                 name="Snowflake"
                 class="net.snowflake.client.jdbc.SnowflakeDriver"
                 url-template="jdbc:snowflake://{host}[:port]/?[db={database}]"

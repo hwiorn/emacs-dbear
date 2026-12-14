@@ -534,8 +534,7 @@ Tries PNG first, then WebP. Searches in project root's assets/ directory."
     (with-current-buffer buf
       (when (eq major-mode 'dbear-home-mode)
         (dbear-home--render)
-        (dbear-home--load-saved-connections)
-        (dbear-home--load-query-history)))))
+        (dbear-home--load-data)))))
 
 (defun dbear-home--on-core-stopped ()
   "Called when dbear-core stops."

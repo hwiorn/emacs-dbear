@@ -2349,12 +2349,17 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
     (message "Filtered by cell value: %s" val)))
 
 (defun dbear-result-insert-row ()
-  "Interactively prompt for column values and execute an SQL INSERT statement."
+  "Interactively prompt for column values and execute an SQL INSERT statement.
+Quotes schema/table and column identifiers properly and preserves BLOB hex literals."
   (interactive)
   (unless dbear-result--connection-id
     (user-error "No active DBear connection for this result buffer"))
-  (let* ((table (or (dbear-result--table-name)
-                    (read-string "Target table for INSERT: ")))
+  (require 'dbear-query)
+  (require 'dbear-safety)
+  (dbear-query--ensure-tx-ready dbear-result--connection-id)
+  (let* ((raw-table (or (dbear-result--table-name)
+                        (read-string "Target table for INSERT: ")))
+         (table (dbear-result--quote-table-name raw-table))
          (col-names (mapcar (lambda (c) (or (alist-get 'name c) (format "%s" c)))
                             dbear-result--columns))
          (cols-to-insert nil)
@@ -2366,11 +2371,17 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
           (push raw vals-to-insert))))
     (when (null cols-to-insert)
       (user-error "No column values provided; INSERT cancelled"))
-    (require 'dbear-tools)
-    (let* ((sql (car (dbear-tools--build-insert-statements
-                      table (nreverse cols-to-insert) (list (nreverse vals-to-insert))))))
+    (let* ((ordered-cols (nreverse cols-to-insert))
+           (ordered-vals (nreverse vals-to-insert))
+           (sql (format "INSERT INTO %s (%s) VALUES (%s)"
+                        table
+                        (mapconcat #'dbear-result--quote-ident ordered-cols ", ")
+                        (mapconcat #'identity
+                                   (cl-mapcar #'dbear-result--sql-value-for-col
+                                              ordered-cols ordered-vals)
+                                   ", "))))
+      (dbear-safety-check-execution dbear-result--connection-id sql)
       (when (yes-or-no-p (format "Execute: %s ? " sql))
-        (require 'dbear-query)
         (dbear-query-execute-sql dbear-result--connection-id sql)))))
 
 ;;; FK Follow, Live Watch Mode, and PII Masking

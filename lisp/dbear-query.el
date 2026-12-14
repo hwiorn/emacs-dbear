@@ -578,6 +578,7 @@ If NEW-BUFFER is non-nil, always create a new buffer."
       (unless (eq major-mode 'dbear-query-mode)
         (dbear-query-mode))
       (setq dbear-query--connection-id conn-id)
+      (dbear-query--apply-conn-tx-state conn-id)
       (setq header-line-format
             (dbear-query--header-line))
       (dbear-query--load-history))
@@ -2248,7 +2249,13 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
                           (funcall on-success)
                         (message "Transaction committed")))))
       :error-callback (lambda (err)
-                        (dbear-query--sync-conn-tx-state req-conn-id :pending nil)
+                        (let ((timed-out (and (stringp err)
+                                              (string-match-p "timed out\\|timeout" (downcase err)))))
+                          (if timed-out
+                              ;; Transaction state on backend is uncertain after timeout:
+                              ;; block writes until user explicitly runs ROLLBACK or BEGIN.
+                              (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :autocommit nil)
+                            (dbear-query--sync-conn-tx-state req-conn-id :pending nil)))
                         (when on-error (funcall on-error err))
                         (message "COMMIT failed: %s" err)))))
 
@@ -2287,7 +2294,13 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
                           (funcall on-success)
                         (message "Transaction rolled back")))))
       :error-callback (lambda (err)
-                        (dbear-query--sync-conn-tx-state req-conn-id :pending nil)
+                        (let ((timed-out (and (stringp err)
+                                              (string-match-p "timed out\\|timeout" (downcase err)))))
+                          (if timed-out
+                              ;; Transaction state on backend is uncertain after timeout:
+                              ;; block writes until user explicitly runs ROLLBACK or BEGIN.
+                              (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :autocommit nil)
+                            (dbear-query--sync-conn-tx-state req-conn-id :pending nil)))
                         (when on-error (funcall on-error err))
                         (message "ROLLBACK failed: %s" err)))))
 

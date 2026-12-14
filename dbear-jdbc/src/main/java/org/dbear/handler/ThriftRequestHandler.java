@@ -322,12 +322,18 @@ public class ThriftRequestHandler {
             throw createException("DRIVER_NOT_FOUND", "Driver not found: " + driverId, null);
         }
 
+        List<String> artifacts = driver.mavenArtifacts();
+        if (artifacts == null || artifacts.isEmpty()) {
+            throw createException("NO_DRIVER_ARTIFACTS",
+                    "No downloadable Maven artifacts configured for driver: " + driverId, null);
+        }
+
         Path driverPath = Paths.get(System.getProperty("user.home"), ".dbear", "drivers");
         MavenDownloader downloader = new MavenDownloader(driverPath);
 
         AtomicReference<Exception> downloadError = new AtomicReference<>();
 
-        for (String artifact : driver.mavenArtifacts()) {
+        for (String artifact : artifacts) {
             if (downloader.isDownloaded(artifact)) {
                 continue;
             }

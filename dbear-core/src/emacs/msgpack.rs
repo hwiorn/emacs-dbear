@@ -909,7 +909,16 @@ async fn process_request(
                 .collect();
 
             if let Some(bridge) = bridge {
-                let url = resolve_jdbc_url(&bridge, &driver, host.as_deref(), port, &database).await;
+                let url = match resolve_jdbc_url(&bridge, &driver, host.as_deref(), port, &database).await {
+                    Ok(u) => u,
+                    Err(msg) => {
+                        return Response::Error {
+                            id: None,
+                            code: "INVALID_JDBC_URL".to_string(),
+                            message: msg,
+                        };
+                    }
+                };
                 match bridge.connect_with_url(
                     &conn_id,
                     &driver,
@@ -1039,7 +1048,16 @@ async fn process_request(
                     chrono::Utc::now().timestamp_millis(),
                     rand::random::<u16>()
                 );
-                let url = resolve_jdbc_url(&bridge, &driver, host.as_deref(), port, &database).await;
+                let url = match resolve_jdbc_url(&bridge, &driver, host.as_deref(), port, &database).await {
+                    Ok(u) => u,
+                    Err(msg) => {
+                        return Response::Error {
+                            id: None,
+                            code: "INVALID_JDBC_URL".to_string(),
+                            message: msg,
+                        };
+                    }
+                };
                 let props: std::collections::BTreeMap<String, String> = properties
                     .unwrap_or_default()
                     .into_iter()
@@ -4340,7 +4358,7 @@ async fn resolve_jdbc_url(
     host: Option<&str>,
     port: Option<u16>,
     database: &str,
-) -> String {
+) -> Result<String, String> {
     if let Ok(status) = bridge.list_drivers().await {
         if let Some(info) = status.loaded_drivers.into_iter().find(|d| d.id == driver) {
             if let Some(tpl) = info.url_template.as_deref().filter(|t| !t.is_empty()) {
@@ -4355,7 +4373,7 @@ async fn resolve_jdbc_url(
             return render_jdbc_url_template(&desc.url_template, host, port.or(desc.default_port), database);
         }
     }
-    build_jdbc_url(driver, host, port, database)
+    Ok(build_jdbc_url(driver, host, port, database))
 }
 
 fn render_jdbc_url_template(
@@ -4363,7 +4381,7 @@ fn render_jdbc_url_template(
     host: Option<&str>,
     port: Option<u16>,
     database: &str,
-) -> String {
+) -> Result<String, String> {
     let h = host.unwrap_or("localhost");
     let port_str = port.map(|p| p.to_string()).unwrap_or_default();
 
@@ -4377,7 +4395,12 @@ fn render_jdbc_url_template(
                 let seg: String = chars[i + 1..i + 1 + rel_end].iter().collect();
                 let include = if seg.contains("{port}") {
                     !port_str.is_empty()
-                } else if seg.contains("{database}") || seg.contains("{file}") {
+                } else if seg.contains("{database}")
+                    || seg.contains("{file}")
+                    || seg.contains("{folder}")
+                    || seg.contains("{dir}")
+                    || seg.contains("{path}")
+                {
                     !database.is_empty()
                 } else if seg.contains("{host}") {
                     !h.is_empty()
@@ -4398,13 +4421,22 @@ fn render_jdbc_url_template(
     let mut url = expanded
         .replace("{host}", h)
         .replace("{database}", database)
-        .replace("{file}", database);
+        .replace("{file}", database)
+        .replace("{folder}", database)
+        .replace("{dir}", database)
+        .replace("{path}", database);
     if !port_str.is_empty() {
         url = url.replace("{port}", &port_str);
     } else {
         url = url.replace(":{port}", "").replace("{port}", "");
     }
-    url
+    if url.contains('{') && url.contains('}') {
+        return Err(format!(
+            "Unresolved placeholder(s) remaining in JDBC URL template: {}",
+            url
+        ));
+    }
+    Ok(url)
 }
 
 fn build_jdbc_url(driver: &str, host: Option<&str>, port: Option<u16>, database: &str) -> String {
