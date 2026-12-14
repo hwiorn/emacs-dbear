@@ -492,7 +492,7 @@ SOURCE-TABLE is the table name if viewing table data."
          ((and (= first ?`) (= last ?`))
           (replace-regexp-in-string "``" "`" (substring ident 1 -1)))
          ((and (= first ?\[) (= last ?\]))
-          (substring ident 1 -1))
+          (replace-regexp-in-string "\\]\\]" "]" (substring ident 1 -1) t t))
          (t ident)))
     ident))
 
@@ -593,10 +593,12 @@ Always quotes unquoted identifiers so SQL reserved words (e.g. `order',
                                                (if (vectorp row) (aref row 3) (nth 3 row)))
                                              (if (vectorp rows) (append rows nil) rows))))
                               (t nil))))
-                       (setq dbear-result--primary-keys pk-names)
-                       (when pk-names
-                         (message "DBear: Primary keys detected: %s"
-                                  (string-join pk-names ", ")))))))
+                       (when (and (equal (dbear-result--table-name) table-name)
+                                  (equal dbear-result--connection-id conn-id))
+                         (setq dbear-result--primary-keys pk-names)
+                         (when pk-names
+                           (message "DBear: Primary keys detected: %s"
+                                    (string-join pk-names ", ")))))))
      :error-callback (lambda (_err) nil))))
 
 (defun dbear-result--capture-cursor ()

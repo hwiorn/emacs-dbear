@@ -265,6 +265,11 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         if (rawProvider instanceof org.dbear.plugin.api.nosql.datastax.DataStaxProvider dsp) {
             try {
                 String whereClause = request.isSetFilter() ? request.getFilter() : null;
+                Map<String, Object> projectionSpec = null;
+                if (request.isSetProjection() && request.getProjection() != null && !request.getProjection().isBlank()) {
+                    projectionSpec = objectMapper.readValue(request.getProjection(),
+                        new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+                }
                 int limit = request.isSetLimit() && request.getLimit() > 0 ? request.getLimit() : 100;
                 int skip = request.isSetSkip() && request.getSkip() > 0 ? request.getSkip() : 0;
                 int pageSize = Math.min(Math.max(limit, 20), 20);
@@ -292,6 +297,45 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                         Object idObj = docMap.get("_id");
                         d.setId(idObj != null ? idObj.toString() : "");
                         Object body = docMap.containsKey("_document") ? docMap.get("_document") : docMap;
+                        if (projectionSpec != null && !projectionSpec.isEmpty()) {
+                            Map<String, Object> bodyMap;
+                            if (body instanceof Map<?, ?> m) {
+                                bodyMap = new LinkedHashMap<>();
+                                for (Map.Entry<?, ?> e : m.entrySet()) {
+                                    bodyMap.put(String.valueOf(e.getKey()), e.getValue());
+                                }
+                            } else if (body instanceof String s) {
+                                bodyMap = objectMapper.readValue(s,
+                                    new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, Object>>() {});
+                            } else {
+                                bodyMap = null;
+                            }
+                            if (bodyMap != null) {
+                                boolean includeMode = projectionSpec.entrySet().stream()
+                                    .anyMatch(e -> !"_id".equals(e.getKey()) && isProjectionTruthy(e.getValue()));
+                                Map<String, Object> projected = new LinkedHashMap<>();
+                                if (includeMode) {
+                                    if (!projectionSpec.containsKey("_id") || isProjectionTruthy(projectionSpec.get("_id"))) {
+                                        if (bodyMap.containsKey("_id")) {
+                                            projected.put("_id", bodyMap.get("_id"));
+                                        }
+                                    }
+                                    for (Map.Entry<String, Object> pe : projectionSpec.entrySet()) {
+                                        if (isProjectionTruthy(pe.getValue()) && bodyMap.containsKey(pe.getKey())) {
+                                            projected.put(pe.getKey(), bodyMap.get(pe.getKey()));
+                                        }
+                                    }
+                                } else {
+                                    projected.putAll(bodyMap);
+                                    for (Map.Entry<String, Object> pe : projectionSpec.entrySet()) {
+                                        if (!isProjectionTruthy(pe.getValue())) {
+                                            projected.remove(pe.getKey());
+                                        }
+                                    }
+                                }
+                                body = projected;
+                            }
+                        }
                         String json = (body instanceof String s) ? s : objectMapper.writeValueAsString(body);
                         d.setJson(json);
                         docs.add(d);
@@ -1434,7 +1478,10 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
             
             org.dbear.plugin.api.nosql.mongodb.model.MongoStartTransactionRequest txRequest = 
-                org.dbear.plugin.api.nosql.mongodb.model.MongoStartTransactionRequest.of();
+                new org.dbear.plugin.api.nosql.mongodb.model.MongoStartTransactionRequest(
+                    request.isSetReadConcern() ? request.getReadConcern() : null,
+                    request.isSetWriteConcern() ? request.getWriteConcern() : null,
+                    request.isSetMaxCommitTimeMs() ? request.getMaxCommitTimeMs() : null);
             
             String sessionId = mongoProvider.startTransaction(conn, txRequest);
             mongoTxSessions.computeIfAbsent(request.getConnectionId(), k -> ConcurrentHashMap.newKeySet())
@@ -1902,6 +1949,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         return result;
     }
     
+    private static boolean isProjectionTruthy(Object val) {
+        if (val instanceof Boolean b) return b;
+        if (val instanceof Number n) return n.doubleValue() != 0.0;
+        return val != null && !"0".equals(val.toString()) && !"false".equalsIgnoreCase(val.toString());
+    }
+
     private DBearException createException(String code, String message) {
         DBearException ex = new DBearException();
         DBearError error = new DBearError();

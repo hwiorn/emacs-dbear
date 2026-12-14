@@ -165,9 +165,9 @@ jobs:
               lines = []
               for raw in Path(path).read_text().splitlines():
                   s = raw.strip()
-                  if re.match(r'^pub\s+(struct|enum|trait|fn|type)\s+', s) or \
+                  if re.match(r'^pub\s+(struct|enum|trait|fn|type|const)\s+', s) or \
                      re.match(r'^pub\s+[a-zA-Z0-9_]+\s*:\s*', s) or \
-                     re.match(r'^TFieldIdentifier::new\(', s):
+                     'TFieldIdentifier::new(' in s:
                       lines.append(s)
               return lines
 
@@ -190,6 +190,7 @@ jobs:
                       s = raw.strip()
                       if re.match(r'^public\s+(?:final\s+)?(?:class|enum|interface)\s+', s) or \
                          re.match(r'^[A-Z0-9_]+\(\(short\)\d+,\s*"[^"]+"\)', s) or \
+                         re.match(r'^[A-Z0-9_]+\(\d+\)[,;]$', s) or \
                          re.match(r'^private static final org\.apache\.thrift\.protocol\.TField\s+', s) or \
                          re.match(r'^public\s+[A-Za-z0-9_<>,.\[\] ?]+\s+[a-zA-Z0-9_]+\([^)]*\)\s*(?:throws\s+[^;{]+)?[;{]', s):
                           items.append(s)

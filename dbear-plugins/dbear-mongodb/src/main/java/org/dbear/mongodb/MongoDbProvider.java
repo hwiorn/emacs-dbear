@@ -459,7 +459,19 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
                     "A transaction is already active on this connection");
             }
             try {
-                session.startTransaction();
+                com.mongodb.TransactionOptions.Builder txOpts = com.mongodb.TransactionOptions.builder();
+                if (request != null) {
+                    if (request.readConcern() != null && !request.readConcern().isBlank()) {
+                        txOpts.readConcern(parseReadConcern(request.readConcern()));
+                    }
+                    if (request.writeConcern() != null && !request.writeConcern().isBlank()) {
+                        txOpts.writeConcern(parseWriteConcern(request.writeConcern()));
+                    }
+                    if (request.maxCommitTimeMs() != null && request.maxCommitTimeMs() > 0) {
+                        txOpts.maxCommitTime(request.maxCommitTimeMs(), java.util.concurrent.TimeUnit.MILLISECONDS);
+                    }
+                }
+                session.startTransaction(txOpts.build());
                 String sessionId = UUID.randomUUID().toString();
                 sessions.put(sessionId, session);
                 return sessionId;
@@ -512,6 +524,30 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
         }
     }
     
+    private static com.mongodb.ReadConcern parseReadConcern(String level) {
+        return switch (level.trim().toLowerCase()) {
+            case "local" -> com.mongodb.ReadConcern.LOCAL;
+            case "majority" -> com.mongodb.ReadConcern.MAJORITY;
+            case "linearizable" -> com.mongodb.ReadConcern.LINEARIZABLE;
+            case "snapshot" -> com.mongodb.ReadConcern.SNAPSHOT;
+            case "available" -> com.mongodb.ReadConcern.AVAILABLE;
+            default -> com.mongodb.ReadConcern.DEFAULT;
+        };
+    }
+
+    private static com.mongodb.WriteConcern parseWriteConcern(String concern) {
+        return switch (concern.trim().toLowerCase()) {
+            case "majority" -> com.mongodb.WriteConcern.MAJORITY;
+            case "w1", "1" -> com.mongodb.WriteConcern.W1;
+            case "w2", "2" -> com.mongodb.WriteConcern.W2;
+            case "w3", "3" -> com.mongodb.WriteConcern.W3;
+            case "unacknowledged", "0" -> com.mongodb.WriteConcern.UNACKNOWLEDGED;
+            case "acknowledged" -> com.mongodb.WriteConcern.ACKNOWLEDGED;
+            case "journaled" -> com.mongodb.WriteConcern.JOURNALED;
+            default -> com.mongodb.WriteConcern.valueOf(concern.trim());
+        };
+    }
+
     @Override
     public DocumentResult textSearch(NoSqlConnection conn, MongoTextSearchRequest request) 
             throws NoSqlException {
@@ -519,12 +555,13 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             MongoClient client = ((MongoDbConnection) conn).getClient();
             MongoCollection<Document> coll = client.getDatabase(request.database())
                 .getCollection(request.collection());
+            ClientSession session = activeSessions.get(conn);
             
             Bson filter = Filters.text(request.searchText());
             Bson projection = Projections.metaTextScore("score");
             Bson sort = Sorts.metaTextScore("score");
             
-            FindIterable<Document> iterable = coll.find(filter)
+            FindIterable<Document> iterable = (session != null ? coll.find(session, filter) : coll.find(filter))
                 .projection(projection)
                 .sort(sort)
                 .skip(request.skip())
@@ -537,7 +574,7 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
                 documents.add(org.dbear.plugin.api.nosql.model.Document.of(id, doc.toJson()));
             }
             
-            long totalCount = coll.countDocuments(filter);
+            long totalCount = (session != null ? coll.countDocuments(session, filter) : coll.countDocuments(filter));
             boolean hasMore = request.skip() + request.limit() < totalCount;
             
             return DocumentResult.of(documents, totalCount, hasMore, null);
@@ -554,6 +591,7 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             MongoClient client = ((MongoDbConnection) conn).getClient();
             MongoCollection<Document> coll = client.getDatabase(request.database())
                 .getCollection(request.collection());
+            ClientSession session = activeSessions.get(conn);
             
             Bson filter = Filters.near(
                 request.field(),
@@ -567,7 +605,8 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
                 request.minDistanceMeters()
             );
             
-            FindIterable<Document> iterable = coll.find(filter).limit(request.limit());
+            FindIterable<Document> iterable = (session != null ? coll.find(session, filter) : coll.find(filter))
+                .limit(request.limit());
             
             List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
             for (Document doc : iterable) {

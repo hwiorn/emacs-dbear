@@ -2104,11 +2104,23 @@ async fn process_request(
                         .await
                     {
                         if let Some(ref qr) = result.query_result {
+                            let mut all_rows = qr.rows.clone();
+                            let mut has_more = qr.has_more;
+                            let cursor_id = qr.cursor_id.clone();
+                            while has_more && !cursor_id.is_empty() {
+                                match bridge.fetch_more(&connection_id, &cursor_id, 100000).await {
+                                    Ok(more) => {
+                                        all_rows.extend(more.rows);
+                                        has_more = more.has_more;
+                                    }
+                                    Err(_) => break,
+                                }
+                            }
                             let provider = SchemaProvider::new(bridge.clone());
                             let data = provider.parse_metadata_response(
                                 "tables",
                                 &qr.columns,
-                                &qr.rows,
+                                &all_rows,
                                 None,
                             );
                             if let Some(arr) = data.get("tables").and_then(|v| v.as_array()) {

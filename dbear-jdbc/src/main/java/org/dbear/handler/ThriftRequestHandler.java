@@ -471,7 +471,11 @@ public class ThriftRequestHandler {
             case "materialized_views" -> dbMeta.getTables(catalog, schema, "%", new String[]{"MATERIALIZED VIEW"});
             case "system_tables" -> dbMeta.getTables(catalog, schema, "%", new String[]{"SYSTEM TABLE"});
             case "all_tables" -> dbMeta.getTables(catalog, schema, "%", null);
-            case "columns" -> dbMeta.getColumns(catalog, schema, table, "%");
+            case "columns" -> dbMeta.getColumns(
+                    catalog,
+                    escapeMetadataPattern(dbMeta, schema),
+                    escapeMetadataPattern(dbMeta, table),
+                    "%");
             case "primary_keys" -> dbMeta.getPrimaryKeys(catalog, schema, table);
             case "foreign_keys" -> dbMeta.getImportedKeys(catalog, schema, table);
             case "exported_keys" -> dbMeta.getExportedKeys(catalog, schema, table);
@@ -545,11 +549,30 @@ public class ThriftRequestHandler {
         }
         
         PreparedStatement stmt = conn.prepareStatement(sql);
-        stmt.setString(1, schema);
-        if (table != null) {
-            stmt.setString(2, table);
+        try {
+            stmt.setString(1, schema);
+            if (table != null) {
+                stmt.setString(2, table);
+            }
+            return stmt.executeQuery();
+        } catch (SQLException e) {
+            try { stmt.close(); } catch (SQLException ignored) {}
+            throw e;
         }
-        return stmt.executeQuery();
+    }
+
+    private static String escapeMetadataPattern(DatabaseMetaData dbMeta, String literal) throws SQLException {
+        if (literal == null || literal.isEmpty()) {
+            return literal;
+        }
+        String esc = dbMeta.getSearchStringEscape();
+        if (esc == null || esc.isEmpty()) {
+            return literal;
+        }
+        return literal
+                .replace(esc, esc + esc)
+                .replace("_", esc + "_")
+                .replace("%", esc + "%");
     }
 
     private ResultSet getSequencesResultSet(Connection conn, String catalog, String schema) throws SQLException {
@@ -585,8 +608,13 @@ public class ThriftRequestHandler {
         }
         
         PreparedStatement stmt = conn.prepareStatement(sql);
-        stmt.setString(1, schema);
-        return stmt.executeQuery();
+        try {
+            stmt.setString(1, schema);
+            return stmt.executeQuery();
+        } catch (SQLException e) {
+            try { stmt.close(); } catch (SQLException ignored) {}
+            throw e;
+        }
     }
 
     private ResultSet getExtensionsResultSet(Connection conn) throws SQLException {
@@ -600,7 +628,13 @@ public class ThriftRequestHandler {
                 JOIN pg_namespace n ON e.extnamespace = n.oid
                 ORDER BY extname
                 """;
-            return conn.createStatement().executeQuery(sql);
+            Statement stmt = conn.createStatement();
+            try {
+                return stmt.executeQuery(sql);
+            } catch (SQLException e) {
+                try { stmt.close(); } catch (SQLException ignored) {}
+                throw e;
+            }
         }
         
         return createEmptyResultSet("EXTENSION_NAME", "VERSION", "SCHEMA_NAME", "RELOCATABLE");
