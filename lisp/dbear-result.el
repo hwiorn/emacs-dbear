@@ -3435,7 +3435,7 @@ Uses dialect-appropriate row-limit syntax for MSSQL and Oracle."
 (defun dbear-result-copy-as-tsv ()
   "Copy current result table as TSV (Excel/Sheets paste friendly)."
   (interactive)
-  (let ((rows (or dbear-result--filtered-rows dbear-result--rows)))
+  (let ((rows (or dbear-result--filtered-rows (dbear-result--current-view-rows))))
     (kill-new (dbear-result--format-tsv dbear-result--columns rows))
     (message "Copied %d rows as TSV" (length rows))))
 

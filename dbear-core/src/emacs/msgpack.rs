@@ -4396,11 +4396,76 @@ async fn process_request(
                 state_guard.bridge.clone()
             };
             if let Some(bridge) = bridge {
+                // Split top-level JSON array elements verbatim so object key order
+                // (e.g. compound MongoDB $sort: {"z": 1, "a": 1}) is NEVER reordered
+                // by serde_json's BTreeMap.
+                fn split_json_array_raw(raw: &str) -> Option<Vec<String>> {
+                    let bytes = raw.as_bytes();
+                    let mut i = 0;
+                    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                        i += 1;
+                    }
+                    if i >= bytes.len() || bytes[i] != b'[' {
+                        return None;
+                    }
+                    i += 1;
+                    let mut items = Vec::new();
+                    let mut depth = 0usize;
+                    let mut in_str = false;
+                    let mut escape = false;
+                    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                        i += 1;
+                    }
+                    if i < bytes.len() && bytes[i] == b']' {
+                        return Some(items);
+                    }
+                    let mut elem_start = i;
+                    while i < bytes.len() {
+                        let b = bytes[i];
+                        if in_str {
+                            if escape {
+                                escape = false;
+                            } else if b == b'\\' {
+                                escape = true;
+                            } else if b == b'"' {
+                                in_str = false;
+                            }
+                        } else {
+                            match b {
+                                b'"' => in_str = true,
+                                b'{' | b'[' => depth += 1,
+                                b'}' => {
+                                    depth = depth.checked_sub(1)?;
+                                }
+                                b']' => {
+                                    if depth == 0 {
+                                        let slice = raw[elem_start..i].trim();
+                                        if !slice.is_empty() {
+                                            items.push(slice.to_string());
+                                        }
+                                        return Some(items);
+                                    }
+                                    depth -= 1;
+                                }
+                                b',' if depth == 0 => {
+                                    let slice = raw[elem_start..i].trim();
+                                    if !slice.is_empty() {
+                                        items.push(slice.to_string());
+                                    }
+                                    elem_start = i + 1;
+                                }
+                                _ => {}
+                            }
+                        }
+                        i += 1;
+                    }
+                    None
+                }
                 let stages: Vec<String> = match pipeline {
                     serde_json::Value::Array(arr) => arr.into_iter().map(|v| v.to_string()).collect(),
                     serde_json::Value::String(s) => {
-                        if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&s) {
-                            arr.into_iter().map(|v| v.to_string()).collect()
+                        if let Some(raw_stages) = split_json_array_raw(&s) {
+                            raw_stages
                         } else {
                             vec![s]
                         }
@@ -4408,11 +4473,15 @@ async fn process_request(
                     other => vec![other.to_string()],
                 };
                 match bridge.nosql_document_aggregate(&connection_id, &database, &collection, stages).await {
-                    Ok(res) => Response::Success {
-                        id: None,
-                        data: serde_json::from_str::<serde_json::Value>(&res)
-                            .unwrap_or_else(|_| serde_json::json!(res)),
-                    },
+                    Ok(res) => {
+                        let raw_docs = split_json_array_raw(&res).unwrap_or_else(|| vec![res.clone()]);
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({
+                                "rawDocuments": raw_docs,
+                            }),
+                        }
+                    }
                     Err(e) => Response::Error {
                         id: None,
                         code: "NOSQL_AGGREGATE_ERROR".to_string(),

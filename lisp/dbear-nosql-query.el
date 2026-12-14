@@ -419,17 +419,24 @@ quote state (disabled for Cypher where `-->' is a relationship arrow)."
         (dbear-nosql-aggregate
          conn-id db coll trimmed
          (lambda (data)
-           (let* ((raw-docs (or (alist-get 'documents data) data))
+           (let* ((raw-docs (or (and (listp data) (alist-get 'rawDocuments data))
+                                (and (listp data) (alist-get 'documents data))
+                                data))
                   (doc-list (if (vectorp raw-docs) (append raw-docs nil) raw-docs))
                   (docs (mapcar (lambda (d)
-                                  (if (dbear-nosql-document-p d)
-                                      d
-                                    (dbear-nosql-document-create
-                                     :id (or (alist-get 'id d) (alist-get '_id d) "")
-                                     :json (or (alist-get 'json d)
-                                               (if (stringp d) d (json-encode d))))))
+                                  (cond
+                                   ((dbear-nosql-document-p d) d)
+                                   ((stringp d)
+                                    (dbear-nosql-document-create :id "" :json d))
+                                   (t
+                                    ;; Do NOT inspect (alist-get 'json d) — user documents
+                                    ;; may legitimately contain a field named "json".
+                                    (dbear-nosql-document-create :id "" :json (json-encode d)))))
                                 (if (listp doc-list) doc-list nil))))
-             (dbear-nosql-result-show docs (length docs) nil conn-id db coll trimmed)))))
+             ;; Pass nil connection/database/collection because aggregation outputs are
+             ;; synthetic computed documents and MUST NOT allow `D' to delete documents
+             ;; from the source collection by synthetic `_id'.
+             (dbear-nosql-result-show docs (length docs) nil nil nil nil trimmed)))))
        (t
         ;; Reject command envelopes like {"explain": {...}} instead of silently running coll.find()
         (let ((parsed (condition-case nil

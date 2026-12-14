@@ -57,7 +57,7 @@
                (mapcar (lambda (n)
                          (let ((idx (if (<= span 0.0)
                                         (/ max-idx 2)
-                                      (round (* max-idx (/ (- n lo) span))))))
+                                      (round (* max-idx (/ (float (- n lo)) (float span)))))))
                            (aref dbear-analytics--spark-blocks
                                  (max 0 (min max-idx idx)))))
                        nums))))))
@@ -76,7 +76,7 @@
          (lambda (pair)
            (let* ((lbl (truncate-string-to-width (car pair) lbl-w nil ?\s))
                   (num (cdr pair))
-                  (bar-len (max 1 (round (* width (/ (abs num) max-v))))))
+                  (bar-len (max 1 (round (* width (/ (float (abs num)) (float max-v)))))))
              (format "%s | %s  %g" lbl (make-string bar-len ?█) num)))
          valid "\n")))))
 
