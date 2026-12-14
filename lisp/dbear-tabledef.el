@@ -110,12 +110,14 @@
 
 ;;; Buffer Management
 
-(defun dbear-tabledef--buffer-name (_conn-id schema table)
-  "Generate buffer name for table definition.
-_CONN-ID is kept for API consistency but unused in the buffer name."
-  (format "*DBear Table: %s.%s*"
-          (or schema "")
-          table))
+(defun dbear-tabledef--buffer-name (conn-id schema table)
+  "Generate buffer name for table definition scoped to CONN-ID."
+  (let ((name (if (and schema (not (string-empty-p schema)))
+                  (format "%s.%s" schema table)
+                table)))
+    (if (and conn-id (not (string-empty-p (format "%s" conn-id))))
+        (format "*DBear Table: %s [%s]*" name conn-id)
+      (format "*DBear Table: %s*" name))))
 
 (defun dbear-tabledef-open (conn-id schema-name table-name &optional source-buffer)
   "Open table definition viewer for TABLE-NAME in SCHEMA-NAME.
@@ -386,13 +388,8 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
 
 (defun dbear-tabledef--connection-driver ()
   "Return the driver string for the current tabledef connection, or nil."
-  (when (and dbear-tabledef--connection-id (fboundp 'dbear-connections-get))
-    (let ((conn (dbear-connections-get dbear-tabledef--connection-id)))
-      (cond
-       ((and conn (fboundp 'dbear-connection-driver) (cl-typep conn 'dbear-connection))
-        (dbear-connection-driver conn))
-       ((listp conn)
-        (or (plist-get conn :driver) (alist-get 'driver conn)))))))
+  (when (and dbear-tabledef--connection-id (fboundp 'dbear-connect-get-active))
+    (alist-get 'driver (dbear-connect-get-active dbear-tabledef--connection-id))))
 
 (defun dbear-tabledef-view-data ()
   "View data for this table."
@@ -433,12 +430,13 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
 (defun dbear-tabledef-show-ddl ()
   "Show the DDL (CREATE TABLE statement) for this table."
   (interactive)
-  (let ((buf (get-buffer-create "*DBear DDL*")))
+  (let ((ddl (dbear-tabledef--generate-ddl))
+        (buf (get-buffer-create "*DBear DDL*")))
     (with-current-buffer buf
       (let ((inhibit-read-only t))
         (erase-buffer)
         (insert (propertize "CREATE TABLE Statement\n\n" 'face 'dbear-title))
-        (insert (dbear-tabledef--generate-ddl))
+        (insert ddl)
         (sql-mode)
         (goto-char (point-min)))
       (view-mode 1))
@@ -447,15 +445,17 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
 (defun dbear-tabledef--generate-ddl ()
   "Generate a CREATE TABLE statement from the current table definition."
   (require 'dbear-core)
-  (let ((table-name (if dbear-tabledef--schema-name
-                        (format "%s.%s"
-                                (dbear-core-quote-identifier dbear-tabledef--schema-name)
-                                (dbear-core-quote-identifier dbear-tabledef--table-name))
-                      (dbear-core-quote-identifier dbear-tabledef--table-name))))
+  (let* ((driver (dbear-tabledef--connection-driver))
+         (table-name (if dbear-tabledef--schema-name
+                         (format "%s.%s"
+                                 (dbear-core-quote-identifier dbear-tabledef--schema-name driver)
+                                 (dbear-core-quote-identifier dbear-tabledef--table-name driver))
+                       (dbear-core-quote-identifier dbear-tabledef--table-name driver)))
+         (cols dbear-tabledef--columns))
     (with-temp-buffer
       (insert (format "CREATE TABLE %s (\n" table-name))
       (let ((first t))
-        (dolist (col dbear-tabledef--columns)
+        (dolist (col cols)
           (unless first (insert ",\n"))
           (setq first nil)
           (let ((name (or (alist-get 'name col)
@@ -467,7 +467,7 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
                 (default (alist-get 'default col))
                 (pk (alist-get 'primary_key col)))
             (insert (format "    %s %s"
-                            (dbear-core-quote-identifier name)
+                            (dbear-core-quote-identifier name driver)
                             (if (and size (> size 0))
                                 (format "%s(%d)" type size)
                               type)))
@@ -522,35 +522,40 @@ OTHER
 
 ;;; Table Designer (ALTER TABLE / INDEX / COMMENT) & Schema Properties
 
-(defun dbear-tabledef--qualified-name (&optional schema table)
-  "Return safely quoted table name for SCHEMA and TABLE."
-  (require 'dbear-tools)
+(defun dbear-tabledef--qualified-name (&optional schema table driver)
+  "Return dialect-quoted table name for SCHEMA and TABLE."
+  (require 'dbear-core)
   (let ((s (or schema dbear-tabledef--schema-name))
-        (tname (or table dbear-tabledef--table-name)))
+        (tname (or table dbear-tabledef--table-name))
+        (drv (or driver (dbear-tabledef--connection-driver))))
     (if (and s (not (string-empty-p s)))
-        (format "%s.%s" (dbear-tools--quote-ident s) (dbear-tools--quote-ident tname))
-      (dbear-tools--quote-ident tname))))
+        (format "%s.%s"
+                (dbear-core-quote-identifier s drv)
+                (dbear-core-quote-identifier tname drv))
+      (dbear-core-quote-identifier tname drv))))
 
-(defun dbear-tabledef--build-add-column-sql (table col-name col-type &optional nullable default-val)
+(defun dbear-tabledef--build-add-column-sql (table col-name col-type &optional nullable default-val driver)
   "Build ALTER TABLE ADD COLUMN statement."
-  (require 'dbear-tools)
-  (format "ALTER TABLE %s ADD COLUMN %s %s%s%s;"
-          table
-          (dbear-tools--quote-ident col-name)
-          col-type
-          (if nullable "" " NOT NULL")
-          (if (and default-val (not (string-empty-p default-val)))
-              (format " DEFAULT %s" default-val)
-            "")))
+  (require 'dbear-core)
+  (let ((drv (or driver (dbear-tabledef--connection-driver))))
+    (format "ALTER TABLE %s ADD COLUMN %s %s%s%s;"
+            table
+            (dbear-core-quote-identifier col-name drv)
+            col-type
+            (if nullable "" " NOT NULL")
+            (if (and default-val (not (string-empty-p default-val)))
+                (format " DEFAULT %s" default-val)
+              ""))))
 
-(defun dbear-tabledef--build-create-index-sql (table index-name columns &optional unique)
+(defun dbear-tabledef--build-create-index-sql (table index-name columns &optional unique driver)
   "Build CREATE [UNIQUE] INDEX statement."
-  (require 'dbear-tools)
-  (format "CREATE %sINDEX %s ON %s (%s);"
-          (if unique "UNIQUE " "")
-          (dbear-tools--quote-ident index-name)
-          table
-          (mapconcat #'dbear-tools--quote-ident columns ", ")))
+  (require 'dbear-core)
+  (let ((drv (or driver (dbear-tabledef--connection-driver))))
+    (format "CREATE %sINDEX %s ON %s (%s);"
+            (if unique "UNIQUE " "")
+            (dbear-core-quote-identifier index-name drv)
+            table
+            (mapconcat (lambda (c) (dbear-core-quote-identifier c drv)) columns ", "))))
 
 (defun dbear-tabledef-add-column (col-name col-type nullable default-val)
   "Add a new column to the current table."
@@ -571,10 +576,11 @@ OTHER
    (list (completing-read "Drop column: "
                           (mapcar (lambda (c) (alist-get 'name c)) dbear-tabledef--columns)
                           nil t)))
-  (require 'dbear-tools)
-  (let ((sql (format "ALTER TABLE %s DROP COLUMN %s;"
-                     (dbear-tabledef--qualified-name)
-                     (dbear-tools--quote-ident col-name))))
+  (require 'dbear-core)
+  (let* ((driver (dbear-tabledef--connection-driver))
+         (sql (format "ALTER TABLE %s DROP COLUMN %s;"
+                      (dbear-tabledef--qualified-name nil nil driver)
+                      (dbear-core-quote-identifier col-name driver))))
     (when (yes-or-no-p (format "Execute: %s ? " sql))
       (require 'dbear-query)
       (dbear-query-execute-sql dbear-tabledef--connection-id sql))))

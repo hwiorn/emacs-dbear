@@ -90,9 +90,13 @@ public class Main {
             } catch (Exception e) {
                 log.error("StdioTransport error", e);
             } finally {
-                log.info("StdioTransport finished");
-                if (finalSocketHandler != null && finalSocketThread != null) {
-                    log.info("Waiting for socket handler to finish...");
+                log.info("StdioTransport finished (parent stdin EOF), shutting down socket server...");
+                if (finalSocketHandler != null) {
+                    try {
+                        finalSocketHandler.close();
+                    } catch (Exception e) {
+                        log.warn("Error closing socket handler on stdin EOF", e);
+                    }
                 }
             }
         }, "Stdio-Handler");

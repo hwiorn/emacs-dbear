@@ -139,8 +139,9 @@ public class ConnectionRegistry {
         PoolConfig poolConfig = PoolConfig.fromProperties(properties);
         
         if (poolConfig != null) {
+            PooledConnectionContext pooledCtx = null;
             try {
-                PooledConnectionContext pooledCtx = PooledConnectionContext.create(
+                pooledCtx = PooledConnectionContext.create(
                     id, effectiveUrl, user, password, descriptor,
                     effectiveHost, effectivePort, database, poolConfig, props
                 );
@@ -153,6 +154,9 @@ public class ConnectionRegistry {
                 log.info("Connected (pooled): {} -> {} (driver: {}, pool: {}-{})",
                     id, effectiveUrl, driverId, poolConfig.minimumIdle(), poolConfig.maximumPoolSize());
             } catch (Exception e) {
+                if (pooledCtx != null) {
+                    try { pooledCtx.close(); } catch (Exception ignored) {}
+                }
                 sshTunnelManager.closeTunnel(id);
                 networkPathManager.closeTunnel(id);
                 throw new SQLException("Failed to create connection pool: " + e.getMessage(), e);
@@ -175,18 +179,30 @@ public class ConnectionRegistry {
     }
     
     public void disconnect(String connectionId) throws SQLException {
+        SQLException firstErr = null;
         ConnectionContext ctx = connections.remove(connectionId);
         if (ctx != null) {
-            ctx.close();
-            log.info("Disconnected: {}", connectionId);
+            try {
+                ctx.close();
+                log.info("Disconnected: {}", connectionId);
+            } catch (SQLException e) {
+                firstErr = e;
+            }
         }
         PooledConnectionContext pooledCtx = pooledConnections.remove(connectionId);
         if (pooledCtx != null) {
-            pooledCtx.close();
-            log.info("Disconnected (pooled): {}", connectionId);
+            try {
+                pooledCtx.close();
+                log.info("Disconnected (pooled): {}", connectionId);
+            } catch (Exception e) {
+                log.warn("Error closing pooled connection {}: {}", connectionId, e.getMessage());
+            }
         }
-        networkPathManager.closeTunnel(connectionId);
-        sshTunnelManager.closeTunnel(connectionId);
+        try { networkPathManager.closeTunnel(connectionId); } catch (Exception ignored) {}
+        try { sshTunnelManager.closeTunnel(connectionId); } catch (Exception ignored) {}
+        if (firstErr != null) {
+            throw firstErr;
+        }
     }
     
     public boolean isPooled(String connectionId) {

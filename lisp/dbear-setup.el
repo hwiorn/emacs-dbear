@@ -72,7 +72,9 @@
         (sc (or sys-config system-configuration)))
     (cond
      ((eq st 'gnu/linux)
-      "x86_64-unknown-linux-gnu")
+      (if (string-match-p "\\(x86_64\\|amd64\\)" sc)
+          "x86_64-unknown-linux-gnu"
+        (user-error "Prebuilt Linux binaries are currently available for x86_64 only (%s); build from source with: cd dbear-core && cargo build --release" sc)))
      ((eq st 'darwin)
       (if (string-match-p "\\(aarch64\\|arm64\\)" sc)
           "aarch64-apple-darwin"

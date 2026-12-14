@@ -69,8 +69,17 @@ public class ThriftRequestHandler {
         connectionRegistry.connectWithUrl(connectionId, driver, url, host, port, database, user, password,
                 properties != null ? new HashMap<>(properties) : new HashMap<>());
 
-        ConnectionInfo info = connectionRegistry.getConnectionInfo(connectionId);
-        return toThriftConnectionInfo(info);
+        try {
+            ConnectionInfo info = connectionRegistry.getConnectionInfo(connectionId);
+            return toThriftConnectionInfo(info);
+        } catch (Exception e) {
+            try {
+                connectionRegistry.disconnect(connectionId);
+            } catch (Exception cleanupErr) {
+                log.warn("Failed to cleanup connection {} after metadata init failure", connectionId, cleanupErr);
+            }
+            throw e;
+        }
     }
 
     public void handleDisconnect(DisconnectRequest request) throws SQLException, DBearException {
@@ -94,7 +103,7 @@ public class ThriftRequestHandler {
     public QueryResult handleExecuteQuery(ExecuteQueryRequest request) throws SQLException, DBearException {
         String connectionId = request.getConnectionId();
         String sql = request.getSql();
-        int fetchSize = request.getFetchSize();
+        int fetchSize = request.getFetchSize() > 0 ? request.getFetchSize() : 1000;
 
         ConnectionContext ctx = connectionRegistry.getContext(connectionId);
         if (ctx == null) {
@@ -198,7 +207,7 @@ public class ThriftRequestHandler {
     public FetchMoreResult handleFetchMore(FetchMoreRequest request) throws SQLException, DBearException {
         String connectionId = request.getConnectionId();
         String cursorId = request.getCursorId();
-        int fetchSize = request.getFetchSize();
+        int fetchSize = request.getFetchSize() > 0 ? request.getFetchSize() : 1000;
 
         ConnectionContext ctx = connectionRegistry.getContext(connectionId);
         if (ctx == null) {
@@ -846,12 +855,20 @@ public class ThriftRequestHandler {
                 } else if (value instanceof byte[] bytes) {
                     row.add("0x" + java.util.HexFormat.of().formatHex(bytes));
                 } else if (value instanceof java.sql.Blob blob) {
-                    long len = blob.length();
-                    byte[] bytes = len == 0 ? new byte[0] : blob.getBytes(1, (int) Math.min(len, Integer.MAX_VALUE));
-                    row.add("0x" + java.util.HexFormat.of().formatHex(bytes));
+                    try {
+                        long len = blob.length();
+                        byte[] bytes = len == 0 ? new byte[0] : blob.getBytes(1, (int) Math.min(len, Integer.MAX_VALUE));
+                        row.add("0x" + java.util.HexFormat.of().formatHex(bytes));
+                    } finally {
+                        try { blob.free(); } catch (SQLException | AbstractMethodError | UnsupportedOperationException ignored) {}
+                    }
                 } else if (value instanceof java.sql.Clob clob) {
-                    long len = clob.length();
-                    row.add(encodeSqlCellString(len == 0 ? "" : clob.getSubString(1, (int) Math.min(len, Integer.MAX_VALUE))));
+                    try {
+                        long len = clob.length();
+                        row.add(encodeSqlCellString(len == 0 ? "" : clob.getSubString(1, (int) Math.min(len, Integer.MAX_VALUE))));
+                    } finally {
+                        try { clob.free(); } catch (SQLException | AbstractMethodError | UnsupportedOperationException ignored) {}
+                    }
                 } else {
                     row.add(encodeSqlCellString(value.toString()));
                 }

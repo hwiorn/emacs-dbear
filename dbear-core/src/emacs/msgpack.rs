@@ -102,7 +102,11 @@ pub enum Request {
         fetch_size: Option<u32>,
     },
     #[serde(rename = "cancel_query")]
-    CancelQuery { connection_id: String },
+    CancelQuery {
+        connection_id: String,
+        #[serde(default = "default_cancel_queued")]
+        cancel_queued: bool,
+    },
     #[serde(rename = "begin_transaction")]
     BeginTransaction { connection_id: String },
     #[serde(rename = "commit_transaction")]
@@ -756,7 +760,14 @@ fn default_workspace_path() -> Option<std::path::PathBuf> {
     data_dir.or(config_dir)
 }
 
+fn default_cancel_queued() -> bool {
+    true
+}
+
 fn ensure_dbear_extension(path: std::path::PathBuf) -> std::path::PathBuf {
+    if path.is_dir() {
+        return path.join("workspace.dbear");
+    }
     if path.extension().and_then(|ext| ext.to_str()) == Some("dbear")
         || path.file_name().and_then(|name| name.to_str()) == Some(".dbear")
     {
@@ -1795,14 +1806,19 @@ async fn process_request(
             }
         }
 
-        Request::CancelQuery { connection_id } => {
+        Request::CancelQuery {
+            connection_id,
+            cancel_queued,
+        } => {
             let bridge = {
                 let mut state_guard = state.write().await;
-                let entry = state_guard
-                    .connection_cancel_gen
-                    .entry(connection_id.clone())
-                    .or_insert(0);
-                *entry = entry.wrapping_add(1);
+                if cancel_queued {
+                    let entry = state_guard
+                        .connection_cancel_gen
+                        .entry(connection_id.clone())
+                        .or_insert(0);
+                    *entry = entry.wrapping_add(1);
+                }
                 state_guard.bridge.clone()
             };
 

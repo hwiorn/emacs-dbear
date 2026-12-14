@@ -28,7 +28,15 @@ jobs:
       - name: Check tag is on main
         id: check
         run: |
-          git fetch origin main
+          git fetch origin main --tags
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+            if [[ ! "$TAG" =~ ^v ]] || ! git rev-parse --verify "refs/tags/${TAG}^{commit}" >/dev/null 2>&1; then
+              echo "ERROR: Input '$TAG' is not an existing v* release tag." >&2
+              echo "on_main=false" >> $GITHUB_OUTPUT
+              exit 1
+            fi
+          fi
           if git merge-base --is-ancestor HEAD "origin/main"; then
             echo "on_main=true" >> $GITHUB_OUTPUT
           else

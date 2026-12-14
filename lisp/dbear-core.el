@@ -456,7 +456,7 @@ Returns an Emacs integer or float for values outside fixnum range."
                        (locate-dominating-file default-directory "AGENTS.md")
                        default-directory))
              (candidate (expand-file-name ".dbear" root)))
-        (if (file-exists-p candidate)
+        (if (and (file-exists-p candidate) (not (file-directory-p candidate)))
             candidate
           (let* ((data-home (or (getenv "XDG_DATA_HOME")
                                 (expand-file-name "~/.local/share")))
@@ -952,7 +952,8 @@ backend does not silently complete a timed-out write."
   (remhash id dbear-core--chunked-responses)
   (when (and conn-id (member type '("query" "execute_query")) (dbear-core-running-p))
     (ignore-errors
-      (dbear-core-request "cancel_query" `((connection_id . ,conn-id))
+      (dbear-core-request "cancel_query" `((connection_id . ,conn-id)
+                                           (cancel_queued . :false))
                           :callback #'ignore
                           :error-callback #'ignore
                           :timeout 5)))
@@ -1084,7 +1085,9 @@ TIMEOUT-MS optionally limits execution time in milliseconds."
            (fetch_size . ,(or fetch-size 1000))
            ,(when timeout-ms `(timeout_ms . ,timeout-ms))))
    :callback callback
-   :error-callback error-callback))
+   :error-callback error-callback
+   :timeout (when (and timeout-ms (> timeout-ms 0))
+              (+ (/ (float timeout-ms) 1000.0) 5.0))))
 
 (cl-defun dbear-core-fetch-more (connection-id &key cursor-id fetch-size callback error-callback)
   "Fetch more rows for CONNECTION-ID using optional CURSOR-ID."

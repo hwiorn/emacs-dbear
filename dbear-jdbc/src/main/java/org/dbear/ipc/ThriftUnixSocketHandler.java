@@ -207,11 +207,28 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 157 -> handleNoSqlGraphUpdateRelationship(thriftBytes);
                 case 158 -> handleNoSqlGraphCountNodes(thriftBytes);
                 case 159 -> handleNoSqlGraphCountRelationships(thriftBytes);
+                case 160 -> handleNoSqlMongoTextSearch(thriftBytes);
                 default -> createErrorResponse("UNKNOWN_REQUEST", "Unknown request type: " + requestType);
             };
         } catch (Exception e) {
             log.error("Error processing request", e);
             return createErrorResponse("INTERNAL_ERROR", e.getMessage());
+        }
+    }
+
+    private byte[] handleNoSqlMongoTextSearch(byte[] requestBytes) throws TException {
+        if (noSqlHandler == null) {
+            return createErrorResponse("NOSQL_DISABLED", "NoSQL handler not initialized");
+        }
+        MongoTextSearchRequest request = ThriftTransport.deserialize(requestBytes, MongoTextSearchRequest.class);
+        try {
+            DocumentResult response = noSqlHandler.mongoTextSearch(request);
+            return wrapSuccess(ThriftTransport.serialize(response));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL mongoTextSearch error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
         }
     }
 

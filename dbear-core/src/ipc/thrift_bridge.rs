@@ -94,7 +94,7 @@ impl ThriftBridgeManager {
         if bridge_guard.is_none() {
             tracing::info!("Starting Java bridge: {}", self.jar_path);
 
-            let bridge = JavaBridge::spawn(
+            let mut bridge = JavaBridge::spawn(
                 &self.jar_path,
                 &self.driver_path,
                 &self.socket_path,
@@ -103,52 +103,42 @@ impl ThriftBridgeManager {
             )
             .await?;
 
-            *bridge_guard = Some(bridge);
-            tracing::info!("Java bridge started successfully");
-
-            drop(bridge_guard);
-
-            tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-
+            // Keep write lock held until IPC socket is ready so concurrent callers
+            // wait for initialization instead of racing against an unready socket.
             let mut connected = false;
             let mut last_err: Option<anyhow::Error> = None;
-            for attempt in 1..=5 {
+            for attempt in 1..=40 {
+                if !bridge.is_running() {
+                    last_err = Some(anyhow::anyhow!(
+                        "Java bridge process exited prematurely during startup"
+                    ));
+                    break;
+                }
                 let mut client = SocketClient::new();
                 match client.connect(&self.socket_path).await {
                     Ok(_) => {
-                        tracing::info!("Connected to Java IPC socket");
+                        tracing::info!("Connected to Java IPC socket on attempt {}", attempt);
                         connected = true;
                         break;
                     }
                     Err(e) => {
-                        if attempt == 5 {
-                            tracing::error!(
-                                "Failed to connect to IPC socket after 5 attempts: {}",
-                                e
-                            );
-                            last_err = Some(e);
-                        } else {
-                            tracing::debug!(
-                                "Socket connection attempt {} failed, retrying...",
-                                attempt
-                            );
-                            tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
-                        }
+                        last_err = Some(e);
+                        tokio::time::sleep(tokio::time::Duration::from_millis(250)).await;
                     }
                 }
             }
             if !connected {
-                let mut bg = self.bridge.write().await;
-                if let Some(b) = bg.take() {
-                    let _ = b.shutdown().await;
-                }
+                let _ = bridge.shutdown().await;
                 if self.socket_path.exists() {
                     let _ = std::fs::remove_file(&self.socket_path);
                 }
                 return Err(last_err.unwrap_or_else(|| {
-                    anyhow::anyhow!("Failed to connect to Java IPC socket after 5 attempts")
+                    anyhow::anyhow!("Failed to connect to Java IPC socket after 10s")
                 }));
             }
+
+            *bridge_guard = Some(bridge);
+            tracing::info!("Java bridge started and IPC socket verified");
         }
         Ok(())
     }
