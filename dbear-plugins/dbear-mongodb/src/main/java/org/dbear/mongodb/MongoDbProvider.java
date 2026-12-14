@@ -480,15 +480,15 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
     public void commitTransaction(NoSqlConnection conn, String sessionId) 
             throws NoSqlException {
         ClientSession session = sessions.get(sessionId);
-        if (session == null) {
-            throw new NoSqlException("INVALID_SESSION", "Session not found: " + sessionId);
+        if (session == null || activeSessions.get(conn) != session) {
+            throw new NoSqlException("INVALID_SESSION", "Session not found for this connection: " + sessionId);
         }
         try {
             session.commitTransaction();
         } catch (Exception e) {
             throw new NoSqlException("TRANSACTION_COMMIT_FAILED", e.getMessage());
         } finally {
-            sessions.remove(sessionId);
+            sessions.remove(sessionId, session);
             activeSessions.remove(conn, session);
             try { session.close(); } catch (Exception ignored) {}
         }
@@ -498,15 +498,15 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
     public void abortTransaction(NoSqlConnection conn, String sessionId) 
             throws NoSqlException {
         ClientSession session = sessions.get(sessionId);
-        if (session == null) {
-            throw new NoSqlException("INVALID_SESSION", "Session not found: " + sessionId);
+        if (session == null || activeSessions.get(conn) != session) {
+            throw new NoSqlException("INVALID_SESSION", "Session not found for this connection: " + sessionId);
         }
         try {
             session.abortTransaction();
         } catch (Exception e) {
             throw new NoSqlException("TRANSACTION_ABORT_FAILED", e.getMessage());
         } finally {
-            sessions.remove(sessionId);
+            sessions.remove(sessionId, session);
             activeSessions.remove(conn, session);
             try { session.close(); } catch (Exception ignored) {}
         }

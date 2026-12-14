@@ -149,16 +149,23 @@ public class ThriftRequestHandler {
             if (isResultSet) {
                 ResultSet rs = stmt.getResultSet();
                 String cursorId = UUID.randomUUID().toString();
-                ctx.setCurrentResultSet(rs, cursorId);
-
-                QueryResultData queryResult = buildQueryResultData(rs, fetchSize, cursorId);
+                QueryResultData queryResult;
+                try {
+                    queryResult = buildQueryResultData(rs, fetchSize, cursorId);
+                } catch (SQLException e) {
+                    try { rs.close(); } catch (SQLException ignored) {}
+                    throw e;
+                }
                 // Keep statement in activeStatements through first-page fetch so long rs.next()
                 // calls can still be cancelled, then remove once first page completes.
                 ctx.removeStatement(stmt);
-                if (!queryResult.isHasMore()) {
+                if (queryResult.isHasMore()) {
+                    ctx.setCurrentResultSet(rs, cursorId);
+                } else {
                     // Release JDBC ResultSet/Statement immediately while keeping the required
                     // Thrift cursorId field populated for response serialization.
-                    ctx.closeCursor(cursorId);
+                    try { rs.close(); } catch (SQLException ignored) {}
+                    try { stmt.close(); } catch (SQLException ignored) {}
                 }
                 result.setQueryResult(queryResult);
             } else {

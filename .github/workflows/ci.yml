@@ -161,24 +161,47 @@ jobs:
           import re, sys
           from pathlib import Path
 
-          def rust_symbols(path):
-              txt = Path(path).read_text()
-              return sorted(set(re.findall(r'^\s*pub\s+(?:struct|enum|trait|fn)\s+([A-Za-z0-9_]+)', txt, re.M)))
+          def rust_api_signature(path):
+              lines = []
+              for raw in Path(path).read_text().splitlines():
+                  s = raw.strip()
+                  if re.match(r'^pub\s+(struct|enum|trait|fn|type)\s+', s) or \
+                     re.match(r'^pub\s+[a-zA-Z0-9_]+\s*:\s*', s) or \
+                     re.match(r'^TFieldIdentifier::new\(', s):
+                      lines.append(s)
+              return lines
 
-          gen_rs = rust_symbols('/tmp/thrift-check/rs/dbear.rs')
-          cur_rs = rust_symbols('dbear-core/src/generated/dbear.rs')
+          gen_rs = rust_api_signature('/tmp/thrift-check/rs/dbear.rs')
+          cur_rs = rust_api_signature('dbear-core/src/generated/dbear.rs')
           if gen_rs != cur_rs:
-              missing = sorted(set(gen_rs) - set(cur_rs))
-              extra = sorted(set(cur_rs) - set(gen_rs))
-              print(f"Rust Thrift bindings drift! missing={missing[:10]}, extra={extra[:10]}", file=sys.stderr)
+              for i, (a, b) in enumerate(zip(gen_rs, cur_rs)):
+                  if a != b:
+                      print(f"Rust Thrift signature drift at item {i}:\n  gen: {a}\n  cur: {b}", file=sys.stderr)
+                      break
+              else:
+                  print(f"Rust Thrift signature count drift: gen={len(gen_rs)}, cur={len(cur_rs)}", file=sys.stderr)
               sys.exit(1)
 
-          gen_java = sorted(p.name for p in Path('/tmp/thrift-check/java/org/dbear/thrift').glob('*.java'))
-          cur_java = sorted(p.name for p in Path('dbear-jdbc/src/main/java/org/dbear/thrift').glob('*.java'))
+          def java_api_signature(dirpath):
+              sigs = {}
+              for p in sorted(Path(dirpath).glob('*.java')):
+                  items = []
+                  for raw in p.read_text().splitlines():
+                      s = raw.strip()
+                      if re.match(r'^public\s+(?:final\s+)?(?:class|enum|interface)\s+', s) or \
+                         re.match(r'^[A-Z0-9_]+\(\(short\)\d+,\s*"[^"]+"\)', s) or \
+                         re.match(r'^private static final org\.apache\.thrift\.protocol\.TField\s+', s) or \
+                         re.match(r'^public\s+[A-Za-z0-9_<>,.\[\] ?]+\s+[a-zA-Z0-9_]+\([^)]*\)\s*(?:throws\s+[^;{]+)?[;{]', s):
+                          items.append(s)
+                  sigs[p.name] = items
+              return sigs
+
+          gen_java = java_api_signature('/tmp/thrift-check/java/org/dbear/thrift')
+          cur_java = java_api_signature('dbear-jdbc/src/main/java/org/dbear/thrift')
           if gen_java != cur_java:
-              missing = sorted(set(gen_java) - set(cur_java))
-              extra = sorted(set(cur_java) - set(gen_java))
-              print(f"Java Thrift bindings file drift! missing={missing[:10]}, extra={extra[:10]}", file=sys.stderr)
-              sys.exit(1)
-          print(f"Thrift bindings match: {len(cur_rs)} Rust symbols, {len(cur_java)} Java files.")
+              for fname in sorted(set(gen_java) | set(cur_java)):
+                  if gen_java.get(fname) != cur_java.get(fname):
+                      print(f"Java Thrift signature drift in {fname} (gen={len(gen_java.get(fname, []))}, cur={len(cur_java.get(fname, []))})", file=sys.stderr)
+                      sys.exit(1)
+          print(f"Thrift bindings match: {len(cur_rs)} Rust signatures, {len(cur_java)} Java files.")
           PY

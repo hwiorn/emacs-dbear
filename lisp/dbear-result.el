@@ -497,11 +497,15 @@ SOURCE-TABLE is the table name if viewing table data."
     ident))
 
 (defun dbear-result--split-schema-table (table-name)
-  "Split TABLE-NAME into (SCHEMA . TABLE), stripping SQL quotes from each part."
-  (if (and (stringp table-name) (string-match "\\`\\([^.]+\\)\\.\\(.+\\)\\'" table-name))
-      (cons (dbear-result--unquote-ident (match-string 1 table-name))
-            (dbear-result--unquote-ident (match-string 2 table-name)))
-    (cons nil (dbear-result--unquote-ident table-name))))
+  "Split TABLE-NAME into (SCHEMA . TABLE), stripping SQL quotes from each part.
+Uses quote-aware dot splitting so dots inside quoted identifiers are preserved."
+  (if (stringp table-name)
+      (let ((parts (dbear-result--split-qualified-name table-name)))
+        (if (>= (length parts) 2)
+            (cons (dbear-result--unquote-ident (nth (- (length parts) 2) parts))
+                  (dbear-result--unquote-ident (car (last parts))))
+          (cons nil (dbear-result--unquote-ident (or (car parts) table-name)))))
+    (cons nil table-name)))
 
 (defun dbear-result--active-driver ()
   "Return the driver ID string for the current result buffer's connection, or nil."
@@ -1687,16 +1691,18 @@ Emits SQL hex literals X'...' for binary/BLOB columns."
   "Generate CSV/TSV string for ROWS.
 When INCLUDE-HEADER is non-nil, prepend column headers.
 SEPARATOR defaults to \",\"."
-  (let ((sep (or separator ",")))
+  (let* ((sep (or separator ","))
+         (col-count (length dbear-result--columns))
+         (col-names (mapcar #'dbear-result--plain-column-name
+                            (number-sequence 0 (1- col-count)))))
     (with-temp-buffer
       (when include-header
         (insert (mapconcat
-                 (lambda (i)
+                 (lambda (name)
                    (if (string= sep ",")
-                       (dbear-result--csv-escape
-                        (dbear-result--plain-column-name i))
-                     (dbear-result--plain-column-name i)))
-                 (number-sequence 0 (1- (length dbear-result--columns)))
+                       (dbear-result--csv-escape name)
+                     name))
+                 col-names
                  sep))
         (insert "\n"))
       (dolist (row rows)
@@ -1706,7 +1712,7 @@ SEPARATOR defaults to \",\"."
                      (if (string= sep ",")
                          (dbear-result--csv-escape val)
                        val)))
-                 (number-sequence 0 (1- (length dbear-result--columns)))
+                 (number-sequence 0 (1- col-count))
                  sep))
         (insert "\n"))
       (buffer-string))))
@@ -1849,7 +1855,8 @@ to send the UPDATE statement to the database."
                                  (eql (nth 0 e) row-idx))))
                         dbear-result--pending-edits))
              (orig-old (if existing (nth 2 existing) old-value)))
-        (if (equal (if orig-old (format "%s" orig-old) "") new-value)
+        (if (and (not (null orig-old))
+                 (equal (format "%s" orig-old) new-value))
             (when existing
               (setq dbear-result--pending-edits (delq existing dbear-result--pending-edits))
               (dbear-result--clear-edit-overlays)
@@ -2516,7 +2523,10 @@ Uses dialect-appropriate row-limit syntax for MSSQL and Oracle."
          (q-col (if (string-empty-p drv)
                     (dbear-tools--quote-ident target-column)
                   (dbear-core-quote-identifier target-column drv)))
-         (lit (dbear-tools--sql-literal value)))
+         (lit (cond
+               ((null value) "NULL")
+               ((numberp value) (format "%s" value))
+               (t (format "'%s'" (dbear-result--sql-escape value drv))))))
     (cond
      ((string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" drv)
       (format "SELECT TOP 100 * FROM %s WHERE %s = %s;" q-table q-col lit))
@@ -2697,20 +2707,27 @@ legacy `((ROW-IDX . COL-IDX) . NEW-VAL)' entries."
              (pk-snap (unless legacy-p (nth 4 edit)))
              (row (nth row-idx rows))
              (where-parts
-              (if pk-snap
+              (if pk-cols
+                  (mapcar (lambda (pk)
+                            (let* ((pk-val (if pk-snap
+                                               (alist-get pk pk-snap nil nil #'equal)
+                                             (let ((pk-idx (cl-position pk columns
+                                                                        :test (lambda (k c) (equal k (alist-get 'name c))))))
+                                               (and pk-idx (dbear-result--row-value row pk-idx))))))
+                              (if (null pk-val)
+                                  (format "%s IS NULL" (dbear-tools--quote-ident pk))
+                                (format "%s = %s"
+                                        (dbear-tools--quote-ident pk)
+                                        (dbear-tools--sql-literal pk-val)))))
+                          pk-cols)
+                (when pk-snap
                   (mapcar (lambda (pkv)
-                            (format "%s = %s"
-                                    (dbear-tools--quote-ident (car pkv))
-                                    (dbear-tools--sql-literal (cdr pkv))))
-                          pk-snap)
-                (mapcar (lambda (pk)
-                          (let* ((pk-idx (cl-position pk columns
-                                                      :test (lambda (k c) (equal k (alist-get 'name c)))))
-                                 (pk-val (and pk-idx (dbear-result--row-value row pk-idx))))
-                            (format "%s = %s"
-                                    (dbear-tools--quote-ident pk)
-                                    (dbear-tools--sql-literal pk-val))))
-                        pk-cols))))
+                            (if (null (cdr pkv))
+                                (format "%s IS NULL" (dbear-tools--quote-ident (car pkv)))
+                              (format "%s = %s"
+                                      (dbear-tools--quote-ident (car pkv))
+                                      (dbear-tools--sql-literal (cdr pkv)))))
+                          pk-snap)))))
         (push (format "UPDATE %s SET %s = %s WHERE %s;"
                       qtable
                       (dbear-tools--quote-ident col-name)

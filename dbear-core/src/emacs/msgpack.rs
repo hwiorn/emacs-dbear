@@ -1770,11 +1770,19 @@ async fn process_request(
                             }),
                         }
                     }
-                    Err(e) => Response::Error {
-                        id: None,
-                        code: "FETCH_ERROR".to_string(),
-                        message: e.to_string(),
-                    },
+                    Err(e) => {
+                        let mut state_guard = state.write().await;
+                        if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
+                            if conn_state.cursor_id.as_deref() == Some(cursor_id.as_str()) {
+                                conn_state.cursor_id = None;
+                            }
+                        }
+                        Response::Error {
+                            id: None,
+                            code: "FETCH_ERROR".to_string(),
+                            message: e.to_string(),
+                        }
+                    }
                 }
             } else {
                 Response::Error {
@@ -1995,16 +2003,40 @@ async fn process_request(
                 ).await {
                     Ok(result) => {
                         if let Some(ref qr) = result.query_result {
-                            let provider = SchemaProvider::new(bridge.clone());
-                            let data = provider.parse_metadata_response(
-                                &metadata_type,
-                                &qr.columns,
-                                &qr.rows,
-                                table.as_deref(),
-                            );
-                            Response::Success {
-                                id: None,
-                                data,
+                            let mut all_rows = qr.rows.clone();
+                            let mut has_more = qr.has_more;
+                            let cursor_id = qr.cursor_id.clone();
+                            let mut fetch_err: Option<String> = None;
+                            while has_more && !cursor_id.is_empty() {
+                                match bridge.fetch_more(&connection_id, &cursor_id, 100000).await {
+                                    Ok(more) => {
+                                        all_rows.extend(more.rows);
+                                        has_more = more.has_more;
+                                    }
+                                    Err(e) => {
+                                        fetch_err = Some(e.to_string());
+                                        break;
+                                    }
+                                }
+                            }
+                            if let Some(err_msg) = fetch_err {
+                                Response::Error {
+                                    id: None,
+                                    code: "METADATA_ERROR".to_string(),
+                                    message: err_msg,
+                                }
+                            } else {
+                                let provider = SchemaProvider::new(bridge.clone());
+                                let data = provider.parse_metadata_response(
+                                    &metadata_type,
+                                    &qr.columns,
+                                    &all_rows,
+                                    table.as_deref(),
+                                );
+                                Response::Success {
+                                    id: None,
+                                    data,
+                                }
                             }
                         } else {
                             Response::Success {

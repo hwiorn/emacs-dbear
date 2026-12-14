@@ -169,8 +169,11 @@ public class DataStaxDriverProvider implements DataStaxProvider {
         }
         
         String nextPageState = null;
-        if (response.has("pageState")) {
-            nextPageState = response.get("pageState").asText();
+        if (response.hasNonNull("pageState")) {
+            String ps = response.get("pageState").asText();
+            if (ps != null && !ps.isEmpty()) {
+                nextPageState = ps;
+            }
         }
         
         return new DataStaxDocumentResult(documents, nextPageState);

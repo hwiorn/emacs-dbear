@@ -312,7 +312,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 }
                 org.dbear.thrift.DocumentResult out = new org.dbear.thrift.DocumentResult();
                 out.setDocuments(docs);
-                out.setTotalCount(docs.size());
+                out.setTotalCount(hasMore ? -1 : (skipped + docs.size()));
                 out.setHasMore(hasMore);
                 return out;
             } catch (NoSqlException e) {
