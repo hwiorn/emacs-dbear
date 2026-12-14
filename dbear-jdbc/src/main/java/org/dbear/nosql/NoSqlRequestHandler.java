@@ -538,7 +538,34 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     public org.dbear.thrift.DeleteResult documentDelete(DocumentDeleteRequest request) 
             throws DBearException, TException {
         try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
-        NoSqlConnection connection = getConnection(request.getConnectionId());
+        NoSqlSession session = getSession(request.getConnectionId());
+        NoSqlConnection connection = session.connection();
+        NoSqlDriverProvider rawProvider = session.provider();
+        if (rawProvider instanceof org.dbear.plugin.api.nosql.datastax.DataStaxProvider dsp) {
+            if (request.isMulti()) {
+                throw createException("UNSUPPORTED_OPERATION",
+                    "DataStax Document API only supports single-document delete by _id");
+            }
+            try {
+                String filterJson = request.getFilter();
+                if (filterJson == null || filterJson.isBlank()) {
+                    throw createException("INVALID_ARGUMENT", "DataStax delete requires a filter containing _id");
+                }
+                Map<String, Object> filterMap = objectMapper.readValue(
+                    filterJson, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+                if (filterMap == null || filterMap.size() != 1 || !filterMap.containsKey("_id") || filterMap.get("_id") == null) {
+                    throw createException("INVALID_ARGUMENT",
+                        "DataStax delete filter must specify a single non-null _id");
+                }
+                String docId = String.valueOf(filterMap.get("_id"));
+                dsp.deleteDocument(connection, request.getDatabase(), request.getCollection(), docId);
+                return new org.dbear.thrift.DeleteResult().setDeletedCount(1L);
+            } catch (DBearException e) {
+                throw e;
+            } catch (Exception e) {
+                throw createException("DELETE_ERROR", e.getMessage());
+            }
+        }
         DocumentProvider provider = getDocumentProvider(request.getConnectionId());
         
         try {

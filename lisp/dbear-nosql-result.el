@@ -67,6 +67,9 @@
 (defvar-local dbear-nosql-result--documents nil
   "List of documents in the result.")
 
+(defvar-local dbear-nosql-result--pending-deletes 0
+  "Number of in-flight document delete requests for this buffer.")
+
 (defvar-local dbear-nosql-result--total-count 0
   "Total count of matching documents.")
 
@@ -456,6 +459,8 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
     (message "No more documents to load"))
    (dbear-nosql-result--loading
     (message "Already loading more documents..."))
+   ((> dbear-nosql-result--pending-deletes 0)
+    (message "Waiting for pending delete to complete before loading more..."))
    ((and dbear-nosql-result--connection-id
          dbear-nosql-result--database
          dbear-nosql-result--collection)
@@ -602,6 +607,23 @@ CONN-ID is the connection ID for further operations."
           (dbear-nosql-result--render-graph-records records keys))))
     (goto-char (point-min))))
 
+(defun dbear-nosql-result--graph-get (obj key &optional default)
+  "Look up KEY (string or symbol) in graph OBJ (hash-table or alist)."
+  (let* ((key-str (if (stringp key) key (symbol-name key)))
+         (key-sym (if (symbolp key) key (intern key-str))))
+    (cond
+     ((hash-table-p obj)
+      (let ((v (gethash key-str obj :dbear-missing)))
+        (if (not (eq v :dbear-missing))
+            v
+          (gethash key-sym obj default))))
+     ((listp obj)
+      (let ((cell (or (assoc key-str obj)
+                      (assq key-sym obj)
+                      (assoc key obj))))
+        (if cell (cdr cell) default)))
+     (t default))))
+
 (defun dbear-nosql-result--render-graph-records (records keys)
   "Render graph RECORDS with KEYS."
   (let ((index 0))
@@ -610,11 +632,7 @@ CONN-ID is the connection ID for further operations."
                           'face 'font-lock-comment-face))
       (dolist (key keys)
         (let* ((key-str (if (stringp key) key (format "%s" key)))
-               (key-sym (intern key-str))
-               (cell (or (assoc key-str record)
-                         (assq key-sym record)
-                         (assoc key record)))
-               (value (cdr cell)))
+               (value (dbear-nosql-result--graph-get record key-str :null)))
           (insert (propertize (format "%s: " key-str) 'face 'dbear-nosql-result-key-face))
           (dbear-nosql-result--insert-graph-value value)
           (insert "\n")))
@@ -624,10 +642,13 @@ CONN-ID is the connection ID for further operations."
 (defun dbear-nosql-result--insert-graph-value (value)
   "Insert graph VALUE with appropriate formatting."
   (cond
-   ((null value)
+   ((or (eq value :null) (null value))
     (insert (propertize "null" 'face 'dbear-nosql-result-null-face)))
-   ((and (listp value) (assoc '_type value))
-    (let ((type (cdr (assoc '_type value))))
+   ((or (eq value t) (eq value :false))
+    (dbear-nosql-result--insert-json-value value 0))
+   ((and (or (hash-table-p value) (listp value))
+         (stringp (dbear-nosql-result--graph-get value "_type")))
+    (let ((type (dbear-nosql-result--graph-get value "_type")))
       (cond
        ((string= type "node")
         (dbear-nosql-result--insert-graph-node value))
@@ -635,9 +656,7 @@ CONN-ID is the connection ID for further operations."
         (dbear-nosql-result--insert-graph-relationship value))
        (t
         (dbear-nosql-result--insert-json-value value 0)))))
-   ((listp value)
-    (dbear-nosql-result--insert-json-value value 0))
-   ((vectorp value)
+   ((or (hash-table-p value) (listp value) (vectorp value))
     (dbear-nosql-result--insert-json-value value 0))
    ((stringp value)
     (insert (propertize (format "\"%s\"" value) 'face 'dbear-nosql-result-string-face)))
@@ -648,35 +667,43 @@ CONN-ID is the connection ID for further operations."
 
 (defun dbear-nosql-result--insert-graph-node (node)
   "Insert formatted graph NODE."
-  (let ((id (cdr (assoc 'id node)))
-        (labels (cdr (assoc 'labels node)))
-        (props (cdr (assoc 'properties node))))
+  (let ((id (dbear-nosql-result--graph-get node "id"))
+        (labels (dbear-nosql-result--graph-get node "labels"))
+        (props (dbear-nosql-result--graph-get node "properties")))
     (insert (propertize "(Node" 'face 'font-lock-type-face))
     (insert (format " id=%s" id))
-    (when labels
+    (when (and labels (not (eq labels :null)))
       (insert " ")
-      (insert (propertize (mapconcat (lambda (l) (format ":%s" l)) labels "")
+      (insert (propertize (mapconcat (lambda (l) (format ":%s" l))
+                                     (if (vectorp labels) (append labels nil) labels)
+                                     "")
                           'face 'font-lock-constant-face)))
-    (when props
+    (when (and props (not (eq props :null)))
       (insert " ")
-      (insert (propertize (json-encode props) 'face 'font-lock-string-face)))
+      (insert (propertize (if (hash-table-p props)
+                              (json-serialize props :null-object :null :false-object :false)
+                            (json-encode props))
+                          'face 'font-lock-string-face)))
     (insert (propertize ")" 'face 'font-lock-type-face))))
 
 (defun dbear-nosql-result--insert-graph-relationship (rel)
   "Insert formatted graph RELATIONSHIP."
-  (let ((id (cdr (assoc 'id rel)))
-        (type (cdr (assoc 'type rel)))
-        (start (cdr (assoc 'startNodeId rel)))
-        (end (cdr (assoc 'endNodeId rel)))
-        (props (cdr (assoc 'properties rel))))
+  (let ((id (dbear-nosql-result--graph-get rel "id"))
+        (type (dbear-nosql-result--graph-get rel "type"))
+        (start (dbear-nosql-result--graph-get rel "startNodeId"))
+        (end (dbear-nosql-result--graph-get rel "endNodeId"))
+        (props (dbear-nosql-result--graph-get rel "properties")))
     (insert (propertize "[Relationship" 'face 'font-lock-type-face))
     (insert (format " id=%s" id))
     (insert " ")
     (insert (propertize (format ":%s" type) 'face 'font-lock-constant-face))
     (insert (format " (%s)->(%s)" start end))
-    (when props
+    (when (and props (not (eq props :null)))
       (insert " ")
-      (insert (propertize (json-encode props) 'face 'font-lock-string-face)))
+      (insert (propertize (if (hash-table-p props)
+                              (json-serialize props :null-object :null :false-object :false)
+                            (json-encode props))
+                          'face 'font-lock-string-face)))
     (insert (propertize "]" 'face 'font-lock-type-face))))
 
 (defun dbear-nosql-result--current-document ()
@@ -740,6 +767,7 @@ Returns `:dbear-missing' when DOC has no `_id' field."
                                display-id dbear-nosql-result--database
                                dbear-nosql-result--collection))
       (require 'dbear-nosql)
+      (cl-incf dbear-nosql-result--pending-deletes)
       (dbear-core-request
        "nosql_document_delete"
        `((connectionId . ,dbear-nosql-result--connection-id)
@@ -747,6 +775,10 @@ Returns `:dbear-missing' when DOC has no `_id' field."
          (collection . ,dbear-nosql-result--collection)
          (filter . ,(dbear-nosql-result--encode-id-filter typed-id)))
        :callback (lambda (resp)
+                   (when (buffer-live-p result-buf)
+                     (with-current-buffer result-buf
+                       (setq dbear-nosql-result--pending-deletes
+                             (max 0 (1- dbear-nosql-result--pending-deletes)))))
                    (let* ((data (alist-get 'data resp))
                           (deleted (or (alist-get 'deletedCount data)
                                        (alist-get 'deleted_count data)
@@ -756,6 +788,9 @@ Returns `:dbear-missing' when DOC has no `_id' field."
                        (when (buffer-live-p result-buf)
                          (with-current-buffer result-buf
                            (when (= dbear-nosql-result--generation expected-gen)
+                             ;; Invalidate any in-flight load-more whose skip offset is now stale.
+                             (cl-incf dbear-nosql-result--generation)
+                             (setq dbear-nosql-result--loading nil)
                              (setq dbear-nosql-result--documents
                                    (delq doc dbear-nosql-result--documents))
                              (when (and (numberp dbear-nosql-result--total-count)
@@ -767,7 +802,12 @@ Returns `:dbear-missing' when DOC has no `_id' field."
                                                (max 0 (1- (length dbear-nosql-result--documents))))))
                              (dbear-nosql-result--render))))
                        (message "Deleted NoSQL document %s" display-id))))
-       :error-callback (lambda (err) (message "NoSQL delete failed: %s" err))))))
+       :error-callback (lambda (err)
+                         (when (buffer-live-p result-buf)
+                           (with-current-buffer result-buf
+                             (setq dbear-nosql-result--pending-deletes
+                                   (max 0 (1- dbear-nosql-result--pending-deletes)))))
+                         (message "NoSQL delete failed: %s" err))))))
 
 (provide 'dbear-nosql-result)
 

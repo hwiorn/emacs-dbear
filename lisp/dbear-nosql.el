@@ -559,10 +559,11 @@ CALLBACK is called with the result."
     (dbear-nosql-graph-result-create
      :records (mapcar (lambda (r)
                         (if (stringp r)
-                            (let ((json-object-type 'alist)
-                                  (json-array-type 'vector)
-                                  (json-key-type 'string))
-                              (json-read-from-string r))
+                            (json-parse-string r
+                                               :object-type 'hash-table
+                                               :array-type 'array
+                                               :null-object :null
+                                               :false-object :false)
                           r))
                       rec-list)
      :keys (if (vectorp raw-keys) (append raw-keys nil) raw-keys)

@@ -211,6 +211,32 @@ public class CassandraProvider implements CassandraExtendedProvider {
         }
     }
     
+    private static String formatCassandraValue(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof java.nio.ByteBuffer bb) {
+            java.nio.ByteBuffer slice = bb.slice();
+            byte[] bytes = new byte[slice.remaining()];
+            slice.get(bytes);
+            StringBuilder sb = new StringBuilder(2 + bytes.length * 2);
+            sb.append("0x");
+            for (byte b : bytes) {
+                sb.append(String.format("%02x", b & 0xff));
+            }
+            return sb.toString();
+        }
+        if (value instanceof byte[] bytes) {
+            StringBuilder sb = new StringBuilder(2 + bytes.length * 2);
+            sb.append("0x");
+            for (byte b : bytes) {
+                sb.append(String.format("%02x", b & 0xff));
+            }
+            return sb.toString();
+        }
+        return value.toString();
+    }
+
     private List<Map<String, Object>> convertResultSet(ResultSet rs) {
         List<Map<String, Object>> results = new ArrayList<>();
         List<ColumnDefinition> columns = new ArrayList<>();
@@ -221,7 +247,7 @@ public class CassandraProvider implements CassandraExtendedProvider {
             for (ColumnDefinition col : columns) {
                 String name = col.getName().asInternal();
                 Object value = row.getObject(name);
-                rowMap.put(name, value != null ? value.toString() : null);
+                rowMap.put(name, formatCassandraValue(value));
             }
             results.add(rowMap);
         }
