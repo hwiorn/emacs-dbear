@@ -161,27 +161,42 @@ public class QdrantProvider implements QdrantExtendedProvider {
             }
             
             getClient(conn).upsertAsync(collection, points).get();
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("UPSERT_FAILED", e.getMessage());
         }
     }
     
-    private Points.PointId toPointId(String rawId) {
-        String idStr = rawId != null ? rawId : "";
-        boolean isCanonicalUnsignedInt = "0".equals(idStr)
-            || (!idStr.isEmpty()
-                && idStr.charAt(0) >= '1' && idStr.charAt(0) <= '9'
-                && idStr.chars().allMatch(c -> c >= '0' && c <= '9'));
+    private Points.PointId toPointId(String rawId) throws NoSqlException {
+        if (rawId == null || rawId.isEmpty()) {
+            throw new NoSqlException("INVALID_ID", "Qdrant point ID must be an unsigned 64-bit integer or canonical UUID");
+        }
+        boolean isCanonicalUnsignedInt = "0".equals(rawId)
+            || (rawId.charAt(0) >= '1' && rawId.charAt(0) <= '9'
+                && rawId.chars().allMatch(c -> c >= '0' && c <= '9'));
         if (isCanonicalUnsignedInt) {
             try {
                 return Points.PointId.newBuilder()
-                    .setNum(Long.parseUnsignedLong(idStr))
+                    .setNum(Long.parseUnsignedLong(rawId))
                     .build();
-            } catch (NumberFormatException ignored) {
-                // Fall through to UUID conversion for oversized digit strings
+            } catch (NumberFormatException e) {
+                throw new NoSqlException("INVALID_ID",
+                    "Qdrant unsigned integer point ID out of 64-bit range: '" + rawId + "'");
             }
         }
-        return id(UUID.fromString(padUuid(idStr)));
+        if (rawId.length() == 36) {
+            try {
+                UUID parsed = UUID.fromString(rawId);
+                if (parsed.toString().equalsIgnoreCase(rawId)) {
+                    return id(parsed);
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Fall through to INVALID_ID error
+            }
+        }
+        throw new NoSqlException("INVALID_ID",
+            "Qdrant point ID must be an unsigned 64-bit integer or canonical UUID: '" + rawId + "'");
     }
 
     private String pointIdToString(Points.PointId pointId) {
@@ -191,20 +206,6 @@ public class QdrantProvider implements QdrantExtendedProvider {
         return pointId.hasNum()
             ? Long.toUnsignedString(pointId.getNum())
             : pointId.getUuid();
-    }
-
-    private String padUuid(String id) {
-        if (id.length() == 36) {
-            try {
-                UUID parsed = UUID.fromString(id);
-                if (parsed.toString().equalsIgnoreCase(id)) {
-                    return parsed.toString();
-                }
-            } catch (Exception ignored) {
-                // Fall through to deterministic UTF-8 name UUID
-            }
-        }
-        return UUID.nameUUIDFromBytes(id.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
     }
     
     @Override
@@ -263,11 +264,14 @@ public class QdrantProvider implements QdrantExtendedProvider {
     @Override
     public void delete(NoSqlConnection conn, String collection, List<String> ids) throws NoSqlException {
         try {
-            List<Points.PointId> pointIds = ids.stream()
-                .map(this::toPointId)
-                .collect(Collectors.toList());
+            List<Points.PointId> pointIds = new ArrayList<>(ids.size());
+            for (String rawId : ids) {
+                pointIds.add(toPointId(rawId));
+            }
             
             getClient(conn).deleteAsync(collection, pointIds).get();
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("DELETE_FAILED", e.getMessage());
         }
@@ -349,6 +353,8 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 : null;
             
             return new ScrollResult(points, nextCursor);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("SCROLL_FAILED", e.getMessage());
         }
@@ -406,6 +412,8 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 .collect(Collectors.toList());
             
             return VectorSearchResult.of(matches);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("RECOMMEND_FAILED", e.getMessage());
         }
@@ -883,9 +891,10 @@ public class QdrantProvider implements QdrantExtendedProvider {
     public List<Map<String, Object>> getPoints(NoSqlConnection conn, String collection, List<String> ids, 
             boolean withPayload, boolean withVectors) throws NoSqlException {
         try {
-            List<Points.PointId> pointIds = ids.stream()
-                .map(this::toPointId)
-                .collect(Collectors.toList());
+            List<Points.PointId> pointIds = new ArrayList<>(ids.size());
+            for (String rawId : ids) {
+                pointIds.add(toPointId(rawId));
+            }
             
             var response = getClient(conn).retrieveAsync(collection, pointIds, 
                 enable(withPayload),
@@ -908,6 +917,8 @@ public class QdrantProvider implements QdrantExtendedProvider {
             }
             
             return points;
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("GET_POINTS_FAILED", e.getMessage());
         }

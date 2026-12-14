@@ -1117,10 +1117,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 if (vectorList == null || vectorList.isEmpty()) {
                     throw new NoSqlException("INVALID_BATCH", "Vector at index " + i + " is empty");
                 }
-                float[] vector = new float[vectorList.size()];
-                for (int j = 0; j < vectorList.size(); j++) {
-                    vector[j] = vectorList.get(j).floatValue();
-                }
+                float[] vector = toValidatedFloatVector(vectorList, "Vector at index " + i);
                 parsedVectors.add(vector);
 
                 Map<String, Object> metadata = null;
@@ -1148,11 +1145,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         VectorProvider provider = getVectorProvider(request.getConnectionId());
         
         try {
-            List<Double> vectorList = request.getQueryVector();
-            float[] queryVector = new float[vectorList.size()];
-            for (int i = 0; i < vectorList.size(); i++) {
-                queryVector[i] = vectorList.get(i).floatValue();
-            }
+            float[] queryVector = toValidatedFloatVector(request.getQueryVector(), "Query vector");
             
             org.dbear.plugin.api.nosql.model.VectorSearchResult result;
             if (request.getFilter() != null && !request.getFilter().isEmpty()) {
@@ -1254,10 +1247,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             List<Map<String, Object>> parsedMetadatas = new ArrayList<>(ids.size());
             for (int i = 0; i < ids.size(); i++) {
                 List<Double> vectorList = vectors.get(i);
-                float[] vector = new float[vectorList.size()];
-                for (int j = 0; j < vectorList.size(); j++) {
-                    vector[j] = vectorList.get(j).floatValue();
-                }
+                float[] vector = toValidatedFloatVector(vectorList, "Vector at index " + i);
                 parsedVectors.add(vector);
 
                 Map<String, Object> metadata = null;
@@ -1605,6 +1595,32 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         return thrift;
     }
     
+    private static float[] toValidatedFloatVector(List<Double> vectorList, String context) throws NoSqlException {
+        if (vectorList == null || vectorList.isEmpty()) {
+            throw new NoSqlException("INVALID_VECTOR", context + " must not be empty");
+        }
+        float[] vector = new float[vectorList.size()];
+        for (int j = 0; j < vectorList.size(); j++) {
+            Double raw = vectorList.get(j);
+            if (raw == null || !Double.isFinite(raw)) {
+                throw new NoSqlException("INVALID_VECTOR",
+                    context + " coordinate at index " + j + " is null or non-finite");
+            }
+            double d = raw;
+            if (Math.abs(d) > Float.MAX_VALUE) {
+                throw new NoSqlException("INVALID_VECTOR",
+                    context + " coordinate " + d + " at index " + j + " overflows 32-bit float");
+            }
+            float f = (float) d;
+            if (d != 0.0 && f == 0.0f) {
+                throw new NoSqlException("INVALID_VECTOR",
+                    context + " coordinate " + d + " at index " + j + " underflows 32-bit float to 0");
+            }
+            vector[j] = f;
+        }
+        return vector;
+    }
+
     private org.dbear.thrift.VectorCollectionInfo convertVectorCollectionInfo(
             org.dbear.plugin.api.nosql.model.VectorCollectionInfo info) {
         org.dbear.thrift.VectorCollectionInfo thrift = new org.dbear.thrift.VectorCollectionInfo();

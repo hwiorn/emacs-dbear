@@ -793,9 +793,50 @@ fn default_workspace_path() -> Option<std::path::PathBuf> {
     data_dir.or(config_dir)
 }
 
+fn is_valid_f32_coord(x: f64) -> bool {
+    x.is_finite() && x.abs() <= f32::MAX as f64 && (x == 0.0 || (x as f32) != 0.0)
+}
+
+/// Normalize a valid JSON decimal/scientific number token into `(negative, significant_digits, exp10)`
+/// so we can detect whether parsing to IEEE 754 `f64` loses decimal precision (e.g., `9007199254740993.0`).
+fn canonical_decimal_parts(token: &str) -> (bool, String, i64) {
+    let s = token.trim();
+    let (neg, rest) = if let Some(r) = s.strip_prefix('-') {
+        (true, r)
+    } else if let Some(r) = s.strip_prefix('+') {
+        (false, r)
+    } else {
+        (false, s)
+    };
+    let (mant_part, exp_part) = match rest.find(['e', 'E']) {
+        Some(idx) => (&rest[..idx], Some(&rest[idx + 1..])),
+        None => (rest, None),
+    };
+    let mut exp: i64 = exp_part
+        .and_then(|e| e.parse::<i64>().ok())
+        .unwrap_or(0);
+    let (int_part, frac_part) = match mant_part.find('.') {
+        Some(idx) => (&mant_part[..idx], &mant_part[idx + 1..]),
+        None => (mant_part, ""),
+    };
+    exp = exp.saturating_sub(frac_part.len() as i64);
+    let mut digits = String::with_capacity(int_part.len() + frac_part.len());
+    digits.push_str(int_part);
+    digits.push_str(frac_part);
+    let trimmed_lead = digits.trim_start_matches('0');
+    if trimmed_lead.is_empty() {
+        return (false, "0".to_string(), 0);
+    }
+    let trailing_zeros = trimmed_lead.len() - trimmed_lead.trim_end_matches('0').len();
+    let sig = trimmed_lead[..trimmed_lead.len() - trailing_zeros].to_string();
+    exp = exp.saturating_add(trailing_zeros as i64);
+    (neg, sig, exp)
+}
+
 /// Pre-scan raw JSON text BEFORE `serde_json` parses numbers into `f64`, rejecting
-/// any integer token inside `"metadata"` that falls outside signed 64-bit (`i64`)
-/// and any `"id"` integer token outside `i64`/`u64`.
+/// any integer token inside `"metadata"` that falls outside signed 64-bit (`i64`),
+/// any `"id"` integer token outside `i64`/`u64`, and any metadata float token that
+/// loses precision in `f64`.
 fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
     let bytes = raw.as_bytes();
     let len = bytes.len();
@@ -882,8 +923,8 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
                 }
                 let token = &raw[start..i];
                 let is_int_token = !token.contains('.') && !token.contains('e') && !token.contains('E');
+                let in_meta = stack.last().map(|&(_, m)| m).unwrap_or(false);
                 if is_int_token {
-                    let in_meta = stack.last().map(|&(_, m)| m).unwrap_or(false);
                     if in_meta {
                         if token.parse::<i64>().is_err() {
                             return Err(format!(
@@ -898,6 +939,25 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
                                 token
                             ));
                         }
+                    }
+                } else if in_meta {
+                    let parsed = token.parse::<f64>().map_err(|_| {
+                        format!("Invalid metadata numeric token {}", token)
+                    })?;
+                    if !parsed.is_finite() {
+                        return Err(format!(
+                            "Metadata number {} overflows 64-bit float range; pass as string",
+                            token
+                        ));
+                    }
+                    let orig_parts = canonical_decimal_parts(token);
+                    let rt_str = format!("{:e}", parsed);
+                    let rt_parts = canonical_decimal_parts(&rt_str);
+                    if orig_parts != rt_parts {
+                        return Err(format!(
+                            "Metadata number {} loses precision in 64-bit float (rounds to {}); pass exact values as strings",
+                            token, parsed
+                        ));
                     }
                 }
                 expect_value = false;
@@ -2428,6 +2488,7 @@ async fn process_request(
                                     "update_result": {
                                         "affected_rows": ur.affected_rows,
                                         "generated_keys": ur.generated_keys,
+                                        "execution_time_ms": query_start.elapsed().as_millis() as u64,
                                     }
                                 }),
                             }
@@ -5451,14 +5512,14 @@ async fn process_request(
                             };
                             let mut v = Vec::with_capacity(arr.len());
                             for (c_idx, coord) in arr.iter().enumerate() {
-                                match coord.as_f64().filter(|x| x.is_finite()) {
+                                match coord.as_f64().filter(|&x| is_valid_f32_coord(x)) {
                                     Some(f) => v.push(f),
                                     None => {
                                         return Response::Error {
                                             id: None,
                                             code: "NOSQL_VECTOR_INSERT_VALIDATION_ERROR".to_string(),
                                             message: format!(
-                                                "Vector entry #{} (id={}) has non-numeric or non-finite coordinate at index {}",
+                                                "Vector entry #{} (id={}) has invalid or out-of-f32-range coordinate at index {}",
                                                 idx, id_str, c_idx
                                             ),
                                         };
@@ -5620,13 +5681,16 @@ async fn process_request(
                             };
                             let mut v = Vec::with_capacity(vec_arr.len());
                             for (j, elem) in vec_arr.iter().enumerate() {
-                                match elem.as_f64() {
-                                    Some(f) if f.is_finite() => v.push(f),
-                                    _ => {
+                                match elem.as_f64().filter(|&x| is_valid_f32_coord(x)) {
+                                    Some(f) => v.push(f),
+                                    None => {
                                         return Response::Error {
                                             id: None,
                                             code: "NOSQL_VECTOR_UPSERT_PARSE_ERROR".to_string(),
-                                            message: format!("Vector entry {} element {} is not a finite number", idx, j),
+                                            message: format!(
+                                                "Vector entry {} element {} is invalid or overflows/underflows 32-bit float",
+                                                idx, j
+                                            ),
                                         };
                                     }
                                 }

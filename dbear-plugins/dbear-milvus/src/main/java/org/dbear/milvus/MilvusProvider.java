@@ -196,22 +196,45 @@ public class MilvusProvider implements MilvusExtendedProvider {
         insertBatch(conn, collection, List.of(id), List.of(vector), metadata != null ? List.of(metadata) : null);
     }
     
+    private String resolveVectorFieldName(NoSqlConnection conn, String collection) {
+        try {
+            DescribeCollectionResp resp = getClient(conn).describeCollection(
+                DescribeCollectionReq.builder().collectionName(collection).build());
+            if (resp != null && resp.getCollectionSchema() != null
+                    && resp.getCollectionSchema().getFieldSchemaList() != null) {
+                for (var field : resp.getCollectionSchema().getFieldSchemaList()) {
+                    DataType dt = field.getDataType();
+                    if (dt == DataType.FloatVector || dt == DataType.Float16Vector
+                            || dt == DataType.BFloat16Vector || dt == DataType.BinaryVector) {
+                        if (field.getName() != null && !field.getName().isEmpty()) {
+                            return field.getName();
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Fall back to default field name when collection description is unavailable
+        }
+        return "vector";
+    }
+
     @Override
     public void insertBatch(NoSqlConnection conn, String collection, List<String> ids, List<float[]> vectors, List<Map<String, Object>> metadata) throws NoSqlException {
         try {
+            String vectorField = resolveVectorFieldName(conn, collection);
             List<com.google.gson.JsonObject> data = new ArrayList<>();
             for (int i = 0; i < ids.size(); i++) {
                 com.google.gson.JsonObject row = new com.google.gson.JsonObject();
                 row.addProperty("id", ids.get(i));
                 com.google.gson.JsonArray vecArray = new com.google.gson.JsonArray();
                 for (float v : vectors.get(i)) vecArray.add(v);
-                row.add("vector", vecArray);
+                row.add(vectorField, vecArray);
                 if (metadata != null && i < metadata.size() && metadata.get(i) != null) {
                     com.google.gson.Gson gson = new com.google.gson.Gson();
                     for (Map.Entry<String, Object> entry : metadata.get(i).entrySet()) {
                         String key = entry.getKey();
                         if (key == null) continue;
-                        if ("id".equals(key) || "vector".equals(key)) {
+                        if ("id".equals(key) || vectorField.equals(key)) {
                             throw new NoSqlException("INVALID_METADATA",
                                 "Milvus metadata cannot contain reserved field '" + key + "'");
                         }
@@ -236,17 +259,18 @@ public class MilvusProvider implements MilvusExtendedProvider {
     @Override
     public void upsert(NoSqlConnection conn, String collection, String id, float[] vector, Map<String, Object> metadata) throws NoSqlException {
         try {
+            String vectorField = resolveVectorFieldName(conn, collection);
             com.google.gson.JsonObject row = new com.google.gson.JsonObject();
             row.addProperty("id", id);
             com.google.gson.JsonArray vecArray = new com.google.gson.JsonArray();
             for (float v : vector) vecArray.add(v);
-            row.add("vector", vecArray);
+            row.add(vectorField, vecArray);
             if (metadata != null) {
                 com.google.gson.Gson gson = new com.google.gson.Gson();
                 for (Map.Entry<String, Object> entry : metadata.entrySet()) {
                     String key = entry.getKey();
                     if (key == null) continue;
-                    if ("id".equals(key) || "vector".equals(key)) {
+                    if ("id".equals(key) || vectorField.equals(key)) {
                         throw new NoSqlException("INVALID_METADATA",
                             "Milvus metadata cannot contain reserved field '" + key + "'");
                     }
@@ -279,10 +303,11 @@ public class MilvusProvider implements MilvusExtendedProvider {
             
             FloatVec floatVec = new FloatVec(vecList);
             
+            String vectorField = resolveVectorFieldName(conn, collection);
             SearchReq.SearchReqBuilder builder = SearchReq.builder()
                 .collectionName(collection)
                 .data(List.of(floatVec))
-                .annsField("vector")
+                .annsField(vectorField)
                 .topK(topK)
                 .outputFields(List.of("*"));
             
@@ -297,7 +322,7 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 for (SearchResp.SearchResult result : results) {
                     Map<String, Object> entity = result.getEntity();
                     Map<String, Object> meta = entity != null ? new HashMap<>(entity) : new HashMap<>();
-                    meta.remove("vector");
+                    meta.remove(vectorField);
                     matches.add(VectorSearchResult.VectorMatch.of(
                         result.getId().toString(),
                         result.getScore(),
@@ -343,8 +368,9 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 default -> IndexParam.IndexType.AUTOINDEX;
             };
             
+            String vectorField = resolveVectorFieldName(conn, collection);
             IndexParam indexParam = IndexParam.builder()
-                .fieldName("vector")
+                .fieldName(vectorField)
                 .indexType(milvusType)
                 .metricType(IndexParam.MetricType.L2)
                 .build();
@@ -361,9 +387,10 @@ public class MilvusProvider implements MilvusExtendedProvider {
     @Override
     public void dropIndex(NoSqlConnection conn, String collection) throws NoSqlException {
         try {
+            String vectorField = resolveVectorFieldName(conn, collection);
             getClient(conn).dropIndex(DropIndexReq.builder()
                 .collectionName(collection)
-                .fieldName("vector")
+                .fieldName(vectorField)
                 .build());
         } catch (Exception e) {
             throw new NoSqlException("DROP_INDEX_FAILED", e.getMessage());

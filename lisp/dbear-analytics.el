@@ -279,29 +279,43 @@ are then summed exactly at a common exponent using GMP bignums."
   (let ((nums (delq nil (mapcar #'dbear-analytics--to-number values))))
     (if (null nums)
         ""
-      (let* ((lo-f (float (apply #'min nums)))
-             (hi-f (float (apply #'max nums)))
-             (span (- hi-f lo-f))
-             (overflow (= span 1.0e+INF))
-             (half-lo (* 0.5 lo-f))
-             (half-span (if overflow (- (* 0.5 hi-f) half-lo) 0.0))
-             (max-idx (1- (length dbear-analytics--spark-blocks))))
-        (apply #'string
-               (mapcar (lambda (n)
-                         (let* ((nf (float n))
-                                (idx
-                                 (cond
-                                  (overflow
-                                   (let ((ratio (max 0.0 (min 1.0 (/ (- (* 0.5 nf) half-lo) half-span)))))
-                                     (round (* max-idx ratio))))
-                                  ((<= span 0.0)
-                                   (/ max-idx 2))
-                                  (t
-                                   (let ((ratio (max 0.0 (min 1.0 (/ (- nf lo-f) span)))))
-                                     (round (* max-idx ratio)))))))
-                           (aref dbear-analytics--spark-blocks
-                                 (max 0 (min max-idx idx)))))
-                       nums))))))
+      (let ((max-idx (1- (length dbear-analytics--spark-blocks))))
+        (if (cl-every #'integerp nums)
+            ;; Exact integer arithmetic preserves full precision for >53-bit integers
+            ;; (e.g. 9007199254740992 vs 9007199254740993) without float rounding.
+            (let* ((lo (apply #'min nums))
+                   (hi (apply #'max nums))
+                   (span (- hi lo)))
+              (apply #'string
+                     (mapcar (lambda (n)
+                               (let ((idx (if (<= span 0)
+                                              (/ max-idx 2)
+                                            (/ (+ (* 2 max-idx (- n lo)) span) (* 2 span)))))
+                                 (aref dbear-analytics--spark-blocks
+                                       (max 0 (min max-idx idx)))))
+                             nums)))
+          (let* ((lo-f (float (apply #'min nums)))
+                 (hi-f (float (apply #'max nums)))
+                 (span (- hi-f lo-f))
+                 (overflow (= span 1.0e+INF))
+                 (half-lo (* 0.5 lo-f))
+                 (half-span (if overflow (- (* 0.5 hi-f) half-lo) 0.0)))
+            (apply #'string
+                   (mapcar (lambda (n)
+                             (let* ((nf (float n))
+                                    (idx
+                                     (cond
+                                      (overflow
+                                       (let ((ratio (max 0.0 (min 1.0 (/ (- (* 0.5 nf) half-lo) half-span)))))
+                                         (round (* max-idx ratio))))
+                                      ((<= span 0.0)
+                                       (/ max-idx 2))
+                                      (t
+                                       (let ((ratio (max 0.0 (min 1.0 (/ (- nf lo-f) span)))))
+                                         (round (* max-idx ratio)))))))
+                               (aref dbear-analytics--spark-blocks
+                                     (max 0 (min max-idx idx)))))
+                           nums))))))))
 
 (defun dbear-analytics--bar-chart (pairs &optional max-width)
   "Render `(LABEL . NUMBER)' PAIRS as an aligned horizontal Unicode bar chart."
