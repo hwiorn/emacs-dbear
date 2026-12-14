@@ -134,9 +134,8 @@ public class QdrantProvider implements QdrantExtendedProvider {
                     .setVectors(vectors(vec));
                 if (metadata != null && i < metadata.size() && metadata.get(i) != null) {
                     for (Map.Entry<String, Object> entry : metadata.get(i).entrySet()) {
-                        if (entry.getValue() != null) {
-                            pointBuilder.putPayload(entry.getKey(),
-                                io.qdrant.client.ValueFactory.value(entry.getValue().toString()));
+                        if (entry.getKey() != null) {
+                            pointBuilder.putPayload(entry.getKey(), toQdrantValue(entry.getValue()));
                         }
                     }
                 }
@@ -175,27 +174,22 @@ public class QdrantProvider implements QdrantExtendedProvider {
             List<Float> vec = new ArrayList<>();
             for (float v : queryVector) vec.add(v);
             
-            var results = getClient(conn).searchAsync(
-                Points.SearchPoints.newBuilder()
-                    .setCollectionName(collection)
-                    .addAllVector(vec)
-                    .setLimit(topK)
-                    .setWithPayload(enable(true))
-                    .build()
-            ).get();
+            Points.Filter qdrantFilter = parseFilter(filterJson);
+            Points.SearchPoints.Builder searchBuilder = Points.SearchPoints.newBuilder()
+                .setCollectionName(collection)
+                .addAllVector(vec)
+                .setLimit(topK)
+                .setWithPayload(enable(true));
+            if (qdrantFilter != null) {
+                searchBuilder.setFilter(qdrantFilter);
+            }
+            
+            var results = getClient(conn).searchAsync(searchBuilder.build()).get();
             
             List<VectorSearchResult.VectorMatch> matches = results.stream()
                 .map(r -> {
-                    Map<String, Object> payload = new HashMap<>();
-                    r.getPayloadMap().forEach((k, v) -> {
-                        switch (v.getKindCase()) {
-                            case STRING_VALUE -> payload.put(k, v.getStringValue());
-                            case INTEGER_VALUE -> payload.put(k, v.getIntegerValue());
-                            case DOUBLE_VALUE -> payload.put(k, v.getDoubleValue());
-                            case BOOL_VALUE -> payload.put(k, v.getBoolValue());
-                            default -> payload.put(k, v.toString());
-                        }
-                    });
+                    Map<String, Object> payload = new LinkedHashMap<>();
+                    r.getPayloadMap().forEach((k, v) -> payload.put(k, convertValue(v)));
                     return VectorSearchResult.VectorMatch.of(
                         r.getId().getUuid(),
                         r.getScore(),
@@ -205,6 +199,8 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 .collect(Collectors.toList());
             
             return VectorSearchResult.of(matches);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("SEARCH_FAILED", e.getMessage());
         }
@@ -347,16 +343,8 @@ public class QdrantProvider implements QdrantExtendedProvider {
             
             List<VectorSearchResult.VectorMatch> matches = results.stream()
                 .map(r -> {
-                    Map<String, Object> payload = new HashMap<>();
-                    r.getPayloadMap().forEach((k, v) -> {
-                        switch (v.getKindCase()) {
-                            case STRING_VALUE -> payload.put(k, v.getStringValue());
-                            case INTEGER_VALUE -> payload.put(k, v.getIntegerValue());
-                            case DOUBLE_VALUE -> payload.put(k, v.getDoubleValue());
-                            case BOOL_VALUE -> payload.put(k, v.getBoolValue());
-                            default -> payload.put(k, v.toString());
-                        }
-                    });
+                    Map<String, Object> payload = new LinkedHashMap<>();
+                    r.getPayloadMap().forEach((k, v) -> payload.put(k, convertValue(v)));
                     return VectorSearchResult.VectorMatch.of(
                         r.getId().getUuid(),
                         r.getScore(),
@@ -406,10 +394,406 @@ public class QdrantProvider implements QdrantExtendedProvider {
     @Override
     public long countPoints(NoSqlConnection conn, String collection, String filter) throws NoSqlException {
         try {
-            var response = getClient(conn).countAsync(collection, null, true, null).get();
+            Points.Filter qdrantFilter = parseFilter(filter);
+            var response = getClient(conn).countAsync(collection, qdrantFilter, true, null).get();
             return response;
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("COUNT_FAILED", e.getMessage());
+        }
+    }
+
+    private io.qdrant.client.grpc.JsonWithInt.Value toQdrantValue(Object value) {
+        io.qdrant.client.grpc.JsonWithInt.Value.Builder builder =
+            io.qdrant.client.grpc.JsonWithInt.Value.newBuilder();
+        if (value == null) {
+            return builder.setNullValue(io.qdrant.client.grpc.JsonWithInt.NullValue.NULL_VALUE).build();
+        }
+        if (value instanceof Boolean b) {
+            return builder.setBoolValue(b).build();
+        }
+        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
+            return builder.setIntegerValue(((Number) value).longValue()).build();
+        }
+        if (value instanceof Number n) {
+            return builder.setDoubleValue(n.doubleValue()).build();
+        }
+        if (value instanceof String s) {
+            return builder.setStringValue(s).build();
+        }
+        if (value instanceof Collection<?> col) {
+            io.qdrant.client.grpc.JsonWithInt.ListValue.Builder listBuilder =
+                io.qdrant.client.grpc.JsonWithInt.ListValue.newBuilder();
+            for (Object item : col) {
+                listBuilder.addValues(toQdrantValue(item));
+            }
+            return builder.setListValue(listBuilder.build()).build();
+        }
+        if (value instanceof Map<?, ?> map) {
+            io.qdrant.client.grpc.JsonWithInt.Struct.Builder structBuilder =
+                io.qdrant.client.grpc.JsonWithInt.Struct.newBuilder();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() != null) {
+                    structBuilder.putFields(entry.getKey().toString(), toQdrantValue(entry.getValue()));
+                }
+            }
+            return builder.setStructValue(structBuilder.build()).build();
+        }
+        return builder.setStringValue(value.toString()).build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Points.Filter parseFilter(String filterJson) throws NoSqlException {
+        if (filterJson == null) {
+            return null;
+        }
+        String trimmed = filterJson.trim();
+        if (trimmed.isEmpty() || "{}".equals(trimmed)) {
+            return null;
+        }
+        Object parsed;
+        try {
+            parsed = new SimpleJsonParser(trimmed).parseValue();
+        } catch (IllegalArgumentException e) {
+            throw new NoSqlException("INVALID_FILTER", "Invalid Qdrant filter JSON: " + e.getMessage());
+        }
+        if (!(parsed instanceof Map<?, ?> rawMap)) {
+            throw new NoSqlException("INVALID_FILTER", "Qdrant filter must be a JSON object");
+        }
+        Map<String, Object> map = (Map<String, Object>) rawMap;
+        if (map.isEmpty()) {
+            return null;
+        }
+        Points.Filter.Builder filterBuilder = Points.Filter.newBuilder();
+        boolean hasClauses = map.containsKey("must") || map.containsKey("should") || map.containsKey("must_not");
+        if (hasClauses) {
+            for (Map.Entry<String, Object> entry : map.entrySet()) {
+                String clause = entry.getKey();
+                if (!("must".equals(clause) || "should".equals(clause) || "must_not".equals(clause))) {
+                    throw new NoSqlException("INVALID_FILTER", "Unsupported filter clause: " + clause);
+                }
+                if (!(entry.getValue() instanceof List<?> condList)) {
+                    throw new NoSqlException("INVALID_FILTER", "Filter clause '" + clause + "' must be a JSON array");
+                }
+                for (Object item : condList) {
+                    if (!(item instanceof Map<?, ?> condMap)) {
+                        throw new NoSqlException("INVALID_FILTER", "Filter condition must be a JSON object");
+                    }
+                    Points.Condition condition = buildCondition((Map<String, Object>) condMap);
+                    switch (clause) {
+                        case "must" -> filterBuilder.addMust(condition);
+                        case "should" -> filterBuilder.addShould(condition);
+                        case "must_not" -> filterBuilder.addMustNot(condition);
+                    }
+                }
+            }
+        } else {
+            for (Map.Entry<String, Object> entry : map.entrySet()) {
+                filterBuilder.addMust(buildFieldCondition(entry.getKey(), entry.getValue()));
+            }
+        }
+        return filterBuilder.build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Points.Condition buildCondition(Map<String, Object> condMap) throws NoSqlException {
+        if (condMap.containsKey("is_null")) {
+            Object isNullObj = condMap.get("is_null");
+            if (isNullObj instanceof Map<?, ?> isNullMap && isNullMap.get("key") instanceof String key) {
+                return Points.Condition.newBuilder()
+                    .setIsNull(Points.IsNullCondition.newBuilder().setKey(key).build())
+                    .build();
+            }
+            throw new NoSqlException("INVALID_FILTER", "is_null condition requires {\"key\": \"...\"}");
+        }
+        if (condMap.containsKey("key")) {
+            Object keyObj = condMap.get("key");
+            if (!(keyObj instanceof String field) || field.isEmpty()) {
+                throw new NoSqlException("INVALID_FILTER", "Condition 'key' must be a non-empty string");
+            }
+            if (condMap.containsKey("match")) {
+                Object matchObj = condMap.get("match");
+                Object matchVal = (matchObj instanceof Map<?, ?> m && m.containsKey("value")) ? m.get("value") : matchObj;
+                return buildMatchCondition(field, matchVal);
+            }
+            if (condMap.containsKey("range")) {
+                Object rangeObj = condMap.get("range");
+                if (!(rangeObj instanceof Map<?, ?> rangeMap)) {
+                    throw new NoSqlException("INVALID_FILTER", "Condition 'range' must be a JSON object");
+                }
+                return buildRangeCondition(field, (Map<String, Object>) rangeMap);
+            }
+            throw new NoSqlException("INVALID_FILTER", "Condition for key '" + field + "' must specify 'match' or 'range'");
+        }
+        if (condMap.size() == 1) {
+            Map.Entry<String, Object> entry = condMap.entrySet().iterator().next();
+            return buildFieldCondition(entry.getKey(), entry.getValue());
+        }
+        throw new NoSqlException("INVALID_FILTER", "Unsupported filter condition: " + condMap.keySet());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Points.Condition buildFieldCondition(String field, Object value) throws NoSqlException {
+        if (value == null) {
+            return Points.Condition.newBuilder()
+                .setIsNull(Points.IsNullCondition.newBuilder().setKey(field).build())
+                .build();
+        }
+        if (value instanceof Map<?, ?> rangeMap) {
+            return buildRangeCondition(field, (Map<String, Object>) rangeMap);
+        }
+        return buildMatchCondition(field, value);
+    }
+
+    private Points.Condition buildMatchCondition(String field, Object value) throws NoSqlException {
+        if (value == null) {
+            return Points.Condition.newBuilder()
+                .setIsNull(Points.IsNullCondition.newBuilder().setKey(field).build())
+                .build();
+        }
+        Points.Match.Builder matchBuilder = Points.Match.newBuilder();
+        if (value instanceof String s) {
+            matchBuilder.setKeyword(s);
+        } else if (value instanceof Boolean b) {
+            matchBuilder.setBoolean(b);
+        } else if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
+            matchBuilder.setInteger(((Number) value).longValue());
+        } else {
+            throw new NoSqlException("INVALID_FILTER",
+                "Unsupported match value type for field '" + field + "': " + value.getClass().getSimpleName());
+        }
+        return Points.Condition.newBuilder()
+            .setField(Points.FieldCondition.newBuilder()
+                .setKey(field)
+                .setMatch(matchBuilder.build())
+                .build())
+            .build();
+    }
+
+    private Points.Condition buildRangeCondition(String field, Map<String, Object> rangeMap) throws NoSqlException {
+        if (rangeMap.isEmpty()) {
+            throw new NoSqlException("INVALID_FILTER", "Empty range condition for field '" + field + "'");
+        }
+        Points.Range.Builder rangeBuilder = Points.Range.newBuilder();
+        for (Map.Entry<String, Object> entry : rangeMap.entrySet()) {
+            if (!(entry.getValue() instanceof Number num)) {
+                throw new NoSqlException("INVALID_FILTER",
+                    "Range operator '" + entry.getKey() + "' for field '" + field + "' requires a numeric value");
+            }
+            double val = num.doubleValue();
+            switch (entry.getKey()) {
+                case "gt", "$gt" -> rangeBuilder.setGt(val);
+                case "gte", "$gte" -> rangeBuilder.setGte(val);
+                case "lt", "$lt" -> rangeBuilder.setLt(val);
+                case "lte", "$lte" -> rangeBuilder.setLte(val);
+                default -> throw new NoSqlException("INVALID_FILTER",
+                    "Unsupported range operator '" + entry.getKey() + "' for field '" + field + "'");
+            }
+        }
+        return Points.Condition.newBuilder()
+            .setField(Points.FieldCondition.newBuilder()
+                .setKey(field)
+                .setRange(rangeBuilder.build())
+                .build())
+            .build();
+    }
+
+    private static final class SimpleJsonParser {
+        private final String input;
+        private int pos;
+
+        SimpleJsonParser(String input) {
+            this.input = input;
+            this.pos = 0;
+        }
+
+        Object parseValue() {
+            skipWhitespace();
+            Object val = parseAny();
+            skipWhitespace();
+            if (pos != input.length()) {
+                throw new IllegalArgumentException("Unexpected trailing character at index " + pos);
+            }
+            return val;
+        }
+
+        private Object parseAny() {
+            skipWhitespace();
+            if (pos >= input.length()) {
+                throw new IllegalArgumentException("Unexpected end of JSON");
+            }
+            char c = input.charAt(pos);
+            return switch (c) {
+                case '{' -> parseObject();
+                case '[' -> parseArray();
+                case '"' -> parseString();
+                case 't', 'f' -> parseBoolean();
+                case 'n' -> parseNull();
+                default -> {
+                    if (c == '-' || (c >= '0' && c <= '9')) {
+                        yield parseNumber();
+                    }
+                    throw new IllegalArgumentException("Unexpected character '" + c + "' at index " + pos);
+                }
+            };
+        }
+
+        private Map<String, Object> parseObject() {
+            expect('{');
+            Map<String, Object> map = new LinkedHashMap<>();
+            skipWhitespace();
+            if (peek('}')) {
+                pos++;
+                return map;
+            }
+            while (true) {
+                skipWhitespace();
+                String key = parseString();
+                skipWhitespace();
+                expect(':');
+                Object val = parseAny();
+                map.put(key, val);
+                skipWhitespace();
+                if (peek(',')) {
+                    pos++;
+                } else if (peek('}')) {
+                    pos++;
+                    return map;
+                } else {
+                    throw new IllegalArgumentException("Expected ',' or '}' at index " + pos);
+                }
+            }
+        }
+
+        private List<Object> parseArray() {
+            expect('[');
+            List<Object> list = new ArrayList<>();
+            skipWhitespace();
+            if (peek(']')) {
+                pos++;
+                return list;
+            }
+            while (true) {
+                list.add(parseAny());
+                skipWhitespace();
+                if (peek(',')) {
+                    pos++;
+                } else if (peek(']')) {
+                    pos++;
+                    return list;
+                } else {
+                    throw new IllegalArgumentException("Expected ',' or ']' at index " + pos);
+                }
+            }
+        }
+
+        private String parseString() {
+            expect('"');
+            StringBuilder sb = new StringBuilder();
+            while (pos < input.length()) {
+                char c = input.charAt(pos++);
+                if (c == '"') {
+                    return sb.toString();
+                }
+                if (c == '\\') {
+                    if (pos >= input.length()) {
+                        throw new IllegalArgumentException("Unterminated escape sequence");
+                    }
+                    char esc = input.charAt(pos++);
+                    switch (esc) {
+                        case '"', '\\', '/' -> sb.append(esc);
+                        case 'b' -> sb.append('\b');
+                        case 'f' -> sb.append('\f');
+                        case 'n' -> sb.append('\n');
+                        case 'r' -> sb.append('\r');
+                        case 't' -> sb.append('\t');
+                        case 'u' -> {
+                            if (pos + 4 > input.length()) {
+                                throw new IllegalArgumentException("Invalid unicode escape");
+                            }
+                            String hex = input.substring(pos, pos + 4);
+                            sb.append((char) Integer.parseInt(hex, 16));
+                            pos += 4;
+                        }
+                        default -> throw new IllegalArgumentException("Invalid escape '\\" + esc + "'");
+                    }
+                } else {
+                    sb.append(c);
+                }
+            }
+            throw new IllegalArgumentException("Unterminated string literal");
+        }
+
+        private Boolean parseBoolean() {
+            if (input.startsWith("true", pos)) {
+                pos += 4;
+                return Boolean.TRUE;
+            }
+            if (input.startsWith("false", pos)) {
+                pos += 5;
+                return Boolean.FALSE;
+            }
+            throw new IllegalArgumentException("Invalid boolean at index " + pos);
+        }
+
+        private Object parseNull() {
+            if (input.startsWith("null", pos)) {
+                pos += 4;
+                return null;
+            }
+            throw new IllegalArgumentException("Invalid literal at index " + pos);
+        }
+
+        private Number parseNumber() {
+            int start = pos;
+            if (peek('-')) {
+                pos++;
+            }
+            while (pos < input.length() && Character.isDigit(input.charAt(pos))) {
+                pos++;
+            }
+            boolean isFloat = false;
+            if (peek('.')) {
+                isFloat = true;
+                pos++;
+                while (pos < input.length() && Character.isDigit(input.charAt(pos))) {
+                    pos++;
+                }
+            }
+            if (peek('e') || peek('E')) {
+                isFloat = true;
+                pos++;
+                if (peek('+') || peek('-')) {
+                    pos++;
+                }
+                while (pos < input.length() && Character.isDigit(input.charAt(pos))) {
+                    pos++;
+                }
+            }
+            String numStr = input.substring(start, pos);
+            try {
+                return isFloat ? Double.parseDouble(numStr) : Long.parseLong(numStr);
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Invalid number '" + numStr + "'");
+            }
+        }
+
+        private void skipWhitespace() {
+            while (pos < input.length() && Character.isWhitespace(input.charAt(pos))) {
+                pos++;
+            }
+        }
+
+        private boolean peek(char c) {
+            return pos < input.length() && input.charAt(pos) == c;
+        }
+
+        private void expect(char c) {
+            if (!peek(c)) {
+                throw new IllegalArgumentException("Expected '" + c + "' at index " + pos);
+            }
+            pos++;
         }
     }
     

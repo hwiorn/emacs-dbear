@@ -164,9 +164,44 @@ jobs:
             !dbear-jdbc/target/original-*.jar
           retention-days: 5
 
+  test-core:
+    name: Verify Rust Core Tests
+    runs-on: ubuntu-latest
+    needs: verify-tag
+    if: needs.verify-tag.outputs.on_main == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Run Rust Core unit tests
+        run: cd dbear-core && cargo test --no-fail-fast
+
+  test-elisp:
+    name: Verify Emacs Lisp ERT
+    runs-on: ubuntu-latest
+    needs: verify-tag
+    if: needs.verify-tag.outputs.on_main == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - name: Set up Emacs
+        uses: purcell/setup-emacs@master
+        with:
+          version: '30.1'
+      - name: Run ERT suites
+        run: |
+          for f in test/dbear-test.el test/test-entity-model.el test/dbear-core-request-id-test.el test/dbear-core-msgpack-test.el test/dbear-async-error-test.el test/dbear-connect-transient-test.el test/dbear-lsp-test.el test/dbear-query-params-test.el test/dbear-result-test.el test/dbear-nosql-result-test.el test/dbear-nosql-connect-test.el test/dbear-explain-test.el test/dbear-layout-test.el test/dbear-setup-test.el test/dbear-safety-test.el test/dbear-tools-test.el test/ob-dbear-test.el test/dbear-monitor-test.el test/dbear-backup-test.el test/dbear-bookmarks-test.el test/dbear-history-test.el test/dbear-pro-features-test.el test/dbear-storage-test.el test/dbear-m14-m16-test.el test/dbear-final-parity-test.el test/dbear-deep-gaps-test.el test/dbear-erd-layout-test.el test/dbear-erd-render-test.el test/dbear-erd-test.el; do
+            emacs --batch -L lisp -L test -l "$f" -f ert-run-tests-batch-and-exit
+          done
+
   release:
     name: Create Release
-    needs: [verify-tag, build-plugins, build-core, build-jdbc]
+    needs: [verify-tag, test-core, test-elisp, build-plugins, build-core, build-jdbc]
     if: needs.verify-tag.outputs.on_main == 'true'
     runs-on: ubuntu-latest
     

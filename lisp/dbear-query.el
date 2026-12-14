@@ -1836,6 +1836,8 @@ If no parameters found, return SQL unchanged."
 (defun dbear-query-switch-connection ()
   "Switch this query buffer to a different database connection."
   (interactive)
+  (when dbear-query--transaction-active
+    (user-error "Active transaction on current connection — commit (C-c t c) or rollback (C-c t r) before switching"))
   (let ((connections (dbear-connect-list-active)))
     (if (null connections)
         (user-error "No active connections")
@@ -1933,7 +1935,9 @@ Disabling auto-commit starts a manual transaction; enabling it commits or prompt
                     (with-current-buffer buf
                       (setq dbear-query--transaction-active nil)
                       (setq header-line-format (dbear-query--header-line))
-                      (force-mode-line-update)))
+                      (force-mode-line-update)
+                      (unless dbear-query--autocommit
+                        (dbear-query-begin-transaction))))
                   (message "Transaction committed"))
       :error-callback (lambda (err) (message "COMMIT failed: %s" err)))))
 
@@ -1951,7 +1955,9 @@ Disabling auto-commit starts a manual transaction; enabling it commits or prompt
                     (with-current-buffer buf
                       (setq dbear-query--transaction-active nil)
                       (setq header-line-format (dbear-query--header-line))
-                      (force-mode-line-update)))
+                      (force-mode-line-update)
+                      (unless dbear-query--autocommit
+                        (dbear-query-begin-transaction))))
                   (message "Transaction rolled back"))
       :error-callback (lambda (err) (message "ROLLBACK failed: %s" err)))))
 

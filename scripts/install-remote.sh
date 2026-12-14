@@ -212,11 +212,14 @@ echo -e "${GREEN}dbear-jdbc.jar installed${NC}"
 if $WITH_PLUGINS; then
     echo -e "${YELLOW}Copying plugins...${NC}"
     PLUGIN_COUNT=0
-    for plugin_jar in "$PROJECT_ROOT"/dbear-plugins/*/target/dbear-plugin-*.jar; do
-        if [[ -f "$plugin_jar" ]]; then
+    for plugin_jar in "$PROJECT_ROOT"/dbear-plugins/*/target/dbear-*.jar; do
+        if [[ -f "$plugin_jar" ]] && [[ "$plugin_jar" != *-sources.jar ]] && [[ "$plugin_jar" != *-javadoc.jar ]]; then
             jar_name=$(basename "$plugin_jar")
+            if [[ "$jar_name" == dbear-plugin-api-*.jar ]]; then
+                continue
+            fi
             scp $SCP_OPTS "$plugin_jar" "$REMOTE_HOST:$REMOTE_DBEAR_PATH/plugins/$jar_name"
-            ((PLUGIN_COUNT++))
+            PLUGIN_COUNT=$((PLUGIN_COUNT + 1))
         fi
     done
     echo -e "${GREEN}$PLUGIN_COUNT plugins installed${NC}"

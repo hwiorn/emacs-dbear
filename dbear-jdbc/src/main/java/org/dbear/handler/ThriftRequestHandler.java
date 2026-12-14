@@ -101,14 +101,15 @@ public class ThriftRequestHandler {
         }
 
         ctx.markBusy();
+        Statement stmt = null;
         try {
             ctx.clearResultSet();
 
-        Statement stmt;
         boolean isResultSet;
         List<SqlParameter> params = request.isSetParameters() ? request.getParameters() : null;
         if (params != null && !params.isEmpty()) {
             PreparedStatement pstmt = ctx.connection().prepareStatement(sql);
+            stmt = pstmt;
             pstmt.setFetchSize(fetchSize);
             if (request.isSetTimeoutMs()) {
                 long timeoutMs = request.getTimeoutMs();
@@ -130,7 +131,6 @@ public class ThriftRequestHandler {
                 }
             }
             ctx.addStatement(pstmt);
-            stmt = pstmt;
             isResultSet = pstmt.execute();
         } else {
             stmt = ctx.connection().createStatement();
@@ -169,6 +169,13 @@ public class ThriftRequestHandler {
             return result;
 
         } catch (SQLException e) {
+            if (stmt != null) {
+                try {
+                    stmt.close();
+                } catch (SQLException ignored) {
+                }
+                ctx.removeStatement(stmt);
+            }
             ctx.markError();
             throw createException("SQL_ERROR", e.getMessage(), e.getSQLState());
         }
@@ -742,7 +749,13 @@ public class ThriftRequestHandler {
             List<String> row = new ArrayList<>();
             for (int i = 1; i <= columnCount; i++) {
                 Object value = rs.getObject(i);
-                row.add(value == null ? SQL_NULL_SENTINEL : value.toString());
+                if (value == null) {
+                    row.add(SQL_NULL_SENTINEL);
+                } else if (value instanceof byte[] bytes) {
+                    row.add("0x" + java.util.HexFormat.of().formatHex(bytes));
+                } else {
+                    row.add(value.toString());
+                }
             }
             rows.add(row);
             rowCount++;

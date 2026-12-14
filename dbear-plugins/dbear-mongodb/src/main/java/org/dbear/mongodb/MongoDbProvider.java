@@ -128,7 +128,10 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
                 ? Document.parse(filterJson)
                 : new Document();
             
-            FindIterable<Document> iterable = coll.find(filter).skip(skip).limit(limit);
+            ClientSession activeSession = activeSessions.get(conn);
+            FindIterable<Document> iterable = (activeSession != null
+                ? coll.find(activeSession, filter)
+                : coll.find(filter)).skip(skip).limit(limit);
             
             if (projectionJson != null && !projectionJson.isEmpty()) {
                 iterable = iterable.projection(Document.parse(projectionJson));
@@ -141,7 +144,9 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
                 documents.add(org.dbear.plugin.api.nosql.model.Document.of(id, doc.toJson()));
             }
             
-            long totalCount = coll.countDocuments(filter);
+            long totalCount = activeSession != null
+                ? coll.countDocuments(activeSession, filter)
+                : coll.countDocuments(filter);
             boolean hasMore = skip + limit < totalCount;
             
             return DocumentResult.of(documents, totalCount, hasMore, null);
@@ -159,9 +164,16 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             MongoCollection<Document> coll = client.getDatabase(database).getCollection(collection);
             
             Object queryId = ObjectId.isValid(id) ? new ObjectId(id) : id;
-            Document doc = coll.find(new Document("_id", queryId)).first();
+            ClientSession activeSession = activeSessions.get(conn);
+            Document idFilter = new Document("_id", queryId);
+            Document doc = (activeSession != null
+                ? coll.find(activeSession, idFilter)
+                : coll.find(idFilter)).first();
             if (doc == null && queryId instanceof ObjectId) {
-                doc = coll.find(new Document("_id", id)).first();
+                Document stringIdFilter = new Document("_id", id);
+                doc = (activeSession != null
+                    ? coll.find(activeSession, stringIdFilter)
+                    : coll.find(stringIdFilter)).first();
             }
             if (doc == null) {
                 return null;
@@ -325,8 +337,12 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             String wrapped = trimmed.startsWith("[") ? "{\"pipeline\":" + trimmed + "}" : trimmed;
             List<Document> pipeline = Document.parse(wrapped).getList("pipeline", Document.class);
             
+            ClientSession activeSession = activeSessions.get(conn);
+            Iterable<Document> aggResult = activeSession != null
+                ? coll.aggregate(activeSession, pipeline)
+                : coll.aggregate(pipeline);
             List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
-            for (Document doc : coll.aggregate(pipeline)) {
+            for (Document doc : aggResult) {
                 Object idObj = doc.get("_id");
                 String id = idObj != null ? idObj.toString() : "";
                 documents.add(org.dbear.plugin.api.nosql.model.Document.of(id, doc.toJson()));

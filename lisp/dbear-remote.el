@@ -319,12 +319,15 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
   (let* ((source-dir (or source-dir
                          (locate-dominating-file default-directory "AGENTS.md")
                          (error "Cannot find DBear project directory")))
-         (core-binary (expand-file-name "dbear-core/target/release/dbear-core" source-dir))
+         (core-binary (let ((cand (expand-file-name "dbear-core/target/release/dbear" source-dir)))
+                        (if (file-exists-p cand)
+                            cand
+                          (expand-file-name "dbear-core/target/release/dbear-core" source-dir))))
          (jdbc-jar (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.8.jar" source-dir))
          (remote-base dbear-remote-dbear-path))
     ;; Verify local files exist
     (unless (file-exists-p core-binary)
-      (error "dbear-core binary not found. Run: cd dbear-core && cargo build --release"))
+      (error "dbear binary not found. Run: cd dbear-core && cargo build --release"))
     (unless (file-exists-p jdbc-jar)
       (error "dbear-jdbc.jar not found. Run: cd dbear-jdbc && mvn package -DskipTests"))
     ;; Create remote directories
@@ -333,12 +336,12 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
       (apply #'call-process "ssh" nil nil nil
              (append (cdr (dbear-remote--ssh-command host mkdir-cmd)))))
     ;; Copy files using scp
-    (message "Copying dbear-core to %s..." host)
-    (dbear-remote--scp-file core-binary host (format "%s/bin/dbear-core" remote-base))
+    (message "Copying dbear binary to %s..." host)
+    (dbear-remote--scp-file core-binary host (format "%s/bin/dbear" remote-base))
     (message "Copying dbear-jdbc.jar to %s..." host)
     (dbear-remote--scp-file jdbc-jar host (format "%s/lib/dbear-jdbc.jar" remote-base))
     ;; Make binary executable
-    (let ((chmod-cmd (format "chmod +x %s/bin/dbear-core" remote-base)))
+    (let ((chmod-cmd (format "chmod +x %s/bin/dbear" remote-base)))
       (apply #'call-process "ssh" nil nil nil
              (append (cdr (dbear-remote--ssh-command host chmod-cmd)))))
     (message "DBear installed on %s at %s" host remote-base)))

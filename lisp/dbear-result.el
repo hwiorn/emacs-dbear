@@ -1973,9 +1973,22 @@ to send the UPDATE statement to the database."
                         "query"
                         `((connection_id . ,conn-id)
                           (sql . ,stmt-sql))
-                        :callback (lambda (_response)
-                                    (remove-entry kind items)
-                                    (run-next (cdr remaining) (1+ idx)))
+                        :callback (lambda (response)
+                                    (let* ((data (alist-get 'data response))
+                                           (upd (alist-get 'update_result data))
+                                           (affected (or (and upd (alist-get 'affected_rows upd))
+                                                         (alist-get 'affected_rows data))))
+                                      (if (and (memq kind '(edit delete))
+                                               (numberp affected)
+                                               (zerop affected))
+                                          (progn
+                                            (when (buffer-live-p result-buf)
+                                              (with-current-buffer result-buf
+                                                (setq dbear-result--submitting nil)))
+                                            (message "Aborted at statement %d/%d: 0 rows affected (stale row?); pending edit kept"
+                                                     idx (length ordered-entries)))
+                                        (remove-entry kind items)
+                                        (run-next (cdr remaining) (1+ idx)))))
                         :error-callback (lambda (err)
                                           (when (buffer-live-p result-buf)
                                             (with-current-buffer result-buf
