@@ -352,7 +352,11 @@ valid subnormals like 1e-45 are accepted while 1e-50 and 1e-400 are rejected."
 (defun dbear-nosql-query-execute-region (start end)
   "Execute the query in region from START to END."
   (interactive "r")
-  (let ((query (buffer-substring-no-properties start end)))
+  (let* ((raw (buffer-substring-no-properties start end))
+         (query (dbear-nosql-query--strip-comment-lines
+                 raw
+                 (equal dbear-nosql-query--category "WIDE_COLUMN")
+                 (equal dbear-nosql-query--category "KEY_VALUE"))))
     (when (and query (not (string-empty-p (string-trim query))))
       (dbear-nosql-query--add-to-history query)
       (dbear-nosql-query--dispatch query))))
@@ -614,7 +618,8 @@ Signals `user-error' on unterminated quotes."
   "Execute a single Redis-style COMMAND line.
 Rejects multi-line input and parses quoted arguments properly."
   (let* ((lines (seq-filter (lambda (l) (not (string-empty-p (string-trim l))))
-                            (split-string (or command "") "\n")))
+                            (mapcar (lambda (l) (string-trim-right l "\r"))
+                                    (split-string (or command "") "\n"))))
          (_ (when (> (length lines) 1)
               (user-error "Execute one KV command per line (got %d lines)" (length lines))))
          (single-line (or (car lines) ""))

@@ -319,15 +319,17 @@ public class PluginDownloader {
     
     public UninstallResult uninstallPlugin(String pluginId) {
         try {
-            Path installedPlugin = findInstalledPlugin(pluginId);
-            if (installedPlugin == null) {
+            List<Path> installedPlugins = findAllInstalledPlugins(pluginId);
+            if (installedPlugins.isEmpty()) {
                 return new UninstallResult(pluginId, false, "Plugin not installed: " + pluginId);
             }
             
-            backupPlugin(installedPlugin);
-            Files.delete(installedPlugin);
+            for (Path installedPlugin : installedPlugins) {
+                backupPlugin(installedPlugin);
+                Files.delete(installedPlugin);
+            }
             
-            log.info("Plugin uninstalled: {}", pluginId);
+            log.info("Plugin uninstalled: {} ({} jar(s) removed)", pluginId, installedPlugins.size());
             return new UninstallResult(pluginId, true, null);
             
         } catch (Exception e) {
@@ -471,13 +473,21 @@ public class PluginDownloader {
         return backups;
     }
     
-    private Path findInstalledPlugin(String pluginId) throws IOException {
+    private List<Path> findAllInstalledPlugins(String pluginId) throws IOException {
+        if (!Files.exists(pluginDir)) {
+            return List.of();
+        }
         try (var stream = Files.list(pluginDir)) {
             return stream.filter(p -> isPluginJarName(p.getFileName().toString()))
                          .filter(p -> extractPluginId(p.getFileName().toString()).equals(pluginId))
-                         .findFirst()
-                         .orElse(null);
+                         .sorted()
+                         .toList();
         }
+    }
+
+    private Path findInstalledPlugin(String pluginId) throws IOException {
+        List<Path> all = findAllInstalledPlugins(pluginId);
+        return all.isEmpty() ? null : all.get(0);
     }
     
     private void backupPlugin(Path pluginPath) throws IOException {

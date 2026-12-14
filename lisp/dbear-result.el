@@ -1639,10 +1639,11 @@ current view or all original rows."
     str))
 
 (defun dbear-result--tsv-escape (str)
-  "Escape STR for TSV output.  Replace tabs and newlines."
-  (setq str (replace-regexp-in-string "\t" "\\\\t" str))
-  (setq str (replace-regexp-in-string "\n" "\\\\n" str))
-  (replace-regexp-in-string "\r" "\\\\r" str))
+  "Escape STR losslessly for TSV output (backslashes first, then tabs and newlines)."
+  (setq str (replace-regexp-in-string "\\\\" "\\\\" str t t))
+  (setq str (replace-regexp-in-string "\t" "\\t" str t t))
+  (setq str (replace-regexp-in-string "\n" "\\n" str t t))
+  (replace-regexp-in-string "\r" "\\r" str t t))
 
 (defun dbear-result-export-tsv ()
   "Export results to TSV."
