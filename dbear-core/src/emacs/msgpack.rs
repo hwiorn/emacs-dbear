@@ -791,6 +791,126 @@ fn default_workspace_path() -> Option<std::path::PathBuf> {
     data_dir.or(config_dir)
 }
 
+/// Pre-scan raw JSON text BEFORE `serde_json` parses numbers into `f64`, rejecting
+/// any integer token inside `"metadata"` that falls outside signed 64-bit (`i64`)
+/// and any `"id"` integer token outside `i64`/`u64`.
+fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
+    let bytes = raw.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    // Stack of (container_is_object, in_metadata_scope)
+    let mut stack: Vec<(bool, bool)> = Vec::new();
+    let mut last_key: Option<String> = None;
+    let mut expect_value = false;
+
+    while i < len {
+        let b = bytes[i];
+        match b {
+            b' ' | b'\t' | b'\r' | b'\n' => i += 1,
+            b'"' => {
+                let start = i + 1;
+                i += 1;
+                let mut has_escape = false;
+                while i < len {
+                    if bytes[i] == b'\\' {
+                        has_escape = true;
+                        i = (i + 2).min(len);
+                    } else if bytes[i] == b'"' {
+                        break;
+                    } else {
+                        i += 1;
+                    }
+                }
+                let raw_str = if i <= len { &raw[start..i] } else { "" };
+                if i < len {
+                    i += 1;
+                }
+                // Check if this string is an object key (followed by ':')
+                let mut k = i;
+                while k < len && matches!(bytes[k], b' ' | b'\t' | b'\r' | b'\n') {
+                    k += 1;
+                }
+                if k < len && bytes[k] == b':' {
+                    let key = if has_escape {
+                        serde_json::from_str::<String>(&format!("\"{}\"", raw_str))
+                            .unwrap_or_else(|_| raw_str.to_string())
+                    } else {
+                        raw_str.to_string()
+                    };
+                    last_key = Some(key);
+                } else {
+                    expect_value = false;
+                }
+            }
+            b':' => {
+                expect_value = true;
+                i += 1;
+            }
+            b'{' | b'[' => {
+                let parent_meta = stack.last().map(|&(_, m)| m).unwrap_or(false);
+                let enter_meta = parent_meta
+                    || (expect_value && last_key.as_deref() == Some("metadata"));
+                stack.push((b == b'{', enter_meta));
+                last_key = None;
+                expect_value = false;
+                i += 1;
+            }
+            b'}' | b']' => {
+                stack.pop();
+                last_key = None;
+                expect_value = false;
+                i += 1;
+            }
+            b',' => {
+                if stack.last().map(|&(is_obj, _)| is_obj).unwrap_or(false) {
+                    last_key = None;
+                    expect_value = false;
+                }
+                i += 1;
+            }
+            b'-' | b'0'..=b'9' => {
+                let start = i;
+                i += 1;
+                while i < len
+                    && (bytes[i].is_ascii_digit()
+                        || matches!(bytes[i], b'.' | b'e' | b'E' | b'+' | b'-'))
+                {
+                    i += 1;
+                }
+                let token = &raw[start..i];
+                let is_int_token = !token.contains('.') && !token.contains('e') && !token.contains('E');
+                if is_int_token {
+                    let in_meta = stack.last().map(|&(_, m)| m).unwrap_or(false);
+                    if in_meta {
+                        if token.parse::<i64>().is_err() {
+                            return Err(format!(
+                                "Metadata integer {} exceeds signed 64-bit range; pass large IDs as strings",
+                                token
+                            ));
+                        }
+                    } else if expect_value && last_key.as_deref() == Some("id") {
+                        if token.parse::<i64>().is_err() && token.parse::<u64>().is_err() {
+                            return Err(format!(
+                                "Vector id {} exceeds 64-bit integer range; pass large IDs as strings",
+                                token
+                            ));
+                        }
+                    }
+                }
+                expect_value = false;
+            }
+            _ => {
+                // true, false, null
+                while i < len && bytes[i].is_ascii_alphabetic() {
+                    i += 1;
+                }
+                expect_value = false;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn default_cancel_queued() -> bool {
     true
 }
@@ -5062,6 +5182,13 @@ async fn process_request(
             };
 
             if let Some(bridge) = bridge {
+                if let Err(msg) = validate_vector_json_integers(&vectors) {
+                    return Response::Error {
+                        id: None,
+                        code: "NOSQL_VECTOR_INSERT_PARSE_ERROR".to_string(),
+                        message: msg,
+                    };
+                }
                 match serde_json::from_str::<Vec<serde_json::Value>>(&vectors) {
                     Ok(entries) => {
                         let mut ids = Vec::with_capacity(entries.len());

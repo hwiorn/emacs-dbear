@@ -125,6 +125,7 @@ Closes the cursor on error or timeout so backend resources are never leaked."
 Supported headers: `:conn', `:format' (table|json|raw), `:timeout', `:var'."
   (require 'dbear-core)
   (require 'dbear-safety)
+  (require 'dbear-query)
   (let* ((conn-id (cdr (assq :conn params)))
          (format-type (or (cdr (assq :format params)) "table"))
          (timeout (max 1 (or (cdr (assq :timeout params)) 30)))
@@ -140,6 +141,7 @@ Supported headers: `:conn', `:format' (table|json|raw), `:timeout', `:var'."
          (deadline (+ (float-time) timeout)))
     (unless conn-id
       (user-error "Org-Babel dbear block requires :conn header argument"))
+    (dbear-query--ensure-tx-ready conn-id)
     (dbear-safety-check-execution conn-id sql)
     (dbear-core-query
      conn-id sql

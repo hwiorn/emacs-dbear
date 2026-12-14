@@ -766,10 +766,13 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
 
 (defun dbear-query--on-buffer-kill ()
   "Clean up timers and state when query buffer is killed."
-  ;; Auto-rollback any active or pending transaction when closing the last tab for this connection.
-  (when (and (or dbear-query--transaction-active dbear-query--autocommit-pending)
-             dbear-query--connection-id)
+  ;; Auto-rollback any active transaction when closing the last tab for this connection,
+  ;; unless a transaction transition (e.g. COMMIT/ROLLBACK) is already in flight.
+  (when dbear-query--connection-id
     (let* ((conn-id dbear-query--connection-id)
+           (st (dbear-query--get-conn-tx-state conn-id))
+           (active (if st (plist-get st :active) dbear-query--transaction-active))
+           (pending (if st (plist-get st :pending) dbear-query--autocommit-pending))
            (this-buf (current-buffer))
            (other-tab-exists
             (cl-some (lambda (b)
@@ -779,7 +782,7 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
                               (and (derived-mode-p 'dbear-query-mode)
                                    (equal dbear-query--connection-id conn-id)))))
                      (buffer-list))))
-      (unless other-tab-exists
+      (when (and active (not pending) (not other-tab-exists))
         (dbear-query--abort-conn-ops conn-id)
         (dbear-query--sync-conn-tx-state conn-id :pending t)
         (ignore-errors
@@ -789,10 +792,10 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
                         (dbear-query--sync-conn-tx-state conn-id :autocommit t :active nil :pending nil :uncertain nil)
                         (message "DBear: Auto-rolled back transaction on buffer kill"))
             :error-callback (lambda (err)
-                              (if (dbear-query--timeout-error-p err)
-                                  (dbear-query--sync-conn-tx-state conn-id :active nil :pending nil :uncertain t)
-                                (dbear-query--sync-conn-tx-state conn-id :autocommit nil :active t :pending nil))
-                              (message "DBear: Failed to rollback transaction on buffer kill (%s): %s"
+                              ;; Never assume manual transaction is still active after a failed
+                              ;; cleanup rollback; mark state uncertain so future writes are blocked.
+                              (dbear-query--sync-conn-tx-state conn-id :active nil :pending nil :uncertain t)
+                              (message "DBear: Failed to rollback transaction on buffer kill (%s): %s (state uncertain)"
                                        conn-id err)))))))
   (dbear-query--stop-progress)
   (setq dbear-query--executing nil)
@@ -878,32 +881,39 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
          ;; Capture current exec-gen WITHOUT bumping it so that if async cancel
          ;; fails, the original query's completion callback still clears UI state.
          (cancel-gen dbear-query--exec-gen))
-    ;; Abort ONLY this buffer's multi-statement batch chain (never other tabs).
+    ;; Abort ONLY this buffer's multi-statement/script batch chain (never other tabs).
     (setq dbear-query--batch-aborted t)
-    (condition-case err
-        (dbear-core-cancel-query
-         conn-id
-         :target-request-id req-id
-         :cancel-queued :false
-         :callback (lambda (_)
-                     (when (buffer-live-p buf)
-                       (with-current-buffer buf
-                         (when (= dbear-query--exec-gen cancel-gen)
-                           (setq dbear-query--executing nil
-                                 dbear-query--current-request-id nil)
-                           (dbear-query--stop-progress)
-                           (force-mode-line-update))))
-                     (message "Query cancelled"))
-         :error-callback (lambda (cerr)
-                           (message "Failed to cancel query: %s" cerr)))
-      (error
-       (when (buffer-live-p buf)
-         (with-current-buffer buf
-           (when (= dbear-query--exec-gen cancel-gen)
-             (setq dbear-query--executing nil)
-             (dbear-query--stop-progress)
-             (force-mode-line-update))))
-       (message "Failed to cancel query: %s" err)))))
+    (if (not req-id)
+        (progn
+          (setq dbear-query--executing nil)
+          (dbear-query--stop-progress)
+          (force-mode-line-update)
+          (message "Aborted local batch (no active backend request ID for this buffer)"))
+      (condition-case err
+          (dbear-core-cancel-query
+           conn-id
+           :target-request-id req-id
+           :cancel-queued :false
+           :callback (lambda (_)
+                       (when (buffer-live-p buf)
+                         (with-current-buffer buf
+                           (when (= dbear-query--exec-gen cancel-gen)
+                             (setq dbear-query--executing nil
+                                   dbear-query--current-request-id nil)
+                             (dbear-query--stop-progress)
+                             (force-mode-line-update))))
+                       (message "Query cancelled"))
+           :error-callback (lambda (cerr)
+                             (message "Failed to cancel query: %s" cerr)))
+        (error
+         (when (buffer-live-p buf)
+           (with-current-buffer buf
+             (when (= dbear-query--exec-gen cancel-gen)
+               (setq dbear-query--executing nil
+                     dbear-query--current-request-id nil)
+               (dbear-query--stop-progress)
+               (force-mode-line-update))))
+         (message "Failed to cancel query: %s" err))))))
 
 ;;; SQL Statement Splitting
 
@@ -1779,10 +1789,15 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
 
 (defun dbear-query--run-script-step (conn-id stmts idx result-buf &optional source-buf exec-gen)
   "Sequentially execute STMTS starting at IDX on CONN-ID, collecting into RESULT-BUF.
-Aborts if the connection batch was aborted or SOURCE-BUF was killed."
+Aborts if the buffer/connection batch was aborted, exec-gen changed, or SOURCE-BUF was killed."
   (cond
    ((or (dbear-query--conn-op-aborted-p conn-id)
-        (and source-buf (not (buffer-live-p source-buf))))
+        (and source-buf (not (buffer-live-p source-buf)))
+        (and source-buf
+             (buffer-live-p source-buf)
+             (with-current-buffer source-buf
+               (or dbear-query--batch-aborted
+                   (and exec-gen (/= dbear-query--exec-gen exec-gen))))))
     (dbear-query--end-conn-op conn-id)
     (dbear-query--finish-script-ui source-buf exec-gen)
     (message "Script aborted before statement %d/%d" (1+ idx) (length stmts)))
@@ -1800,39 +1815,45 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
     (let ((sql (nth idx stmts))
           (timeout-ms (* (or (and (boundp 'dbear-core-request-timeout) dbear-core-request-timeout) 60) 1000)))
       (condition-case err
-          (dbear-core-request "query"
-            `((connection_id . ,conn-id) (sql . ,sql) (timeout_ms . ,timeout-ms))
-            :callback (lambda (resp)
-                        (let* ((data (or (alist-get 'data resp) resp))
-                               (qr (or (alist-get 'query_result data) data))
-                               (cols (or (alist-get 'columns qr) '()))
-                               (rows (or (alist-get 'rows qr) '()))
-                               (cursor-id (alist-get 'cursor_id qr))
-                               (has-more (eq (alist-get 'has_more qr) t)))
-                          (if (not (buffer-live-p result-buf))
-                              (progn
-                                (when (and has-more cursor-id (dbear-core-running-p))
-                                  (ignore-errors
-                                    (dbear-core-request "close_cursor"
-                                                        `((connection_id . ,conn-id)
-                                                          (cursor_id . ,cursor-id))
-                                                        :callback #'ignore
-                                                        :error-callback #'ignore
-                                                        :timeout 5)))
+          (progn
+            (dbear-core-request "query"
+              `((connection_id . ,conn-id) (sql . ,sql) (timeout_ms . ,timeout-ms))
+              :callback (lambda (resp)
+                          (let* ((data (or (alist-get 'data resp) resp))
+                                 (qr (or (alist-get 'query_result data) data))
+                                 (cols (or (alist-get 'columns qr) '()))
+                                 (rows (or (alist-get 'rows qr) '()))
+                                 (cursor-id (alist-get 'cursor_id qr))
+                                 (has-more (eq (alist-get 'has_more qr) t)))
+                            (if (not (buffer-live-p result-buf))
+                                (progn
+                                  (when (and has-more cursor-id (dbear-core-running-p))
+                                    (ignore-errors
+                                      (dbear-core-request "close_cursor"
+                                                          `((connection_id . ,conn-id)
+                                                            (cursor_id . ,cursor-id))
+                                                          :callback #'ignore
+                                                          :error-callback #'ignore
+                                                          :timeout 5)))
+                                  (dbear-query--end-conn-op conn-id)
+                                  (dbear-query--finish-script-ui source-buf exec-gen)
+                                  (message "Script aborted: result buffer was closed"))
+                              (with-current-buffer result-buf
+                                (dbear-result-register-resultset
+                                 (format "Result %d" (1+ idx))
+                                 (if (vectorp cols) (append cols nil) cols)
+                                 (if (vectorp rows) (append rows nil) rows)
+                                 cursor-id has-more))
+                              (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf source-buf exec-gen))))
+              :error-callback (lambda (err-msg)
                                 (dbear-query--end-conn-op conn-id)
                                 (dbear-query--finish-script-ui source-buf exec-gen)
-                                (message "Script aborted: result buffer was closed"))
-                            (with-current-buffer result-buf
-                              (dbear-result-register-resultset
-                               (format "Result %d" (1+ idx))
-                               (if (vectorp cols) (append cols nil) cols)
-                               (if (vectorp rows) (append rows nil) rows)
-                               cursor-id has-more))
-                            (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf source-buf exec-gen))))
-            :error-callback (lambda (err-msg)
-                              (dbear-query--end-conn-op conn-id)
-                              (dbear-query--finish-script-ui source-buf exec-gen)
-                              (message "Script stopped at statement %d: %s" (1+ idx) err-msg)))
+                                (message "Script stopped at statement %d: %s" (1+ idx) err-msg)))
+            (when (buffer-live-p source-buf)
+              (with-current-buffer source-buf
+                (setq dbear-query--current-request-id
+                      (and (boundp 'dbear-core--last-request-id)
+                           dbear-core--last-request-id)))))
         (error
          (dbear-query--end-conn-op conn-id)
          (dbear-query--finish-script-ui source-buf exec-gen)
@@ -1861,6 +1882,8 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
                                                    (or conn-id "script"))))
             (exec-gen (cl-incf dbear-query--exec-gen)))
         (setq dbear-query--executing t
+              dbear-query--batch-aborted nil
+              dbear-query--current-request-id nil
               dbear-query--executing-connection-id conn-id
               dbear-query--start-time (float-time))
         (force-mode-line-update)
@@ -2987,8 +3010,15 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
     (dbear-query--send-tx-request
      req-conn-id "commit_transaction"
      (lambda (_)
-       (let ((ac (plist-get (dbear-query--get-conn-tx-state req-conn-id) :autocommit)))
-         (if (and (not ac) (not skip-reopen))
+       (let* ((ac (plist-get (dbear-query--get-conn-tx-state req-conn-id) :autocommit))
+              (any-tab-open
+               (cl-some (lambda (b)
+                          (and (buffer-live-p b)
+                               (with-current-buffer b
+                                 (and (derived-mode-p 'dbear-query-mode)
+                                      (equal dbear-query--connection-id req-conn-id)))))
+                        (buffer-list))))
+         (if (and (not ac) (not skip-reopen) any-tab-open)
              (progn
                (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending t)
                (message "Transaction committed")
@@ -3004,7 +3034,9 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
                   (when on-error (funcall on-error err))
                   (message "Re-BEGIN after COMMIT failed: %s" err))
                 t))
-           (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :uncertain nil)
+           (dbear-query--sync-conn-tx-state req-conn-id
+                                            :autocommit (if any-tab-open ac t)
+                                            :active nil :pending nil :uncertain nil)
            (if on-success
                (funcall on-success)
              (message "Transaction committed")))))
