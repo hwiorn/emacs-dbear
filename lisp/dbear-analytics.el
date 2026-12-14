@@ -29,6 +29,58 @@
 (defconst dbear-analytics--spark-blocks "▁▂▃▄▅▆▇█"
   "Eight Unicode vertical bar blocks for inline sparklines.")
 
+(defun dbear-analytics--parse-exact-decimal (val)
+  "Parse VAL into exact fixed-point `(MANTISSA . SCALE)' where MANTISSA is an
+exact Emacs integer (bignum) and SCALE >= 0 is the decimal place count.
+Returns nil if VAL is not a finite decimal with |exponent| <= 100."
+  (let ((s (cond
+            ((integerp val) (number-to-string val))
+            ((floatp val) (format "%.17g" val))
+            ((stringp val) (string-trim val))
+            (t nil))))
+    (when (and s (string-match
+                  "\\`\\([+-]\\)?\\(?:\\([0-9]+\\)\\(?:\\.\\([0-9]*\\)\\)?\\|\\.\\([0-9]+\\)\\)\\(?:[eE]\\([+-]?[0-9]+\\)\\)?\\'"
+                  s))
+      (let* ((neg (equal (match-string 1 s) "-"))
+             (int-p (or (match-string 2 s) ""))
+             (frac-p (or (match-string 3 s) (match-string 4 s) ""))
+             (exp-str (match-string 5 s))
+             (exp (if exp-str (string-to-number exp-str) 0)))
+        (when (<= (abs exp) 100)
+          (let* ((raw-digits (concat int-p frac-p))
+                 (mant (string-to-number (if (string-empty-p raw-digits) "0" raw-digits)))
+                 (signed-mant (if neg (- mant) mant))
+                 (net-exp (- exp (length frac-p))))
+            (if (>= net-exp 0)
+                (cons (* signed-mant (expt 10 net-exp)) 0)
+              (cons signed-mant (- net-exp)))))))))
+
+(defun dbear-analytics--decimal-add (a b)
+  "Add two exact decimals A and B (`(MANT . SCALE)')."
+  (let* ((sa (cdr a))
+         (sb (cdr b))
+         (s (max sa sb))
+         (ma (if (< sa s) (* (car a) (expt 10 (- s sa))) (car a)))
+         (mb (if (< sb s) (* (car b) (expt 10 (- s sb))) (car b))))
+    (cons (+ ma mb) s)))
+
+(defun dbear-analytics--decimal-cmp (a b)
+  "Compare two exact decimals A and B; return -1, 0, or 1."
+  (let* ((sa (cdr a))
+         (sb (cdr b))
+         (s (max sa sb))
+         (ma (if (< sa s) (* (car a) (expt 10 (- s sa))) (car a)))
+         (mb (if (< sb s) (* (car b) (expt 10 (- s sb))) (car b))))
+    (cond ((< ma mb) -1)
+          ((> ma mb) 1)
+          (t 0))))
+
+(defun dbear-analytics--decimal-to-number (dec)
+  "Convert exact decimal DEC `(MANT . SCALE)' to exact integer (if scale=0) or float."
+  (if (= (cdr dec) 0)
+      (car dec)
+    (/ (float (car dec)) (expt 10.0 (cdr dec)))))
+
 (defun dbear-analytics--to-number (val)
   "Convert VAL to an exact integer or float if numeric (including scientific notation), otherwise nil."
   (cond
@@ -93,27 +145,52 @@ Returns list of plists `(:key K :count N :sum S :avg A :min LO :max HI)'."
              (k (if (or (null raw-k) (eq raw-k :null))
                     :dbear-null
                   raw-k))
-             (v (and value-col (dbear-analytics--to-number (nth value-col vals)))))
+             (raw-v (and value-col (nth value-col vals)))
+             (dec-v (and value-col (dbear-analytics--parse-exact-decimal raw-v)))
+             (flt-v (and value-col (not dec-v) (dbear-analytics--to-number raw-v))))
         (unless (gethash k groups)
           (push k order)
-          (puthash k (list 0 nil) groups))
+          ;; (count exact-decimals fallback-floats)
+          (puthash k (list 0 nil nil) groups))
         (let ((entry (gethash k groups)))
           (setcar entry (1+ (car entry)))
-          (when v
-            (setcar (cdr entry) (cons v (cadr entry)))))))
+          (cond
+           (dec-v (setcar (cdr entry) (cons dec-v (nth 1 entry))))
+           (flt-v (setcar (cddr entry) (cons flt-v (nth 2 entry))))))))
     (mapcar (lambda (k)
               (let* ((entry (gethash k groups))
-                     (cnt (car entry))
-                     (nums (cadr entry))
+                     (cnt (nth 0 entry))
+                     (decs (nth 1 entry))
+                     (flts (nth 2 entry))
                      (display-key (if (eq k :dbear-null) "<NULL>" k)))
-                (if nums
-                    (let ((s (apply #'+ nums)))
+                (cond
+                 ((and decs (null flts))
+                  ;; Exact arbitrary-precision fixed-point aggregation (zero float64 cancellation)
+                  (let ((sum-dec (car decs))
+                        (min-dec (car decs))
+                        (max-dec (car decs)))
+                    (dolist (d (cdr decs))
+                      (setq sum-dec (dbear-analytics--decimal-add sum-dec d))
+                      (when (< (dbear-analytics--decimal-cmp d min-dec) 0)
+                        (setq min-dec d))
+                      (when (> (dbear-analytics--decimal-cmp d max-dec) 0)
+                        (setq max-dec d)))
+                    (let ((s (dbear-analytics--decimal-to-number sum-dec)))
                       (list :key display-key :count cnt
                             :sum s
-                            :avg (/ s (float (length nums)))
-                            :min (apply #'min nums)
-                            :max (apply #'max nums)))
-                  (list :key display-key :count cnt))))
+                            :avg (/ (float s) (float (length decs)))
+                            :min (dbear-analytics--decimal-to-number min-dec)
+                            :max (dbear-analytics--decimal-to-number max-dec)))))
+                 ((or decs flts)
+                  (let* ((nums (append (mapcar #'dbear-analytics--decimal-to-number decs) flts))
+                         (s (apply #'+ nums)))
+                    (list :key display-key :count cnt
+                          :sum s
+                          :avg (/ (float s) (float (length nums)))
+                          :min (apply #'min nums)
+                          :max (apply #'max nums))))
+                 (t
+                  (list :key display-key :count cnt)))))
             (nreverse order))))
 
 ;;; 3. JSON / JSONB Pretty Viewer

@@ -4439,6 +4439,10 @@ async fn process_request(
                                 }
                                 b']' => {
                                     if depth == 0 {
+                                        // Reject any trailing non-whitespace tokens after the closing ']'
+                                        if !raw[i + 1..].trim().is_empty() {
+                                            return None;
+                                        }
                                         let slice = raw[elem_start..i].trim();
                                         if !slice.is_empty() {
                                             items.push(slice.to_string());
@@ -4466,6 +4470,12 @@ async fn process_request(
                     serde_json::Value::String(s) => {
                         if let Some(raw_stages) = split_json_array_raw(&s) {
                             raw_stages
+                        } else if s.trim_start().starts_with('[') {
+                            return Response::Error {
+                                id: None,
+                                code: "INVALID_PIPELINE".to_string(),
+                                message: "Invalid JSON aggregation pipeline array (check syntax and trailing tokens)".to_string(),
+                            };
                         } else {
                             vec![s]
                         }

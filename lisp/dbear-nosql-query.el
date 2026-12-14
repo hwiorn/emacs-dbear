@@ -419,10 +419,14 @@ quote state (disabled for Cypher where `-->' is a relationship arrow)."
         (dbear-nosql-aggregate
          conn-id db coll trimmed
          (lambda (data)
-           (let* ((raw-docs (or (and (listp data) (alist-get 'rawDocuments data))
-                                (and (listp data) (alist-get 'documents data))
-                                data))
-                  (doc-list (if (vectorp raw-docs) (append raw-docs nil) raw-docs))
+           (let* ((cell (and (listp data)
+                             (or (assq 'rawDocuments data)
+                                 (assq 'documents data))))
+                  (raw-docs (if cell (cdr cell) data))
+                  (doc-list (cond
+                             ((vectorp raw-docs) (append raw-docs nil))
+                             ((listp raw-docs) raw-docs)
+                             (t nil)))
                   (docs (mapcar (lambda (d)
                                   (cond
                                    ((dbear-nosql-document-p d) d)
@@ -432,7 +436,7 @@ quote state (disabled for Cypher where `-->' is a relationship arrow)."
                                     ;; Do NOT inspect (alist-get 'json d) — user documents
                                     ;; may legitimately contain a field named "json".
                                     (dbear-nosql-document-create :id "" :json (json-encode d)))))
-                                (if (listp doc-list) doc-list nil))))
+                                doc-list)))
              ;; Pass nil connection/database/collection because aggregation outputs are
              ;; synthetic computed documents and MUST NOT allow `D' to delete documents
              ;; from the source collection by synthetic `_id'.

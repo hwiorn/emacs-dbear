@@ -3348,17 +3348,32 @@ Uses dialect-appropriate row-limit syntax for MSSQL and Oracle."
     (require 'dbear-analytics)
     (dbear-analytics-show-chart title lbl-col val-col rows)))
 
+(defun dbear-result--disambiguated-column-alist ()
+  "Return alist of `(DISPLAY-NAME . COL-IDX)' with unique keys for duplicate column names."
+  (let ((counts (make-hash-table :test 'equal))
+        (seen (make-hash-table :test 'equal))
+        (raw-names (cl-loop for i from 0 below (length dbear-result--columns)
+                            collect (or (dbear-result--column-name i) (format "col#%d" i)))))
+    (dolist (n raw-names)
+      (puthash n (1+ (gethash n counts 0)) counts))
+    (cl-loop for n in raw-names
+             for i from 0
+             collect (if (> (gethash n counts 0) 1)
+                         (let ((occ (1+ (gethash n seen 0))))
+                           (puthash n occ seen)
+                           (cons (format "%s (#%d)" n occ) i))
+                       (cons n i)))))
+
 (defun dbear-result-pivot (group-col value-col)
   "Compute an in-memory group-by pivot over the current result rows."
   (interactive
-   (let* ((names (cl-loop for i from 0 below (length dbear-result--columns)
-                          collect (cons (or (dbear-result--column-name i) (format "col#%d" i)) i)))
+   (let* ((names (dbear-result--disambiguated-column-alist))
           (g (completing-read "Group by column: " (mapcar #'car names) nil t))
           (v (completing-read "Aggregate numeric column (optional): "
                               (cons "" (mapcar #'car names)) nil t)))
      (list (cdr (assoc g names))
            (unless (string-empty-p v) (cdr (assoc v names))))))
-  (let* ((rows (or dbear-result--filtered-rows dbear-result--rows))
+  (let* ((rows (or dbear-result--filtered-rows (dbear-result--current-view-rows)))
          (g-name (or (dbear-result--column-name group-col) (format "col#%d" group-col)))
          (v-name (and value-col (dbear-result--column-name value-col))))
     (require 'dbear-analytics)
