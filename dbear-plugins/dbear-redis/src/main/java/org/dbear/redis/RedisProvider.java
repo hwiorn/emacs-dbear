@@ -201,6 +201,16 @@ public class RedisProvider implements RedisExtendedProvider {
             throw new NoSqlException("MGET_FAILED", e.getMessage());
         }
     }
+
+    @Override
+    public long exists(NoSqlConnection conn, List<String> keys) throws NoSqlException {
+        if (keys == null || keys.isEmpty()) return 0L;
+        try (Jedis jedis = ((RedisConnection) conn).getPool().getResource()) {
+            return jedis.exists(keys.toArray(new String[0]));
+        } catch (Exception e) {
+            throw new NoSqlException("EXISTS_FAILED", e.getMessage());
+        }
+    }
     
     @Override
     public void mset(NoSqlConnection conn, Map<String, String> keyValues) throws NoSqlException {

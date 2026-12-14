@@ -66,6 +66,10 @@
                    '("a" "b" "c" "d")))
     (should (equal (mapcar #'car (dbear-query--detect-params "SELECT ARRAY[[:a, :b], [:c, :d]], ARRAY[xs[:n]] FROM t"))
                    '(":a" ":b" ":c" ":d")))
+    (should (equal (dbear-query--extract-parameters "SELECT ARRAY /* c */ [:a, :b], ARRAY[/* c2 */ [:c]] FROM t")
+                   '("a" "b" "c")))
+    (should (equal (mapcar #'car (dbear-query--detect-params "SELECT ARRAY /* c */ [:a, :b], ARRAY[/* c2 */ [:c]] FROM t"))
+                   '(":a" ":b" ":c")))
     (should (= (length (dbear-query--split-statements "SELECT $본문$a;b$본문$; SELECT 2;")) 2))))
 
 (provide 'dbear-query-params-test)

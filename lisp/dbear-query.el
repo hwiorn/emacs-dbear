@@ -965,19 +965,60 @@ Supports ASCII letters, digits, `_', `$', and non-ASCII Unicode letters/digits."
       (and (>= ch ?0) (<= ch ?9))
       (= ch ?$)))
 
+(defun dbear-query--prev-significant-end (sql i)
+  "Return index right after the last non-whitespace, non-comment token before I in SQL."
+  (let ((pos i)
+        (nested (dbear-query--nested-block-comment-dialect-p))
+        (moved t))
+    (while (and moved (> pos 0))
+      (setq moved nil)
+      ;; Skip trailing whitespace
+      (while (and (> pos 0) (memq (aref sql (1- pos)) '(?\s ?\t ?\n ?\r)))
+        (setq pos (1- pos) moved t))
+      ;; Skip trailing block comment /* ... */ (supporting nesting when dialect allows)
+      (when (and (>= pos 2)
+                 (= (aref sql (- pos 2)) ?*)
+                 (= (aref sql (- pos 1)) ?/))
+        (let ((depth 1)
+              (k (- pos 2)))
+          (while (and (>= k 2) (> depth 0))
+            (cond
+             ((and nested (= (aref sql (- k 2)) ?*) (= (aref sql (- k 1)) ?/))
+              (setq depth (1+ depth) k (- k 2)))
+             ((and (= (aref sql (- k 2)) ?/) (= (aref sql (- k 1)) ?*))
+              (setq depth (1- depth) k (- k 2)))
+             (t (setq k (1- k)))))
+          (when (= depth 0)
+            (setq pos k moved t))))
+      ;; Skip trailing line comment (-- ... or MySQL # ...) that ended on a previous line
+      (when (and (> pos 0) (not moved))
+        (let ((line-start pos))
+          (while (and (> line-start 0) (/= (aref sql (1- line-start)) ?\n))
+            (setq line-start (1- line-start)))
+          (let ((scan line-start)
+                (mysql-cmt (dbear-query--mysql-comment-dialect-p))
+                (found nil))
+            (while (and (< scan pos) (not found))
+              (if (dbear-query--line-comment-start-p sql scan pos mysql-cmt)
+                  (setq found scan)
+                (setq scan (1+ scan))))
+            (when found
+              (setq pos found moved t))))))
+    pos))
+
 (defun dbear-query--array-constructor-bracket-p (sql i &optional bracket-stack)
   "Return non-nil if `[' at index I in SQL opens an `ARRAY[...]' constructor.
-Also recognizes nested multi-dimensional array constructor brackets such as
-`ARRAY[[:a, :b], [:c, :d]]' when inside a constructor (car BRACKET-STACK is nil)
-and preceded by `[' or `,'."
+Skips intervening whitespace and SQL comments before I, and recognizes nested
+multi-dimensional array constructor brackets such as `ARRAY[/* c */ [:a, :b]]'."
   (save-match-data
-    (let ((case-fold-search t)
-          (prefix (substring sql 0 i)))
-      (or (and (string-match "\\([A-Za-z_][A-Za-z0-9_]*\\)\\s-*\\'" prefix)
+    (let* ((case-fold-search t)
+           (sig-end (dbear-query--prev-significant-end sql i))
+           (prefix (substring sql 0 sig-end)))
+      (or (and (string-match "\\([A-Za-z_][A-Za-z0-9_]*\\)\\'" prefix)
                (string= (upcase (match-string 1 prefix)) "ARRAY"))
           (and bracket-stack
                (null (car bracket-stack))
-               (string-match "[\[,(]\\s-*\\'" prefix))))))
+               (string-match "[\[,(]\\'" prefix))))))
 
 (defun dbear-query--dollar-quote-tag-at (sql i)
   "Return PostgreSQL dollar-quote opening tag at index I in SQL, or nil.

@@ -167,18 +167,43 @@
 
 (defun dbear-setup--resolve-release-version (ver)
   "Resolve VER (when \"latest\") once to a concrete GitHub release tag.
-Falls back to VER if offline or in mocked/test environments."
+Uses `curl' redirect resolution first, then Emacs `url-retrieve-synchronously'
+against the GitHub Releases API.  Signals an error if \"latest\" cannot be
+resolved to a concrete tag so Core and JDBC versions never drift."
   (if (not (string= ver "latest"))
       ver
-    (let ((url (format "https://github.com/%s/releases/latest" dbear-setup-github-repo)))
-      (or (when (executable-find "curl")
-            (with-temp-buffer
-              (when (zerop (call-process "curl" nil t nil
-                                         "-fsSLI" "-o" "/dev/null" "-w" "%{url_effective}" url))
-                (let ((eff (string-trim (buffer-string))))
-                  (when (string-match "/releases/tag/\\([^/?#]+\\)\\'" eff)
-                    (match-string 1 eff))))))
-          ver))))
+    (let* ((redirect-url (format "https://github.com/%s/releases/latest" dbear-setup-github-repo))
+           (api-url (format "https://api.github.com/repos/%s/releases/latest" dbear-setup-github-repo))
+           (resolved
+            (or (when (executable-find "curl")
+                  (with-temp-buffer
+                    (when (zerop (call-process "curl" nil t nil
+                                               "-fsSLI" "-o" "/dev/null" "-w" "%{url_effective}" redirect-url))
+                      (let ((eff (string-trim (buffer-string))))
+                        (when (string-match "/releases/tag/\\([^/?#]+\\)\\'" eff)
+                          (match-string 1 eff))))))
+                (condition-case nil
+                    (let* ((url-request-extra-headers '(("Accept" . "application/vnd.github+json")
+                                                        ("User-Agent" . "emacs-dbear")))
+                           (buf (url-retrieve-synchronously api-url t t 15)))
+                      (when (buffer-live-p buf)
+                        (unwind-protect
+                            (with-current-buffer buf
+                              (goto-char (point-min))
+                              (when (re-search-forward "\r?\n\r?\n" nil t)
+                                (let* ((json-object-type 'alist)
+                                       (data (json-parse-buffer :object-type 'alist))
+                                       (tag (alist-get 'tag_name data)))
+                                  (when (and (stringp tag) (not (string-empty-p tag)))
+                                    tag))))
+                          (kill-buffer buf))))
+                  (error nil)))))
+      (unless (and (stringp resolved)
+                   (not (string-empty-p resolved))
+                   (not (string= resolved "latest")))
+        (error "Failed to resolve latest DBear release tag from %s; pass an explicit version tag (e.g. v0.2.8)"
+               dbear-setup-github-repo))
+      resolved)))
 
 ;;; Public Interactive Commands
 
@@ -197,6 +222,7 @@ With prefix argument FORCE, re-download even if files already exist."
          (ver (dbear-setup--resolve-release-version requested-ver))
          (bin-path (dbear-setup-binary-path))
          (jar-path (dbear-setup-jdbc-jar-path))
+         (ver-file (dbear-setup--version-file))
          (bin-dir (file-name-directory bin-path))
          (jar-dir (file-name-directory jar-path))
          (target (dbear-setup--detect-target))
@@ -207,8 +233,7 @@ With prefix argument FORCE, re-download even if files already exist."
          (missing-any (or (not (file-executable-p bin-path))
                           (not (file-exists-p jar-path))))
          (version-mismatch (or (null installed-ver)
-                               (and (not (string= ver "latest"))
-                                    (not (equal installed-ver ver)))))
+                               (not (equal installed-ver ver))))
          ;; Whenever an update or partial install is needed, replace BOTH core & JDBC
          ;; from the same resolved release tag so their protocol versions stay in sync.
          (need-update (or force missing-any version-mismatch)))
@@ -216,66 +241,94 @@ With prefix argument FORCE, re-download even if files already exist."
     (make-directory jar-dir t)
     (make-directory (dbear-setup-plugins-dir) t)
     (make-directory (dbear-setup-drivers-dir) t)
-    ;; Stage both artifacts before swapping so a partial download never leaves core/JDBC mismatched.
+    ;; Acquire an exclusive directory lock and stage all 3 files (core, JDBC, version marker)
+    ;; with unique per-run backup paths so concurrent setups or interruptions never corrupt state.
     (when need-update
-      (let* ((stage-dir (make-temp-file "dbear-setup-stage-" t))
-             (staged-bin nil)
-             (staged-jar nil)
-             (bin-bak (concat bin-path ".bak"))
-             (jar-bak (concat jar-path ".bak"))
-             (backed-up-bin nil)
-             (backed-up-jar nil)
-             (swapped-bin nil)
-             (swapped-jar nil)
-             (completed nil))
-        (unwind-protect
+      (let ((lock-dir (expand-file-name ".setup.lock" jar-dir))
+            (lock-acquired nil))
+        (condition-case nil
             (progn
-              (let ((tmp-archive (expand-file-name archive stage-dir)))
-                (message "DBear Setup: downloading %s (%s)..." archive ver)
-                (dbear-setup--download-file archive-url tmp-archive)
-                (setq staged-bin (dbear-setup--extract-binary tmp-archive stage-dir)))
-              (let ((tmp-jar (expand-file-name "dbear-jdbc.jar" stage-dir)))
-                (message "DBear Setup: downloading dbear-jdbc.jar (%s)..." ver)
-                (dbear-setup--download-file jar-url tmp-jar)
-                (unless (and (file-exists-p tmp-jar)
-                             (> (file-attribute-size (file-attributes tmp-jar)) 0))
-                  (error "Downloaded dbear-jdbc.jar is missing or empty"))
-                (setq staged-jar tmp-jar))
-              ;; Atomic swap; backups are kept until version marker is persisted.
-              (when (and staged-bin
-                         (not (equal (expand-file-name staged-bin)
-                                     (expand-file-name bin-path))))
-                (when (file-exists-p bin-path)
-                  (rename-file bin-path bin-bak t)
-                  (setq backed-up-bin t))
-                (rename-file staged-bin bin-path t)
-                (setq swapped-bin t))
-              (when (and staged-jar
-                         (not (equal (expand-file-name staged-jar)
-                                     (expand-file-name jar-path))))
-                (when (file-exists-p jar-path)
-                  (rename-file jar-path jar-bak t)
-                  (setq backed-up-jar t))
-                (rename-file staged-jar jar-path t)
-                (setq swapped-jar t))
-              (dbear-setup--write-installed-version ver)
-              (setq completed t)
-              (when (file-exists-p bin-bak) (ignore-errors (delete-file bin-bak)))
-              (when (file-exists-p jar-bak) (ignore-errors (delete-file jar-bak))))
-          ;; Roll back on any error OR quit before completion
-          (unless completed
-            (when (or swapped-bin backed-up-bin)
-              (when (and swapped-bin (file-exists-p bin-path))
-                (ignore-errors (delete-file bin-path)))
-              (when (and backed-up-bin (file-exists-p bin-bak))
-                (ignore-errors (rename-file bin-bak bin-path t))))
-            (when (or swapped-jar backed-up-jar)
-              (when (and swapped-jar (file-exists-p jar-path))
-                (ignore-errors (delete-file jar-path)))
-              (when (and backed-up-jar (file-exists-p jar-bak))
-                (ignore-errors (rename-file jar-bak jar-path t)))))
-          (when (file-directory-p stage-dir)
-            (ignore-errors (delete-directory stage-dir t))))))
+              (make-directory lock-dir nil)
+              (setq lock-acquired t))
+          (file-already-exists
+           (user-error "Another DBear setup is already in progress (lock: %s)" lock-dir)))
+        (unwind-protect
+            (let* ((stage-dir (make-temp-file "dbear-setup-stage-" t))
+                   (staged-bin nil)
+                   (staged-jar nil)
+                   (staged-ver (expand-file-name ".installed-version" stage-dir))
+                   (bin-bak (make-temp-name (concat bin-path ".bak-")))
+                   (jar-bak (make-temp-name (concat jar-path ".bak-")))
+                   (ver-bak (make-temp-name (concat ver-file ".bak-")))
+                   (backed-up-bin nil)
+                   (backed-up-jar nil)
+                   (backed-up-ver nil)
+                   (swapped-bin nil)
+                   (swapped-jar nil)
+                   (swapped-ver nil)
+                   (completed nil))
+              (unwind-protect
+                  (progn
+                    (let ((tmp-archive (expand-file-name archive stage-dir)))
+                      (message "DBear Setup: downloading %s (%s)..." archive ver)
+                      (dbear-setup--download-file archive-url tmp-archive)
+                      (setq staged-bin (dbear-setup--extract-binary tmp-archive stage-dir)))
+                    (let ((tmp-jar (expand-file-name "dbear-jdbc.jar" stage-dir)))
+                      (message "DBear Setup: downloading dbear-jdbc.jar (%s)..." ver)
+                      (dbear-setup--download-file jar-url tmp-jar)
+                      (unless (and (file-exists-p tmp-jar)
+                                   (> (file-attribute-size (file-attributes tmp-jar)) 0))
+                        (error "Downloaded dbear-jdbc.jar is missing or empty"))
+                      (setq staged-jar tmp-jar))
+                    (with-temp-file staged-ver
+                      (insert ver "\n"))
+                    ;; Atomic swap of all 3 artifacts; backups stay until all 3 succeed.
+                    (when (and staged-bin
+                               (not (equal (expand-file-name staged-bin)
+                                           (expand-file-name bin-path))))
+                      (when (file-exists-p bin-path)
+                        (rename-file bin-path bin-bak t)
+                        (setq backed-up-bin t))
+                      (rename-file staged-bin bin-path t)
+                      (setq swapped-bin t))
+                    (when (and staged-jar
+                               (not (equal (expand-file-name staged-jar)
+                                           (expand-file-name jar-path))))
+                      (when (file-exists-p jar-path)
+                        (rename-file jar-path jar-bak t)
+                        (setq backed-up-jar t))
+                      (rename-file staged-jar jar-path t)
+                      (setq swapped-jar t))
+                    (when (file-exists-p ver-file)
+                      (rename-file ver-file ver-bak t)
+                      (setq backed-up-ver t))
+                    (rename-file staged-ver ver-file t)
+                    (setq swapped-ver t)
+                    (setq completed t)
+                    (when (file-exists-p bin-bak) (ignore-errors (delete-file bin-bak)))
+                    (when (file-exists-p jar-bak) (ignore-errors (delete-file jar-bak)))
+                    (when (file-exists-p ver-bak) (ignore-errors (delete-file ver-bak))))
+                ;; Roll back all 3 files on any error OR quit before completion
+                (unless completed
+                  (when (or swapped-ver backed-up-ver)
+                    (when (and swapped-ver (file-exists-p ver-file))
+                      (ignore-errors (delete-file ver-file)))
+                    (when (and backed-up-ver (file-exists-p ver-bak))
+                      (ignore-errors (rename-file ver-bak ver-file t))))
+                  (when (or swapped-jar backed-up-jar)
+                    (when (and swapped-jar (file-exists-p jar-path))
+                      (ignore-errors (delete-file jar-path)))
+                    (when (and backed-up-jar (file-exists-p jar-bak))
+                      (ignore-errors (rename-file jar-bak jar-path t))))
+                  (when (or swapped-bin backed-up-bin)
+                    (when (and swapped-bin (file-exists-p bin-path))
+                      (ignore-errors (delete-file bin-path)))
+                    (when (and backed-up-bin (file-exists-p bin-bak))
+                      (ignore-errors (rename-file bin-bak bin-path t)))))
+                (when (file-directory-p stage-dir)
+                  (ignore-errors (delete-directory stage-dir t)))))
+          (when (and lock-acquired (file-directory-p lock-dir))
+            (ignore-errors (delete-directory lock-dir t))))))
     (message "DBear Setup complete: binary=%s, bridge=%s" bin-path jar-path)
     (list :binary bin-path :jdbc-jar jar-path :version ver)))
 

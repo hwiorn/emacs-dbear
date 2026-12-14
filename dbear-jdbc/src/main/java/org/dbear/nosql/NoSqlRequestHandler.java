@@ -626,6 +626,23 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         }
     }
 
+    public long kvExists(KeyValueDeleteRequest request) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
+            NoSqlSession session = getSession(request.getConnectionId());
+            NoSqlConnection connection = session.connection();
+            if (!(session.provider() instanceof KeyValueProvider provider)) {
+                throw createException("INVALID_PROVIDER",
+                    "Provider does not support key-value operations: " + session.provider().getDriverId());
+            }
+            try {
+                List<String> keys = request.getKeys() != null ? request.getKeys() : List.of();
+                return keys.isEmpty() ? 0L : provider.exists(connection, keys);
+            } catch (NoSqlException e) {
+                throw createException(e.getErrorCode(), e.getMessage());
+            }
+        }
+    }
+
     @Override
     public void kvSet(KeyValueSetRequest request) throws DBearException, TException {
         try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {

@@ -735,6 +735,25 @@ impl ThriftBridgeManager {
         Ok(values)
     }
 
+    pub async fn nosql_kv_exists(
+        &self,
+        connection_id: &str,
+        keys: Vec<String>,
+    ) -> Result<i64> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::KeyValueDeleteRequest::new(
+            connection_id.to_string(),
+            keys,
+        );
+
+        let request_bytes = serialize_thrift_with_type(139, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        let kv: crate::generated::KeyValue = parse_response(&response_bytes)?;
+        let count: i64 = kv.value.parse()?;
+        Ok(count)
+    }
+
     pub async fn nosql_kv_scan(
         &self,
         connection_id: &str,

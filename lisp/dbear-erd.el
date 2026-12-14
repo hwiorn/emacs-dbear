@@ -2445,16 +2445,25 @@ Supported formats: svg, plantuml, mermaid, dbml, ascii."
   "Return composite key (CATALOG SCHEMA TABLE) for unambiguous table lookup."
   (list (or catalog "") (or schema "") (or table "")))
 
+(defun dbear-erd--quote-id-part (part)
+  "Quote PART with double quotes when it contains `.' or `\"' to avoid ID collisions."
+  (if (string-match-p "[.\"]" part)
+      (format "\"%s\"" (replace-regexp-in-string "\"" "\"\"" part t t))
+    part))
+
 (defun dbear-erd--entity-id (catalog schema table multi-catalog-p multi-schema-p)
-  "Return canonical entity identifier for TABLE in CATALOG/SCHEMA.
-Qualifies with CATALOG when MULTI-CATALOG-P is non-nil and CATALOG is non-empty,
-and with SCHEMA when MULTI-SCHEMA-P (or MULTI-CATALOG-P) is non-nil and SCHEMA is non-empty."
+  "Return canonical collision-free entity ID for TABLE in CATALOG/SCHEMA.
+Escapes components containing `.' or `\"' so `\"a.b\".c' never collides with `a.\"b.c\"'."
   (let ((has-cat (and catalog (not (string-empty-p catalog))))
-        (has-sch (and schema (not (string-empty-p schema)))))
+        (has-sch (and schema (not (string-empty-p schema))))
+        (qt (dbear-erd--quote-id-part table)))
     (cond
-     ((and multi-catalog-p has-cat has-sch) (format "%s.%s.%s" catalog schema table))
-     ((and multi-catalog-p has-cat) (format "%s.%s" catalog table))
-     ((and multi-schema-p has-sch) (format "%s.%s" schema table))
+     ((and multi-catalog-p has-cat has-sch)
+      (format "%s.%s.%s" (dbear-erd--quote-id-part catalog) (dbear-erd--quote-id-part schema) qt))
+     ((and multi-catalog-p has-cat)
+      (format "%s.%s" (dbear-erd--quote-id-part catalog) qt))
+     ((and multi-schema-p has-sch)
+      (format "%s.%s" (dbear-erd--quote-id-part schema) qt))
      (t table))))
 
 (defun dbear-erd--build-schema-data (tables table-details)

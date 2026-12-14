@@ -23,6 +23,15 @@ public interface KeyValueProvider extends NoSqlDriverProvider {
     long delete(NoSqlConnection conn, List<String> keys) throws NoSqlException;
     
     boolean exists(NoSqlConnection conn, String key) throws NoSqlException;
+
+    default long exists(NoSqlConnection conn, List<String> keys) throws NoSqlException {
+        if (keys == null || keys.isEmpty()) return 0L;
+        long count = 0L;
+        for (String key : keys) {
+            if (exists(conn, key)) count++;
+        }
+        return count;
+    }
     
     ScanResult scan(NoSqlConnection conn, String cursor, String pattern, int count) throws NoSqlException;
     

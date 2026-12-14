@@ -4433,32 +4433,17 @@ async fn process_request(
                         }
                     }
                     "EXISTS" if parts.len() >= 2 => {
-                        let mut count = 0i64;
-                        let mut err_resp = None;
-                        for k in &parts[1..] {
-                            match bridge.nosql_kv_type(&connection_id, k).await {
-                                Ok(t) => {
-                                    if !t.eq_ignore_ascii_case("none") {
-                                        count += 1;
-                                    }
-                                }
-                                Err(e) => {
-                                    err_resp = Some(Response::Error {
-                                        id: None,
-                                        code: "NOSQL_KV_ERROR".to_string(),
-                                        message: e.to_string(),
-                                    });
-                                    break;
-                                }
-                            }
-                        }
-                        if let Some(err) = err_resp {
-                            err
-                        } else {
-                            Response::Success {
+                        let keys: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
+                        match bridge.nosql_kv_exists(&connection_id, keys).await {
+                            Ok(count) => Response::Success {
                                 id: None,
                                 data: serde_json::json!({ "result": count }),
-                            }
+                            },
+                            Err(e) => Response::Error {
+                                id: None,
+                                code: "NOSQL_KV_ERROR".to_string(),
+                                message: e.to_string(),
+                            },
                         }
                     }
                     "MGET" if parts.len() >= 2 => {
