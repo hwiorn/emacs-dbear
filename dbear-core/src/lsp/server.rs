@@ -17,6 +17,8 @@ use crate::schema::types::{ColumnInfo, TableInfo, TableType};
 pub struct SetSchemaParams {
     pub uri: String,
     pub tables: Vec<TableInfoParams>,
+    #[serde(default)]
+    pub driver_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -43,6 +45,7 @@ pub struct DbearLanguageServer {
     client: Client,
     documents: Arc<DocumentManager>,
     schemas: Arc<RwLock<HashMap<String, SchemaContext>>>,
+    drivers: Arc<RwLock<HashMap<String, String>>>,
 }
 
 impl DbearLanguageServer {
@@ -51,6 +54,7 @@ impl DbearLanguageServer {
             client,
             documents: Arc::new(DocumentManager::new()),
             schemas: Arc::new(RwLock::new(HashMap::new())),
+            drivers: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
@@ -106,6 +110,16 @@ impl DbearLanguageServer {
             .await
             .insert(params.uri.clone(), schema_ctx);
 
+        if let Some(driver_id) = params.driver_id.filter(|d| !d.is_empty()) {
+            self.drivers
+                .write()
+                .await
+                .insert(params.uri.clone(), driver_id.clone());
+            if let Ok(uri) = Url::parse(&params.uri) {
+                self.documents.set_driver(&uri, driver_id);
+            }
+        }
+
         if let Ok(uri) = Url::parse(&params.uri) {
             self.publish_diagnostics(uri).await;
         }
@@ -158,6 +172,9 @@ impl LanguageServer for DbearLanguageServer {
         let version = params.text_document.version;
 
         self.documents.open(uri.clone(), text, version);
+        if let Some(driver_id) = self.drivers.read().await.get(uri.as_str()).cloned() {
+            self.documents.set_driver(&uri, driver_id);
+        }
         self.publish_diagnostics(uri).await;
     }
 
@@ -172,7 +189,11 @@ impl LanguageServer for DbearLanguageServer {
     }
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
-        self.documents.close(&params.text_document.uri);
+        let uri = params.text_document.uri;
+        self.documents.close(&uri);
+        self.schemas.write().await.remove(uri.as_str());
+        self.drivers.write().await.remove(uri.as_str());
+        self.client.publish_diagnostics(uri, vec![], None).await;
     }
 
     async fn completion(&self, params: CompletionParams) -> Result<Option<CompletionResponse>> {
@@ -354,8 +375,13 @@ impl LanguageServer for DbearLanguageServer {
         };
 
         let text = doc.text();
-        let start_offset = doc.position_to_offset(params.range.start);
-        let end_offset = doc.position_to_offset(params.range.end);
+        let raw_start = doc.position_to_byte_offset(params.range.start);
+        let raw_end = doc.position_to_byte_offset(params.range.end);
+        let (start_offset, end_offset) = if raw_start <= raw_end {
+            (raw_start, raw_end)
+        } else {
+            (raw_end, raw_start)
+        };
 
         let selected_text = &text[start_offset..end_offset.min(text.len())];
         let formatted = SqlFormatter::format(selected_text);

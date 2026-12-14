@@ -46,24 +46,37 @@ impl Document {
         self.content.len_lines()
     }
 
-    pub fn offset_to_position(&self, offset: usize) -> tower_lsp::lsp_types::Position {
-        let line = self
-            .content
-            .char_to_line(offset.min(self.content.len_chars()));
-        let line_start = self.content.line_to_char(line);
-        let character = offset.saturating_sub(line_start);
+    pub fn offset_to_position(&self, byte_offset: usize) -> tower_lsp::lsp_types::Position {
+        let clamped_byte = byte_offset.min(self.content.len_bytes());
+        let char_idx = self.content.byte_to_char(clamped_byte);
+        let line = self.content.char_to_line(char_idx);
+        let line_start_char = self.content.line_to_char(line);
+        let char_in_line = char_idx.saturating_sub(line_start_char);
+        let line_slice = self.content.line(line);
+        let utf16_col = line_slice.char_to_utf16_cu(char_in_line.min(line_slice.len_chars()));
         tower_lsp::lsp_types::Position {
             line: line as u32,
-            character: character as u32,
+            character: utf16_col as u32,
         }
     }
 
-    pub fn position_to_offset(&self, position: tower_lsp::lsp_types::Position) -> usize {
+    pub fn position_to_char_offset(&self, position: tower_lsp::lsp_types::Position) -> usize {
         let line = (position.line as usize).min(self.content.len_lines().saturating_sub(1));
         let line_start = self.content.line_to_char(line);
-        let line_len = self.content.line(line).len_chars();
-        let character = (position.character as usize).min(line_len);
-        line_start + character
+        let line_slice = self.content.line(line);
+        let utf16_col = (position.character as usize).min(line_slice.len_utf16_cu());
+        let char_in_line = line_slice.utf16_cu_to_char(utf16_col);
+        line_start + char_in_line
+    }
+
+    /// Convert an LSP UTF-16 Position to a valid UTF-8 byte offset into `self.text()`.
+    pub fn position_to_byte_offset(&self, position: tower_lsp::lsp_types::Position) -> usize {
+        let char_offset = self.position_to_char_offset(position);
+        self.content.char_to_byte(char_offset)
+    }
+
+    pub fn position_to_offset(&self, position: tower_lsp::lsp_types::Position) -> usize {
+        self.position_to_byte_offset(position)
     }
 }
 
@@ -148,6 +161,37 @@ mod tests {
             character: 5,
         });
         assert_eq!(offset, 14);
+    }
+
+    #[test]
+    fn test_non_ascii_utf16_to_utf8_byte_offset_no_panic() {
+        let uri = Url::parse("file:///korean.sql").unwrap();
+        let sql = "SELECT 한글, '🐻' FROM t";
+        let doc = Document::new(uri, sql.to_string(), 1);
+        let text = doc.text();
+
+        // "SELECT 한글" has 9 UTF-16 code units, 13 UTF-8 bytes
+        let pos_kr = tower_lsp::lsp_types::Position { line: 0, character: 9 };
+        let byte_kr = doc.position_to_offset(pos_kr);
+        assert!(text.is_char_boundary(byte_kr));
+        assert_eq!(&text[..byte_kr], "SELECT 한글");
+
+        // Surrogate pair '🐻' is 2 UTF-16 code units, 4 UTF-8 bytes
+        let pos_after_emoji = tower_lsp::lsp_types::Position { line: 0, character: 15 };
+        let byte_after_emoji = doc.position_to_offset(pos_after_emoji);
+        assert!(text.is_char_boundary(byte_after_emoji));
+        assert_eq!(&text[..byte_after_emoji], "SELECT 한글, '🐻'");
+
+        // Round-trip byte offset -> UTF-16 position -> byte offset
+        assert_eq!(doc.offset_to_position(byte_after_emoji), pos_after_emoji);
+
+        // Completion at Korean / emoji offsets must not panic
+        let _ = crate::lsp::completion::CompletionProvider::get_completions_with_schema(
+            &text,
+            byte_kr,
+            doc.dialect(),
+            None,
+        );
     }
 
     #[test]

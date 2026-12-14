@@ -1066,16 +1066,23 @@ the last significant token kind before TARGET-IDX: `array', `open-or-comma', or 
                       len))))
          ;; Opening delimiters / comma
          ((memq ch '(?\[ ?, ?\())
-          (setq last-tok 'open-or-comma i (1+ i)))
+          (setq last-tok (if (= ch ?\[) 'lbracket 'open-or-comma) i (1+ i)))
+         ;; Operators (distinct from comment-closing '/' because comments were skipped above)
+         ((memq ch '(?+ ?- ?* ?/ ?% ?= ?< ?> ?| ?& ?^ ?~ ?!))
+          (setq last-tok 'operator i (1+ i)))
          ;; Identifier / keyword
          ((dbear-query--ident-start-char-p ch)
           (let ((start i))
             (setq i (1+ i))
             (while (and (< i len) (dbear-query--ident-char-p (aref sql i)))
               (setq i (1+ i)))
-            (setq last-tok (if (string= (upcase (substring sql start i)) "ARRAY")
-                               'array
-                             'other))))
+            (let ((up (upcase (substring sql start i))))
+              (setq last-tok
+                    (cond
+                     ((string= up "ARRAY") 'array)
+                     ((member up '("AND" "OR" "NOT" "CASE" "WHEN" "THEN" "ELSE" "IN" "IS" "LIKE" "ILIKE" "MOD" "DIV"))
+                      'operator)
+                     (t 'other))))))
          (t
           (setq last-tok 'other i (1+ i))))))
     last-tok))
@@ -1088,25 +1095,17 @@ corrupt token detection, and handles nested multi-dimensional constructors."
     (or (eq tok 'array)
         (and bracket-stack
              (null (caar bracket-stack))
-             (eq tok 'open-or-comma)))))
+             (memq tok '(lbracket open-or-comma))))))
 
 (defun dbear-query--pg-slice-colon-p (sql i bracket-stack paren-depth)
   "Return non-nil if `:' at index I in SQL is a PostgreSQL array slice separator.
-Distinguishes slice colons (`xs[:n]', `xs[1:n]', `xs[1 :n]') from named bind
-parameters inside subscript expressions (`xs[1 + :offset]', `xs[COALESCE(:i, 1)]')."
+Uses forward lexical scanning (`dbear-query--last-token-before') so intervening
+block/line comments like `xs[1 /* lower */ :n]' are ignored properly."
   (when (and bracket-stack
              (caar bracket-stack)
              (= paren-depth (cdar bracket-stack)))
-    (let ((j (1- i)))
-      (while (and (>= j 0) (memq (aref sql j) '(?\s ?\t ?\n ?\r)))
-        (setq j (1- j)))
-      (and (>= j 0)
-           (let ((prev (aref sql j)))
-             (not (memq prev '(?+ ?- ?* ?/ ?% ?= ?< ?> ?, ?| ?& ?^ ?~ ?! ?\())))
-           ;; Also check if preceded by an SQL keyword operator (AND/OR/CASE/WHEN/THEN/ELSE/NOT)
-           (not (save-match-data
-                  (let ((case-fold-search t))
-                    (and (string-match "\\b\\(AND\\|OR\\|NOT\\|CASE\\|WHEN\\|THEN\\|ELSE\\|IN\\|IS\\|LIKE\\|ILIKE\\|MOD\\|DIV\\)\\'" (substring sql 0 (1+ j)))))))))))
+    (let ((tok (dbear-query--last-token-before sql i)))
+      (not (memq tok '(operator open-or-comma))))))
 
 (defun dbear-query--dollar-quote-tag-at (sql i)
   "Return PostgreSQL dollar-quote opening tag at index I in SQL, or nil.

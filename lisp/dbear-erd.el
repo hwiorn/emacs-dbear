@@ -2464,18 +2464,25 @@ Supported formats: svg, plantuml, mermaid, dbml, ascii."
 
 (defun dbear-erd--entity-id (catalog schema table multi-catalog-p multi-schema-p)
   "Return canonical collision-free entity ID for TABLE in CATALOG/SCHEMA.
-Escapes components containing `.' or `\"' so `\"a.b\".c' never collides with `a.\"b.c\"',
-and quotes single-schema table names containing `.' so external FKs never mislink."
+Escapes components containing `.' or `\"', and preserves empty namespace slots
+when both catalog and schema namespaces vary so `(sales, \"\", orders)' and
+`(\"\", sales, orders)' never produce the same ID."
   (let ((has-cat (and catalog (not (string-empty-p catalog))))
         (has-sch (and schema (not (string-empty-p schema))))
+        (qc (if (and catalog (not (string-empty-p catalog)))
+                (dbear-erd--quote-id-part catalog)
+              "\"\""))
+        (qs (if (and schema (not (string-empty-p schema)))
+                (dbear-erd--quote-id-part schema)
+              "\"\""))
         (qt (dbear-erd--quote-id-part table)))
     (cond
-     ((and multi-catalog-p has-cat has-sch)
-      (format "%s.%s.%s" (dbear-erd--quote-id-part catalog) (dbear-erd--quote-id-part schema) qt))
+     ((and multi-catalog-p multi-schema-p)
+      (format "%s.%s.%s" qc qs qt))
      ((and multi-catalog-p has-cat)
-      (format "%s.%s" (dbear-erd--quote-id-part catalog) qt))
+      (format "%s.%s" qc qt))
      ((and multi-schema-p has-sch)
-      (format "%s.%s" (dbear-erd--quote-id-part schema) qt))
+      (format "%s.%s" qs qt))
      (t qt))))
 
 (defun dbear-erd--build-schema-data (tables table-details)

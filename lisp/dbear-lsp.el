@@ -170,35 +170,41 @@ Calls CALLBACK with list of tables with columns when done."
      (message "Failed to fetch tables: %s" err)
      (funcall callback '()))))
 
-(defun dbear-lsp--send-set-schema (uri tables)
+(defvar-local dbear-lsp--sync-gen 0
+  "Monotonic generation counter for schema sync requests in this buffer.")
+
+(defun dbear-lsp--send-set-schema (uri tables &optional driver-id)
   "Send schema information to LSP server via custom dbear/setSchema method.
-URI is the document URI, TABLES is a list of table info."
-  (cond
-   ((and (featurep 'eglot)
-         (eglot-current-server))
-    (jsonrpc-async-request
-     (eglot-current-server)
-     :dbear/setSchema
-     (list :uri uri
-           :tables (vconcat tables))
-     :success-fn (lambda (_result)
-                   (message "Schema synced to LSP server"))
-     :error-fn (lambda (error)
-                 (message "Failed to sync schema: %s" error))))
-   ((and (featurep 'lsp-mode)
-         (fboundp 'lsp-request-async)
-         (lsp-workspaces))
-    (lsp-request-async
-     "dbear/setSchema"
-     (list :uri uri :tables (vconcat tables))
-     (lambda (_result)
-       (message "Schema synced to LSP server"))
-     :error-handler (lambda (error)
-                      (message "Failed to sync schema: %s" error))
-     :mode 'detached))))
+URI is the document URI, TABLES is a list of table info, and optional
+DRIVER-ID sets the SQL dialect for URI."
+  (let ((payload (append (list :uri uri :tables (vconcat tables))
+                         (when (and driver-id (not (string-empty-p driver-id)))
+                           (list :driver_id driver-id)))))
+    (cond
+     ((and (featurep 'eglot)
+           (eglot-current-server))
+      (jsonrpc-async-request
+       (eglot-current-server)
+       :dbear/setSchema
+       payload
+       :success-fn (lambda (_result)
+                     (message "Schema synced to LSP server"))
+       :error-fn (lambda (error)
+                   (message "Failed to sync schema: %s" error))))
+     ((and (featurep 'lsp-mode)
+           (fboundp 'lsp-request-async)
+           (lsp-workspaces))
+      (lsp-request-async
+       "dbear/setSchema"
+       payload
+       (lambda (_result)
+         (message "Schema synced to LSP server"))
+       :error-handler (lambda (error)
+                        (message "Failed to sync schema: %s" error))
+       :mode 'detached)))))
 
 (defun dbear-lsp-sync-schema ()
-  "Sync current connection's schema to LSP server."
+  "Sync current connection's schema and SQL dialect to LSP server."
   (interactive)
   (let ((server-running (or (and (featurep 'eglot) (eglot-current-server))
                             (and (featurep 'lsp-mode) (lsp-workspaces)))))
@@ -208,19 +214,30 @@ URI is the document URI, TABLES is a list of table info."
                               dbear-query--connection-id))
                 (uri (format "file://%s" (or (buffer-file-name (current-buffer))
                                               (concat "untitled-" (buffer-name))))))
-          (progn
+          (let* ((buf (current-buffer))
+                 (gen (cl-incf dbear-lsp--sync-gen))
+                 (driver-id (when (fboundp 'dbear-connect-get-active)
+                              (alist-get 'driver (dbear-connect-get-active conn-id)))))
+            ;; Immediately invalidate previous connection's schema and switch dialect
+            (setq dbear-lsp--schema-cache nil
+                  dbear-lsp--schema-synced nil)
+            (dbear-lsp--send-set-schema uri '() driver-id)
             (message "Fetching schema for connection %s..." conn-id)
             (dbear-lsp--fetch-schema
              conn-id
              (lambda (tables)
-               (message "Fetched %d tables, syncing to LSP..." (length tables))
-               (setq dbear-lsp--schema-cache tables)
-               ;; Refresh schema-aware font-lock in query buffers
-               (when (fboundp 'dbear-query--update-schema-font-lock)
-                 (dbear-query--update-schema-font-lock))
-               (dbear-lsp--send-set-schema uri tables)
-               (setq dbear-lsp--schema-synced t)
-               (message "Schema synced successfully"))))
+               (when (buffer-live-p buf)
+                 (with-current-buffer buf
+                   (when (and (= dbear-lsp--sync-gen gen)
+                              (equal dbear-query--connection-id conn-id))
+                     (message "Fetched %d tables, syncing to LSP..." (length tables))
+                     (setq dbear-lsp--schema-cache tables)
+                     ;; Refresh schema-aware font-lock in query buffers
+                     (when (fboundp 'dbear-query--update-schema-font-lock)
+                       (dbear-query--update-schema-font-lock))
+                     (dbear-lsp--send-set-schema uri tables driver-id)
+                     (setq dbear-lsp--schema-synced t)
+                     (message "Schema synced successfully")))))))
         (message "No active connection for this buffer")))))
 
 ;;; Eglot Integration

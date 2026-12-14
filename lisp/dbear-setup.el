@@ -261,7 +261,10 @@ so neither concurrent setups nor crashes mid-reclaim can wedge installation."
         (file-already-exists
          (let* ((meta (dbear-setup--read-lock-meta lock-dir))
                 (pid (car meta))
-                (tok (cdr meta)))
+                (tok (cdr meta))
+                (attrs (file-attributes lock-dir))
+                (inode (and attrs (file-attribute-inode-number attrs)))
+                (mtime (and attrs (file-attribute-modification-time attrs))))
            (if (and (dbear-setup--lock-stale-p lock-dir) (< attempts 2))
                (let ((reclaim-acquired nil)
                      (reclaim-attempts 0))
@@ -279,8 +282,17 @@ so neither concurrent setups nor crashes mid-reclaim can wedge installation."
                         (user-error "Another DBear setup is already in progress (lock: %s)" lock-dir)))))
                  (when reclaim-acquired
                    (unwind-protect
-                       (let ((cur-meta (dbear-setup--read-lock-meta lock-dir)))
-                         (when (and (equal (car cur-meta) pid)
+                       (let* ((cur-meta (dbear-setup--read-lock-meta lock-dir))
+                              (cur-attrs (file-attributes lock-dir))
+                              (cur-inode (and cur-attrs (file-attribute-inode-number cur-attrs)))
+                              (cur-mtime (and cur-attrs (file-attribute-modification-time cur-attrs))))
+                         ;; Re-verify BOTH stale status AND directory identity (inode+mtime+owner)
+                         ;; so two ownerless locks can never be confused.
+                         (when (and cur-attrs
+                                    (dbear-setup--lock-stale-p lock-dir)
+                                    (equal cur-inode inode)
+                                    (equal cur-mtime mtime)
+                                    (equal (car cur-meta) pid)
                                     (equal (cdr cur-meta) tok))
                            (ignore-errors (delete-directory lock-dir t))))
                      (dbear-setup--release-lock reclaim-dir owner-token))))
@@ -364,7 +376,11 @@ With prefix argument FORCE, re-download even if files already exist."
                       (setq staged-jar tmp-jar))
                     (with-temp-file staged-ver
                       (insert ver "\n"))
-                    ;; Atomic swap of all 3 artifacts; backups stay until all 3 succeed.
+                    ;; Invalidate version marker BEFORE swapping core/JDBC so a hard kill
+                    ;; mid-swap leaves version missing and forces a clean reinstall next run.
+                    (when (file-exists-p ver-file)
+                      (rename-file ver-file ver-bak t)
+                      (setq backed-up-ver t))
                     (when (and staged-bin
                                (not (equal (expand-file-name staged-bin)
                                            (expand-file-name bin-path))))
@@ -381,32 +397,36 @@ With prefix argument FORCE, re-download even if files already exist."
                         (setq backed-up-jar t))
                       (rename-file staged-jar jar-path t)
                       (setq swapped-jar t))
-                    (when (file-exists-p ver-file)
-                      (rename-file ver-file ver-bak t)
-                      (setq backed-up-ver t))
                     (rename-file staged-ver ver-file t)
                     (setq swapped-ver t)
                     (setq completed t)
                     (when (file-exists-p bin-bak) (ignore-errors (delete-file bin-bak)))
                     (when (file-exists-p jar-bak) (ignore-errors (delete-file jar-bak)))
                     (when (file-exists-p ver-bak) (ignore-errors (delete-file ver-bak))))
-                ;; Roll back all 3 files on any error OR quit before completion
+                ;; Roll back core & JDBC first; restore version marker ONLY if both restored cleanly.
                 (unless completed
-                  (when (or swapped-ver backed-up-ver)
+                  (let ((bin-ok t)
+                        (jar-ok t))
+                    (when (or swapped-jar backed-up-jar)
+                      (condition-case nil
+                          (progn
+                            (when (and swapped-jar (file-exists-p jar-path))
+                              (delete-file jar-path))
+                            (when (and backed-up-jar (file-exists-p jar-bak))
+                              (rename-file jar-bak jar-path t)))
+                        (error (setq jar-ok nil))))
+                    (when (or swapped-bin backed-up-bin)
+                      (condition-case nil
+                          (progn
+                            (when (and swapped-bin (file-exists-p bin-path))
+                              (delete-file bin-path))
+                            (when (and backed-up-bin (file-exists-p bin-bak))
+                              (rename-file bin-bak bin-path t)))
+                        (error (setq bin-ok nil))))
                     (when (and swapped-ver (file-exists-p ver-file))
                       (ignore-errors (delete-file ver-file)))
-                    (when (and backed-up-ver (file-exists-p ver-bak))
-                      (ignore-errors (rename-file ver-bak ver-file t))))
-                  (when (or swapped-jar backed-up-jar)
-                    (when (and swapped-jar (file-exists-p jar-path))
-                      (ignore-errors (delete-file jar-path)))
-                    (when (and backed-up-jar (file-exists-p jar-bak))
-                      (ignore-errors (rename-file jar-bak jar-path t))))
-                  (when (or swapped-bin backed-up-bin)
-                    (when (and swapped-bin (file-exists-p bin-path))
-                      (ignore-errors (delete-file bin-path)))
-                    (when (and backed-up-bin (file-exists-p bin-bak))
-                      (ignore-errors (rename-file bin-bak bin-path t)))))
+                    (when (and bin-ok jar-ok backed-up-ver (file-exists-p ver-bak))
+                      (ignore-errors (rename-file ver-bak ver-file t)))))
                 (when (file-directory-p stage-dir)
                   (ignore-errors (delete-directory stage-dir t)))))))
       (dbear-setup--release-lock lock-dir lock-acquired))
