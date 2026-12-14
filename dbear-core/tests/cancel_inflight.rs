@@ -30,7 +30,13 @@ async fn cancel_inflight_query() {
     let user = env::var("DBEAR_TEST_USER").ok();
     let password = env::var("DBEAR_TEST_PASSWORD").ok();
 
-    let bridge = Arc::new(ThriftBridgeManager::new(jar_path, driver_path));
+    let mut manager = ThriftBridgeManager::new(jar_path, driver_path);
+    if let Ok(plugin_path) = env::var("DBEAR_PLUGIN_PATH") {
+        if !plugin_path.is_empty() {
+            manager = manager.with_plugin_path(Some(plugin_path));
+        }
+    }
+    let bridge = Arc::new(manager);
     let connection_id = "cancel-test";
 
     let _info = bridge

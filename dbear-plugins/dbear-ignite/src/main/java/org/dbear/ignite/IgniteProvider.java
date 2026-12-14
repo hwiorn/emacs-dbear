@@ -90,25 +90,46 @@ public class IgniteProvider implements KeyValueProvider {
         catch (Exception e) { throw new NoSqlException("GET_FAILED", e.getMessage()); }
     }
     
+    private final Map<NoSqlConnection, java.util.concurrent.ConcurrentHashMap<String, Long>> keyExpiries =
+        Collections.synchronizedMap(new WeakHashMap<>());
+
+    private java.util.concurrent.ConcurrentHashMap<String, Long> expiryMapFor(NoSqlConnection c, boolean create) {
+        synchronized (keyExpiries) {
+            var map = keyExpiries.get(c);
+            if (map == null && create) {
+                map = new java.util.concurrent.ConcurrentHashMap<>();
+                keyExpiries.put(c, map);
+            }
+            return map;
+        }
+    }
+
     @Override public void set(NoSqlConnection c, String k, String v) throws NoSqlException {
-        try { getCache(c, "default").put(k, v); }
-        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+        try {
+            getCache(c, "default").put(k, v);
+            var exp = expiryMapFor(c, false);
+            if (exp != null) exp.remove(k);
+        } catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
     }
     
     @Override public void set(NoSqlConnection c, String k, String v, long ttl) throws NoSqlException {
         try {
+            if (ttl <= 0) {
+                var exp = expiryMapFor(c, false);
+                if (exp != null) exp.remove(k);
+                getCache(c, "default").remove(k);
+                return;
+            }
             IgniteCache<String, String> cache = getCache(c, "default")
                 .withExpiryPolicy(new javax.cache.expiry.ModifiedExpiryPolicy(new Duration(TimeUnit.SECONDS, ttl)));
             cache.put(k, v);
+            expiryMapFor(c, true).put(k, System.currentTimeMillis() + ttl * 1000L);
         } catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
     }
-    
-    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Long>> keyExpiries =
-        new java.util.concurrent.ConcurrentHashMap<>();
 
     @Override public boolean delete(NoSqlConnection c, String k) throws NoSqlException {
         try {
-            var exp = keyExpiries.get(c.getConnectionId());
+            var exp = expiryMapFor(c, false);
             if (exp != null) exp.remove(k);
             return getCache(c, "default").remove(k);
         } catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
@@ -117,7 +138,7 @@ public class IgniteProvider implements KeyValueProvider {
     @Override public long delete(NoSqlConnection c, List<String> keys) throws NoSqlException {
         try {
             IgniteCache<String, String> cache = getCache(c, "default");
-            var exp = keyExpiries.get(c.getConnectionId());
+            var exp = expiryMapFor(c, false);
             long deleted = 0;
             for (String k : new HashSet<>(keys)) {
                 if (exp != null) exp.remove(k);
@@ -160,20 +181,20 @@ public class IgniteProvider implements KeyValueProvider {
     @Override public long ttl(NoSqlConnection c, String k) throws NoSqlException {
         try {
             if (!getCache(c, "default").containsKey(k)) {
-                var exp = keyExpiries.get(c.getConnectionId());
+                var exp = expiryMapFor(c, false);
                 if (exp != null) exp.remove(k);
                 return -2;
             }
-            var exp = keyExpiries.get(c.getConnectionId());
+            var exp = expiryMapFor(c, false);
             Long expAt = exp != null ? exp.get(k) : null;
             if (expAt == null) {
                 return -1;
             }
             long remMs = expAt - System.currentTimeMillis();
             if (remMs <= 0) {
-                getCache(c, "default").remove(k);
+                // Do NOT remove key here — Ignite's ExpiryPolicy owns eviction, and key may have been refreshed.
                 exp.remove(k);
-                return -2;
+                return -1;
             }
             return remMs / 1000L;
         } catch (Exception e) { throw new NoSqlException("TTL_FAILED", e.getMessage()); }
@@ -182,7 +203,7 @@ public class IgniteProvider implements KeyValueProvider {
     @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {
         try {
             if (s <= 0) {
-                var exp = keyExpiries.get(c.getConnectionId());
+                var exp = expiryMapFor(c, false);
                 if (exp != null) exp.remove(k);
                 return getCache(c, "default").remove(k);
             }
@@ -197,8 +218,7 @@ public class IgniteProvider implements KeyValueProvider {
             });
             boolean ok = Boolean.TRUE.equals(updated);
             if (ok) {
-                keyExpiries.computeIfAbsent(c.getConnectionId(), id -> new java.util.concurrent.ConcurrentHashMap<>())
-                    .put(k, System.currentTimeMillis() + s * 1000L);
+                expiryMapFor(c, true).put(k, System.currentTimeMillis() + s * 1000L);
             }
             return ok;
         } catch (Exception e) { throw new NoSqlException("EXPIRE_FAILED", e.getMessage()); }
@@ -221,13 +241,26 @@ public class IgniteProvider implements KeyValueProvider {
                 }
                 case '[' -> {
                     int close = glob.indexOf(']', i + 1);
-                    if (close > i) {
-                        String cls = glob.substring(i + 1, close);
-                        if (cls.startsWith("!")) {
-                            cls = "^" + cls.substring(1);
+                    if (close > i + 1) {
+                        StringBuilder cls = new StringBuilder();
+                        int j = i + 1;
+                        if (glob.charAt(j) == '!' || glob.charAt(j) == '^') {
+                            cls.append('^');
+                            j++;
                         }
-                        sb.append('[').append(cls).append(']');
-                        i = close;
+                        for (; j < close; j++) {
+                            char cc = glob.charAt(j);
+                            if (cc == '\\' || cc == '[' || cc == '&') {
+                                cls.append('\\');
+                            }
+                            cls.append(cc);
+                        }
+                        if (cls.length() == 0 || (cls.length() == 1 && cls.charAt(0) == '^')) {
+                            sb.append("\\[");
+                        } else {
+                            sb.append('[').append(cls).append(']');
+                            i = close;
+                        }
                     } else {
                         sb.append("\\[");
                     }

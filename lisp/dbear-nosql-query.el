@@ -376,6 +376,8 @@ Rejects multi-line input and parses quoted arguments properly."
                      (dbear-nosql-result-show-keys all-keys))))))
            (scan-page "0" 1))))
       ("TTL"
+       (unless (and (= (length args) 1) (car args))
+         (user-error "TTL requires exactly 1 key argument"))
        (dbear-nosql-kv-ttl conn-id (car args)
         (lambda (ttl)
           (message "TTL: %s" (cond ((= ttl -2) "Key does not exist")
@@ -391,6 +393,8 @@ Rejects multi-line input and parses quoted arguments properly."
         (lambda (success)
           (message (if (eq success t) "OK" "Key not found")))))
       ("TYPE"
+       (unless (and (= (length args) 1) (car args))
+         (user-error "TYPE requires exactly 1 key argument"))
        (dbear-nosql-kv-type conn-id (car args)
         (lambda (type) (message "Type: %s" type))))
       ("EXISTS"

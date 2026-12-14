@@ -872,6 +872,14 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
 
 ;;; SQL Statement Splitting
 
+(defun dbear-query--mysql-backslash-dialect-p ()
+  "Return non-nil if the active query buffer uses a backslash-escaping SQL dialect."
+  (let ((drv (downcase (or (when (and (bound-and-true-p dbear-query--connection-id)
+                                      (fboundp 'dbear-connect-get-active))
+                             (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))
+                           ""))))
+    (string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|hive\\|spark\\)" drv)))
+
 (defun dbear-query--split-statements (sql)
   "Split SQL into individual statements by semicolons.
 Respects single-quoted strings, double-quoted identifiers,
@@ -913,11 +921,11 @@ line comments (--), and block comments (/* */)."
                         dollar-tag nil
                         i (+ i tag-len -1)))
               (setq current (concat current (string ch))))))
-         ;; Single quote mode (handle '' and \' escapes)
+         ;; Single quote mode (handle '' always, and \' only on backslash-escaping dialects)
          (in-single-quote
           (setq current (concat current (string ch)))
           (cond
-           ((and (= ch ?\\) next-ch)
+           ((and (= ch ?\\) next-ch (dbear-query--mysql-backslash-dialect-p))
             (setq current (concat current (string next-ch)))
             (cl-incf i))
            ((= ch ?')
@@ -1132,9 +1140,13 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
   (let ((i 0)
         (len (length sql))
         (in-quote nil)
+        (in-double nil)
+        (in-backtick nil)
+        (in-bracket nil)
         (in-line-comment nil)
         (in-block-comment nil)
         (dollar-tag nil)
+        (mysql-bs (dbear-query--mysql-backslash-dialect-p))
         (params nil))
     (while (< i len)
       (let ((ch (aref sql i))
@@ -1155,12 +1167,33 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
               (setq i (1+ i)))))
          (in-quote
           (cond
-           ((and (= ch ?\\) next) (setq i (+ i 2)))
+           ((and (= ch ?\\) next mysql-bs) (setq i (+ i 2)))
            ((and (= ch ?') (eql next ?')) (setq i (+ i 2)))
            ((= ch ?') (setq in-quote nil i (1+ i)))
            (t (setq i (1+ i)))))
+         (in-double
+          (cond
+           ((and (= ch ?\") (eql next ?\")) (setq i (+ i 2)))
+           ((= ch ?\") (setq in-double nil i (1+ i)))
+           (t (setq i (1+ i)))))
+         (in-backtick
+          (cond
+           ((and (= ch ?`) (eql next ?`)) (setq i (+ i 2)))
+           ((= ch ?`) (setq in-backtick nil i (1+ i)))
+           (t (setq i (1+ i)))))
+         (in-bracket
+          (cond
+           ((and (= ch ?\]) (eql next ?\])) (setq i (+ i 2)))
+           ((= ch ?\]) (setq in-bracket nil i (1+ i)))
+           (t (setq i (1+ i)))))
          ((= ch ?')
           (setq in-quote t i (1+ i)))
+         ((= ch ?\")
+          (setq in-double t i (1+ i)))
+         ((= ch ?`)
+          (setq in-backtick t i (1+ i)))
+         ((= ch ?\[)
+          (setq in-bracket t i (1+ i)))
          ((and (= ch ?-) (eql next ?-))
           (setq in-line-comment t i (+ i 2)))
          ((and (= ch ?/) (eql next ?*))
@@ -1169,7 +1202,7 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
                (not (eql next ?{))
                (save-match-data
                  (let ((case-fold-search nil))
-                   (and (string-match "\\`\\(\\$[A-Za-z_]*\\$\\)" (substring sql i))
+                   (and (string-match "\\`\\(\\$[A-Za-z_][A-Za-z0-9_]*\\$\\|\\$\\$\\)" (substring sql i))
                         (let ((tag (match-string 1 (substring sql i))))
                           (setq dollar-tag tag i (+ i (length tag)))
                           t))))))
@@ -1230,9 +1263,13 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
   (let ((i 0)
         (len (length sql))
         (in-quote nil)
+        (in-double nil)
+        (in-backtick nil)
+        (in-bracket nil)
         (in-line-comment nil)
         (in-block-comment nil)
         (dollar-tag nil)
+        (mysql-bs (dbear-query--mysql-backslash-dialect-p))
         (out nil))
     (while (< i len)
       (let ((ch (aref sql i))
@@ -1260,7 +1297,7 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
               (setq i (1+ i)))))
          (in-quote
           (cond
-           ((and (= ch ?\\) next)
+           ((and (= ch ?\\) next mysql-bs)
             (push (concat "\\" (char-to-string next)) out)
             (setq i (+ i 2)))
            ((and (= ch ?') (eql next ?'))
@@ -1273,9 +1310,57 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
            (t
             (push (char-to-string ch) out)
             (setq i (1+ i)))))
+         (in-double
+          (cond
+           ((and (= ch ?\") (eql next ?\"))
+            (push "\"\"" out)
+            (setq i (+ i 2)))
+           ((= ch ?\")
+            (setq in-double nil)
+            (push "\"" out)
+            (setq i (1+ i)))
+           (t
+            (push (char-to-string ch) out)
+            (setq i (1+ i)))))
+         (in-backtick
+          (cond
+           ((and (= ch ?`) (eql next ?`))
+            (push "``" out)
+            (setq i (+ i 2)))
+           ((= ch ?`)
+            (setq in-backtick nil)
+            (push "`" out)
+            (setq i (1+ i)))
+           (t
+            (push (char-to-string ch) out)
+            (setq i (1+ i)))))
+         (in-bracket
+          (cond
+           ((and (= ch ?\]) (eql next ?\]))
+            (push "]]" out)
+            (setq i (+ i 2)))
+           ((= ch ?\])
+            (setq in-bracket nil)
+            (push "]" out)
+            (setq i (1+ i)))
+           (t
+            (push (char-to-string ch) out)
+            (setq i (1+ i)))))
          ((= ch ?')
           (setq in-quote t)
           (push "'" out)
+          (setq i (1+ i)))
+         ((= ch ?\")
+          (setq in-double t)
+          (push "\"" out)
+          (setq i (1+ i)))
+         ((= ch ?`)
+          (setq in-backtick t)
+          (push "`" out)
+          (setq i (1+ i)))
+         ((= ch ?\[)
+          (setq in-bracket t)
+          (push "[" out)
           (setq i (1+ i)))
          ((and (= ch ?-) (eql next ?-))
           (push "--" out)
@@ -1287,7 +1372,7 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
                (not (eql next ?{))
                (save-match-data
                  (let ((case-fold-search nil))
-                   (and (string-match "\\`\\(\\$[A-Za-z_]*\\$\\)" (substring sql i))
+                   (and (string-match "\\`\\(\\$[A-Za-z_][A-Za-z0-9_]*\\$\\|\\$\\$\\)" (substring sql i))
                         (let ((tag (match-string 1 (substring sql i))))
                           (push tag out)
                           (setq dollar-tag tag i (+ i (length tag)))
@@ -1359,37 +1444,41 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
    (t
     (let ((sql (nth idx stmts))
           (timeout-ms (* (or (and (boundp 'dbear-core-request-timeout) dbear-core-request-timeout) 60) 1000)))
-      (dbear-core-request "query"
-        `((connection_id . ,conn-id) (sql . ,sql) (timeout_ms . ,timeout-ms))
-        :callback (lambda (resp)
-                    (let* ((data (or (alist-get 'data resp) resp))
-                           (qr (or (alist-get 'query_result data) data))
-                           (cols (or (alist-get 'columns qr) '()))
-                           (rows (or (alist-get 'rows qr) '()))
-                           (cursor-id (alist-get 'cursor_id qr))
-                           (has-more (eq (alist-get 'has_more qr) t)))
-                      (if (not (buffer-live-p result-buf))
-                          (progn
-                            (when (and has-more cursor-id (dbear-core-running-p))
-                              (ignore-errors
-                                (dbear-core-request "close_cursor"
-                                                    `((connection_id . ,conn-id)
-                                                      (cursor_id . ,cursor-id))
-                                                    :callback #'ignore
-                                                    :error-callback #'ignore
-                                                    :timeout 5)))
-                            (dbear-query--end-conn-op conn-id)
-                            (message "Script aborted: result buffer was closed"))
-                        (with-current-buffer result-buf
-                          (dbear-result-register-resultset
-                           (format "Result %d" (1+ idx))
-                           (if (vectorp cols) (append cols nil) cols)
-                           (if (vectorp rows) (append rows nil) rows)
-                           cursor-id has-more))
-                        (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf source-buf))))
-        :error-callback (lambda (err)
-                          (dbear-query--end-conn-op conn-id)
-                          (message "Script stopped at statement %d: %s" (1+ idx) err)))))))
+      (condition-case err
+          (dbear-core-request "query"
+            `((connection_id . ,conn-id) (sql . ,sql) (timeout_ms . ,timeout-ms))
+            :callback (lambda (resp)
+                        (let* ((data (or (alist-get 'data resp) resp))
+                               (qr (or (alist-get 'query_result data) data))
+                               (cols (or (alist-get 'columns qr) '()))
+                               (rows (or (alist-get 'rows qr) '()))
+                               (cursor-id (alist-get 'cursor_id qr))
+                               (has-more (eq (alist-get 'has_more qr) t)))
+                          (if (not (buffer-live-p result-buf))
+                              (progn
+                                (when (and has-more cursor-id (dbear-core-running-p))
+                                  (ignore-errors
+                                    (dbear-core-request "close_cursor"
+                                                        `((connection_id . ,conn-id)
+                                                          (cursor_id . ,cursor-id))
+                                                        :callback #'ignore
+                                                        :error-callback #'ignore
+                                                        :timeout 5)))
+                                (dbear-query--end-conn-op conn-id)
+                                (message "Script aborted: result buffer was closed"))
+                            (with-current-buffer result-buf
+                              (dbear-result-register-resultset
+                               (format "Result %d" (1+ idx))
+                               (if (vectorp cols) (append cols nil) cols)
+                               (if (vectorp rows) (append rows nil) rows)
+                               cursor-id has-more))
+                            (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf source-buf))))
+            :error-callback (lambda (err-msg)
+                              (dbear-query--end-conn-op conn-id)
+                              (message "Script stopped at statement %d: %s" (1+ idx) err-msg)))
+        (error
+         (dbear-query--end-conn-op conn-id)
+         (signal (car err) (cdr err))))))))
 
 (defun dbear-query-execute-script ()
   "Split current buffer into SQL statements and execute sequentially into result tabs."
@@ -1515,9 +1604,10 @@ Supports multi-statement execution via semicolon splitting."
 QUERY-BUF is the source buffer, START-TIME the execution start."
   (message "Executing query...")
   (let ((timeout-ms (* (or (and (boundp 'dbear-core-request-timeout) dbear-core-request-timeout) 60) 1000)))
-    (dbear-session-request
-     "query"
-     `((connection_id . ,conn-id) (sql . ,sql) (fetch_size . 1000) (timeout_ms . ,timeout-ms))
+    (condition-case err
+        (dbear-session-request
+         "query"
+         `((connection_id . ,conn-id) (sql . ,sql) (fetch_size . 1000) (timeout_ms . ,timeout-ms))
    :buffer query-buf
    :callback (lambda (response)
                (let ((duration (- (float-time) start-time)))
@@ -1547,7 +1637,14 @@ QUERY-BUF is the source buffer, START-TIME the execution start."
                          (dbear-query--stop-progress)
                          (force-mode-line-update)))
                      (dbear-error-query-failed sql (format "%s" err))
-                     (dbear-notify-query-error sql (format "%s" err))))))
+                     (dbear-notify-query-error sql (format "%s" err))))
+      (error
+       (when (buffer-live-p query-buf)
+         (with-current-buffer query-buf
+           (setq dbear-query--executing nil)
+           (dbear-query--stop-progress)
+           (force-mode-line-update)))
+       (signal (car err) (cdr err))))))
 
 (defun dbear-query--select-p (sql)
   "Return non-nil if SQL is a SELECT (or similar result-returning) statement."
@@ -1583,7 +1680,8 @@ ACCUM is an alist tracking multi-result state across the chain."
   (let ((sql (car statements))
         (remaining (cdr statements)))
     (message "Executing statement %d/%d..." index total)
-    (dbear-session-request
+    (condition-case err
+        (dbear-session-request
      "query"
      `((connection_id . ,conn-id)
        (sql . ,sql)
@@ -1687,7 +1785,15 @@ ACCUM is an alist tracking multi-result state across the chain."
                            (force-mode-line-update)))
                        (dbear-error-query-failed
                         sql (format "Statement %d/%d failed: %s" index total err))
-                       (dbear-notify-query-error sql (format "%s" err))))))
+                       (dbear-notify-query-error sql (format "%s" err))))
+      (error
+       (dbear-query--end-conn-op conn-id)
+       (when (buffer-live-p query-buf)
+         (with-current-buffer query-buf
+           (setq dbear-query--executing nil)
+           (dbear-query--stop-progress)
+           (force-mode-line-update)))
+       (signal (car err) (cdr err))))))
 
 (defun dbear-query--handle-result (conn-id sql response &optional duration query-buf)
   "Handle query RESPONSE for SQL on CONN-ID.
@@ -2057,14 +2163,19 @@ Returns list of (START END TOKEN) in source order."
          ;; Single-quoted string literal
          ((= ch ?')
           (setq i (1+ i))
-          (let ((done nil))
+          (let ((done nil)
+                (mysql-bs (dbear-query--mysql-backslash-dialect-p)))
             (while (and (< i len) (not done))
-              (if (= (aref sql i) ?')
-                  (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?'))
-                      (setq i (+ i 2))
-                    (setq i (1+ i)
-                          done t))
-                (setq i (1+ i))))))
+              (cond
+               ((and mysql-bs (= (aref sql i) ?\\) (< (1+ i) len))
+                (setq i (+ i 2)))
+               ((= (aref sql i) ?')
+                (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?'))
+                    (setq i (+ i 2))
+                  (setq i (1+ i)
+                        done t)))
+               (t
+                (setq i (1+ i)))))))
          ;; Double-quoted identifier
          ((= ch ?\")
           (setq i (1+ i))
@@ -2132,16 +2243,20 @@ Returns list of (START END TOKEN) in source order."
                       (setq i (1+ i)))
                     (push (list start i (substring sql start i)) hits))
                 (setq i (1+ i))))))
-         ;; Positional ? (skip PostgreSQL JSONB operators ?| and ?& only on PG-family dialects)
+         ;; Positional ? (skip PostgreSQL JSONB operators ?|, ?&, and standalone ? on PG dialects)
          ((= ch ??)
           (let ((drv (downcase (or (when (and (bound-and-true-p dbear-query--connection-id)
                                               (fboundp 'dbear-connect-get-active))
                                      (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))
                                    ""))))
             (if (and (string-match-p "\\`\\(?:postgresql\\|postgres\\|cockroachdb\\|timescaledb\\|redshift\\|greenplum\\)" drv)
-                     (< (1+ i) len)
-                     (memq (aref sql (1+ i)) '(?| ?&)))
-                (setq i (+ i 2))
+                     (or (and (< (1+ i) len) (memq (aref sql (1+ i)) '(?| ?&)))
+                         ;; Standalone PostgreSQL JSONB existence operator: e.g. `col ? 'key'`
+                         (save-match-data
+                           (string-match-p "\\`\\s-*'" (substring sql (1+ i))))))
+                (setq i (if (and (< (1+ i) len) (memq (aref sql (1+ i)) '(?| ?&)))
+                            (+ i 2)
+                          (1+ i)))
               (push (list i (1+ i) "?") hits)
               (setq i (1+ i)))))
          (t (setq i (1+ i))))))
@@ -2657,7 +2772,19 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
                 (let ((t0 (float-time)))
                   (dbear-core-query
                    conn-id sql
-                   :callback (lambda (_resp)
+                   :callback (lambda (resp)
+                               (let* ((data (alist-get 'data resp))
+                                      (qr (or (alist-get 'query_result data) data))
+                                      (cid (alist-get 'cursor_id qr))
+                                      (hm (eq (alist-get 'has_more qr) t)))
+                                 (when (and hm cid (dbear-core-running-p))
+                                   (ignore-errors
+                                     (dbear-core-request "close_cursor"
+                                                         `((connection_id . ,conn-id)
+                                                           (cursor_id . ,cid))
+                                                         :callback #'ignore
+                                                         :error-callback #'ignore
+                                                         :timeout 5))))
                                (push (* 1000.0 (- (float-time) t0)) samples)
                                (funcall run-next (1- remaining)))
                    :error-callback (lambda (err)

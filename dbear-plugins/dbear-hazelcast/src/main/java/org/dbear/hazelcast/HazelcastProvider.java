@@ -164,13 +164,26 @@ public class HazelcastProvider implements KeyValueProvider {
                 }
                 case '[' -> {
                     int close = glob.indexOf(']', i + 1);
-                    if (close > i) {
-                        String cls = glob.substring(i + 1, close);
-                        if (cls.startsWith("!")) {
-                            cls = "^" + cls.substring(1);
+                    if (close > i + 1) {
+                        StringBuilder cls = new StringBuilder();
+                        int j = i + 1;
+                        if (glob.charAt(j) == '!' || glob.charAt(j) == '^') {
+                            cls.append('^');
+                            j++;
                         }
-                        sb.append('[').append(cls).append(']');
-                        i = close;
+                        for (; j < close; j++) {
+                            char cc = glob.charAt(j);
+                            if (cc == '\\' || cc == '[' || cc == '&') {
+                                cls.append('\\');
+                            }
+                            cls.append(cc);
+                        }
+                        if (cls.length() == 0 || (cls.length() == 1 && cls.charAt(0) == '^')) {
+                            sb.append("\\[");
+                        } else {
+                            sb.append('[').append(cls).append(']');
+                            i = close;
+                        }
                     } else {
                         sb.append("\\[");
                     }
