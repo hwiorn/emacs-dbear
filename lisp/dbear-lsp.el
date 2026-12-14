@@ -203,6 +203,24 @@ DRIVER-ID sets the SQL dialect for URI."
                         (message "Failed to sync schema: %s" error))
        :mode 'detached)))))
 
+(defun dbear-lsp--buffer-uri ()
+  "Return the canonical LSP document URI for the current buffer.
+Uses Eglot/lsp-mode URI encoders when active so spaces and non-ASCII paths match
+the server's normalized `Url' keys."
+  (cond
+   ((and (featurep 'eglot) (fboundp 'eglot-path-to-uri) (buffer-file-name))
+    (eglot-path-to-uri (buffer-file-name)))
+   ((and (featurep 'lsp-mode) (fboundp 'lsp--buffer-uri) (buffer-file-name))
+    (lsp--buffer-uri))
+   (t
+    (let ((path (or (buffer-file-name (current-buffer))
+                    (concat "/untitled-" (buffer-name)))))
+      (require 'url-util)
+      (concat "file://"
+              (mapconcat (lambda (seg) (url-hexify-string seg))
+                         (split-string path "/")
+                         "/"))))))
+
 (defun dbear-lsp-sync-schema ()
   "Sync current connection's schema and SQL dialect to LSP server."
   (interactive)
@@ -212,8 +230,7 @@ DRIVER-ID sets the SQL dialect for URI."
         (message "LSP server not running")
       (if-let* ((conn-id (and (boundp 'dbear-query--connection-id)
                               dbear-query--connection-id))
-                (uri (format "file://%s" (or (buffer-file-name (current-buffer))
-                                              (concat "untitled-" (buffer-name))))))
+                (uri (dbear-lsp--buffer-uri)))
           (let* ((buf (current-buffer))
                  (gen (cl-incf dbear-lsp--sync-gen))
                  (driver-id (when (fboundp 'dbear-connect-get-active)
@@ -479,23 +496,34 @@ Returns one of: table, column, keyword, function, alias."
     (user-error "DBear LSP is disabled"))
   (unless (derived-mode-p 'dbear-query-mode)
     (user-error "Not in a DBear query buffer"))
-  (cond
-   ((dbear-lsp--lsp-mode-available-p)
-    (dbear-lsp-register-lsp-mode)
-    (lsp-deferred)
-    (when (and dbear-lsp-auto-sync-schema
-               (not dbear-lsp--schema-synced))
-      (run-with-idle-timer 1.0 nil #'dbear-lsp-sync-schema)))
-   ((featurep 'eglot)
-    (dbear-lsp-register-eglot)
-    (eglot-ensure)
-    (when (and dbear-lsp-auto-sync-schema
-               (not dbear-lsp--schema-synced))
-      (run-with-idle-timer 1.0 nil #'dbear-lsp-sync-schema)))
-   (t
-    (add-hook 'completion-at-point-functions
-              #'dbear-lsp--completion-at-point nil t)
-    (message "LSP client not available. Using basic completion fallback."))))
+  (let ((buf (current-buffer)))
+    (cond
+     ((dbear-lsp--lsp-mode-available-p)
+      (dbear-lsp-register-lsp-mode)
+      (lsp-deferred)
+      (when (and dbear-lsp-auto-sync-schema
+                 (not dbear-lsp--schema-synced))
+        (run-with-idle-timer
+         1.0 nil
+         (lambda ()
+           (when (buffer-live-p buf)
+             (with-current-buffer buf
+               (dbear-lsp-sync-schema)))))))
+     ((featurep 'eglot)
+      (dbear-lsp-register-eglot)
+      (eglot-ensure)
+      (when (and dbear-lsp-auto-sync-schema
+                 (not dbear-lsp--schema-synced))
+        (run-with-idle-timer
+         1.0 nil
+         (lambda ()
+           (when (buffer-live-p buf)
+             (with-current-buffer buf
+               (dbear-lsp-sync-schema)))))))
+     (t
+      (add-hook 'completion-at-point-functions
+                #'dbear-lsp--completion-at-point nil t)
+      (message "LSP client not available. Using basic completion fallback.")))))
 
 ;;;###autoload
 (defun dbear-lsp-stop ()

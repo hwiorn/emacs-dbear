@@ -58,9 +58,22 @@ impl DbearLanguageServer {
         }
     }
 
+    fn normalize_uri_key(raw: &str) -> String {
+        if let Ok(url) = Url::parse(raw) {
+            return url.to_string();
+        }
+        if let Some(path) = raw.strip_prefix("file://") {
+            if let Ok(url) = Url::from_file_path(path) {
+                return url.to_string();
+            }
+        }
+        raw.to_string()
+    }
+
     async fn publish_diagnostics(&self, uri: Url) {
         if let Some(doc) = self.documents.get(&uri) {
-            let schema = self.schemas.read().await.get(uri.as_str()).cloned();
+            let key = Self::normalize_uri_key(uri.as_str());
+            let schema = self.schemas.read().await.get(&key).cloned();
             let diagnostics = DiagnosticsProvider::analyze_with_schema(
                 &doc.text(),
                 doc.dialect(),
@@ -73,7 +86,8 @@ impl DbearLanguageServer {
     }
 
     async fn get_schema_for_uri(&self, uri: &str) -> Option<SchemaContext> {
-        self.schemas.read().await.get(uri).cloned()
+        let key = Self::normalize_uri_key(uri);
+        self.schemas.read().await.get(&key).cloned()
     }
 
     pub async fn set_schema(&self, params: SetSchemaParams) {
@@ -104,23 +118,26 @@ impl DbearLanguageServer {
             })
             .collect();
 
+        let norm_key = Self::normalize_uri_key(&params.uri);
+        let parsed_url = Url::parse(&norm_key).ok();
+
         let schema_ctx = SchemaContext { tables };
         self.schemas
             .write()
             .await
-            .insert(params.uri.clone(), schema_ctx);
+            .insert(norm_key.clone(), schema_ctx);
 
         if let Some(driver_id) = params.driver_id.filter(|d| !d.is_empty()) {
             self.drivers
                 .write()
                 .await
-                .insert(params.uri.clone(), driver_id.clone());
-            if let Ok(uri) = Url::parse(&params.uri) {
-                self.documents.set_driver(&uri, driver_id);
+                .insert(norm_key, driver_id.clone());
+            if let Some(ref uri) = parsed_url {
+                self.documents.set_driver(uri, driver_id);
             }
         }
 
-        if let Ok(uri) = Url::parse(&params.uri) {
+        if let Some(uri) = parsed_url {
             self.publish_diagnostics(uri).await;
         }
     }
@@ -172,7 +189,8 @@ impl LanguageServer for DbearLanguageServer {
         let version = params.text_document.version;
 
         self.documents.open(uri.clone(), text, version);
-        if let Some(driver_id) = self.drivers.read().await.get(uri.as_str()).cloned() {
+        let key = Self::normalize_uri_key(uri.as_str());
+        if let Some(driver_id) = self.drivers.read().await.get(&key).cloned() {
             self.documents.set_driver(&uri, driver_id);
         }
         self.publish_diagnostics(uri).await;
@@ -190,9 +208,10 @@ impl LanguageServer for DbearLanguageServer {
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
         let uri = params.text_document.uri;
+        let key = Self::normalize_uri_key(uri.as_str());
         self.documents.close(&uri);
-        self.schemas.write().await.remove(uri.as_str());
-        self.drivers.write().await.remove(uri.as_str());
+        self.schemas.write().await.remove(&key);
+        self.drivers.write().await.remove(&key);
         self.client.publish_diagnostics(uri, vec![], None).await;
     }
 
@@ -223,7 +242,7 @@ impl LanguageServer for DbearLanguageServer {
             return Ok(None);
         };
 
-        let offset = doc.position_to_offset(position);
+        let offset = doc.position_to_char_offset(position);
         let text = doc.text();
         let dialect = doc.dialect();
 
@@ -530,8 +549,9 @@ pub async fn run_lsp_server_tcp(host: &str, port: u16) -> std::io::Result<()> {
 }
 
 impl DbearLanguageServer {
-    async fn handle_set_schema(&self, params: SetSchemaParams) {
+    async fn handle_set_schema(&self, params: SetSchemaParams) -> Result<()> {
         self.set_schema(params).await;
+        Ok(())
     }
 }
 
@@ -542,6 +562,14 @@ mod tests {
     #[test]
     fn test_get_word_at_offset() {
         let text = "SELECT * FROM users WHERE id = 1";
+        let kr_doc = crate::lsp::document::Document::new(
+            Url::parse("file:///hover_kr.sql").unwrap(),
+            "SELECT '한글한글', id".to_string(),
+            1,
+        );
+        // "SELECT '한글한글', id" -> 'i' of 'id' is at UTF-16 col 15
+        let char_off = kr_doc.position_to_char_offset(Position { line: 0, character: 15 });
+        assert_eq!(DbearLanguageServer::get_word_at_offset(&kr_doc.text(), char_off), "id");
         
         assert_eq!(DbearLanguageServer::get_word_at_offset(text, 0), "SELECT");
         assert_eq!(DbearLanguageServer::get_word_at_offset(text, 3), "SELECT");

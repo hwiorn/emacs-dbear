@@ -369,29 +369,31 @@ impl DiagnosticsProvider {
     }
 
     fn find_identifier_position(text: &str, identifier: &str) -> Option<(u32, u32)> {
+        if identifier.is_empty() {
+            return None;
+        }
         let id_upper = identifier.to_uppercase();
         for (line_num, line) in text.lines().enumerate() {
             let line_upper = line.to_uppercase();
-            let mut search_start = 0;
-            while let Some(pos) = line_upper[search_start..].find(&id_upper) {
-                let actual_pos = search_start + pos;
-                let before_ok = actual_pos == 0
-                    || !line
+            for (byte_pos, _) in line_upper.match_indices(&id_upper) {
+                let before_ok = byte_pos == 0
+                    || !line_upper[..byte_pos]
                         .chars()
-                        .nth(actual_pos - 1)
+                        .next_back()
                         .unwrap_or(' ')
                         .is_alphanumeric();
-                let after_ok = actual_pos + identifier.len() >= line.len()
-                    || !line
+                let after_byte = byte_pos + id_upper.len();
+                let after_ok = after_byte >= line_upper.len()
+                    || !line_upper[after_byte..]
                         .chars()
-                        .nth(actual_pos + identifier.len())
+                        .next()
                         .unwrap_or(' ')
                         .is_alphanumeric();
 
                 if before_ok && after_ok {
-                    return Some((line_num as u32, actual_pos as u32));
+                    let utf16_col = line_upper[..byte_pos].encode_utf16().count() as u32;
+                    return Some((line_num as u32, utf16_col));
                 }
-                search_start = actual_pos + 1;
             }
         }
         None
@@ -838,6 +840,14 @@ mod tests {
             Some(&schema),
         );
         assert_eq!(diagnostics.len(), 1);
+
+        // Multi-byte Korean identifier inside comment + UPDATE must not panic on UTF-8 boundary
+        let kr_diags = DiagnosticsProvider::analyze_with_schema(
+            "/* x가 */ UPDATE \"가\" SET id = 1",
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+        assert!(kr_diags.iter().any(|d| d.message.contains("가")));
     }
 
     #[test]
