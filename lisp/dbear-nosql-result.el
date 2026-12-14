@@ -798,6 +798,9 @@ Returns `:dbear-missing' when DOC has no usable ID."
   (when (> dbear-nosql-result--pending-deletes 0)
     (user-error "A NoSQL document delete is already in progress; please wait"))
   (let* ((doc (dbear-nosql-result--current-document))
+         (conn-id dbear-nosql-result--connection-id)
+         (database dbear-nosql-result--database)
+         (collection dbear-nosql-result--collection)
          (typed-id (dbear-nosql-result--document-filter-id doc))
          (display-id (unless (eq typed-id :dbear-missing)
                        (if (stringp typed-id)
@@ -805,33 +808,36 @@ Returns `:dbear-missing' when DOC has no usable ID."
                          (json-serialize typed-id :null-object :null :false-object :false))))
          (result-buf (current-buffer))
          (expected-gen dbear-nosql-result--generation))
-    (unless (and doc (not (eq typed-id :dbear-missing)) dbear-nosql-result--connection-id)
+    (unless (and doc (not (eq typed-id :dbear-missing)) conn-id)
       (user-error "No active NoSQL document/connection to delete"))
     (when (yes-or-no-p (format "Delete document %s from %s.%s? "
-                               display-id dbear-nosql-result--database
-                               dbear-nosql-result--collection))
+                               display-id database collection))
+      (unless (buffer-live-p result-buf)
+        (user-error "Result buffer was closed while confirming delete; aborted"))
+      (with-current-buffer result-buf
+        (unless (= dbear-nosql-result--generation expected-gen)
+          (user-error "Result buffer changed while confirming delete; aborted"))
+        (when (> dbear-nosql-result--pending-deletes 0)
+          (user-error "Another NoSQL document delete started while confirming; aborted"))
+        (cl-incf dbear-nosql-result--pending-deletes))
       (require 'dbear-nosql)
-      (cl-incf dbear-nosql-result--pending-deletes)
       (dbear-core-request
        "nosql_document_delete"
-       `((connectionId . ,dbear-nosql-result--connection-id)
-         (database . ,dbear-nosql-result--database)
-         (collection . ,dbear-nosql-result--collection)
+       `((connectionId . ,conn-id)
+         (database . ,database)
+         (collection . ,collection)
          (filter . ,(dbear-nosql-result--encode-id-filter typed-id)))
        :callback (lambda (resp)
-                   (when (buffer-live-p result-buf)
-                     (with-current-buffer result-buf
-                       (setq dbear-nosql-result--pending-deletes
-                             (max 0 (1- dbear-nosql-result--pending-deletes)))))
                    (let* ((data (alist-get 'data resp))
                           (deleted (or (alist-get 'deletedCount data)
                                        (alist-get 'deleted_count data)
                                        (alist-get 'deleted data))))
-                     (if (and (numberp deleted) (= deleted 0))
-                         (message "No matching NoSQL document deleted (0 affected) for %s" display-id)
-                       (when (buffer-live-p result-buf)
-                         (with-current-buffer result-buf
-                           (when (= dbear-nosql-result--generation expected-gen)
+                     (when (buffer-live-p result-buf)
+                       (with-current-buffer result-buf
+                         (when (= dbear-nosql-result--generation expected-gen)
+                           (setq dbear-nosql-result--pending-deletes
+                                 (max 0 (1- dbear-nosql-result--pending-deletes)))
+                           (unless (and (numberp deleted) (= deleted 0))
                              ;; Invalidate any in-flight load-more whose skip offset is now stale.
                              (cl-incf dbear-nosql-result--generation)
                              (setq dbear-nosql-result--loading nil)
@@ -844,13 +850,16 @@ Returns `:dbear-missing' when DOC has no usable ID."
                              (setq dbear-nosql-result--current-index
                                    (max 0 (min dbear-nosql-result--current-index
                                                (max 0 (1- (length dbear-nosql-result--documents))))))
-                             (dbear-nosql-result--render))))
+                             (dbear-nosql-result--render)))))
+                     (if (and (numberp deleted) (= deleted 0))
+                         (message "No matching NoSQL document deleted (0 affected) for %s" display-id)
                        (message "Deleted NoSQL document %s" display-id))))
        :error-callback (lambda (err)
                          (when (buffer-live-p result-buf)
                            (with-current-buffer result-buf
-                             (setq dbear-nosql-result--pending-deletes
-                                   (max 0 (1- dbear-nosql-result--pending-deletes)))))
+                             (when (= dbear-nosql-result--generation expected-gen)
+                               (setq dbear-nosql-result--pending-deletes
+                                     (max 0 (1- dbear-nosql-result--pending-deletes))))))
                          (message "NoSQL delete failed: %s" err))))))
 
 (provide 'dbear-nosql-result)

@@ -269,15 +269,86 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
       (dbear-nosql-query--add-to-history query)
       (dbear-nosql-query--dispatch query))))
 
+(defun dbear-nosql-query--strip-comment-lines (content)
+  "Remove full-line `//' comments from CONTENT without altering string literals.
+Preserves `//' lines inside `$$...$$', single-quoted, double-quoted, and
+backtick-quoted multi-line strings."
+  (let ((len (length content))
+        (i 0)
+        (at-bol t)
+        (in-dollar nil)
+        (quote-ch nil)
+        (out nil))
+    (while (< i len)
+      (let ((ch (aref content i)))
+        (cond
+         ;; Inside $$...$$ (Cassandra CQL dollar-quoted string)
+         (in-dollar
+          (if (and (= ch ?$) (< (1+ i) len) (= (aref content (1+ i)) ?$))
+              (progn
+                (push ?$ out)
+                (push ?$ out)
+                (setq in-dollar nil
+                      at-bol nil
+                      i (+ i 2)))
+            (push ch out)
+            (setq at-bol (= ch ?\n)
+                  i (1+ i))))
+         ;; Inside '...', "...", or `...`
+         (quote-ch
+          (cond
+           ((and (= ch ?\\) (not (= quote-ch ?')) (< (1+ i) len))
+            (push ch out)
+            (push (aref content (1+ i)) out)
+            (setq at-bol nil
+                  i (+ i 2)))
+           ((= ch quote-ch)
+            (if (and (= quote-ch ?') (< (1+ i) len) (= (aref content (1+ i)) ?'))
+                (progn
+                  (push ?' out)
+                  (push ?' out)
+                  (setq at-bol nil
+                        i (+ i 2)))
+              (push ch out)
+              (setq quote-ch nil
+                    at-bol nil
+                    i (1+ i))))
+           (t
+            (push ch out)
+            (setq at-bol (= ch ?\n)
+                  i (1+ i)))))
+         ;; Outside any string: full-line // comment at beginning of line
+         ((and at-bol (= ch ?/) (< (1+ i) len) (= (aref content (1+ i)) ?/))
+          (while (and (< i len) (not (= (aref content i) ?\n)))
+            (setq i (1+ i)))
+          ;; Keep newline if present so line structure is preserved
+          (when (and (< i len) (= (aref content i) ?\n))
+            (push ?\n out)
+            (setq i (1+ i)
+                  at-bol t)))
+         ;; Start of $$...$$
+         ((and (= ch ?$) (< (1+ i) len) (= (aref content (1+ i)) ?$))
+          (push ?$ out)
+          (push ?$ out)
+          (setq in-dollar t
+                at-bol nil
+                i (+ i 2)))
+         ;; Start of '...', "...", or `...`
+         ((memq ch '(?' ?\" ?`))
+          (push ch out)
+          (setq quote-ch ch
+                at-bol nil
+                i (1+ i)))
+         (t
+          (push ch out)
+          (setq at-bol (= ch ?\n)
+                i (1+ i))))))
+    (string-trim (apply #'string (nreverse out)))))
+
 (defun dbear-nosql-query--get-query ()
-  "Get the query from the buffer, excluding comments."
-  (let ((content (buffer-substring-no-properties (point-min) (point-max))))
-    (with-temp-buffer
-      (insert content)
-      (goto-char (point-min))
-      (while (re-search-forward "^//.*$" nil t)
-        (replace-match ""))
-      (string-trim (buffer-string)))))
+  "Get the query from the buffer, excluding top-level `//' comment lines."
+  (dbear-nosql-query--strip-comment-lines
+   (buffer-substring-no-properties (point-min) (point-max))))
 
 (defun dbear-nosql-query--execute-document-query (query)
   "Execute document QUERY (MongoDB-style)."

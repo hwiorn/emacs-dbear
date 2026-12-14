@@ -241,13 +241,26 @@ public class CassandraProvider implements CassandraExtendedProvider {
         List<Map<String, Object>> results = new ArrayList<>();
         List<ColumnDefinition> columns = new ArrayList<>();
         rs.getColumnDefinitions().forEach(columns::add);
-        
+
+        // Precompute deterministic unique column names by index so duplicate aliases
+        // (e.g. SELECT first_name AS name, last_name AS name) are never silently lost.
+        List<String> columnKeys = new ArrayList<>(columns.size());
+        Set<String> usedKeys = new HashSet<>();
+        for (ColumnDefinition col : columns) {
+            String baseName = col.getName().asInternal();
+            String key = baseName;
+            int suffix = 2;
+            while (!usedKeys.add(key)) {
+                key = baseName + "_" + suffix++;
+            }
+            columnKeys.add(key);
+        }
+
         for (Row row : rs) {
             Map<String, Object> rowMap = new LinkedHashMap<>();
-            for (ColumnDefinition col : columns) {
-                String name = col.getName().asInternal();
-                Object value = row.getObject(name);
-                rowMap.put(name, formatCassandraValue(value));
+            for (int i = 0; i < columns.size(); i++) {
+                Object value = row.getObject(i);
+                rowMap.put(columnKeys.get(i), formatCassandraValue(value));
             }
             results.add(rowMap);
         }
