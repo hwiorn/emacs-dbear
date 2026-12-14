@@ -217,22 +217,31 @@ Returns list of plists `(:key K :count N :sum S :avg A :min LO :max HI)'."
                             :max-str (dbear-analytics--decimal-to-string max-dec)))))
                  ((or decs flts)
                   ;; Always sum exact decimals first so extreme-exponent floats (e.g. 1E-401)
-                  ;; never cause float64 cancellation among exact decimal/integer values.
-                  (let* ((dec-sum-num
+                  ;; never cause float64 cancellation or promote an exact integer to float64
+                  ;; when flt-sum is 0.0.
+                  (let* ((sum-dec
                           (when decs
-                            (let ((sum-dec (car decs)))
+                            (let ((acc (car decs)))
                               (dolist (d (cdr decs))
-                                (setq sum-dec (dbear-analytics--decimal-add sum-dec d)))
-                              (dbear-analytics--decimal-to-number sum-dec))))
+                                (setq acc (dbear-analytics--decimal-add acc d)))
+                              acc)))
+                         (dec-sum-num (and sum-dec (dbear-analytics--decimal-to-number sum-dec)))
                          (flt-sum (if flts (apply #'+ flts) 0.0))
-                         (s (if dec-sum-num (+ dec-sum-num flt-sum) flt-sum))
+                         (s (cond
+                             ((and dec-sum-num (= flt-sum 0.0)) dec-sum-num)
+                             (dec-sum-num (+ dec-sum-num flt-sum))
+                             (t flt-sum)))
+                         (sum-str (and sum-dec (= flt-sum 0.0)
+                                       (dbear-analytics--decimal-to-string sum-dec)))
                          (total-nums (+ (length decs) (length flts)))
                          (all-nums (append (mapcar #'dbear-analytics--decimal-to-number decs) flts)))
-                    (list :key display-key :count cnt
-                          :sum s
-                          :avg (/ (float s) (float total-nums))
-                          :min (apply #'min all-nums)
-                          :max (apply #'max all-nums))))
+                    (append
+                     (list :key display-key :count cnt
+                           :sum s
+                           :avg (/ (float s) (float total-nums))
+                           :min (apply #'min all-nums)
+                           :max (apply #'max all-nums))
+                     (when sum-str (list :sum-str sum-str)))))
                  (t
                   (list :key display-key :count cnt)))))
             (nreverse order))))
