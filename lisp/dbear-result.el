@@ -2602,6 +2602,21 @@ falls back to \"<table>\" if table name cannot be determined."
                 sql-list)))
       (dolist (del (reverse dbear-result--pending-deletes))
         (dbear-result--validate-pk-values del "DELETE")
+        ;; Reject conflicting staged UPDATE and DELETE on the same original primary key
+        (let ((conflict nil))
+          (maphash
+           (lambda (group-key _edits)
+             (let ((edit-pks (if (listp group-key)
+                                 group-key
+                               (mapcar (lambda (pk)
+                                         (cons pk (dbear-result--cell-value group-key pk)))
+                                       pks))))
+               (when (equal edit-pks del)
+                 (setq conflict t))))
+           edits-by-row)
+          (when conflict
+            (user-error "Conflicting staged UPDATE and DELETE for the same row (%S); discard one before submitting"
+                        del)))
         (let* ((exec-params nil)
                (param-wheres
                 (mapcar (lambda (kv)
@@ -2824,21 +2839,33 @@ back into original bytes; otherwise encode as raw-text bytes."
     (dbear-query--ensure-tx-ready conn-id)
     (when (dbear-query--conn-op-busy-p conn-id)
       (user-error "Another operation is already running on connection %s" conn-id))
-    (let ((sql (format "INSERT INTO %s (%s) VALUES (%s)"
-                       table
-                       (string-join (mapcar (lambda (v) (dbear-result--quote-column (car v))) values) ", ")
-                       (string-join (mapcar (lambda (v)
-                                              (format "'%s'" (dbear-result--sql-escape (cdr v))))
-                                            values)
-                                    ", "))))
-      (dbear-safety-check-execution conn-id sql)
-      (when (yes-or-no-p (format "Execute INSERT?\n%s\n" sql))
+    (let* ((cols-str (string-join (mapcar (lambda (v) (dbear-result--quote-column (car v))) values) ", "))
+           (preview-sql (format "INSERT INTO %s (%s) VALUES (%s)"
+                                table
+                                cols-str
+                                (string-join (mapcar (lambda (v)
+                                                       (dbear-result--sql-value-for-col (car v) (cdr v)))
+                                                     values)
+                                             ", ")))
+           (exec-params nil)
+           (param-vals (mapcar (lambda (v)
+                                 (let ((ep (dbear-result--param-expr-for-col (car v) (cdr v))))
+                                   (setq exec-params (append exec-params (cdr ep)))
+                                   (car ep)))
+                               values))
+           (exec-sql (format "INSERT INTO %s (%s) VALUES (%s)"
+                             table
+                             cols-str
+                             (string-join param-vals ", "))))
+      (dbear-safety-check-execution conn-id preview-sql)
+      (when (yes-or-no-p (format "Execute INSERT?\n%s\n" preview-sql))
         (require 'dbear-core)
         (dbear-query--begin-conn-op conn-id)
         (let ((result-buf (current-buffer)))
           (condition-case err
               (dbear-core-query
-               conn-id sql
+               conn-id exec-sql
+               :params (vconcat exec-params)
                :callback (lambda (_)
                            (dbear-query--end-conn-op conn-id)
                            (when (buffer-live-p result-buf)

@@ -180,8 +180,8 @@ names like \"where\" or \"drop\" are never mistaken for SQL keywords."
     ('ddl-destructive 5)
     (_ 2)))
 
-(defun dbear-safety--has-top-level-where-p (clean)
-  "Return non-nil if CLEAN contains a WHERE keyword at parenthesis depth 0."
+(defun dbear-safety--has-top-level-keyword-p (clean keyword)
+  "Return non-nil if CLEAN contains KEYWORD as a standalone word at parenthesis depth 0."
   (let ((len (length clean))
         (i 0)
         (depth 0)
@@ -195,7 +195,12 @@ names like \"where\" or \"drop\" are never mistaken for SQL keywords."
          ((= depth 0) (push ch chars))
          (t (push ?\s chars))))
       (setq i (1+ i)))
-    (string-match-p "\\bWHERE\\b" (apply #'string (nreverse chars)))))
+    (string-match-p (format "\\b%s\\b" (regexp-quote keyword))
+                    (apply #'string (nreverse chars)))))
+
+(defun dbear-safety--has-top-level-where-p (clean)
+  "Return non-nil if CLEAN contains a WHERE keyword at parenthesis depth 0."
+  (dbear-safety--has-top-level-keyword-p clean "WHERE"))
 
 (defun dbear-safety--split-with-parts (clean)
   "Split leading WITH CTE query CLEAN into (CTE-BODIES . MAIN-STMT).
@@ -264,7 +269,11 @@ Returns one of:
        ((string-match-p "\\b\\(INSERT\\|UPDATE\\|DELETE\\|MERGE\\|REPLACE\\)\\b" clean) 'dml-write)
        ((string-match-p "\\b\\(CREATE\\|ALTER\\|GRANT\\|REVOKE\\)\\b" clean) 'ddl-other)
        (t 'read)))
-     ((string-match-p "\\`\\(SELECT\\|SHOW\\|DESCRIBE\\|DESC\\|VALUES\\)\\b" clean)
+     ((string-match-p "\\`SELECT\\b" clean)
+      (if (dbear-safety--has-top-level-keyword-p clean "INTO")
+          'ddl-other
+        'read))
+     ((string-match-p "\\`\\(SHOW\\|DESCRIBE\\|DESC\\|VALUES\\)\\b" clean)
       'read)
      ((string-match-p "\\`PRAGMA\\b" clean)
       (if (dbear-safety--readonly-pragma-p clean) 'read 'ddl-other))
