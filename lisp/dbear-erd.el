@@ -2441,26 +2441,49 @@ Supported formats: svg, plantuml, mermaid, dbml, ascii."
   "Convert vector or list SEQ into a list."
   (if (vectorp seq) (append seq nil) seq))
 
+(defun dbear-erd--table-key (catalog schema table)
+  "Return composite key (CATALOG SCHEMA TABLE) for unambiguous table lookup."
+  (list (or catalog "") (or schema "") (or table "")))
+
+(defun dbear-erd--entity-id (schema table multi-schema-p)
+  "Return canonical entity identifier for TABLE in SCHEMA.
+Qualifies with SCHEMA when MULTI-SCHEMA-P is non-nil and SCHEMA is non-empty."
+  (if (and multi-schema-p schema (not (string-empty-p schema)))
+      (format "%s.%s" schema table)
+    table))
+
 (defun dbear-erd--build-schema-data (tables table-details)
   "Transform structured metadata TABLES and TABLE-DETAILS into ERD data.
-TABLES is a list of table alists with `name' and optional `schema'.
-TABLE-DETAILS is an alist mapping table name to a plist containing
-`:columns', `:primary-keys', and `:foreign-keys'.
+TABLES is a list of table alists with `name' and optional `schema'/`catalog'.
+TABLE-DETAILS is an alist mapping composite key or table name to a plist
+containing `:columns', `:primary-keys', and `:foreign-keys'.
 Returns a plist `(:entities ... :associations ...)' suitable for `dbear-erd-show'."
-  (let ((entities nil)
-        (associations nil)
-        (seen-fks (make-hash-table :test 'equal))
-        (schema-indices (make-hash-table :test 'equal))
-        (next-schema-idx 0))
-    (dolist (tbl (dbear-erd--normalize-seq tables))
+  (let* ((entities nil)
+         (associations nil)
+         (seen-fks (make-hash-table :test 'equal))
+         (schema-indices (make-hash-table :test 'equal))
+         (next-schema-idx 0)
+         (norm-tables (dbear-erd--normalize-seq tables))
+         (distinct-schemas (let ((s (make-hash-table :test 'equal)))
+                             (dolist (tbl norm-tables)
+                               (let ((sc (or (alist-get 'schema tbl) "")))
+                                 (unless (string-empty-p sc)
+                                   (puthash sc t s))))
+                             (hash-table-count s)))
+         (multi-schema-p (> distinct-schemas 1)))
+    (dolist (tbl norm-tables)
       (let* ((tbl-name (alist-get 'name tbl))
              (tbl-schema (or (alist-get 'schema tbl) ""))
+             (tbl-cat (or (alist-get 'catalog tbl) ""))
+             (tbl-key (dbear-erd--table-key tbl-cat tbl-schema tbl-name))
+             (entity-id (dbear-erd--entity-id tbl-schema tbl-name multi-schema-p))
              (schema-idx (or (gethash tbl-schema schema-indices)
                              (let ((idx next-schema-idx))
                                (puthash tbl-schema idx schema-indices)
                                (setq next-schema-idx (1+ next-schema-idx))
                                idx)))
-             (detail (cdr (assoc tbl-name table-details)))
+             (detail (or (cdr (assoc tbl-key table-details))
+                         (cdr (assoc tbl-name table-details))))
              (raw-cols (dbear-erd--normalize-seq (plist-get detail :columns)))
              (raw-pks (dbear-erd--normalize-seq (plist-get detail :primary-keys)))
              (raw-fks (dbear-erd--normalize-seq (plist-get detail :foreign-keys)))
@@ -2475,15 +2498,18 @@ Returns a plist `(:entities ... :associations ...)' suitable for `dbear-erd-show
         (dolist (fk raw-fks)
           (let* ((fk-col (alist-get 'fk_column fk))
                  (pk-table (alist-get 'pk_table fk))
+                 (pk-schema (or (alist-get 'pk_schema fk) tbl-schema))
+                 (target-id (and pk-table
+                                 (dbear-erd--entity-id pk-schema pk-table multi-schema-p)))
                  (fk-name (or (alist-get 'fk_name fk)
-                              (format "fk_%s_%s" tbl-name (or pk-table ""))))
-                 (dedup-key (format "%s:%s:%s" tbl-name fk-name (or pk-table ""))))
+                              (format "fk_%s_%s" entity-id (or target-id ""))))
+                 (dedup-key (format "%s:%s:%s" entity-id fk-name (or target-id ""))))
             (when fk-col
               (puthash fk-col t fk-set))
-            (when (and pk-table (not (gethash dedup-key seen-fks)))
+            (when (and target-id (not (gethash dedup-key seen-fks)))
               (puthash dedup-key t seen-fks)
-              (push (list :sourceTable tbl-name
-                          :targetTable pk-table
+              (push (list :sourceTable entity-id
+                          :targetTable target-id
                           :constraintName fk-name
                           :cardinality "N:1")
                     associations))))
@@ -2505,7 +2531,7 @@ Returns a plist `(:entities ... :associations ...)' suitable for `dbear-erd-show
                           :isNullable (and nullable t))
                     attrs))))
         (when tbl-name
-          (push (list :name tbl-name
+          (push (list :name entity-id
                       :schemaIndex schema-idx
                       :attributes (nreverse attrs))
                 entities))))
@@ -2551,15 +2577,18 @@ Optional SCHEMA-NAME and CATALOG-NAME filter the tables included."
                               (let ((details nil))
                                 (dolist (tbl tables)
                                   (let* ((tname (alist-get 'name tbl))
-                                         (col-resp (alist-get (cons tname 'columns) results nil nil #'equal))
-                                         (pk-resp (alist-get (cons tname 'primary-keys) results nil nil #'equal))
-                                         (fk-resp (alist-get (cons tname 'foreign-keys) results nil nil #'equal))
+                                         (tschema (or schema-name (alist-get 'schema tbl)))
+                                         (tcat (or catalog-name (alist-get 'catalog tbl)))
+                                         (tkey (dbear-erd--table-key tcat tschema tname))
+                                         (col-resp (alist-get (cons tkey 'columns) results nil nil #'equal))
+                                         (pk-resp (alist-get (cons tkey 'primary-keys) results nil nil #'equal))
+                                         (fk-resp (alist-get (cons tkey 'foreign-keys) results nil nil #'equal))
                                          (cols (and col-resp (alist-get 'columns (alist-get 'data col-resp))))
                                          (pks (and pk-resp (alist-get 'primary_keys (alist-get 'data pk-resp))))
                                          (fks (and fk-resp (alist-get 'foreign_keys (alist-get 'data fk-resp)))))
-                                    (push (cons tname (list :columns cols
-                                                            :primary-keys pks
-                                                            :foreign-keys fks))
+                                    (push (cons tkey (list :columns cols
+                                                           :primary-keys pks
+                                                           :foreign-keys fks))
                                           details)))
                                 (let ((erd-data (dbear-erd--build-schema-data tables details)))
                                   (dbear-erd-show (plist-get erd-data :entities)
@@ -2569,20 +2598,22 @@ Optional SCHEMA-NAME and CATALOG-NAME filter the tables included."
                                                       (alist-get 'schema (car tables))
                                                       conn-id))))))))
              (dolist (tbl tables)
-               (let ((tname (alist-get 'name tbl))
-                     (tschema (or schema-name (alist-get 'schema tbl))))
+               (let* ((tname (alist-get 'name tbl))
+                      (tschema (or schema-name (alist-get 'schema tbl)))
+                      (tcat (or catalog-name (alist-get 'catalog tbl)))
+                      (tkey (dbear-erd--table-key tcat tschema tname)))
                  (dbear-core-metadata
-                  conn-id "columns" :catalog catalog-name :schema tschema :table tname
-                  :callback (dbear-async-barrier-cb barrier (cons tname 'columns))
-                  :error-callback (dbear-async-barrier-err barrier (cons tname 'columns)))
+                  conn-id "columns" :catalog tcat :schema tschema :table tname
+                  :callback (dbear-async-barrier-cb barrier (cons tkey 'columns))
+                  :error-callback (dbear-async-barrier-err barrier (cons tkey 'columns)))
                  (dbear-core-metadata
-                  conn-id "primary_keys" :catalog catalog-name :schema tschema :table tname
-                  :callback (dbear-async-barrier-cb barrier (cons tname 'primary-keys))
-                  :error-callback (dbear-async-barrier-err barrier (cons tname 'primary-keys)))
+                  conn-id "primary_keys" :catalog tcat :schema tschema :table tname
+                  :callback (dbear-async-barrier-cb barrier (cons tkey 'primary-keys))
+                  :error-callback (dbear-async-barrier-err barrier (cons tkey 'primary-keys)))
                  (dbear-core-metadata
-                  conn-id "foreign_keys" :catalog catalog-name :schema tschema :table tname
-                  :callback (dbear-async-barrier-cb barrier (cons tname 'foreign-keys))
-                  :error-callback (dbear-async-barrier-err barrier (cons tname 'foreign-keys)))))))))
+                  conn-id "foreign_keys" :catalog tcat :schema tschema :table tname
+                  :callback (dbear-async-barrier-cb barrier (cons tkey 'foreign-keys))
+                  :error-callback (dbear-async-barrier-err barrier (cons tkey 'foreign-keys)))))))))
      :error-callback
      (lambda (err)
        (message "Failed to load tables for ERD: %s" err)))))

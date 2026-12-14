@@ -235,8 +235,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     @Override
     public List<String> listDatabases(String connectionId) throws DBearException, TException {
         try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
-        NoSqlConnection connection = getConnection(connectionId);
-        NoSqlDriverProvider rawProvider = providerRegistry.get(connection.getDriverId());
+        NoSqlSession session = getSession(connectionId);
+        NoSqlConnection connection = session.connection();
+        NoSqlDriverProvider rawProvider = session.provider();
         if (rawProvider == null) {
             throw createException("PROVIDER_NOT_FOUND", "No provider for driver: " + connection.getDriverId());
         }
@@ -273,8 +274,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     public List<org.dbear.thrift.CollectionInfo> listCollections(String connectionId, String database) 
             throws DBearException, TException {
         try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
-        NoSqlConnection connection = getConnection(connectionId);
-        NoSqlDriverProvider rawProvider = providerRegistry.get(connection.getDriverId());
+        NoSqlSession session = getSession(connectionId);
+        NoSqlConnection connection = session.connection();
+        NoSqlDriverProvider rawProvider = session.provider();
         if (rawProvider == null) {
             throw createException("PROVIDER_NOT_FOUND", "No provider for driver: " + connection.getDriverId());
         }
@@ -339,8 +341,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     public org.dbear.thrift.DocumentResult documentFind(DocumentFindRequest request) 
             throws DBearException, TException {
         try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
-        NoSqlConnection connection = getConnection(request.getConnectionId());
-        NoSqlDriverProvider rawProvider = providerRegistry.get(connection.getDriverId());
+        NoSqlSession session = getSession(request.getConnectionId());
+        NoSqlConnection connection = session.connection();
+        NoSqlDriverProvider rawProvider = session.provider();
         if (rawProvider instanceof org.dbear.plugin.api.nosql.datastax.DataStaxProvider dsp) {
             try {
                 String whereClause = request.isSetFilter() ? request.getFilter() : null;
@@ -561,8 +564,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     @Override
     public org.dbear.thrift.KeyValue kvGet(KeyValueGetRequest request) throws DBearException, TException {
         try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
-        NoSqlConnection connection = getConnection(request.getConnectionId());
-        KeyValueProvider provider = getKeyValueProvider(request.getConnectionId());
+        NoSqlSession session = getSession(request.getConnectionId());
+        NoSqlConnection connection = session.connection();
+        if (!(session.provider() instanceof KeyValueProvider provider)) {
+            throw createException("INVALID_PROVIDER",
+                "Provider does not support key-value operations: " + session.provider().getDriverId());
+        }
         
         try {
             String value = provider.get(connection, request.getKey());
@@ -575,6 +582,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             } catch (Exception ignored) {
             }
             long ttl = provider.ttl(connection, request.getKey());
+            if ("none".equalsIgnoreCase(keyType) || ttl == -2L) {
+                throw createException("KEY_NOT_FOUND", "Key not found: " + request.getKey());
+            }
             org.dbear.thrift.KeyValue kv = new org.dbear.thrift.KeyValue();
             kv.setKey(request.getKey());
             kv.setValue(value);

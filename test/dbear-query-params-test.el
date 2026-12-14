@@ -58,6 +58,10 @@
                    '("real_param")))
     (should (equal (dbear-query--substitute-parameters "SELECT xs[:n], :real_param FROM t" '(("real_param" . "3")))
                    "SELECT xs[:n], 3 FROM t"))
+    (should (equal (dbear-query--extract-parameters "SELECT ARRAY[:a, :b] FROM t")
+                   '("a" "b")))
+    (should (equal (mapcar #'car (dbear-query--detect-params "SELECT ARRAY[:a, :b] FROM t"))
+                   '(":a" ":b")))
     (should (= (length (dbear-query--split-statements "SELECT $본문$a;b$본문$; SELECT 2;")) 2))))
 
 (provide 'dbear-query-params-test)
