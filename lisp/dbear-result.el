@@ -550,16 +550,30 @@ SOURCE-TABLE is the table name if viewing table data."
          (t ident)))
     ident))
 
+(defun dbear-result--split-catalog-schema-table (table-name)
+  "Split TABLE-NAME into (CATALOG SCHEMA TABLE), stripping SQL quotes from each part.
+Uses quote-aware dot splitting so dots inside quoted identifiers are preserved."
+  (if (stringp table-name)
+      (let* ((parts (dbear-result--split-qualified-name table-name))
+             (n (length parts)))
+        (cond
+         ((>= n 3)
+          (list (dbear-result--unquote-ident (nth (- n 3) parts))
+                (dbear-result--unquote-ident (nth (- n 2) parts))
+                (dbear-result--unquote-ident (nth (- n 1) parts))))
+         ((= n 2)
+          (list nil
+                (dbear-result--unquote-ident (nth 0 parts))
+                (dbear-result--unquote-ident (nth 1 parts))))
+         (t
+          (list nil nil (dbear-result--unquote-ident (or (car parts) table-name))))))
+    (list nil nil table-name)))
+
 (defun dbear-result--split-schema-table (table-name)
   "Split TABLE-NAME into (SCHEMA . TABLE), stripping SQL quotes from each part.
 Uses quote-aware dot splitting so dots inside quoted identifiers are preserved."
-  (if (stringp table-name)
-      (let ((parts (dbear-result--split-qualified-name table-name)))
-        (if (>= (length parts) 2)
-            (cons (dbear-result--unquote-ident (nth (- (length parts) 2) parts))
-                  (dbear-result--unquote-ident (car (last parts))))
-          (cons nil (dbear-result--unquote-ident (or (car parts) table-name)))))
-    (cons nil table-name)))
+  (let ((parts (dbear-result--split-catalog-schema-table table-name)))
+    (cons (nth 1 parts) (nth 2 parts))))
 
 (defun dbear-result--active-driver ()
   "Return the driver ID string for the current result buffer's connection, or nil."
@@ -633,11 +647,13 @@ Always quotes unquoted identifiers so SQL reserved words (e.g. `order',
 (defun dbear-result--fetch-primary-keys (conn-id table-name)
   "Fetch primary keys for TABLE-NAME and set `dbear-result--primary-keys'."
   (let* ((buf (current-buffer))
-         (parts (dbear-result--split-schema-table table-name))
-         (schema (car parts))
-         (tbl (cdr parts)))
+         (parts (dbear-result--split-catalog-schema-table table-name))
+         (catalog (nth 0 parts))
+         (schema (nth 1 parts))
+         (tbl (nth 2 parts)))
     (dbear-core-metadata
      conn-id "primary_keys"
+     :catalog catalog
      :schema schema
      :table tbl
      :callback (lambda (response)
@@ -1681,30 +1697,118 @@ current view or all original rows."
     "LEFT" "RIGHT" "INNER" "OUTER" "CROSS" "JOIN" "NATURAL" "FULL")
   "Allowlist of pure SQL functions and keywords permitted in Watch mode.")
 
-(defun dbear-result--strip-sql-literals-and-comments (sql)
-  "Strip SQL comments and string literals from SQL for static call inspection."
-  (let ((s (or sql "")))
-    (setq s (replace-regexp-in-string "/\\*\\(?:.\\|\n\\)*?\\*/" " " s))
-    (setq s (replace-regexp-in-string "--[^\n]*" " " s))
-    (setq s (replace-regexp-in-string "'\\(?:''\\|[^']\\)*'" "''" s))
-    (setq s (replace-regexp-in-string "\\$\\([A-Za-z0-9_]*\\)\\$\\(?:.\\|\n\\)*?\\$\\1\\$" "''" s))
-    s))
+(defun dbear-result--tokenize-sql-for-watch (sql)
+  "Tokenize SQL in a single left-to-right pass for Watch mode call inspection.
+Accurately skips `--' and `/* */' comments and `'...'` / `$tag$...$tag$` string
+literals before classifying quoted identifiers, bare identifiers, dots, and `('."
+  (let* ((s (or sql ""))
+         (len (length s))
+         (i 0)
+         (tokens nil))
+    (while (< i len)
+      (let ((ch (aref s i)))
+        (cond
+         ;; Whitespace
+         ((memq ch '(?\s ?\t ?\n ?\r ?\f))
+          (setq i (1+ i)))
+         ;; Line comment -- ...
+         ((and (= ch ?-) (< (1+ i) len) (= (aref s (1+ i)) ?-))
+          (setq i (+ i 2))
+          (while (and (< i len) (/= (aref s i) ?\n))
+            (setq i (1+ i))))
+         ;; Block comment /* ... */
+         ((and (= ch ?/) (< (1+ i) len) (= (aref s (1+ i)) ?*))
+          (setq i (+ i 2))
+          (while (and (< (1+ i) len)
+                      (not (and (= (aref s i) ?*) (= (aref s (1+ i)) ?/))))
+            (setq i (1+ i)))
+          (setq i (min len (+ i 2))))
+         ;; Single-quoted string literal '...'
+         ((= ch ?')
+          (let ((done nil))
+            (setq i (1+ i))
+            (while (and (< i len) (not done))
+              (if (= (aref s i) ?')
+                  (if (and (< (1+ i) len) (= (aref s (1+ i)) ?'))
+                      (setq i (+ i 2))
+                    (setq i (1+ i)
+                          done t))
+                (setq i (1+ i)))))
+          (push '(literal . "") tokens))
+         ;; PostgreSQL dollar-quoted string $tag$...$tag$
+         ((and (= ch ?$)
+               (let ((case-fold-search nil))
+                 (string-match "\\`\\$[A-Za-z0-9_]*\\$" (substring s i))))
+          (let* ((tag (match-string 0 (substring s i)))
+                 (tag-len (length tag))
+                 (close-pos (string-search tag s (+ i tag-len))))
+            (setq i (if close-pos (+ close-pos tag-len) len))
+            (push '(literal . "") tokens)))
+         ;; Quoted identifier: "...", `...`, [...]
+         ((memq ch '(?\" ?` ?\[))
+          (let* ((end-ch (if (= ch ?\[) ?\] ch))
+                 (buf nil)
+                 (done nil))
+            (setq i (1+ i))
+            (while (and (< i len) (not done))
+              (if (= (aref s i) end-ch)
+                  (if (and (< (1+ i) len) (= (aref s (1+ i)) end-ch))
+                      (progn
+                        (push end-ch buf)
+                        (setq i (+ i 2)))
+                    (setq i (1+ i)
+                          done t))
+                (push (aref s i) buf)
+                (setq i (1+ i))))
+            (push (cons 'quoted (apply #'string (nreverse buf))) tokens)))
+         ;; Bare identifier
+         ((or (and (>= ch ?A) (<= ch ?Z))
+              (and (>= ch ?a) (<= ch ?z))
+              (= ch ?_))
+          (let ((start i))
+            (setq i (1+ i))
+            (while (and (< i len)
+                        (let ((c (aref s i)))
+                          (or (and (>= c ?A) (<= c ?Z))
+                              (and (>= c ?a) (<= c ?z))
+                              (and (>= c ?0) (<= c ?9))
+                              (= c ?_)
+                              (= c ?$))))
+              (setq i (1+ i)))
+            (push (cons 'ident (substring s start i)) tokens)))
+         ;; Dot
+         ((= ch ?.)
+          (push '(dot . ".") tokens)
+          (setq i (1+ i)))
+         ;; Left paren
+         ((= ch ?\()
+          (push '(lparen . "(") tokens)
+          (setq i (1+ i)))
+         ;; Any other character
+         (t
+          (push '(other . "") tokens)
+          (setq i (1+ i))))))
+    (nreverse tokens)))
 
 (defun dbear-result--watch-unsafe-call (sql)
   "Return the first disallowed function call name in SQL, or nil if watch-safe."
-  (let ((stripped (dbear-result--strip-sql-literals-and-comments sql))
-        (pos 0)
-        (unsafe nil)
-        (case-fold-search t))
-    (while (and (not unsafe)
-                (string-match "\\([A-Za-z_][A-Za-z0-9_$.]*\\)\\s-*(" stripped pos))
-      (let* ((raw (match-string 1 stripped))
-             (upper (upcase raw)))
-        (setq pos (match-end 0))
-        ;; Any schema-qualified call (contains '.') or non-allowlisted function is unsafe
-        (unless (and (not (string-match-p "\\." raw))
-                     (member upper dbear-result--watch-safe-functions))
-          (setq unsafe raw))))
+  (let ((tokens (dbear-result--tokenize-sql-for-watch sql))
+        (prev2 nil)
+        (prev1 nil)
+        (unsafe nil))
+    (dolist (tok tokens)
+      (unless unsafe
+        (when (eq (car tok) 'lparen)
+          (cond
+           ((eq (car prev1) 'quoted)
+            (setq unsafe (cdr prev1)))
+           ((eq (car prev1) 'ident)
+            (if (eq (car prev2) 'dot)
+                (setq unsafe (concat "." (cdr prev1)))
+              (unless (member (upcase (cdr prev1)) dbear-result--watch-safe-functions)
+                (setq unsafe (cdr prev1))))))))
+      (setq prev2 prev1
+            prev1 tok))
     unsafe))
 
 (defun dbear-result--watch-safe-sql-p (sql)
@@ -2416,10 +2520,8 @@ back into original bytes; otherwise encode as raw-text bytes."
                             (kind (nth 0 entry))
                             (items (nth 1 entry))
                             (stmt-sql (nth 2 entry)))
-                       (dbear-core-request
-                        "query"
-                        `((connection_id . ,conn-id)
-                          (sql . ,stmt-sql))
+                       (dbear-core-query
+                        conn-id stmt-sql
                         :callback (lambda (response)
                                     (let* ((data (alist-get 'data response))
                                            (upd (alist-get 'update_result data))
@@ -2449,6 +2551,8 @@ back into original bytes; otherwise encode as raw-text bytes."
 (defun dbear-result-discard-changes ()
   "Discard all pending UPDATE, INSERT, and DELETE edits."
   (interactive)
+  (when dbear-result--submitting
+    (user-error "Cannot discard changes while submission is in progress"))
   (let ((total (+ (length dbear-result--pending-edits)
                   (length dbear-result--pending-inserts)
                   (length dbear-result--pending-deletes))))

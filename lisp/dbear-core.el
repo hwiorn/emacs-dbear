@@ -514,12 +514,22 @@ starts dbear-core on the remote host via SSH."
 (defvar dbear-core--active-remote-host nil
   "Remote host bound to the currently running dbear-core process, or nil for local.")
 
+(defun dbear-core--effective-target-host ()
+  "Return the effective target remote host (explicit or TRAMP auto-detected), or nil for local."
+  (cond
+   ((and (boundp 'dbear-remote-host) dbear-remote-host)
+    dbear-remote-host)
+   ((and (featurep 'dbear-remote) (fboundp 'dbear-remote-detect-host))
+    (dbear-remote-detect-host))
+   (t nil)))
+
 (defun dbear-core--start-remote (ssh-args)
   "Start dbear-core remotely using SSH-ARGS.
 SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
   (let* ((process-connection-type nil)
-         (host (and (fboundp 'dbear-remote-current-host)
-                    (dbear-remote-current-host)))
+         (host (or (dbear-core--effective-target-host)
+                   (and (fboundp 'dbear-remote-current-host)
+                        (dbear-remote-current-host))))
          (proc (make-process
                 :name "dbear-core"
                 :buffer " *dbear-core*"
@@ -912,12 +922,12 @@ RESPONSE can be either:
   "Send msgpack-encoded DATA to the backend."
   (unless (dbear-core-running-p)
     (dbear-core-start))
-  (when (and (boundp 'dbear-remote-host)
-             (or dbear-core--active-remote-host dbear-remote-host)
-             (not (equal dbear-core--active-remote-host dbear-remote-host)))
-    (error "DBear core is running on %s, but target host is %s; run M-x dbear-core-restart"
-           (or dbear-core--active-remote-host "local")
-           (or dbear-remote-host "local")))
+  (let ((target-host (dbear-core--effective-target-host)))
+    (when (and (or dbear-core--active-remote-host target-host)
+               (not (equal dbear-core--active-remote-host target-host)))
+      (error "DBear core is running on %s, but target host is %s; run M-x dbear-core-restart"
+             (or dbear-core--active-remote-host "local")
+             (or target-host "local"))))
   (let* ((msgpack-bytes (dbear-core--msgpack-encode data))
          (len (length msgpack-bytes))
          (len-bytes (unibyte-string (logand len #xff)
@@ -995,7 +1005,7 @@ backend does not silently complete a timed-out write."
   (when (and conn-id (member type '("query" "execute_query")) (dbear-core-running-p))
     (ignore-errors
       (dbear-core-request "cancel_query" `((connection_id . ,conn-id)
-                                           (cancel_queued . :false))
+                                           (cancel_queued . t))
                           :callback #'ignore
                           :error-callback #'ignore
                           :timeout 5)))

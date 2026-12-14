@@ -155,17 +155,17 @@ public class QdrantProvider implements QdrantExtendedProvider {
     }
     
     private Points.PointId toPointId(String rawId) {
-        String trimmed = rawId != null ? rawId.trim() : "";
-        if (!trimmed.isEmpty() && trimmed.chars().allMatch(c -> c >= '0' && c <= '9')) {
+        String idStr = rawId != null ? rawId : "";
+        if (!idStr.isEmpty() && idStr.chars().allMatch(c -> c >= '0' && c <= '9')) {
             try {
                 return Points.PointId.newBuilder()
-                    .setNum(Long.parseUnsignedLong(trimmed))
+                    .setNum(Long.parseUnsignedLong(idStr))
                     .build();
             } catch (NumberFormatException ignored) {
                 // Fall through to UUID conversion for oversized digit strings
             }
         }
-        return id(UUID.fromString(padUuid(trimmed)));
+        return id(UUID.fromString(padUuid(idStr)));
     }
 
     private String pointIdToString(Points.PointId pointId) {
@@ -178,12 +178,17 @@ public class QdrantProvider implements QdrantExtendedProvider {
     }
 
     private String padUuid(String id) {
-        try {
-            UUID.fromString(id);
-            return id;
-        } catch (Exception e) {
-            return UUID.nameUUIDFromBytes(id.getBytes()).toString();
+        if (id.length() == 36) {
+            try {
+                UUID parsed = UUID.fromString(id);
+                if (parsed.toString().equalsIgnoreCase(id)) {
+                    return parsed.toString();
+                }
+            } catch (Exception ignored) {
+                // Fall through to deterministic UTF-8 name UUID
+            }
         }
+        return UUID.nameUUIDFromBytes(id.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
     }
     
     @Override
