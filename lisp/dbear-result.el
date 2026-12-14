@@ -1422,33 +1422,41 @@ current view or all original rows."
                           (has-more (alist-get 'has_more data)))
                      (when (buffer-live-p result-buf)
                        (with-current-buffer result-buf
-                         (when (and (= dbear-result--generation expected-gen)
-                                    (equal dbear-result--cursor-id expected-cursor))
+                         (when (= dbear-result--generation expected-gen)
                            (let ((more-flag (eq has-more t))
                                  (new-list (if (vectorp new-rows) (append new-rows nil) new-rows)))
-                             (setq dbear-result--all-rows
-                                   (append dbear-result--all-rows new-list))
-                             (setq dbear-result--has-more more-flag)
                              (setq dbear-result--loading nil)
-                             (when (and dbear-result--resultsets
-                                        (>= dbear-result--active-resultset-index 0)
-                                        (< dbear-result--active-resultset-index
-                                           (length dbear-result--resultsets)))
-                               (let ((rs (nth dbear-result--active-resultset-index dbear-result--resultsets)))
-                                 (plist-put rs :rows dbear-result--all-rows)
-                                 (plist-put rs :has-more more-flag)
-                                 (unless more-flag
-                                   (plist-put rs :cursor-id nil))))
-                             (dbear-result--apply-view)
-                             (dbear-result--render)
-                             (message "Loaded %d more rows (total: %d)"
-                                      (length new-list)
-                                      (length dbear-result--all-rows))))))))
+                             (if (equal dbear-result--cursor-id expected-cursor)
+                                 (progn
+                                   (setq dbear-result--all-rows
+                                         (append dbear-result--all-rows new-list))
+                                   (setq dbear-result--has-more more-flag)
+                                   (when (and dbear-result--resultsets
+                                              (>= dbear-result--active-resultset-index 0)
+                                              (< dbear-result--active-resultset-index
+                                                 (length dbear-result--resultsets)))
+                                     (let ((rs (nth dbear-result--active-resultset-index dbear-result--resultsets)))
+                                       (plist-put rs :rows dbear-result--all-rows)
+                                       (plist-put rs :has-more more-flag)
+                                       (unless more-flag
+                                         (plist-put rs :cursor-id nil))))
+                                   (dbear-result--apply-view)
+                                   (dbear-result--render)
+                                   (message "Loaded %d more rows (total: %d)"
+                                            (length new-list)
+                                            (length dbear-result--all-rows)))
+                               ;; User switched resultset tabs mid-fetch: route rows to the matching resultset
+                               (dolist (rs dbear-result--resultsets)
+                                 (when (equal (plist-get rs :cursor-id) expected-cursor)
+                                   (plist-put rs :rows (append (plist-get rs :rows) new-list))
+                                   (plist-put rs :has-more more-flag)
+                                   (unless more-flag
+                                     (plist-put rs :cursor-id nil))))
+                               (dbear-result--render))))))))
        :error-callback (lambda (err)
                           (when (buffer-live-p result-buf)
                             (with-current-buffer result-buf
-                              (when (and (= dbear-result--generation expected-gen)
-                                         (equal dbear-result--cursor-id expected-cursor))
+                              (when (= dbear-result--generation expected-gen)
                                 (setq dbear-result--loading nil)
                                 (dbear-result--render)
                                 (dbear-error-handle err "Loading more rows"))))))))))
@@ -1599,6 +1607,8 @@ Emits SQL hex literals X'...' for binary/BLOB columns."
   (let* ((tbl (dbear-core-quote-identifier
                (or table-name dbear-result--source-table "table_name")))
          (col-count (length dbear-result--columns))
+         (binary-cols (mapcar #'dbear-result--binary-col-p
+                              (number-sequence 0 (1- col-count))))
          (col-names (mapconcat
                      (lambda (i) (dbear-core-quote-identifier
                                   (dbear-result--plain-column-name i)))
@@ -1610,7 +1620,7 @@ Emits SQL hex literals X'...' for binary/BLOB columns."
         (let ((vals nil))
           (dotimes (i col-count)
             (let ((v (dbear-result--row-value row i)))
-              (push (if (and (dbear-result--binary-col-p i)
+              (push (if (and (nth i binary-cols)
                              (stringp v)
                              (string-match "\\`0x\\([0-9a-fA-F]*\\)\\'" v)
                              (zerop (% (length (match-string 1 v)) 2)))
@@ -1894,6 +1904,35 @@ to send the UPDATE statement to the database."
   (message "Staged DELETE row (%d pending deletes)" (length dbear-result--pending-deletes))
   pk-alist)
 
+(defun dbear-result--binary-col-name-p (col-name)
+  "Return non-nil if column named COL-NAME in `dbear-result--columns' is binary/BLOB."
+  (let ((found nil))
+    (dotimes (i (length dbear-result--columns))
+      (when (and (not found)
+                 (equal (dbear-result--plain-column-name i) col-name))
+        (setq found (dbear-result--binary-col-p i))))
+    found))
+
+(defun dbear-result--sql-value-for-col (col-name val)
+  "Format VAL for SQL DML on COL-NAME, preserving NULL and binary X'...' literals."
+  (cond
+   ((or (null val) (eq val :null)) "NULL")
+   ((and (dbear-result--binary-col-name-p col-name)
+         (stringp val)
+         (string-match "\\`0x\\([0-9a-fA-F]*\\)\\'" val)
+         (zerop (% (length (match-string 1 val)) 2)))
+    (format "X'%s'" (match-string 1 val)))
+   (t
+    (format "'%s'" (dbear-result--sql-escape (format "%s" val))))))
+
+(defun dbear-result--where-clause-for-col (col-name val)
+  "Format WHERE predicate for COL-NAME = VAL, handling NULL and binary X'...' literals."
+  (if (or (null val) (eq val :null))
+      (format "%s IS NULL" (dbear-result--quote-ident col-name))
+    (format "%s = %s"
+            (dbear-result--quote-ident col-name)
+            (dbear-result--sql-value-for-col col-name val))))
+
 (defun dbear-result--build-pending-sql-entries (&optional allow-placeholder-table)
   "Build ordered SQL entries (KIND ITEMS SQL) for staged edits, inserts, and deletes.
 Uses primary-key WHERE clauses for UPDATE statements and refuses unsafe UPDATE
@@ -1925,15 +1964,12 @@ falls back to \"<table>\" if table name cannot be determined."
                                        (cons pk (dbear-result--cell-value group-key pk)))
                                      pks)))
                 (set-clauses (mapcar (lambda (edit)
-                                       (format "%s = '%s'"
+                                       (format "%s = %s"
                                                (dbear-result--quote-ident (nth 1 edit))
-                                               (dbear-result--sql-escape (format "%s" (nth 3 edit)))))
+                                               (dbear-result--sql-value-for-col (nth 1 edit) (nth 3 edit))))
                                      edits))
                 (where-clauses (mapcar (lambda (pkv)
-                                         (format "%s = '%s'"
-                                                 (dbear-result--quote-ident (car pkv))
-                                                 (dbear-result--sql-escape
-                                                  (format "%s" (cdr pkv)))))
+                                         (dbear-result--where-clause-for-col (car pkv) (cdr pkv)))
                                        pk-values)))
            (push (list 'edit edits
                        (format "UPDATE %s SET %s WHERE %s"
@@ -1948,7 +1984,7 @@ falls back to \"<table>\" if table name cannot be determined."
                             table
                             (mapconcat (lambda (kv) (dbear-result--quote-ident (car kv))) ins ", ")
                             (mapconcat (lambda (kv)
-                                         (format "'%s'" (dbear-result--sql-escape (format "%s" (cdr kv)))))
+                                         (dbear-result--sql-value-for-col (car kv) (cdr kv)))
                                        ins ", ")))
               sql-list))
       (dolist (del (reverse dbear-result--pending-deletes))
@@ -1956,8 +1992,7 @@ falls back to \"<table>\" if table name cannot be determined."
                     (format "DELETE FROM %s WHERE %s"
                             table
                             (mapconcat (lambda (kv)
-                                         (format "%s = '%s'" (dbear-result--quote-ident (car kv))
-                                                 (dbear-result--sql-escape (format "%s" (cdr kv)))))
+                                         (dbear-result--where-clause-for-col (car kv) (cdr kv)))
                                        del " AND ")))
               sql-list))
       (nreverse sql-list))))
@@ -2194,8 +2229,7 @@ back into original bytes; otherwise encode as raw-text bytes."
                               pks))
            (where (string-join
                    (mapcar (lambda (pkv)
-                             (format "%s = '%s'" (dbear-result--quote-ident (car pkv))
-                                     (dbear-result--sql-escape (format "%s" (cdr pkv)))))
+                             (dbear-result--where-clause-for-col (car pkv) (cdr pkv)))
                            pk-values)
                    " AND "))
            (sql (format "DELETE FROM %s WHERE %s" table where)))

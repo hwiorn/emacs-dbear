@@ -18,16 +18,25 @@ public class DriverRegistry {
     private Path driverPath;
     private Path dbeaverPluginsPath;
 
+    private final java.util.Set<String> pluginRegisteredDriverIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     public DriverRegistry() {
         registerBuiltinDrivers();
     }
 
     /**
      * Synchronize SQL drivers provided by PF4J DatabasePlugin and DriverProvider extensions
-     * into this registry. Safe to invoke on startup and after plugin hot-reloads.
+     * into this registry. Rebuilds plugin-owned registrations cleanly on reload.
      */
     public synchronized void loadPluginDrivers() {
         try {
+            // Clear previously plugin-registered drivers and their cached instances before rescanning
+            for (String prevId : pluginRegisteredDriverIds) {
+                drivers.remove(prevId);
+                loadedDrivers.remove(prevId);
+            }
+            pluginRegisteredDriverIds.clear();
+
             org.pf4j.PluginManager pm = org.dbear.plugin.PluginManagerFactory.getInstance();
             if (pm == null) {
                 return;
@@ -52,6 +61,7 @@ public class DriverRegistry {
                         dp.getDefaultPort(),
                         coords
                     ));
+                    pluginRegisteredDriverIds.add(id);
                     added++;
                 }
             }
@@ -72,6 +82,7 @@ public class DriverRegistry {
                         dp.getDefaultPort(),
                         coords
                     ));
+                    pluginRegisteredDriverIds.add(id);
                     added++;
                 }
             }
@@ -99,10 +110,12 @@ public class DriverRegistry {
                         info.getDefaultPort(),
                         coords
                     ));
+                    pluginRegisteredDriverIds.add(id);
                     added++;
                 }
             }
             // Also scan plugin.xml inside started PF4J plugin JARs for XML-only SQL plugins
+            // and to merge missing Maven coordinates / URL templates onto existing plugin drivers.
             for (org.pf4j.PluginWrapper wrapper : pm.getStartedPlugins()) {
                 Path pluginPath = wrapper.getPluginPath();
                 if (pluginPath != null && Files.isRegularFile(pluginPath) && pluginPath.toString().endsWith(".jar")) {
@@ -133,12 +146,15 @@ public class DriverRegistry {
                     if (!(node instanceof Element elem)) continue;
                     String id = elem.getAttribute("id");
                     String className = elem.getAttribute("class");
-                    if (id == null || id.isEmpty() || className == null || className.isEmpty() || drivers.containsKey(id)) {
+                    if (id == null || id.isEmpty() || className == null || className.isEmpty()) {
                         continue;
                     }
                     String label = elem.getAttribute("label");
+                    if (label == null || label.isEmpty()) label = elem.getAttribute("name");
                     String sampleUrl = elem.getAttribute("sampleURL");
+                    if (sampleUrl == null || sampleUrl.isEmpty()) sampleUrl = elem.getAttribute("url-template");
                     String portStr = elem.getAttribute("defaultPort");
+                    if (portStr == null || portStr.isEmpty()) portStr = elem.getAttribute("default-port");
                     int port = 0;
                     if (portStr != null && !portStr.isEmpty()) {
                         try { port = Integer.parseInt(portStr.trim()); } catch (NumberFormatException ignored) {}
@@ -171,6 +187,23 @@ public class DriverRegistry {
                             }
                         }
                     }
+                    DriverDescriptor existing = drivers.get(id);
+                    if (existing != null) {
+                        // Merge missing Maven coordinates / URL template / default port from XML
+                        List<String> mergedCoords = (existing.mavenArtifacts() == null || existing.mavenArtifacts().isEmpty())
+                            ? coords : existing.mavenArtifacts();
+                        String mergedUrl = (existing.urlTemplate() == null || existing.urlTemplate().isEmpty())
+                            ? (sampleUrl != null ? sampleUrl : "") : existing.urlTemplate();
+                        int mergedPort = existing.defaultPort() > 0 ? existing.defaultPort() : port;
+                        if (mergedCoords != existing.mavenArtifacts()
+                                || !mergedUrl.equals(existing.urlTemplate())
+                                || mergedPort != existing.defaultPort()) {
+                            register(DriverDescriptor.create(
+                                id, existing.name(), existing.className(), mergedUrl, mergedPort, mergedCoords
+                            ));
+                        }
+                        continue;
+                    }
                     register(DriverDescriptor.create(
                         id,
                         label != null && !label.isEmpty() ? label : id,
@@ -179,6 +212,7 @@ public class DriverRegistry {
                         port,
                         coords
                     ));
+                    pluginRegisteredDriverIds.add(id);
                     added++;
                 }
             }
@@ -500,9 +534,9 @@ public class DriverRegistry {
             case "oracle" -> fileName.contains("ojdbc");
             default -> {
                 DriverDescriptor desc = drivers.get(driverId);
-                if (desc != null && desc.mavenCoords() != null && !desc.mavenCoords().isEmpty()) {
+                if (desc != null && desc.mavenArtifacts() != null && !desc.mavenArtifacts().isEmpty()) {
                     boolean matched = false;
-                    for (String coord : desc.mavenCoords()) {
+                    for (String coord : desc.mavenArtifacts()) {
                         String[] parts = coord.split(":");
                         if (parts.length >= 2 && !parts[1].isEmpty()
                                 && fileName.contains(parts[1].toLowerCase())) {
