@@ -1186,13 +1186,22 @@ TIMEOUT-MS optionally limits execution time in milliseconds."
 
 ;;; Query Cancellation
 
-(cl-defun dbear-core-cancel-query (connection-id &key callback error-callback)
+(cl-defun dbear-core-cancel-query (connection-id &key callback error-callback
+                                                 target-request-id cancel-queued)
   "Cancel the currently executing query on CONNECTION-ID.
-Sends a cancel request to the Rust backend, which forwards it to Java
-to call Statement.cancel() on the active statement."
+When TARGET-REQUEST-ID is non-nil, cancels only that request (passing
+`cancel_queued = :false' and `target_request_id') so other active or queued
+queries on the same connection are unaffected."
   (dbear-core-request
    "cancel_query"
-   `((connection_id . ,connection-id))
+   (delq nil
+         `((connection_id . ,connection-id)
+           ,(if target-request-id
+                `(cancel_queued . :false)
+              (when (not (null cancel-queued))
+                `(cancel_queued . ,cancel-queued)))
+           ,(when target-request-id
+              `(target_request_id . ,target-request-id))))
    :callback callback
    :error-callback error-callback))
 

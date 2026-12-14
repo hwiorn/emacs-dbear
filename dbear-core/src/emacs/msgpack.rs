@@ -4965,7 +4965,47 @@ async fn process_request(
                             }
                             let meta_str = match entry.get("metadata") {
                                 None | Some(serde_json::Value::Null) => "{}".to_string(),
-                                Some(m) if m.is_object() => m.to_string(),
+                                Some(m) if m.is_object() => {
+                                    fn validate_meta_numbers(val: &serde_json::Value) -> Result<(), String> {
+                                        match val {
+                                            serde_json::Value::Number(n) => {
+                                                if n.is_u64() && !n.is_i64() {
+                                                    return Err(format!(
+                                                        "Metadata integer {} exceeds signed 64-bit range; pass large IDs as strings",
+                                                        n
+                                                    ));
+                                                }
+                                                if let Some(f) = n.as_f64() {
+                                                    if !f.is_finite() {
+                                                        return Err("Metadata number is not finite".to_string());
+                                                    }
+                                                }
+                                                Ok(())
+                                            }
+                                            serde_json::Value::Array(arr) => {
+                                                for elem in arr {
+                                                    validate_meta_numbers(elem)?;
+                                                }
+                                                Ok(())
+                                            }
+                                            serde_json::Value::Object(map) => {
+                                                for v in map.values() {
+                                                    validate_meta_numbers(v)?;
+                                                }
+                                                Ok(())
+                                            }
+                                            _ => Ok(()),
+                                        }
+                                    }
+                                    if let Err(msg) = validate_meta_numbers(m) {
+                                        return Response::Error {
+                                            id: None,
+                                            code: "NOSQL_VECTOR_UPSERT_PARSE_ERROR".to_string(),
+                                            message: format!("Vector entry {}: {}", idx, msg),
+                                        };
+                                    }
+                                    m.to_string()
+                                }
                                 _ => {
                                     return Response::Error {
                                         id: None,
@@ -5081,7 +5121,47 @@ async fn process_request(
                             }
                             let meta_str = match entry.get("metadata") {
                                 None | Some(serde_json::Value::Null) => "{}".to_string(),
-                                Some(m) if m.is_object() => m.to_string(),
+                                Some(m) if m.is_object() => {
+                                    fn validate_meta_numbers(val: &serde_json::Value) -> Result<(), String> {
+                                        match val {
+                                            serde_json::Value::Number(n) => {
+                                                if n.is_u64() && !n.is_i64() {
+                                                    return Err(format!(
+                                                        "Metadata integer {} exceeds signed 64-bit range; pass large IDs as strings",
+                                                        n
+                                                    ));
+                                                }
+                                                if let Some(f) = n.as_f64() {
+                                                    if !f.is_finite() {
+                                                        return Err("Metadata number is not finite".to_string());
+                                                    }
+                                                }
+                                                Ok(())
+                                            }
+                                            serde_json::Value::Array(arr) => {
+                                                for elem in arr {
+                                                    validate_meta_numbers(elem)?;
+                                                }
+                                                Ok(())
+                                            }
+                                            serde_json::Value::Object(map) => {
+                                                for v in map.values() {
+                                                    validate_meta_numbers(v)?;
+                                                }
+                                                Ok(())
+                                            }
+                                            _ => Ok(()),
+                                        }
+                                    }
+                                    if let Err(msg) = validate_meta_numbers(m) {
+                                        return Response::Error {
+                                            id: None,
+                                            code: "NOSQL_VECTOR_UPSERT_PARSE_ERROR".to_string(),
+                                            message: format!("Vector entry {}: {}", idx, msg),
+                                        };
+                                    }
+                                    m.to_string()
+                                }
                                 _ => {
                                     return Response::Error {
                                         id: None,

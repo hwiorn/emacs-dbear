@@ -463,8 +463,35 @@ public class QdrantProvider implements QdrantExtendedProvider {
         if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
             return builder.setIntegerValue(((Number) value).longValue()).build();
         }
+        if (value instanceof java.math.BigInteger bi) {
+            if (bi.compareTo(java.math.BigInteger.valueOf(Long.MIN_VALUE)) < 0
+                    || bi.compareTo(java.math.BigInteger.valueOf(Long.MAX_VALUE)) > 0) {
+                throw new IllegalArgumentException(
+                    "Metadata integer " + bi + " exceeds signed 64-bit range; pass large IDs as strings");
+            }
+            return builder.setIntegerValue(bi.longValueExact()).build();
+        }
+        if (value instanceof java.math.BigDecimal bd) {
+            try {
+                return builder.setIntegerValue(bd.longValueExact()).build();
+            } catch (ArithmeticException ignored) {
+                if (bd.stripTrailingZeros().scale() <= 0) {
+                    throw new IllegalArgumentException(
+                        "Metadata integer " + bd.toPlainString() + " exceeds signed 64-bit range; pass large IDs as strings");
+                }
+                double d = bd.doubleValue();
+                if (!Double.isFinite(d)) {
+                    throw new IllegalArgumentException("Metadata decimal is not finite: " + bd);
+                }
+                return builder.setDoubleValue(d).build();
+            }
+        }
         if (value instanceof Number n) {
-            return builder.setDoubleValue(n.doubleValue()).build();
+            double d = n.doubleValue();
+            if (!Double.isFinite(d)) {
+                throw new IllegalArgumentException("Metadata number is not finite: " + n);
+            }
+            return builder.setDoubleValue(d).build();
         }
         if (value instanceof String s) {
             return builder.setStringValue(s).build();

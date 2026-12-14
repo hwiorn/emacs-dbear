@@ -860,28 +860,37 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
 (defvar-local dbear-query--executing-connection-id nil
   "Connection ID that owns the currently executing query or script in this buffer.")
 
+(defvar-local dbear-query--current-request-id nil
+  "Backend request ID of the currently executing or queued query in this buffer.")
+
+(defvar-local dbear-query--batch-aborted nil
+  "Non-nil when the current buffer's multi-statement batch was cancelled.")
+
 (defun dbear-query-cancel ()
-  "Cancel the currently executing query."
+  "Cancel only the currently executing or queued query in this buffer."
   (interactive)
   (unless dbear-query--executing
     (user-error "No query is executing"))
   (message "Cancelling query...")
   (let* ((buf (current-buffer))
          (conn-id (or dbear-query--executing-connection-id dbear-query--connection-id))
+         (req-id dbear-query--current-request-id)
          ;; Capture current exec-gen WITHOUT bumping it so that if async cancel
          ;; fails, the original query's completion callback still clears UI state.
          (cancel-gen dbear-query--exec-gen))
-    ;; Immediately abort any queued multi-statement chain before the async cancel returns.
-    (when conn-id
-      (dbear-query--abort-conn-ops conn-id))
+    ;; Abort ONLY this buffer's multi-statement batch chain (never other tabs).
+    (setq dbear-query--batch-aborted t)
     (condition-case err
         (dbear-core-cancel-query
          conn-id
+         :target-request-id req-id
+         :cancel-queued :false
          :callback (lambda (_)
                      (when (buffer-live-p buf)
                        (with-current-buffer buf
                          (when (= dbear-query--exec-gen cancel-gen)
-                           (setq dbear-query--executing nil)
+                           (setq dbear-query--executing nil
+                                 dbear-query--current-request-id nil)
                            (dbear-query--stop-progress)
                            (force-mode-line-update))))
                      (message "Query cancelled"))
@@ -1957,7 +1966,9 @@ Supports multi-statement execution via semicolon splitting."
         (user-error "Execution cancelled"))
       ;; Update UI
       (cl-incf dbear-query--exec-gen)
-      (setq dbear-query--executing t)
+      (setq dbear-query--executing t
+            dbear-query--batch-aborted nil
+            dbear-query--current-request-id nil)
       (setq dbear-query--executing-connection-id conn-id)
       (setq dbear-query--start-time start-time)
       (force-mode-line-update)
@@ -1977,16 +1988,18 @@ QUERY-BUF is the source buffer, START-TIME the execution start."
                       (buffer-local-value 'dbear-query--exec-gen query-buf)
                     0)))
     (condition-case err
-        (dbear-session-request
-         "query"
-         `((connection_id . ,conn-id) (sql . ,sql) (fetch_size . 1000) (timeout_ms . ,timeout-ms))
-   :buffer query-buf
-   :callback (lambda (response)
+        (progn
+          (dbear-session-request
+           "query"
+           `((connection_id . ,conn-id) (sql . ,sql) (fetch_size . 1000) (timeout_ms . ,timeout-ms))
+           :buffer query-buf
+           :callback (lambda (response)
                (let ((duration (- (float-time) start-time)))
                  (when (buffer-live-p query-buf)
                    (with-current-buffer query-buf
                      (when (= dbear-query--exec-gen exec-gen)
-                       (setq dbear-query--executing nil)
+                       (setq dbear-query--executing nil
+                             dbear-query--current-request-id nil)
                        (dbear-query--stop-progress)
                        (force-mode-line-update))))
                  (dbear-query--handle-result conn-id sql response duration query-buf)
@@ -2012,11 +2025,17 @@ QUERY-BUF is the source buffer, START-TIME the execution start."
                            (force-mode-line-update))))
                      (dbear-error-query-failed sql (format "%s" err))
                      (dbear-notify-query-error sql (format "%s" err))))
+          (when (buffer-live-p query-buf)
+            (with-current-buffer query-buf
+              (setq dbear-query--current-request-id
+                    (and (boundp 'dbear-core--last-request-id)
+                         dbear-core--last-request-id)))))
       (error
        (when (buffer-live-p query-buf)
          (with-current-buffer query-buf
            (when (= dbear-query--exec-gen exec-gen)
-             (setq dbear-query--executing nil)
+             (setq dbear-query--executing nil
+                   dbear-query--current-request-id nil)
              (dbear-query--stop-progress)
              (force-mode-line-update))))
        (signal (car err) (cdr err))))))
@@ -2056,13 +2075,14 @@ ACCUM is an alist tracking multi-result state across the chain."
         (remaining (cdr statements)))
     (message "Executing statement %d/%d..." index total)
     (condition-case err
-        (dbear-session-request
-     "query"
-     `((connection_id . ,conn-id)
-       (sql . ,sql)
-       (fetch_size . 1000)
-       (timeout_ms . ,(* (or (and (boundp 'dbear-core-request-timeout) dbear-core-request-timeout) 60) 1000)))
-     :buffer query-buf
+        (progn
+          (dbear-session-request
+           "query"
+           `((connection_id . ,conn-id)
+             (sql . ,sql)
+             (fetch_size . 1000)
+             (timeout_ms . ,(* (or (and (boundp 'dbear-core-request-timeout) dbear-core-request-timeout) 60) 1000)))
+           :buffer query-buf
      :on-cancel (lambda () (dbear-query--end-conn-op conn-id))
      :callback (lambda (response)
                  ;; Process this statement's result
@@ -2129,7 +2149,9 @@ ACCUM is an alist tracking multi-result state across the chain."
                             (not (dbear-query--conn-op-aborted-p conn-id))
                             (or (null query-buf)
                                 (and (buffer-live-p query-buf)
-                                     (with-current-buffer query-buf dbear-query--executing))))
+                                     (with-current-buffer query-buf
+                                       (and dbear-query--executing
+                                            (not dbear-query--batch-aborted))))))
                        ;; More statements to execute
                        (dbear-query--execute-chain
                         conn-id remaining (1+ index) total query-buf start-time accum)
@@ -2161,11 +2183,17 @@ ACCUM is an alist tracking multi-result state across the chain."
                        (dbear-error-query-failed
                         sql (format "Statement %d/%d failed: %s" index total err))
                        (dbear-notify-query-error sql (format "%s" err))))
+          (when (buffer-live-p query-buf)
+            (with-current-buffer query-buf
+              (setq dbear-query--current-request-id
+                    (and (boundp 'dbear-core--last-request-id)
+                         dbear-core--last-request-id)))))
       (error
        (dbear-query--end-conn-op conn-id)
        (when (buffer-live-p query-buf)
          (with-current-buffer query-buf
-           (setq dbear-query--executing nil)
+           (setq dbear-query--executing nil
+                 dbear-query--current-request-id nil)
            (dbear-query--stop-progress)
            (force-mode-line-update)))
        (signal (car err) (cdr err))))))
