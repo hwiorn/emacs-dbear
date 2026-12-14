@@ -142,7 +142,11 @@ Supported headers: `:conn', `:format' (table|json|raw), `:timeout', `:var'."
     (unless conn-id
       (user-error "Org-Babel dbear block requires :conn header argument"))
     (dbear-query--ensure-tx-ready conn-id)
-    (dbear-safety-check-execution conn-id sql)
+    (let ((stmts (dbear-query--split-statements sql)))
+      (unless stmts
+        (user-error "Org-Babel dbear block contains no SQL statements"))
+      (dolist (stmt stmts)
+        (dbear-safety-check-execution conn-id stmt)))
     (dbear-core-query
      conn-id sql
      :timeout-ms timeout-ms

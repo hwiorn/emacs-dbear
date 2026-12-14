@@ -2427,6 +2427,31 @@ table never mutates or deletes rows in child tables."
         (format "ONLY %s" quoted-table)
       quoted-table)))
 
+(defun dbear-result--param-expr-for-col (col-name val)
+  "Return (SQL-EXPR . PARAMS-LIST) for binding VAL to COL-NAME safely via JDBC.
+Uses `?' parameter binding for non-NULL, non-binary values so dialect session
+modes like MySQL `NO_BACKSLASH_ESCAPES' never misinterpret string values."
+  (let ((driver (dbear-result--active-driver)))
+    (cond
+     ((or (null val) (eq val :null))
+      (cons "NULL" nil))
+     ((and (dbear-result--binary-col-name-p col-name)
+           (stringp val)
+           (string-match "\\`0x\\([0-9a-fA-F]*\\)\\'" val)
+           (zerop (% (length (match-string 1 val)) 2)))
+      (cons (dbear-result--format-binary-literal (match-string 1 val) driver) nil))
+     (t
+      (cons "?" (list (if (stringp val) val (format "%s" val))))))))
+
+(defun dbear-result--param-where-for-col (col-name val)
+  "Return (WHERE-SQL . PARAMS-LIST) for COL-NAME = VAL using JDBC parameter binding."
+  (let ((qcol (dbear-result--quote-column col-name)))
+    (if (or (null val) (eq val :null))
+        (cons (format "%s IS NULL" qcol) nil)
+      (let ((expr-and-params (dbear-result--param-expr-for-col col-name val)))
+        (cons (format "%s = %s" qcol (car expr-and-params))
+              (cdr expr-and-params))))))
+
 (defun dbear-result--build-pending-sql-entries (&optional allow-placeholder-table)
   "Build ordered SQL entries (KIND ITEMS SQL) for staged edits, inserts, and deletes.
 Uses primary-key WHERE clauses for UPDATE statements and refuses unsafe UPDATE
@@ -2466,32 +2491,74 @@ falls back to \"<table>\" if table name cannot be determined."
                 (_ (dbear-result--validate-pk-values pk-values "UPDATE"))
                 (where-clauses (mapcar (lambda (pkv)
                                          (dbear-result--where-clause-for-col (car pkv) (cdr pkv)))
-                                       pk-values)))
+                                       pk-values))
+                (exec-params nil)
+                (param-set-clauses
+                 (mapcar (lambda (edit)
+                           (let ((ep (dbear-result--param-expr-for-col (nth 1 edit) (nth 3 edit))))
+                             (setq exec-params (append exec-params (cdr ep)))
+                             (format "%s = %s" (dbear-result--quote-column (nth 1 edit)) (car ep))))
+                         edits))
+                (param-where-clauses
+                 (mapcar (lambda (pkv)
+                           (let ((wp (dbear-result--param-where-for-col (car pkv) (cdr pkv))))
+                             (setq exec-params (append exec-params (cdr wp)))
+                             (car wp)))
+                         pk-values)))
            (push (list 'edit edits
                        (format "UPDATE %s SET %s WHERE %s"
                                dml-table
                                (string-join set-clauses ", ")
-                               (string-join where-clauses " AND ")))
+                               (string-join where-clauses " AND "))
+                       (format "UPDATE %s SET %s WHERE %s"
+                               dml-table
+                               (string-join param-set-clauses ", ")
+                               (string-join param-where-clauses " AND "))
+                       (vconcat exec-params))
                  sql-list)))
        edits-by-row)
       (dolist (ins (reverse dbear-result--pending-inserts))
-        (push (list 'insert (list ins)
-                    (format "INSERT INTO %s (%s) VALUES (%s)"
-                            table
-                            (mapconcat (lambda (kv) (dbear-result--quote-column (car kv))) ins ", ")
-                            (mapconcat (lambda (kv)
-                                         (dbear-result--sql-value-for-col (car kv) (cdr kv)))
-                                       ins ", ")))
-              sql-list))
+        (let* ((exec-params nil)
+               (param-vals
+                (mapcar (lambda (kv)
+                          (let ((ep (dbear-result--param-expr-for-col (car kv) (cdr kv))))
+                            (setq exec-params (append exec-params (cdr ep)))
+                            (car ep)))
+                        ins))
+               (cols-str (mapconcat (lambda (kv) (dbear-result--quote-column (car kv))) ins ", ")))
+          (push (list 'insert (list ins)
+                      (format "INSERT INTO %s (%s) VALUES (%s)"
+                              table
+                              cols-str
+                              (mapconcat (lambda (kv)
+                                           (dbear-result--sql-value-for-col (car kv) (cdr kv)))
+                                         ins ", "))
+                      (format "INSERT INTO %s (%s) VALUES (%s)"
+                              table
+                              cols-str
+                              (string-join param-vals ", "))
+                      (vconcat exec-params))
+                sql-list)))
       (dolist (del (reverse dbear-result--pending-deletes))
         (dbear-result--validate-pk-values del "DELETE")
-        (push (list 'delete (list del)
-                    (format "DELETE FROM %s WHERE %s"
-                            dml-table
-                            (mapconcat (lambda (kv)
-                                         (dbear-result--where-clause-for-col (car kv) (cdr kv)))
-                                       del " AND ")))
-              sql-list))
+        (let* ((exec-params nil)
+               (param-wheres
+                (mapcar (lambda (kv)
+                          (let ((wp (dbear-result--param-where-for-col (car kv) (cdr kv))))
+                            (setq exec-params (append exec-params (cdr wp)))
+                            (car wp)))
+                        del)))
+          (push (list 'delete (list del)
+                      (format "DELETE FROM %s WHERE %s"
+                              dml-table
+                              (mapconcat (lambda (kv)
+                                           (dbear-result--where-clause-for-col (car kv) (cdr kv)))
+                                         del " AND "))
+                      (format "DELETE FROM %s WHERE %s"
+                              dml-table
+                              (string-join param-wheres " AND "))
+                      (vconcat exec-params))
+                sql-list)))
       (nreverse sql-list))))
 
 (defun dbear-result-build-pending-sql-string ()
@@ -2626,7 +2693,8 @@ back into original bytes; otherwise encode as raw-text bytes."
                      (let* ((entry (car remaining))
                             (kind (nth 0 entry))
                             (items (nth 1 entry))
-                            (stmt-sql (nth 2 entry))
+                            (stmt-sql (or (nth 3 entry) (nth 2 entry)))
+                            (stmt-params (nth 4 entry))
                             (fail-handler
                              (lambda (err-msg)
                                (dbear-query--end-conn-op conn-id)
@@ -2638,6 +2706,7 @@ back into original bytes; otherwise encode as raw-text bytes."
                        (condition-case err
                            (dbear-core-query
                             conn-id stmt-sql
+                            :params stmt-params
                             :callback (lambda (response)
                                         (let* ((data (alist-get 'data response))
                                                (upd (alist-get 'update_result data))
@@ -2749,7 +2818,18 @@ back into original bytes; otherwise encode as raw-text bytes."
                    " AND "))
            (sql (format "DELETE FROM %s WHERE %s"
                         (dbear-result--dml-table-target table)
-                        where)))
+                        where))
+           (exec-params nil)
+           (param-where (string-join
+                         (mapcar (lambda (pkv)
+                                   (let ((wp (dbear-result--param-where-for-col (car pkv) (cdr pkv))))
+                                     (setq exec-params (append exec-params (cdr wp)))
+                                     (car wp)))
+                                 pk-values)
+                         " AND "))
+           (exec-sql (format "DELETE FROM %s WHERE %s"
+                             (dbear-result--dml-table-target table)
+                             param-where)))
       (dbear-safety-check-execution conn-id sql)
       (when (yes-or-no-p (format "DELETE row where %s? " where))
         (require 'dbear-core)
@@ -2757,7 +2837,8 @@ back into original bytes; otherwise encode as raw-text bytes."
         (let ((result-buf (current-buffer)))
           (condition-case err
               (dbear-core-query
-               conn-id sql
+               conn-id exec-sql
+               :params (vconcat exec-params)
                :callback (lambda (resp)
                            (dbear-query--end-conn-op conn-id)
                            (let* ((data (alist-get 'data resp))

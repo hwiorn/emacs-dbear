@@ -822,9 +822,10 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
                     }
                 }
                 let raw_str = if i <= len { &raw[start..i] } else { "" };
-                if i < len {
-                    i += 1;
+                if i >= len {
+                    return Err("Unterminated JSON string".to_string());
                 }
+                i += 1;
                 // Check if this string is an object key (followed by ':')
                 let mut k = i;
                 while k < len && matches!(bytes[k], b' ' | b'\t' | b'\r' | b'\n') {
@@ -900,9 +901,17 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
                 expect_value = false;
             }
             _ => {
-                // true, false, null
-                while i < len && bytes[i].is_ascii_alphabetic() {
-                    i += 1;
+                // Only valid JSON literals (true, false, null) are allowed; reject anything else
+                // immediately so malformed input like `[?]` can never loop forever.
+                let rest = &raw[i..];
+                if rest.starts_with("true") {
+                    i += 4;
+                } else if rest.starts_with("false") {
+                    i += 5;
+                } else if rest.starts_with("null") {
+                    i += 4;
+                } else {
+                    return Err(format!("Invalid JSON token at byte offset {}", i));
                 }
                 expect_value = false;
             }
@@ -5010,6 +5019,13 @@ async fn process_request(
             };
 
             if let Some(bridge) = bridge {
+                if let Err(msg) = validate_vector_json_integers(&vectors) {
+                    return Response::Error {
+                        id: None,
+                        code: "NOSQL_VECTOR_INSERT_VALIDATION_ERROR".to_string(),
+                        message: msg,
+                    };
+                }
                 // Parse vectors JSON string: expected format is array of {id, vector, metadata}
                 let parsed: Result<Vec<serde_json::Value>, _> = serde_json::from_str(&vectors);
                 match parsed {
