@@ -216,13 +216,23 @@ Returns list of plists `(:key K :count N :sum S :avg A :min LO :max HI)'."
                             :max (dbear-analytics--decimal-to-number max-dec)
                             :max-str (dbear-analytics--decimal-to-string max-dec)))))
                  ((or decs flts)
-                  (let* ((nums (append (mapcar #'dbear-analytics--decimal-to-number decs) flts))
-                         (s (apply #'+ nums)))
+                  ;; Always sum exact decimals first so extreme-exponent floats (e.g. 1E-401)
+                  ;; never cause float64 cancellation among exact decimal/integer values.
+                  (let* ((dec-sum-num
+                          (when decs
+                            (let ((sum-dec (car decs)))
+                              (dolist (d (cdr decs))
+                                (setq sum-dec (dbear-analytics--decimal-add sum-dec d)))
+                              (dbear-analytics--decimal-to-number sum-dec))))
+                         (flt-sum (if flts (apply #'+ flts) 0.0))
+                         (s (if dec-sum-num (+ dec-sum-num flt-sum) flt-sum))
+                         (total-nums (+ (length decs) (length flts)))
+                         (all-nums (append (mapcar #'dbear-analytics--decimal-to-number decs) flts)))
                     (list :key display-key :count cnt
                           :sum s
-                          :avg (/ (float s) (float (length nums)))
-                          :min (apply #'min nums)
-                          :max (apply #'max nums))))
+                          :avg (/ (float s) (float total-nums))
+                          :min (apply #'min all-nums)
+                          :max (apply #'max all-nums))))
                  (t
                   (list :key display-key :count cnt)))))
             (nreverse order))))

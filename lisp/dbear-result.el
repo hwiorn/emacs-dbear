@@ -3186,12 +3186,22 @@ plus exact decimal strings `:min-str', `:max-str', `:sum-str', `:avg-str'."
                                :avg (/ (float s) (float (length decs)))
                                :avg-str (dbear-analytics--decimal-avg-string sum-dec (length decs)))))))
        ((or decs flts)
-        (let* ((nums (append (mapcar #'dbear-analytics--decimal-to-number decs) flts))
-               (sum (apply #'+ nums))
-               (min-v (apply #'min nums))
-               (max-v (apply #'max nums))
-               (avg (/ (float sum) (length nums))))
-          (append base (list :numeric-count (length nums)
+        ;; Always sum exact decimals first so extreme-exponent floats (e.g. 1E-401)
+        ;; never cause float64 cancellation among exact decimal/integer values.
+        (let* ((dec-sum-num
+                (when decs
+                  (let ((sum-dec (car decs)))
+                    (dolist (d (cdr decs))
+                      (setq sum-dec (dbear-analytics--decimal-add sum-dec d)))
+                    (dbear-analytics--decimal-to-number sum-dec))))
+               (flt-sum (if flts (apply #'+ flts) 0.0))
+               (sum (if dec-sum-num (+ dec-sum-num flt-sum) flt-sum))
+               (total-nums (+ (length decs) (length flts)))
+               (all-nums (append (mapcar #'dbear-analytics--decimal-to-number decs) flts))
+               (min-v (apply #'min all-nums))
+               (max-v (apply #'max all-nums))
+               (avg (/ (float sum) (float total-nums))))
+          (append base (list :numeric-count total-nums
                              :min min-v :max max-v :sum sum :avg avg))))
        (t base)))))
 
@@ -3368,7 +3378,7 @@ Uses dialect-appropriate row-limit syntax for MSSQL and Oracle."
   (let* ((pos (dbear-result--current-position))
          (val-col (or (and pos (cdr pos)) 0))
          (lbl-col (if (= val-col 0) 0 0))
-         (rows (or dbear-result--filtered-rows dbear-result--rows))
+         (rows (or dbear-result--filtered-rows (dbear-result--current-view-rows)))
          (title (or (dbear-result--column-name val-col) (format "col#%d" val-col))))
     (require 'dbear-analytics)
     (dbear-analytics-show-chart title lbl-col val-col rows)))
