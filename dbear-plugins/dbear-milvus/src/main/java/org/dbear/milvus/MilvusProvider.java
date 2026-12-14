@@ -198,40 +198,48 @@ public class MilvusProvider implements MilvusExtendedProvider {
     
     private record CollectionFields(String pkField, DataType pkType, String vectorField) {}
 
-    private CollectionFields resolveCollectionFields(NoSqlConnection conn, String collection) {
-        String pkField = "id";
-        DataType pkType = DataType.VarChar;
-        String vectorField = "vector";
+    private CollectionFields resolveCollectionFields(NoSqlConnection conn, String collection) throws NoSqlException {
+        String pkField = null;
+        DataType pkType = null;
+        String vectorField = null;
         try {
             DescribeCollectionResp resp = getClient(conn).describeCollection(
                 DescribeCollectionReq.builder().collectionName(collection).build());
-            if (resp != null && resp.getCollectionSchema() != null
-                    && resp.getCollectionSchema().getFieldSchemaList() != null) {
-                for (var field : resp.getCollectionSchema().getFieldSchemaList()) {
-                    String fname = field.getName();
-                    if (fname == null || fname.isEmpty()) {
-                        continue;
-                    }
-                    if (Boolean.TRUE.equals(field.getIsPrimaryKey())) {
-                        pkField = fname;
-                        if (field.getDataType() != null) {
-                            pkType = field.getDataType();
-                        }
-                    }
-                    DataType dt = field.getDataType();
-                    if (dt == DataType.FloatVector || dt == DataType.Float16Vector
-                            || dt == DataType.BFloat16Vector || dt == DataType.BinaryVector) {
-                        vectorField = fname;
-                    }
+            if (resp == null || resp.getCollectionSchema() == null
+                    || resp.getCollectionSchema().getFieldSchemaList() == null) {
+                throw new NoSqlException("DESCRIBE_FAILED",
+                    "Milvus describeCollection returned empty schema for collection '" + collection + "'");
+            }
+            for (var field : resp.getCollectionSchema().getFieldSchemaList()) {
+                String fname = field.getName();
+                if (fname == null || fname.isEmpty()) {
+                    continue;
+                }
+                if (pkField == null && Boolean.TRUE.equals(field.getIsPrimaryKey())) {
+                    pkField = fname;
+                    pkType = field.getDataType();
+                }
+                DataType dt = field.getDataType();
+                if (vectorField == null
+                        && (dt == DataType.FloatVector || dt == DataType.Float16Vector
+                            || dt == DataType.BFloat16Vector || dt == DataType.BinaryVector)) {
+                    vectorField = fname;
                 }
             }
-        } catch (Exception ignored) {
-            // Fall back to defaults when collection description is unavailable
+        } catch (NoSqlException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new NoSqlException("DESCRIBE_FAILED",
+                "Failed to describe Milvus collection '" + collection + "': " + e.getMessage());
         }
-        return new CollectionFields(pkField, pkType, vectorField);
+        if (pkField == null || vectorField == null) {
+            throw new NoSqlException("INVALID_SCHEMA",
+                "Milvus collection '" + collection + "' schema missing primary key or vector field");
+        }
+        return new CollectionFields(pkField, pkType != null ? pkType : DataType.VarChar, vectorField);
     }
 
-    private String resolveVectorFieldName(NoSqlConnection conn, String collection) {
+    private String resolveVectorFieldName(NoSqlConnection conn, String collection) throws NoSqlException {
         return resolveCollectionFields(conn, collection).vectorField();
     }
 
@@ -367,6 +375,8 @@ public class MilvusProvider implements MilvusExtendedProvider {
             }
             
             return VectorSearchResult.of(matches);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("SEARCH_FAILED", e.getMessage());
         }
@@ -414,6 +424,8 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 .collectionName(collection)
                 .indexParams(List.of(indexParam))
                 .build());
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("CREATE_INDEX_FAILED", e.getMessage());
         }
@@ -427,6 +439,8 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 .collectionName(collection)
                 .fieldName(vectorField)
                 .build());
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("DROP_INDEX_FAILED", e.getMessage());
         }

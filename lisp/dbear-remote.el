@@ -354,9 +354,10 @@ Returns an alist with installation status."
   (interactive
    (list (read-string "Remote host: " (dbear-remote-detect-host))))
   (let* ((target (dbear-remote--resolve-target host))
-         (check-cmd (format "test -x %s/bin/dbear-core && echo 'core:ok' || echo 'core:missing'; \
+         (check-cmd (format "(test -x %s/bin/dbear || test -x %s/bin/dbear-core) && echo 'core:ok' || echo 'core:missing'; \
 test -f %s/lib/dbear-jdbc.jar && echo 'jdbc:ok' || echo 'jdbc:missing'; \
 java -version 2>&1 | head -1 || echo 'java:missing'"
+                            dbear-remote-dbear-path
                             dbear-remote-dbear-path
                             dbear-remote-dbear-path))
          (ssh-args (dbear-remote--ssh-command-for-target target check-cmd))
@@ -582,7 +583,11 @@ Optional PLUGINS is a list of plugin slugs (e.g. `(\"postgresql\" \"mongodb\")')
      "OS=$(uname -s); ARCH=$(uname -m); "
      "if [ \"$OS\" = \"Darwin\" ]; then "
      "  if [ \"$ARCH\" = \"arm64\" ] || [ \"$ARCH\" = \"aarch64\" ]; then TGT=aarch64-apple-darwin; else TGT=x86_64-apple-darwin; fi; "
-     "else TGT=x86_64-unknown-linux-gnu; fi; "
+     "elif [ \"$OS\" = \"Linux\" ]; then "
+     "  if [ \"$ARCH\" = \"aarch64\" ] || [ \"$ARCH\" = \"arm64\" ]; then TGT=aarch64-unknown-linux-gnu; "
+     "  elif [ \"$ARCH\" = \"x86_64\" ] || [ \"$ARCH\" = \"amd64\" ]; then TGT=x86_64-unknown-linux-gnu; "
+     "  else echo \"Unsupported Linux architecture: $ARCH\" >&2; exit 1; fi; "
+     "else echo \"Unsupported OS: $OS\" >&2; exit 1; fi; "
      (format "BASE=%s; " base-url)
      "curl -fSL \"$BASE/dbear-$TGT.tar.gz\" -o /tmp/dbear-core.tar.gz && "
      "tar -xzf /tmp/dbear-core.tar.gz -C \"$DIR/bin\" && rm -f /tmp/dbear-core.tar.gz && "

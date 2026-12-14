@@ -196,8 +196,30 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
 
 ;;; Query Execution
 
+(defun dbear-nosql-query--validate-vector-json-tokens (query)
+  "Validate raw numeric tokens inside the \"vector\" array of QUERY before JSON parsing.
+Rejects coordinates that overflow or underflow IEEE 754 32-bit float (such as
+1.0e-400 or 1.0e-50) before `json-read-from-string' can coerce them to 0.0."
+  (when (string-match "\"vector\"[ \t\r\n]*:[ \t\r\n]*\\[\\([^]]*\\)\\]" query)
+    (let ((inner (match-string 1 query))
+          (pos 0))
+      (while (string-match "-?[0-9]+\\(?:\\.[0-9]+\\)?\\(?:[eE][+-]?[0-9]+\\)?" inner pos)
+        (let* ((tok (match-string 0 inner))
+               (fval (float (string-to-number tok)))
+               (mantissa (car (split-string tok "[eE]")))
+               (nonzero-mant (string-match-p "[1-9]" mantissa)))
+          (when (or (isnan fval)
+                    (= fval 1.0e+INF)
+                    (= fval -1.0e+INF)
+                    (> (abs fval) 3.4028234663852886e+38))
+            (user-error "Vector coordinate %s overflows 32-bit float range" tok))
+          (when (and nonzero-mant (< (abs fval) 1.401298464324817e-45))
+            (user-error "Vector coordinate %s underflows 32-bit float to 0" tok)))
+        (setq pos (match-end 0))))))
+
 (defun dbear-nosql-query--execute-vector-query (query)
   "Execute a JSON vector search QUERY ({\"collection\", \"vector\", \"top_k\", \"filter\"})."
+  (dbear-nosql-query--validate-vector-json-tokens query)
   (let* ((conn-id dbear-nosql-query--connection-id)
          (parsed (condition-case err
                      (let ((json-object-type 'alist)

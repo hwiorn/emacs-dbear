@@ -159,8 +159,19 @@
     (when (file-exists-p vf)
       (with-temp-buffer
         (insert-file-contents vf)
-        (let ((s (string-trim (buffer-string))))
-          (unless (string-empty-p s) s))))))
+        (let* ((lines (split-string (buffer-string) "\n" t "[ \t\r]+"))
+               (ver (car lines)))
+          (when (and ver (not (string-empty-p ver))) ver))))))
+
+(defun dbear-setup--installed-target ()
+  "Return the recorded installed target triple string, or nil."
+  (let ((vf (dbear-setup--version-file)))
+    (when (file-exists-p vf)
+      (with-temp-buffer
+        (insert-file-contents vf)
+        (let* ((lines (split-string (buffer-string) "\n" t "[ \t\r]+"))
+               (tgt (cadr lines)))
+          (when (and tgt (not (string-empty-p tgt))) tgt))))))
 
 (defun dbear-setup--write-installed-version (ver)
   "Record VER in the installed version marker file."
@@ -312,11 +323,14 @@ With prefix argument FORCE, re-download even if files already exist."
     (setq lock-acquired (dbear-setup--acquire-lock lock-dir))
     (unwind-protect
         (let* ((installed-ver (dbear-setup--installed-version))
+               (installed-target (dbear-setup--installed-target))
                (missing-any (or (not (file-executable-p bin-path))
                                 (not (file-exists-p jar-path))))
                (version-mismatch (or (null installed-ver)
                                      (not (equal installed-ver ver))))
-               (need-update (or force missing-any version-mismatch)))
+               (target-mismatch (or (null installed-target)
+                                    (not (equal installed-target target))))
+               (need-update (or force missing-any version-mismatch target-mismatch)))
           (when need-update
             (let* ((stage-dir (make-temp-file "dbear-setup-stage-" t))
                    (staged-bin nil)
@@ -346,7 +360,7 @@ With prefix argument FORCE, re-download even if files already exist."
                         (error "Downloaded dbear-jdbc.jar is missing or empty"))
                       (setq staged-jar tmp-jar))
                     (with-temp-file staged-ver
-                      (insert ver "\n"))
+                      (insert ver "\n" target "\n"))
                     ;; Invalidate version marker BEFORE swapping core/JDBC so a hard kill
                     ;; mid-swap leaves version missing and forces a clean reinstall next run.
                     (when (file-exists-p ver-file)

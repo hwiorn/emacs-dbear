@@ -331,23 +331,57 @@ are then summed exactly at a common exponent using GMP bignums."
 (defun dbear-analytics--bar-chart (pairs &optional max-width)
   "Render `(LABEL . NUMBER)' PAIRS as an aligned horizontal Unicode bar chart."
   (let* ((width (or max-width 32))
-         (valid (cl-loop for (lbl . v) in pairs
-                         for num = (dbear-analytics--to-number v)
-                         when num collect (cons (format "%s" (or lbl "NULL")) num))))
-    (if (null valid)
-        "(No numeric data to chart)"
-      (let* ((max-v (apply #'max (mapcar (lambda (p) (abs (float (cdr p)))) valid)))
-             (lbl-w (min 24 (apply #'max 1 (mapcar (lambda (p) (string-width (car p))) valid)))))
+         (exact-valid (cl-loop for (lbl . v) in pairs
+                               for dec = (dbear-analytics--parse-exact-decimal v)
+                               when dec collect (list (format "%s" (or lbl "NULL")) dec v))))
+    (cond
+     ((null exact-valid)
+      "(No numeric data to chart)")
+     ((<= (- (apply #'max (mapcar (lambda (p) (cdr (nth 1 p))) exact-valid))
+             (apply #'min (mapcar (lambda (p) (cdr (nth 1 p))) exact-valid)))
+          dbear-analytics--decimal-max-exact-span)
+      ;; Exact decimal-aligned integer scaling avoids float underflow/overflow
+      ;; for extreme values such as 1e-400 vs 2e-400.
+      (let* ((min-exp (apply #'min (mapcar (lambda (p) (cdr (nth 1 p))) exact-valid)))
+             (scaled (mapcar (lambda (p)
+                               (let* ((dec (nth 1 p))
+                                      (abs-int (abs (* (car dec) (expt 10 (- (cdr dec) min-exp))))))
+                                 (list (nth 0 p) abs-int (nth 1 p) (nth 2 p))))
+                             exact-valid))
+             (max-abs (apply #'max (mapcar (lambda (p) (nth 1 p)) scaled)))
+             (lbl-w (min 24 (apply #'max 1 (mapcar (lambda (p) (string-width (nth 0 p))) scaled)))))
         (mapconcat
-         (lambda (pair)
-           (let* ((lbl (truncate-string-to-width (car pair) lbl-w nil ?\s))
-                  (num (cdr pair))
-                  (ratio (if (<= max-v 0.0)
-                             0.0
-                           (max 0.0 (min 1.0 (/ (abs (float num)) max-v)))))
-                  (bar-len (max 1 (round (* width ratio)))))
-             (format "%s | %s  %g" lbl (make-string bar-len ?█) num)))
-         valid "\n")))))
+         (lambda (item)
+           (let* ((lbl (truncate-string-to-width (nth 0 item) lbl-w nil ?\s))
+                  (abs-int (nth 1 item))
+                  (dec (nth 2 item))
+                  (raw (nth 3 item))
+                  (bar-len (if (<= max-abs 0)
+                               1
+                             (max 1 (/ (+ (* 2 width abs-int) max-abs) (* 2 max-abs)))))
+                  (val-str (if (numberp raw)
+                               (format "%g" raw)
+                             (dbear-analytics--decimal-to-string dec))))
+             (format "%s | %s  %s" lbl (make-string bar-len ?█) val-str)))
+         scaled "\n")))
+     (t
+      (let ((valid (cl-loop for (lbl . v) in pairs
+                            for num = (dbear-analytics--to-number v)
+                            when num collect (cons (format "%s" (or lbl "NULL")) num))))
+        (if (null valid)
+            "(No numeric data to chart)"
+          (let* ((max-v (apply #'max (mapcar (lambda (p) (abs (float (cdr p)))) valid)))
+                 (lbl-w (min 24 (apply #'max 1 (mapcar (lambda (p) (string-width (car p))) valid)))))
+            (mapconcat
+             (lambda (pair)
+               (let* ((lbl (truncate-string-to-width (car pair) lbl-w nil ?\s))
+                      (num (cdr pair))
+                      (ratio (if (<= max-v 0.0)
+                                 0.0
+                               (max 0.0 (min 1.0 (/ (abs (float num)) max-v)))))
+                      (bar-len (max 1 (round (* width ratio)))))
+                 (format "%s | %s  %g" lbl (make-string bar-len ?█) num)))
+             valid "\n"))))))))
 
 ;;; 2. In-Memory Group-By Pivot Aggregation
 

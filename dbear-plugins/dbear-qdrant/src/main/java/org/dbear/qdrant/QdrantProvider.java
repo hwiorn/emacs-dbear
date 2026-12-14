@@ -669,8 +669,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
                     "Range operator '" + entry.getKey() + "' for field '" + field + "' requires a numeric value");
             }
             if (num instanceof Long l) {
-                double asDouble = (double) l;
-                if ((long) asDouble != l) {
+                if (l > 9007199254740992L || l < -9007199254740992L) {
                     throw new NoSqlException("INVALID_FILTER",
                         "Range bound " + l + " for field '" + field
                         + "' exceeds 53-bit double precision and cannot be represented exactly in Qdrant range filter");
@@ -873,7 +872,18 @@ public class QdrantProvider implements QdrantExtendedProvider {
             String numStr = input.substring(start, pos);
             try {
                 if (isFloat) {
-                    return Double.valueOf(Double.parseDouble(numStr));
+                    double d = Double.parseDouble(numStr);
+                    if (!Double.isFinite(d)) {
+                        throw new IllegalArgumentException("Number '" + numStr + "' overflows 64-bit float");
+                    }
+                    java.math.BigDecimal exact = new java.math.BigDecimal(numStr);
+                    if (exact.signum() != 0 && d == 0.0) {
+                        throw new IllegalArgumentException("Number '" + numStr + "' underflows 64-bit float to 0");
+                    }
+                    if (new java.math.BigDecimal(Double.toString(d)).compareTo(exact) != 0) {
+                        throw new IllegalArgumentException("Number '" + numStr + "' loses precision in 64-bit float");
+                    }
+                    return Double.valueOf(d);
                 }
                 return Long.valueOf(Long.parseLong(numStr));
             } catch (NumberFormatException e) {

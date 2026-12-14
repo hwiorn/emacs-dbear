@@ -1100,7 +1100,20 @@ public class ThriftRequestHandler {
                         }
                         row.add(encodeSqlCellString(tzStr != null ? tzStr : value.toString()));
                     } else {
-                        row.add(encodeSqlCellString(value.toString()));
+                        // Avoid java.sql.Timestamp.toString() DST-gap distortion in JVM local timezone
+                        String tsStr = null;
+                        try {
+                            tsStr = rs.getString(i);
+                        } catch (SQLException ignored) {}
+                        if (tsStr == null) {
+                            try {
+                                java.time.LocalDateTime ldt = rs.getObject(i, java.time.LocalDateTime.class);
+                                if (ldt != null) {
+                                    tsStr = ldt.toString().replace('T', ' ');
+                                }
+                            } catch (SQLException | AbstractMethodError | UnsupportedOperationException ignored) {}
+                        }
+                        row.add(encodeSqlCellString(tsStr != null ? tsStr : value.toString()));
                     }
                 } else if (value instanceof java.sql.Time) {
                     // java.sql.Time.toString() drops fractional seconds; prefer rs.getString(i) / LocalTime
