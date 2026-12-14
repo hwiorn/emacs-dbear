@@ -97,8 +97,11 @@ public class HazelcastProvider implements KeyValueProvider {
                 try { offset = Math.max(0, Integer.parseInt(cursor)); } catch (NumberFormatException ignored) {}
             }
             int limit = count > 0 ? count : 100;
+            String regex = (pattern == null || pattern.isEmpty())
+                ? null
+                : "\\Q" + pattern.replace("*", "\\E.*\\Q") + "\\E";
             List<String> matched = map.keySet().stream()
-                .filter(k -> pattern == null || pattern.isEmpty() || k.matches(pattern.replace("*", ".*")))
+                .filter(k -> regex == null || k.matches(regex))
                 .sorted()
                 .collect(Collectors.toList());
             int end = Math.min(offset + limit, matched.size());
@@ -113,8 +116,10 @@ public class HazelcastProvider implements KeyValueProvider {
         try {
             var entry = getMap(c, "default").getEntryView(k);
             if (entry == null) return -2;
-            long ttlMs = entry.getTtl();
-            return ttlMs > 0 ? ttlMs / 1000L : -1;
+            long expTime = entry.getExpirationTime();
+            if (expTime <= 0 || expTime == Long.MAX_VALUE) return -1;
+            long remainingMs = expTime - System.currentTimeMillis();
+            return remainingMs > 0 ? remainingMs / 1000L : 0;
         } catch (Exception e) { return -1; }
     }
     

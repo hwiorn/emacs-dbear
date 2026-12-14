@@ -642,10 +642,10 @@ CONN-ID is the connection ID for further operations."
       (require 'dbear-nosql)
       (dbear-core-request
        "nosql_document_delete"
-       `((connection_id . ,dbear-nosql-result--connection-id)
+       `((connectionId . ,dbear-nosql-result--connection-id)
          (database . ,dbear-nosql-result--database)
          (collection . ,dbear-nosql-result--collection)
-         (filter . ,(format "{\"_id\":\"%s\"}" doc-id)))
+         (filter . ,(json-encode `((_id . ,doc-id)))))
        :callback (lambda (_resp) (message "Deleted NoSQL document %s" doc-id))
        :error-callback (lambda (err) (message "NoSQL delete failed: %s" err))))))
 

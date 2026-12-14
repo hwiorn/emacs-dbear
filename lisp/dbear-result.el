@@ -1664,6 +1664,10 @@ to send the UPDATE statement to the database."
     (unless row-idx (user-error "No row at point"))
     (unless col-name (user-error "Not on a data column"))
     (let* ((old-value (dbear-result--cell-value row-idx col-name))
+           (pk-snapshot (when dbear-result--primary-keys
+                          (mapcar (lambda (pk)
+                                    (cons pk (dbear-result--cell-value row-idx pk)))
+                                  dbear-result--primary-keys)))
            (new-value (read-string
                        (format "Edit %s [%s]: " col-name
                                (if old-value
@@ -1671,7 +1675,7 @@ to send the UPDATE statement to the database."
                                  "NULL"))
                        (when old-value (format "%s" old-value)))))
       (unless (equal (format "%s" old-value) new-value)
-        (push (list row-idx col-name old-value new-value) dbear-result--pending-edits)
+        (push (list row-idx col-name old-value new-value pk-snapshot) dbear-result--pending-edits)
         (dbear-result--mark-cell-edited row-idx col-name)
         (message "Edit recorded: %s.%s = '%s' (C-c C-c to submit, C-c C-k to discard)"
                  (or (dbear-result--table-name) "?") col-name new-value)))))
@@ -1753,9 +1757,9 @@ to send the UPDATE statement to the database."
         (setq header-line-format hdr)
         (force-mode-line-update)))
     (when (and (derived-mode-p 'dbear-result-mode)
-               (fboundp 'dbear-result--render-page)
+               (fboundp 'dbear-result--render)
                dbear-result--columns)
-      (ignore-errors (dbear-result--render-page)))
+      (ignore-errors (dbear-result--render)))
     rs))
 
 (defun dbear-result-stage-insert-row (row-alist)
@@ -1876,12 +1880,15 @@ to send the UPDATE statement to the database."
     (let ((edits-by-row (make-hash-table :test 'equal))
           (sql-list nil))
       (dolist (edit dbear-result--pending-edits)
-        (push edit (gethash (car edit) edits-by-row)))
+        (let ((group-key (or (nth 4 edit) (car edit))))
+          (push edit (gethash group-key edits-by-row))))
       (maphash
-       (lambda (row-idx edits)
-         (let* ((pk-values (mapcar (lambda (pk)
-                                     (cons pk (dbear-result--cell-value row-idx pk)))
-                                   pks))
+       (lambda (group-key edits)
+         (let* ((pk-values (if (listp group-key)
+                               group-key
+                             (mapcar (lambda (pk)
+                                       (cons pk (dbear-result--cell-value group-key pk)))
+                                     pks)))
                 (set-clauses (mapcar (lambda (edit)
                                        (format "%s = '%s'"
                                                (nth 1 edit)

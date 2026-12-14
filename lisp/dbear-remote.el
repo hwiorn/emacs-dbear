@@ -176,11 +176,11 @@ Returns host string or nil for local execution."
                          (format "DBEAR_PLUGIN_PATH=%s" plugins-dir)
                          "RUST_LOG=info")))
     (when workspace-file
-      (push (format "DBEAR_WORKSPACE_FILE=%s" workspace-file) env-vars))
+      (push (format "DBEAR_WORKSPACE_FILE=%s" (shell-quote-argument workspace-file)) env-vars))
     ;; Add JAVA_HOME if specified
     (when dbear-remote-java-home
-      (push (format "JAVA_HOME=%s" dbear-remote-java-home) env-vars)
-      (push (format "PATH=%s/bin:$PATH" dbear-remote-java-home) env-vars))
+      (push (format "JAVA_HOME=%s" (shell-quote-argument dbear-remote-java-home)) env-vars)
+      (push (format "PATH=%s/bin:$PATH" (shell-quote-argument dbear-remote-java-home)) env-vars))
     ;; Prefer bin/dbear (release archive layout), fallback to bin/dbear-core
     (format "export %s && if [ -x %s ]; then exec %s; else exec %s; fi"
             (mapconcat #'identity env-vars " ")
@@ -320,7 +320,7 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
                          (locate-dominating-file default-directory "AGENTS.md")
                          (error "Cannot find DBear project directory")))
          (core-binary (expand-file-name "dbear-core/target/release/dbear-core" source-dir))
-         (jdbc-jar (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.1.jar" source-dir))
+         (jdbc-jar (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.2.jar" source-dir))
          (remote-base dbear-remote-dbear-path))
     ;; Verify local files exist
     (unless (file-exists-p core-binary)

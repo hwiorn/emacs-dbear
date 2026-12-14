@@ -74,17 +74,18 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
 
             while (running && !socket.isClosed()) {
                 byte[] lengthBytes = new byte[4];
-                int read = input.read(lengthBytes);
-                if (read < 4) {
-                    if (read == -1) {
-                        log.info("Client disconnected (EOF)");
-                        break;
-                    }
-                    log.warn("Incomplete length read: {} bytes", read);
-                    continue;
+                try {
+                    input.readFully(lengthBytes);
+                } catch (java.io.EOFException eof) {
+                    log.info("Client disconnected (EOF)");
+                    break;
                 }
 
                 int length = ByteBuffer.wrap(lengthBytes).order(ByteOrder.LITTLE_ENDIAN).getInt();
+                if (length <= 0 || length > 64 * 1024 * 1024) {
+                    log.error("Invalid Thrift frame length: {}", length);
+                    break;
+                }
                 log.debug("Received message length: {}", length);
                 byte[] messageBytes = new byte[length];
                 input.readFully(messageBytes);

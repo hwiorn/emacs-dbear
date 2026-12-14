@@ -144,10 +144,10 @@ public class ConnectionRegistry {
                     effectiveHost, effectivePort, database, poolConfig
                 );
                 pooledCtx.markIdle();
-                pooledConnections.put(id, pooledCtx);
                 Connection primaryConn = pooledCtx.getConnection();
                 ConnectionContext ctx = new ConnectionContext(id, primaryConn, descriptor, effectiveHost, effectivePort, database, user);
                 ctx.markIdle();
+                pooledConnections.put(id, pooledCtx);
                 connections.put(id, ctx);
                 log.info("Connected (pooled): {} -> {} (driver: {}, pool: {}-{})",
                     id, effectiveUrl, driverId, poolConfig.minimumIdle(), poolConfig.maximumPoolSize());
@@ -238,7 +238,7 @@ public class ConnectionRegistry {
     }
     
     public int connectionCount() {
-        return connections.size() + pooledConnections.size();
+        return connections.size();
     }
     
     public int pooledConnectionCount() {

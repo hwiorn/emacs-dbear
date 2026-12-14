@@ -135,11 +135,15 @@ impl SchemaProvider {
         rows.iter()
             .filter_map(|row| {
                 let name = row.first()?.clone();
-                if name.is_empty() {
+                if name.is_empty() || name == "\u{0000}NULL\u{0000}" {
                     return None;
                 }
                 let catalog = row.get(1).and_then(|s| {
-                    if s.is_empty() { None } else { Some(s.clone()) }
+                    if s.is_empty() || s == "\u{0000}NULL\u{0000}" {
+                        None
+                    } else {
+                        Some(s.clone())
+                    }
                 });
                 Some(SchemaInfo {
                     name,
@@ -280,7 +284,9 @@ impl SchemaProvider {
     }
 
     fn get_cell(&self, row: &[String], idx: &usize) -> Option<String> {
-        row.get(*idx).cloned().filter(|s| !s.is_empty() && s != "null")
+        row.get(*idx)
+            .cloned()
+            .filter(|s| !s.is_empty() && s != "null" && s != "\u{0000}NULL\u{0000}")
     }
 
     fn get_cell_opt(&self, row: &[String], idx: Option<&usize>) -> Option<String> {

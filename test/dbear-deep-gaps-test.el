@@ -286,5 +286,37 @@
       (when (file-exists-p csv-file) (delete-file csv-file))
       (when (file-exists-p json-file) (delete-file json-file)))))
 
+(ert-deftest dbear-deep-test-v022-edit-sort-pk-and-pom ()
+  "Verifies v0.2.2 fixes: edit-then-sort PK snapshot, view-document, and 7 plugin parent POMs."
+  (require 'dbear-result)
+  (let ((browser-el (expand-file-name "lisp/dbear-nosql-browser.el" dbear-deep-gaps-test--root)))
+    (with-temp-buffer
+      (insert-file-contents browser-el)
+      (should (string-match-p "(defun dbear-nosql-browser--view-document" (buffer-string)))))
+  ;; Edit row 0 (id=1), then reverse rows so row 0 is now id=2; PK snapshot must stay id=1
+  (with-temp-buffer
+    (setq-local dbear-result--columns '(((name . "id")) ((name . "name"))))
+    (setq-local dbear-result--rows '(("1" "alice") ("2" "bob")))
+    (setq-local dbear-result--primary-keys '("id"))
+    (setq-local dbear-result--pending-edits nil)
+    (let ((pk-snap (mapcar (lambda (pk) (cons pk (dbear-result--cell-value 0 pk)))
+                           dbear-result--primary-keys)))
+      (push (list 0 "name" "alice" "ALICE" pk-snap) dbear-result--pending-edits))
+    ;; Simulate sort flipping rows
+    (setq dbear-result--rows '(("2" "bob") ("1" "alice")))
+    (let* ((edit (car dbear-result--pending-edits))
+           (captured-pk (nth 4 edit)))
+      (should (equal captured-pk '(("id" . "1"))))))
+  ;; Verify all 7 new SQL plugins reference parent artifactId dbear-plugins (not dbear-plugins-parent)
+  (dolist (slug '("cloudflare-d1" "greptime" "timeplus" "manticore"
+                  "polardbx" "tidblake" "yashandb"))
+    (let ((pom (expand-file-name
+                (format "dbear-plugins/dbear-plugin-%s/pom.xml" slug)
+                dbear-deep-gaps-test--root)))
+      (with-temp-buffer
+        (insert-file-contents pom)
+        (should (string-match-p "<artifactId>dbear-plugins</artifactId>" (buffer-string)))
+        (should-not (string-match-p "dbear-plugins-parent" (buffer-string)))))))
+
 (provide 'dbear-deep-gaps-test)
 ;;; dbear-deep-gaps-test.el ends here

@@ -2,6 +2,20 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.2.2] - 2026-12-14
+
+### Fixed
+- **7 New SQL Plugins Parent POM Mismatch**: Fixed `<parent><artifactId>dbear-plugins</artifactId></parent>` across `cloudflare-d1`, `greptime`, `timeplus`, `manticore`, `polardbx`, `tidblake`, and `yashandb` so Maven builds all 65 plugins cleanly.
+- **Result Grid Edit-Then-Sort PK Corruption (`dbear-result.el`)**: Snapshotted primary key values at cell-edit time so sorting/filtering after editing never targets the wrong row on `UPDATE`.
+- **DuckDB Query History Primary Key (`dbear-core/src/config/mod.rs`)**: Added `query_history_id_seq` sequence and explicit `nextval()` on `add_to_history` so DuckDB inserts succeed.
+- **SchemaProvider SQL NULL Sentinel Leak (`dbear-core/src/schema/provider.rs`)**: Filtered `"\u{0000}NULL\u{0000}"` in `get_cell` and `parse_schemas` so NULL JDBC metadata never leaks literal sentinel text.
+- **Thrift Unix Socket Framing (`ThriftUnixSocketHandler.java`)**: Switched length prefix reads to `readFully` with `EOFException` handling and 64MB frame bounds check.
+- **MongoDB & Milvus & Hazelcast & Ignite Hardening**: Added transaction `ClientSession` to `MongoDbProvider.deleteMany`, fixed non-`ObjectId` `_id` `ClassCastException` and `findById`, enabled `enableDynamicField(true)` + metadata return in `MilvusProvider`, escaped glob regexes in Hazelcast/Ignite `scan`, and fixed Hazelcast remaining `ttl()`.
+- **Multi-Statement Script & Resultset Render (`dbear-query.el`, `dbear-result.el`)**: Unwrapped `data -> query_result` in `dbear-query--run-script-step` and fixed `dbear-result-switch-resultset` to call `dbear-result--render`.
+- **NoSQL Protocol & Browser (`dbear-nosql.el`, `dbear-nosql-result.el`, `dbear-nosql-browser.el`)**: Fixed `connectionId` / `relType` field names, JSON-encoded `_id` delete filter, and defined missing `dbear-nosql-browser--view-document`.
+- **Core Auto-Restart Loop & Env Safety (`dbear-core.el`, `dbear-remote.el`)**: Prevented immediate restart-counter reset on crash, omitted `nil` env vars, and shell-quoted remote env paths.
+- **Release Workflow (`release.yml`)**: Propagated `ref: ${{ github.event.inputs.tag || github.ref }}` across all checkout jobs and removed Windows binary from release notes.
+
 ## [0.2.1] - 2026-12-14
 
 ### Fixed

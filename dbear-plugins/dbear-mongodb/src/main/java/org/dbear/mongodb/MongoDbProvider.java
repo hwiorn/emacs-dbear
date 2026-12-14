@@ -136,7 +136,8 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             
             List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
             for (Document doc : iterable) {
-                String id = doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "";
+                Object idObj = doc.get("_id");
+                String id = idObj != null ? idObj.toString() : "";
                 documents.add(org.dbear.plugin.api.nosql.model.Document.of(id, doc.toJson()));
             }
             
@@ -157,7 +158,11 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             MongoClient client = ((MongoDbConnection) conn).getClient();
             MongoCollection<Document> coll = client.getDatabase(database).getCollection(collection);
             
-            Document doc = coll.find(new Document("_id", id)).first();
+            Object queryId = ObjectId.isValid(id) ? new ObjectId(id) : id;
+            Document doc = coll.find(new Document("_id", queryId)).first();
+            if (doc == null && queryId instanceof ObjectId) {
+                doc = coll.find(new Document("_id", id)).first();
+            }
             if (doc == null) {
                 return null;
             }
@@ -293,7 +298,10 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             MongoCollection<Document> coll = client.getDatabase(database).getCollection(collection);
             
             Document filter = Document.parse(filterJson);
-            com.mongodb.client.result.DeleteResult result = coll.deleteMany(filter);
+            ClientSession activeSession = activeSessions.get(conn);
+            com.mongodb.client.result.DeleteResult result = activeSession != null
+                ? coll.deleteMany(activeSession, filter)
+                : coll.deleteMany(filter);
             
             return DeleteResult.of(result.getDeletedCount());
             
@@ -313,7 +321,8 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             
             List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
             for (Document doc : coll.aggregate(pipeline)) {
-                String id = doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "";
+                Object idObj = doc.get("_id");
+                String id = idObj != null ? idObj.toString() : "";
                 documents.add(org.dbear.plugin.api.nosql.model.Document.of(id, doc.toJson()));
             }
             
@@ -480,7 +489,8 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             
             List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
             for (Document doc : iterable) {
-                String id = doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "";
+                Object idObj = doc.get("_id");
+                String id = idObj != null ? idObj.toString() : "";
                 documents.add(org.dbear.plugin.api.nosql.model.Document.of(id, doc.toJson()));
             }
             
@@ -518,7 +528,8 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             
             List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
             for (Document doc : iterable) {
-                String id = doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "";
+                Object idObj = doc.get("_id");
+                String id = idObj != null ? idObj.toString() : "";
                 documents.add(org.dbear.plugin.api.nosql.model.Document.of(id, doc.toJson()));
             }
             
@@ -550,7 +561,8 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             
             List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
             for (Document doc : iterable) {
-                String id = doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "";
+                Object idObj = doc.get("_id");
+                String id = idObj != null ? idObj.toString() : "";
                 documents.add(org.dbear.plugin.api.nosql.model.Document.of(id, doc.toJson()));
             }
             

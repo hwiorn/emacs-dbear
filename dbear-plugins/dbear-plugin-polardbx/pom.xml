@@ -5,8 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>org.dbear</groupId>
-        <artifactId>dbear-plugins-parent</artifactId>
-        <version>0.2.1</version>
+        <artifactId>dbear-plugins</artifactId>
+        <version>0.2.2</version>
     </parent>
     <artifactId>dbear-plugin-polardbx</artifactId>
     <packaging>jar</packaging>

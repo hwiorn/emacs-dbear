@@ -93,9 +93,12 @@ public class IgniteProvider implements KeyValueProvider {
                 try { offset = Math.max(0, Integer.parseInt(cursor)); } catch (NumberFormatException ignored) {}
             }
             int limit = count > 0 ? count : 100;
+            String regex = (pattern == null || pattern.isEmpty())
+                ? null
+                : "\\Q" + pattern.replace("*", "\\E.*\\Q") + "\\E";
             List<String> matched = StreamSupport.stream(cache.spliterator(), false)
                 .map(e -> e.getKey())
-                .filter(k -> pattern == null || pattern.isEmpty() || k.matches(pattern.replace("*", ".*")))
+                .filter(k -> regex == null || k.matches(regex))
                 .sorted()
                 .collect(Collectors.toList());
             int end = Math.min(offset + limit, matched.size());

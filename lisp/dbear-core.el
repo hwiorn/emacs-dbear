@@ -510,7 +510,10 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
     (setq dbear-core--process proc)
     (dbear-core--reset-state)
     (setq dbear-core--stopping nil)
-    (setq dbear-core--restart-count 0)
+    (run-with-timer 5 nil (lambda ()
+                            (when (and dbear-core--process
+                                       (process-live-p dbear-core--process))
+                              (setq dbear-core--restart-count 0))))
     (let ((host (and (fboundp 'dbear-remote-current-host)
                      (dbear-remote-current-host))))
       (message "DBear core started on %s (pid: %d)" (or host "remote") (process-id proc)))
@@ -534,7 +537,7 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
            (jdbc-jar (or (getenv "DBEAR_JDBC_JAR")
                          (when (file-exists-p user-jdbc-jar) user-jdbc-jar)
                          (when project-root
-                           (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.1.jar"
+                           (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.2.jar"
                                              project-root))))
            (driver-path (or (getenv "DBEAR_DRIVER_PATH")
                             ;; Use ~/.dbear/drivers/ as primary, fallback to project drivers/
@@ -555,11 +558,15 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
                                   (let ((path (expand-file-name "references/dbeaver/plugins" project-root)))
                                     (when (file-directory-p path) path)))))
            (workspace-file (dbear-core--workspace-file))
-           (process-environment (append (list (format "RUST_LOG=%s" dbear-core-log-level)
-                                              (format "DBEAR_JDBC_JAR=%s" jdbc-jar)
-                                              (format "DBEAR_DRIVER_PATH=%s" driver-path)
-                                              (format "DBEAR_PLUGIN_PATH=%s" plugin-path)
-                                              (format "DBEAR_WORKSPACE_FILE=%s" workspace-file))
+           (process-environment (append (list (format "RUST_LOG=%s" dbear-core-log-level))
+                                        (when jdbc-jar
+                                          (list (format "DBEAR_JDBC_JAR=%s" jdbc-jar)))
+                                        (when driver-path
+                                          (list (format "DBEAR_DRIVER_PATH=%s" driver-path)))
+                                        (when plugin-path
+                                          (list (format "DBEAR_PLUGIN_PATH=%s" plugin-path)))
+                                        (when workspace-file
+                                          (list (format "DBEAR_WORKSPACE_FILE=%s" workspace-file)))
                                         (when dbeaver-plugins
                                           (list (format "DBEAR_DBEAVER_PLUGINS=%s" dbeaver-plugins)))
                                         process-environment))

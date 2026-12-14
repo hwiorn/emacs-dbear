@@ -76,6 +76,7 @@ public class MilvusProvider implements MilvusExtendedProvider {
     public void createCollection(NoSqlConnection conn, String name, int dimension, MetricType metricType) throws NoSqlException {
         try {
             CreateCollectionReq.CollectionSchema schema = CreateCollectionReq.CollectionSchema.builder()
+                .enableDynamicField(true)
                 .build();
             schema.addField(AddFieldReq.builder()
                 .fieldName("id")
@@ -230,7 +231,7 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 .data(List.of(floatVec))
                 .annsField("vector")
                 .topK(topK)
-                .outputFields(List.of("id"));
+                .outputFields(List.of("*"));
             
             if (filterJson != null && !filterJson.isEmpty()) {
                 builder.filter(filterJson);
@@ -241,10 +242,13 @@ public class MilvusProvider implements MilvusExtendedProvider {
             List<VectorSearchResult.VectorMatch> matches = new ArrayList<>();
             for (List<SearchResp.SearchResult> results : resp.getSearchResults()) {
                 for (SearchResp.SearchResult result : results) {
+                    Map<String, Object> entity = result.getEntity();
+                    Map<String, Object> meta = entity != null ? new HashMap<>(entity) : Map.of();
+                    meta.remove("vector");
                     matches.add(VectorSearchResult.VectorMatch.of(
                         result.getId().toString(),
                         result.getScore(),
-                        Map.of()
+                        meta
                     ));
                 }
             }

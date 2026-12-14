@@ -709,6 +709,17 @@ Returns empty string when TTL is unavailable or not set."
       (dbear-nosql-browser--view-graph-reltype section))
      (t (magit-section-toggle section)))))
 
+(defun dbear-nosql-browser--view-document (section)
+  "View a single NoSQL document SECTION in the result viewer."
+  (let* ((doc (and (slot-boundp section 'document) (oref section document)))
+         (db-name (and (slot-boundp section 'database-name) (oref section database-name)))
+         (coll-name (and (slot-boundp section 'collection-name) (oref section collection-name)))
+         (conn-id (or (and (slot-boundp section 'connection-id) (oref section connection-id))
+                      dbear-nosql-browser--connection-id)))
+    (if doc
+        (dbear-nosql-result-show (list doc) 1 nil conn-id db-name coll-name)
+      (message "No document payload available for this section"))))
+
 (defun dbear-nosql-browser--view-collection (section)
   "View documents in collection SECTION."
   (let ((db-name (oref section database-name))

@@ -1146,8 +1146,10 @@ and PostgreSQL `$$' dollar-quoted blocks."
         :callback (lambda (resp)
                     (when (buffer-live-p result-buf)
                       (with-current-buffer result-buf
-                        (let ((cols (or (alist-get 'columns resp) '()))
-                              (rows (or (alist-get 'rows resp) '())))
+                        (let* ((data (or (alist-get 'data resp) resp))
+                               (qr (or (alist-get 'query_result data) data))
+                               (cols (or (alist-get 'columns qr) '()))
+                               (rows (or (alist-get 'rows qr) '())))
                           (dbear-result-register-resultset
                            (format "Result %d" (1+ idx))
                            (if (vectorp cols) (append cols nil) cols)

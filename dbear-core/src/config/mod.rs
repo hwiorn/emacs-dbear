@@ -36,8 +36,9 @@ impl ConfigStore {
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE SEQUENCE IF NOT EXISTS query_history_id_seq;
             CREATE TABLE IF NOT EXISTS query_history (
-                id INTEGER PRIMARY KEY,
+                id INTEGER PRIMARY KEY DEFAULT nextval('query_history_id_seq'),
                 connection_id TEXT,
                 sql TEXT NOT NULL,
                 executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -213,8 +214,8 @@ impl ConfigStore {
 
     pub fn add_to_history(&self, connection_id: &str, sql: &str) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO query_history (connection_id, sql, executed_at) 
-             VALUES (?, ?, CURRENT_TIMESTAMP)",
+            "INSERT INTO query_history (id, connection_id, sql, executed_at)
+             VALUES (nextval('query_history_id_seq'), ?, ?, CURRENT_TIMESTAMP)",
             params![connection_id, sql],
         )?;
         Ok(())

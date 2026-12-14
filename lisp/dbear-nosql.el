@@ -126,15 +126,16 @@ CALLBACK is called with the connection info on success."
   (let ((connection-id (format "nosql-%s" (md5 (format "%s%s%s%d" driver url (format-time-string "%s.%N") (random 1000000))))))
     (dbear-core-request
      "nosql_connect"
-     `((connection_id . ,connection-id)
+     `((connectionId . ,connection-id)
        (driver . ,driver)
        (url . ,url)
        (user . ,(or user ""))
        (password . ,(or password ""))
        (properties . ,(or properties '())))
      :callback (lambda (response)
-                 (let ((conn (dbear-nosql--parse-connection (dbear-nosql--unwrap response))))
-                   (puthash connection-id conn dbear-nosql--connections)
+                 (let* ((conn (dbear-nosql--parse-connection (dbear-nosql--unwrap response)))
+                        (actual-id (or (dbear-nosql-connection-id conn) connection-id)))
+                   (puthash actual-id conn dbear-nosql--connections)
                    (message "Connected to %s" (dbear-nosql-connection-driver conn))
                    (when callback
                      (funcall callback conn))))
@@ -604,10 +605,10 @@ CALLBACK is called with the created relationship."
    `((connectionId . ,connection-id)
      (startNodeId . ,start-node-id)
      (endNodeId . ,end-node-id)
-     (type . ,type)
+     (relType . ,type)
      (properties . ,(json-encode properties)))
    :callback (lambda (response)
-               (let ((rel (dbear-nosql--parse-graph-relationship response)))
+               (let ((rel (dbear-nosql--parse-graph-relationship (dbear-nosql--unwrap response))))
                  (when callback
                    (funcall callback rel))))
    :error-callback (lambda (err)
