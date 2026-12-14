@@ -534,7 +534,7 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
            (jdbc-jar (or (getenv "DBEAR_JDBC_JAR")
                          (when (file-exists-p user-jdbc-jar) user-jdbc-jar)
                          (when project-root
-                           (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.1.0-SNAPSHOT.jar"
+                           (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.0.jar"
                                              project-root))))
            (driver-path (or (getenv "DBEAR_DRIVER_PATH")
                             ;; Use ~/.dbear/drivers/ as primary, fallback to project drivers/

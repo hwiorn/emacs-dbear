@@ -156,7 +156,7 @@ fi
 
 # Check local files exist
 CORE_BINARY="$PROJECT_ROOT/dbear-core/target/release/dbear-core"
-JDBC_JAR="$PROJECT_ROOT/dbear-jdbc/target/dbear-jdbc-0.1.0-SNAPSHOT.jar"
+JDBC_JAR="$PROJECT_ROOT/dbear-jdbc/target/dbear-jdbc-0.2.0.jar"
 
 if [[ ! -f "$CORE_BINARY" ]]; then
     echo -e "${RED}Error: dbear-core binary not found at $CORE_BINARY${NC}"
