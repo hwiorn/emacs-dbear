@@ -180,6 +180,7 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 123 -> handleNoSqlDocumentDelete(thriftBytes);
                 case 124 -> handleNoSqlDocumentAggregate(thriftBytes);
                 case 125 -> handleNoSqlListIndexes(thriftBytes);
+                case 129 -> handleNoSqlKvRename(thriftBytes);
                 case 130 -> handleNoSqlKvGet(thriftBytes);
                 case 131 -> handleNoSqlKvSet(thriftBytes);
                 case 132 -> handleNoSqlKvDelete(thriftBytes);
@@ -724,6 +725,22 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
             return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
             log.error("NoSQL kvExists error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlKvRename(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+        
+        KeyValueDeleteRequest request = ThriftTransport.deserialize(requestBytes, KeyValueDeleteRequest.class);
+        try {
+            noSqlHandler.kvRename(request);
+            return wrapSuccess(new byte[0]);
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL kvRename error", e);
             return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
         }
     }

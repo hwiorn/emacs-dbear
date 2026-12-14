@@ -4460,29 +4460,27 @@ async fn process_request(
                             },
                         }
                     }
-                    "RENAME" if parts.len() >= 3 => {
-                        if parts[1] == parts[2] {
-                            match bridge.nosql_kv_type(&connection_id, &parts[1]).await {
-                                Ok(t) if !t.eq_ignore_ascii_case("none") => Response::Success {
-                                    id: None,
-                                    data: serde_json::json!({ "result": "OK" }),
-                                },
-                                Ok(_) => Response::Error {
-                                    id: None,
-                                    code: "KEY_NOT_FOUND".to_string(),
-                                    message: format!("ERR no such key: {}", parts[1]),
-                                },
-                                Err(e) => Response::Error {
-                                    id: None,
-                                    code: "NOSQL_KV_ERROR".to_string(),
-                                    message: e.to_string(),
-                                },
-                            }
-                        } else {
-                            Response::Error {
+                    "RENAME" if parts.len() == 3 => {
+                        match bridge
+                            .nosql_kv_rename(&connection_id, &parts[1], &parts[2])
+                            .await
+                        {
+                            Ok(()) => Response::Success {
                                 id: None,
-                                code: "UNSUPPORTED_KV_COMMAND".to_string(),
-                                message: "Atomic RENAME is not supported by the generic KV backend".to_string(),
+                                data: serde_json::json!({ "result": "OK" }),
+                            },
+                            Err(e) => {
+                                let msg = e.to_string();
+                                let code = if msg.contains("UNSUPPORTED_KV_COMMAND") {
+                                    "UNSUPPORTED_KV_COMMAND"
+                                } else {
+                                    "NOSQL_KV_ERROR"
+                                };
+                                Response::Error {
+                                    id: None,
+                                    code: code.to_string(),
+                                    message: msg,
+                                }
                             }
                         }
                     }

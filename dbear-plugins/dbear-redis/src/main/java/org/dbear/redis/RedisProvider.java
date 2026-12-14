@@ -713,4 +713,13 @@ public class RedisProvider implements RedisExtendedProvider {
         }
     }
 
+
+    @Override
+    public void rename(NoSqlConnection conn, String oldKey, String newKey) throws NoSqlException {
+        try (Jedis jedis = ((RedisConnection) conn).getPool().getResource()) {
+            jedis.rename(oldKey, newKey);
+        } catch (Exception e) {
+            throw new NoSqlException("RENAME_FAILED", e.getMessage());
+        }
+    }
 }

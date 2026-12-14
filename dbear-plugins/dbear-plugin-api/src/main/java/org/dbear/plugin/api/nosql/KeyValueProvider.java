@@ -47,6 +47,11 @@ public interface KeyValueProvider extends NoSqlDriverProvider {
         }
         return count;
     }
+
+    default void rename(NoSqlConnection conn, String oldKey, String newKey) throws NoSqlException {
+        throw new NoSqlException("UNSUPPORTED_KV_COMMAND",
+            "Atomic RENAME is not supported by " + getDriverId());
+    }
     
     ScanResult scan(NoSqlConnection conn, String cursor, String pattern, int count) throws NoSqlException;
     

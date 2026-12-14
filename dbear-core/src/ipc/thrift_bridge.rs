@@ -754,6 +754,24 @@ impl ThriftBridgeManager {
         Ok(count)
     }
 
+    pub async fn nosql_kv_rename(
+        &self,
+        connection_id: &str,
+        old_key: &str,
+        new_key: &str,
+    ) -> Result<()> {
+        self.ensure_started().await?;
+
+        let request = crate::generated::KeyValueDeleteRequest::new(
+            connection_id.to_string(),
+            vec![old_key.to_string(), new_key.to_string()],
+        );
+
+        let request_bytes = serialize_thrift_with_type(129, &request)?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_void_response(&response_bytes)
+    }
+
     pub async fn nosql_kv_scan(
         &self,
         connection_id: &str,

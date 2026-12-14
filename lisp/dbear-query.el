@@ -1090,6 +1090,24 @@ corrupt token detection, and handles nested multi-dimensional constructors."
              (null (caar bracket-stack))
              (eq tok 'open-or-comma)))))
 
+(defun dbear-query--pg-slice-colon-p (sql i bracket-stack paren-depth)
+  "Return non-nil if `:' at index I in SQL is a PostgreSQL array slice separator.
+Distinguishes slice colons (`xs[:n]', `xs[1:n]', `xs[1 :n]') from named bind
+parameters inside subscript expressions (`xs[1 + :offset]', `xs[COALESCE(:i, 1)]')."
+  (when (and bracket-stack
+             (caar bracket-stack)
+             (= paren-depth (cdar bracket-stack)))
+    (let ((j (1- i)))
+      (while (and (>= j 0) (memq (aref sql j) '(?\s ?\t ?\n ?\r)))
+        (setq j (1- j)))
+      (and (>= j 0)
+           (let ((prev (aref sql j)))
+             (not (memq prev '(?+ ?- ?* ?/ ?% ?= ?< ?> ?, ?| ?& ?^ ?~ ?! ?\())))
+           ;; Also check if preceded by an SQL keyword operator (AND/OR/CASE/WHEN/THEN/ELSE/NOT)
+           (not (save-match-data
+                  (let ((case-fold-search t))
+                    (and (string-match "\\b\\(AND\\|OR\\|NOT\\|CASE\\|WHEN\\|THEN\\|ELSE\\|IN\\|IS\\|LIKE\\|ILIKE\\|MOD\\|DIV\\)\\'" (substring sql 0 (1+ j)))))))))))
+
 (defun dbear-query--dollar-quote-tag-at (sql i)
   "Return PostgreSQL dollar-quote opening tag at index I in SQL, or nil.
 Supports `$$' and `$tag$' including non-ASCII PostgreSQL identifier characters,
@@ -1490,7 +1508,7 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
           (setq i (+ i 2)))
          ;; :param_name (skip PG array slices [..:..] at same paren depth as '[')
          ((and (= ch ?:)
-               (not (and bracket-stack (caar bracket-stack) (= paren-depth (cdar bracket-stack))))
+               (not (dbear-query--pg-slice-colon-p sql i bracket-stack paren-depth))
                (or (= i 0)
                    (not (dbear-query--ident-char-p (aref sql (1- i)))))
                (< (1+ i) len)
@@ -1696,7 +1714,7 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
           (push "::" out)
           (setq i (+ i 2)))
          ((and (= ch ?:)
-               (not (and bracket-stack (caar bracket-stack) (= paren-depth (cdar bracket-stack))))
+               (not (dbear-query--pg-slice-colon-p sql i bracket-stack paren-depth))
                (or (= i 0)
                    (not (dbear-query--ident-char-p (aref sql (1- i)))))
                (< (1+ i) len)
@@ -2619,7 +2637,7 @@ Returns list of (START END TOKEN) in source order."
           (setq i (+ i 2)))
          ;; Named :param (skip PostgreSQL array slices like xs[:n] at same paren depth as '[')
          ((and (= ch ?:)
-               (not (and bracket-stack (caar bracket-stack) (= paren-depth (cdar bracket-stack))))
+               (not (dbear-query--pg-slice-colon-p sql i bracket-stack paren-depth))
                (< (1+ i) len)
                (or (= i 0)
                    (let ((prev (aref sql (1- i))))

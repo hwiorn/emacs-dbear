@@ -230,10 +230,21 @@ resolved to a concrete tag so Core and JDBC versions never drift."
                  (tok (cadr lines)))
             (cons pid tok)))))))
 
+(defun dbear-setup--lock-stale-p (dir)
+  "Return non-nil if lock directory DIR belongs to a dead process or has no owner for >60s."
+  (let* ((meta (dbear-setup--read-lock-meta dir))
+         (pid (car meta))
+         (attrs (file-attributes dir))
+         (age (if attrs
+                  (float-time (time-subtract (current-time) (file-attribute-modification-time attrs)))
+                0)))
+    (or (and (integerp pid) (> pid 0) (not (dbear-setup--pid-alive-p pid)))
+        (and (or (null pid) (<= pid 0)) (> age 60)))))
+
 (defun dbear-setup--acquire-lock (lock-dir)
   "Acquire exclusive directory LOCK-DIR and return its unique owner token.
-Uses an atomic reclaim guard and owner-token verification so two concurrent
-processes cannot delete each other's newly acquired lock."
+Uses an atomic reclaim guard (which itself has owner metadata and stale recovery)
+so neither concurrent setups nor crashes mid-reclaim can wedge installation."
   (let ((owner-token (format "%d:%s:%d" (emacs-pid) (format-time-string "%s") (random 1000000000)))
         (reclaim-dir (concat lock-dir ".reclaim"))
         (acquired nil)
@@ -250,26 +261,29 @@ processes cannot delete each other's newly acquired lock."
         (file-already-exists
          (let* ((meta (dbear-setup--read-lock-meta lock-dir))
                 (pid (car meta))
-                (tok (cdr meta))
-                (attrs (file-attributes lock-dir))
-                (age (if attrs
-                         (float-time (time-subtract (current-time) (file-attribute-modification-time attrs)))
-                       0))
-                (stale (or (and (integerp pid) (> pid 0) (not (dbear-setup--pid-alive-p pid)))
-                           (and (or (null pid) (<= pid 0)) (> age 60)))))
-           (if (and stale (< attempts 2))
-               (condition-case nil
-                   (progn
-                     ;; Serialize stale lock reclamation atomically via reclaim-dir.
-                     (make-directory reclaim-dir nil)
-                     (unwind-protect
-                         (let ((cur-meta (dbear-setup--read-lock-meta lock-dir)))
-                           (when (and (equal (car cur-meta) pid)
-                                      (equal (cdr cur-meta) tok))
-                             (ignore-errors (delete-directory lock-dir t))))
-                       (ignore-errors (delete-directory reclaim-dir t))))
-                 (file-already-exists
-                  (user-error "Another DBear setup is already in progress (lock: %s)" lock-dir)))
+                (tok (cdr meta)))
+           (if (and (dbear-setup--lock-stale-p lock-dir) (< attempts 2))
+               (let ((reclaim-acquired nil)
+                     (reclaim-attempts 0))
+                 (while (and (not reclaim-acquired) (< reclaim-attempts 2))
+                   (setq reclaim-attempts (1+ reclaim-attempts))
+                   (condition-case nil
+                       (progn
+                         (make-directory reclaim-dir nil)
+                         (with-temp-file (expand-file-name "owner" reclaim-dir)
+                           (insert (format "%d\n%s\n" (emacs-pid) owner-token)))
+                         (setq reclaim-acquired t))
+                     (file-already-exists
+                      (if (and (dbear-setup--lock-stale-p reclaim-dir) (< reclaim-attempts 2))
+                          (ignore-errors (delete-directory reclaim-dir t))
+                        (user-error "Another DBear setup is already in progress (lock: %s)" lock-dir)))))
+                 (when reclaim-acquired
+                   (unwind-protect
+                       (let ((cur-meta (dbear-setup--read-lock-meta lock-dir)))
+                         (when (and (equal (car cur-meta) pid)
+                                    (equal (cdr cur-meta) tok))
+                           (ignore-errors (delete-directory lock-dir t))))
+                     (dbear-setup--release-lock reclaim-dir owner-token))))
              (user-error "Another DBear setup is already in progress (lock: %s)" lock-dir))))))
     acquired))
 

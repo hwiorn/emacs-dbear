@@ -80,6 +80,12 @@
                    '(":idx")))
     (should (equal (dbear-query--substitute-parameters "SELECT xs[COALESCE(:idx, 1)], xs[:n] FROM t" '(("idx" . "2")))
                    "SELECT xs[COALESCE(2, 1)], xs[:n] FROM t"))
+    (should (equal (dbear-query--extract-parameters "SELECT xs[1 + :offset], xs[:n], xs[1 :n] FROM t")
+                   '("offset")))
+    (should (equal (mapcar #'car (dbear-query--detect-params "SELECT xs[1 + :offset], xs[:n], xs[1 :n] FROM t"))
+                   '(":offset")))
+    (should (equal (dbear-query--substitute-parameters "SELECT xs[1 + :offset], xs[:n] FROM t" '(("offset" . "5")))
+                   "SELECT xs[1 + 5], xs[:n] FROM t"))
     (should (= (length (dbear-query--split-statements "SELECT $본문$a;b$본문$; SELECT 2;")) 2))))
 
 (provide 'dbear-query-params-test)

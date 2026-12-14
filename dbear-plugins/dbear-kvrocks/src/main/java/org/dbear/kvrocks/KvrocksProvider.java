@@ -168,4 +168,13 @@ public class KvrocksProvider extends RedisCompatibleProvider {
             throw new NoSqlException("GET_FAILED", e.getMessage());
         }
     }
+
+    @Override
+    public void rename(NoSqlConnection conn, String oldKey, String newKey) throws NoSqlException {
+        try (Jedis jedis = ((KvrocksConnection) conn).getPool().getResource()) {
+            jedis.rename(oldKey, newKey);
+        } catch (Exception e) {
+            throw new NoSqlException("RENAME_FAILED", e.getMessage());
+        }
+    }
 }
