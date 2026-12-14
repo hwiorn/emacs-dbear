@@ -3166,11 +3166,10 @@ plus exact decimal strings `:min-str', `:max-str', `:sum-str', `:avg-str'."
                       :distinct (hash-table-count seen))))
       (cond
        ((and decs (null flts))
-        (let ((sum-dec (car decs))
+        (let ((sum-dec (dbear-analytics--decimal-sum-list decs))
               (min-dec (car decs))
               (max-dec (car decs)))
           (dolist (d (cdr decs))
-            (setq sum-dec (dbear-analytics--decimal-add sum-dec d))
             (when (< (dbear-analytics--decimal-cmp d min-dec) 0)
               (setq min-dec d))
             (when (> (dbear-analytics--decimal-cmp d max-dec) 0)
@@ -3189,12 +3188,7 @@ plus exact decimal strings `:min-str', `:max-str', `:sum-str', `:avg-str'."
         ;; Always sum exact decimals first so extreme-exponent floats (e.g. 1E-401)
         ;; never cause float64 cancellation or promote an exact integer to float64
         ;; when flt-sum is 0.0.
-        (let* ((sum-dec
-                (when decs
-                  (let ((acc (car decs)))
-                    (dolist (d (cdr decs))
-                      (setq acc (dbear-analytics--decimal-add acc d)))
-                    acc)))
+        (let* ((sum-dec (when decs (dbear-analytics--decimal-sum-list decs)))
                (dec-sum-num (and sum-dec (dbear-analytics--decimal-to-number sum-dec)))
                (flt-sum (if flts (apply #'+ flts) 0.0))
                (sum (cond

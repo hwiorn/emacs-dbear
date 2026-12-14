@@ -94,6 +94,35 @@ float64 underflow or overflow.  Returns nil if VAL is not a finite decimal."
           ;; by > 10^2000 so sign and leading digits are strictly preserved.
           (cons ma ea)))))))
 
+(defun dbear-analytics--decimal-sum-list (decs)
+  "Sum a non-empty list of exact decimals DECS without order-dependent cancellation.
+Groups terms by exponent clusters (adjacent diff <= 2000) so cancelling large
+terms (e.g. -1e2001 and +1e2001) eliminate each other before combining with
+smaller-magnitude terms (e.g. 1)."
+  (let* ((sorted (sort (copy-sequence decs)
+                       (lambda (a b) (> (cdr a) (cdr b)))))
+         (clusters nil)
+         (cur-acc (car sorted))
+         (cur-exp (cdr (car sorted))))
+    (dolist (d (cdr sorted))
+      (if (<= (- cur-exp (cdr d)) 2000)
+          (progn
+            (setq cur-acc (dbear-analytics--decimal-add cur-acc d))
+            (setq cur-exp (if (= (car cur-acc) 0) (cdr d) (min cur-exp (cdr d)))))
+        (unless (= (car cur-acc) 0)
+          (push cur-acc clusters))
+        (setq cur-acc d
+              cur-exp (cdr d))))
+    (unless (= (car cur-acc) 0)
+      (push cur-acc clusters))
+    (let ((non-zero (nreverse clusters)))
+      (if (null non-zero)
+          (cons 0 0)
+        (let ((total (car non-zero)))
+          (dolist (c (cdr non-zero))
+            (setq total (dbear-analytics--decimal-add total c)))
+          total)))))
+
 (defun dbear-analytics--decimal-cmp (a b)
   "Compare two exact floating-exponent decimals A and B; return -1, 0, or 1."
   (let ((ma (car a)) (ea (cdr a))
@@ -161,7 +190,10 @@ float64 underflow or overflow.  Returns nil if VAL is not a finite decimal."
          (e (cdr norm)))
     (if (= m 0)
         "0"
-      (let* ((extra (if (and (>= e -20) (<= e 20)) (max 0 (+ e 2)) 6))
+      (let* ((extra (cond
+                     ((and (> e 0) (<= e 100)) (+ e 2))
+                     ((and (<= e 0) (>= e -100)) (max 0 (+ e 2)))
+                     (t 20)))
              (scaled-m (* (abs m) (expt 10 extra)))
              (q (/ (+ (* 2 scaled-m) count) (* 2 count)))
              (signed-q (if (< m 0) (- q) q)))
@@ -264,12 +296,11 @@ Returns list of plists `(:key K :count N :sum S :avg A :min LO :max HI)'."
                      (display-key (if (eq k :dbear-null) "<NULL>" k)))
                 (cond
                  ((and decs (null flts))
-                  ;; Exact arbitrary-precision fixed-point aggregation (zero float64 cancellation)
-                  (let ((sum-dec (car decs))
+                  ;; Exact arbitrary-precision order-independent aggregation
+                  (let ((sum-dec (dbear-analytics--decimal-sum-list decs))
                         (min-dec (car decs))
                         (max-dec (car decs)))
                     (dolist (d (cdr decs))
-                      (setq sum-dec (dbear-analytics--decimal-add sum-dec d))
                       (when (< (dbear-analytics--decimal-cmp d min-dec) 0)
                         (setq min-dec d))
                       (when (> (dbear-analytics--decimal-cmp d max-dec) 0)
@@ -288,12 +319,7 @@ Returns list of plists `(:key K :count N :sum S :avg A :min LO :max HI)'."
                   ;; Always sum exact decimals first so extreme-exponent floats (e.g. 1E-401)
                   ;; never cause float64 cancellation or promote an exact integer to float64
                   ;; when flt-sum is 0.0.
-                  (let* ((sum-dec
-                          (when decs
-                            (let ((acc (car decs)))
-                              (dolist (d (cdr decs))
-                                (setq acc (dbear-analytics--decimal-add acc d)))
-                              acc)))
+                  (let* ((sum-dec (when decs (dbear-analytics--decimal-sum-list decs)))
                          (dec-sum-num (and sum-dec (dbear-analytics--decimal-to-number sum-dec)))
                          (flt-sum (if flts (apply #'+ flts) 0.0))
                          (s (cond
