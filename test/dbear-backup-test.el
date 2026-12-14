@@ -56,7 +56,10 @@
      :type 'user-error)
     (should-error
      (dbear-backup--build-dump-command "sqlite" '((database . "file:memdb?mode=mem%6fry")) "/tmp/mem.sql")
-     :type 'user-error)))
+     :type 'user-error)
+    (should (member "/data/app.db-wal" (dbear-backup--sqlite-protected-paths "/data/app.db")))
+    (should (member "/data/app.db-shm" (dbear-backup--sqlite-protected-paths "/data/app.db")))
+    (should (member "/data/app.db-journal" (dbear-backup--sqlite-protected-paths "/data/app.db")))))
 
 (provide 'dbear-backup-test)
 ;;; dbear-backup-test.el ends here

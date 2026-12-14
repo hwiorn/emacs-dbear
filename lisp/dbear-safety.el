@@ -155,7 +155,7 @@ names like \"where\" or \"drop\" are never mistaken for SQL keywords."
                   (if (and (< (1+ j) len) (= (aref s (1+ j)) ?\]))
                       (setq j (+ j 2))
                     (setq closed t)))
-                 ((memq c2 '(?\( ?\) ?, ?\; ?' ?. ?\[))
+                 ((memq c2 '(?\( ?\) ?, ?\; ?' ?\[))
                   (setq has-expr t
                         j (1+ j)))
                  (t (setq j (1+ j))))))
@@ -289,15 +289,15 @@ Returns nil for plain EXPLAIN without ANALYZE."
                       ((= ch ?\)) (setq depth (1- depth)))))
               (setq i (1+ i)))
             (let ((opts (substring rest 0 i)))
-              (when (and (string-match-p "\\bANALYZE\\b" opts)
-                         (not (string-match-p "\\bANALYZE[ \t\n\r]+\\(?:FALSE\\|OFF\\|0\\)\\b" opts)))
+              (when (and (string-match-p "\\bANALY[ZS]E\\b" opts)
+                         (not (string-match-p "\\bANALY[ZS]E[ \t\n\r]+\\(?:FALSE\\|OFF\\|0\\)\\b" opts)))
                 (setq is-analyze t)))
             (setq rest (string-trim-left (substring rest i)))))
-        ;; Unparenthesized options: EXPLAIN ANALYZE VERBOSE ...
+        ;; Unparenthesized options: EXPLAIN ANALYZE / ANALYSE VERBOSE ...
         (let ((continue t))
           (while continue
             (cond
-             ((string-match "\\`ANALYZE\\b" rest)
+             ((string-match "\\`ANALY[ZS]E\\b" rest)
               (setq is-analyze t
                     rest (string-trim-left (substring rest (match-end 0)))))
              ((string-match "\\`\\(?:VERBOSE\\|QUERY[ \t\n\r]+PLAN\\|EXTENDED\\|PARTITIONS\\|TREE\\)\\b" rest)

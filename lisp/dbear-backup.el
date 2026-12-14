@@ -75,6 +75,20 @@ treats `file:~/app.db' as relative to the current directory, not `$HOME'."
                 (expand-file-name decoded default-directory)))))
         (expand-file-name db)))))
 
+(defun dbear-backup--sqlite-protected-paths (src-path)
+  "Return list of SQLite database files (main + WAL/SHM/journal sidecars) for SRC-PATH."
+  (list src-path
+        (concat src-path "-wal")
+        (concat src-path "-shm")
+        (concat src-path "-journal")))
+
+(defun dbear-backup--sqlite-same-file-p (path-a path-b)
+  "Return non-nil if PATH-A and PATH-B refer to the same file or symlink target."
+  (or (and (file-exists-p path-a)
+           (file-exists-p path-b)
+           (file-equal-p path-a path-b))
+      (equal (file-truename path-a) (file-truename path-b))))
+
 (defun dbear-backup--normalize-sqlite-path (db)
   "Validate and normalize SQLite DB path for external `sqlite3' CLI.
 Rejects in-memory databases and expands leading `~' for local file paths."
@@ -194,8 +208,8 @@ Rejects in-memory databases and expands leading `~' for local file paths."
                    (database . ,database)
                    (user . ,user))))
     ;; Guard against missing SQLite source files (which would otherwise create an
-    ;; empty DB/dump) and against truncating the source DB by dumping into the
-    ;; same file/link (also resolves SQLite `file:' URIs such as `file:/data/app.db?mode=rw').
+    ;; empty DB/dump) and against truncating the source DB or its WAL/SHM/journal
+    ;; sidecar files by dumping into the same file/link.
     (when (and (string-match-p "sqlite" (downcase (or driver "")))
                (stringp database)
                (not (string-empty-p database)))
@@ -203,11 +217,10 @@ Rejects in-memory databases and expands leading `~' for local file paths."
         (when src-path
           (unless (and (file-exists-p src-path) (not (file-directory-p src-path)))
             (user-error "Source SQLite database file does not exist: %s" src-path))
-          (when (or (and (file-exists-p expanded-output)
-                         (file-equal-p src-path expanded-output))
-                    (equal (file-truename src-path) (file-truename expanded-output)))
-            (user-error "Backup output file cannot be the same as the source SQLite database: %s"
-                        expanded-output)))))
+          (dolist (protected (dbear-backup--sqlite-protected-paths src-path))
+            (when (dbear-backup--sqlite-same-file-p protected expanded-output)
+              (user-error "Backup output file cannot be the same as the source SQLite database or its sidecar file: %s"
+                          expanded-output))))))
     (let* ((cmd (dbear-backup--build-dump-command driver params expanded-output))
            (prog (car cmd)))
     (unless (executable-find prog)

@@ -164,10 +164,6 @@ public class IgniteProvider implements KeyValueProvider {
             lock = keyLock(c, k);
             lock.lock();
             IgniteCache<String, String> cache = getCache(c, "default");
-            if (!cache.containsKey(k)) {
-                throw new NoSqlException("KEY_NOT_FOUND",
-                    "Key does not exist or has expired (refusing to recreate): " + k);
-            }
             Long expireAt = getTtlMetaCache(c).get(k);
             if (expireAt != null) {
                 long remainingMs = expireAt - System.currentTimeMillis();
@@ -179,10 +175,19 @@ public class IgniteProvider implements KeyValueProvider {
                 }
                 javax.cache.expiry.ExpiryPolicy policy =
                     new javax.cache.expiry.ModifiedExpiryPolicy(new Duration(TimeUnit.MILLISECONDS, remainingMs));
-                cache.withExpiryPolicy(policy).put(k, v);
+                if (!cache.withExpiryPolicy(policy).replace(k, v)) {
+                    getTtlMetaCache(c).remove(k);
+                    throw new NoSqlException("KEY_NOT_FOUND",
+                        "Key does not exist or has expired (refusing to recreate): " + k);
+                }
                 getTtlMetaCache(c).withExpiryPolicy(policy).put(k, expireAt);
             } else {
-                cache.put(k, v);
+                // Atomic replace ensures an entry that expired concurrently with its TTL
+                // metadata is never resurrected as a permanent key.
+                if (!cache.replace(k, v)) {
+                    throw new NoSqlException("KEY_NOT_FOUND",
+                        "Key does not exist or has expired (refusing to recreate): " + k);
+                }
             }
         } catch (NoSqlException e) { throw e; }
         catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
