@@ -156,7 +156,11 @@ public class QdrantProvider implements QdrantExtendedProvider {
     
     private Points.PointId toPointId(String rawId) {
         String idStr = rawId != null ? rawId : "";
-        if (!idStr.isEmpty() && idStr.chars().allMatch(c -> c >= '0' && c <= '9')) {
+        boolean isCanonicalUnsignedInt = "0".equals(idStr)
+            || (!idStr.isEmpty()
+                && idStr.charAt(0) >= '1' && idStr.charAt(0) <= '9'
+                && idStr.chars().allMatch(c -> c >= '0' && c <= '9'));
+        if (isCanonicalUnsignedInt) {
             try {
                 return Points.PointId.newBuilder()
                     .setNum(Long.parseUnsignedLong(idStr))

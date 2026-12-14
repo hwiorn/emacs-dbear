@@ -113,24 +113,46 @@ DBear will attempt to run on that remote host."
 
 ;;; Host Detection
 
-(defun dbear-remote-detect-host ()
-  "Detect remote host from current context.
-Returns host string or nil for local execution."
+(defun dbear-remote-detect-target ()
+  "Detect canonical remote execution target plist from current context.
+Returns nil for local execution, or a plist:
+`(:host HOST :port PORT :hop HOP :jumps JUMPS :identity ID :options OPTS)'."
   (cond
    ;; Explicit configuration takes precedence
    (dbear-remote-host
-    dbear-remote-host)
-   ;; Auto-detect from TRAMP
+    (list :host dbear-remote-host
+          :port (or dbear-remote-port 22)
+          :hop nil
+          :jumps dbear-remote-jump-hosts
+          :identity dbear-remote-identity-file
+          :options dbear-remote-ssh-options))
+   ;; Auto-detect from TRAMP (preserving user, host, port, and hop chain)
    ((and dbear-remote-auto-detect-tramp
          (tramp-tramp-file-p default-directory))
-    (let ((vec (tramp-dissect-file-name default-directory)))
-      (let ((user (tramp-file-name-user vec))
-            (host (tramp-file-name-host vec)))
-        (if user
-            (format "%s@%s" user host)
-          host))))
+    (let* ((vec (tramp-dissect-file-name default-directory))
+           (user (tramp-file-name-user vec))
+           (host (tramp-file-name-host vec))
+           (raw-port (tramp-file-name-port vec))
+           (port (cond
+                  ((integerp raw-port) raw-port)
+                  ((and (stringp raw-port) (string-match-p "\\`[0-9]+\\'" raw-port))
+                   (string-to-number raw-port))
+                  (t (or dbear-remote-port 22))))
+           (hop (tramp-file-name-hop vec))
+           (host-str (if user (format "%s@%s" user host) host)))
+      (list :host host-str
+            :port port
+            :hop hop
+            :jumps dbear-remote-jump-hosts
+            :identity dbear-remote-identity-file
+            :options dbear-remote-ssh-options)))
    ;; Local execution
    (t nil)))
+
+(defun dbear-remote-detect-host ()
+  "Detect remote host from current context.
+Returns host string or nil for local execution."
+  (plist-get (dbear-remote-detect-target) :host))
 
 (defun dbear-remote-p ()
   "Return non-nil if DBear should run remotely."
@@ -143,15 +165,16 @@ Returns host string or nil for local execution."
 
 ;;; SSH Command Building
 
-(defun dbear-remote--ssh-command (host command)
-  "Build SSH command to run COMMAND on HOST."
-  (let ((args (list "ssh")))
+(defun dbear-remote--ssh-command (host command &optional port)
+  "Build SSH command to run COMMAND on HOST using optional PORT."
+  (let ((args (list "ssh"))
+        (effective-port (or port dbear-remote-port 22)))
     ;; Add ProxyJump hops if configured
     (when (and dbear-remote-jump-hosts (> (length dbear-remote-jump-hosts) 0))
       (setq args (append args (list "-J" (string-join dbear-remote-jump-hosts ",")))))
     ;; Add port if non-standard
-    (unless (= dbear-remote-port 22)
-      (setq args (append args (list "-p" (number-to-string dbear-remote-port)))))
+    (unless (= effective-port 22)
+      (setq args (append args (list "-p" (number-to-string effective-port)))))
     ;; Add identity file if specified
     (when dbear-remote-identity-file
       (setq args (append args (list "-i" (expand-file-name dbear-remote-identity-file)))))
@@ -443,13 +466,15 @@ SOURCE-DIR is the local DBear project directory."
 (defun dbear-remote-get-process-args ()
   "Get process arguments for starting dbear-core.
 Returns (PROGRAM . ARGS) for local or remote execution."
-  (if (dbear-remote-p)
-      (let* ((host (dbear-remote-detect-host))
-             (remote-cmd (dbear-remote--build-remote-command))
-             (ssh-args (dbear-remote--ssh-command host remote-cmd)))
-        (cons (car ssh-args) (cdr ssh-args)))
-    ;; Local execution - return nil to use default behavior
-    nil))
+  (let ((target (dbear-remote-detect-target)))
+    (if target
+        (let* ((host (plist-get target :host))
+               (port (plist-get target :port))
+               (remote-cmd (dbear-remote--build-remote-command))
+               (ssh-args (dbear-remote--ssh-command host remote-cmd port)))
+          (cons (car ssh-args) (cdr ssh-args)))
+      ;; Local execution - return nil to use default behavior
+      nil)))
 
 ;;; Multi-Hop SSH ProxyJump & Final-Server Auto-Bootstrap
 

@@ -1744,8 +1744,11 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
                  (close-pos (string-search tag s (+ i tag-len))))
             (setq i (if close-pos (+ close-pos tag-len) len))
             (push '(literal . "") tokens)))
-         ;; Quoted identifier: "...", `...`, [...]
-         ((memq ch '(?\" ?` ?\[))
+         ;; Quoted identifier: "...", `...`, and [...] only on MSSQL/Sybase dialects
+         ((or (memq ch '(?\" ?`))
+              (and (= ch ?\[)
+                   (let ((drv (downcase (or (dbear-result--active-driver) ""))))
+                     (string-match-p "mssql\\|sqlserver\\|sybase\\|jtds\\|access" drv))))
           (let* ((end-ch (if (= ch ?\[) ?\] ch))
                  (buf nil)
                  (done nil))
@@ -1835,6 +1838,8 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
 (defun dbear-result-refresh ()
   "Re-execute the query and refresh results in place (read-only queries only)."
   (interactive)
+  (when dbear-result--submitting
+    (user-error "Cannot refresh while submission is in progress"))
   (when (and dbear-result--connection-id dbear-result--sql)
     (unless (dbear-result--read-only-sql-p dbear-result--sql)
       (user-error "Refusing to refresh non-read-only SQL (could repeat write/DDL side effects)"))
@@ -2255,6 +2260,8 @@ to send the UPDATE statement to the database."
                      (let ((name (if (stringp c) c (alist-get 'name c))))
                        (cons name (read-string (format "Insert %s: " name)))))
                    cols))))
+  (when dbear-result--submitting
+    (user-error "Cannot modify pending edits while submission is in progress"))
   (push row-alist dbear-result--pending-inserts)
   (message "Staged INSERT row (%d pending inserts)" (length dbear-result--pending-inserts))
   row-alist)
@@ -2266,6 +2273,8 @@ to send the UPDATE statement to the database."
           (pks (or dbear-result--primary-keys (user-error "No primary key detected"))))
      (unless row-idx (user-error "No row at point"))
      (list (mapcar (lambda (pk) (cons pk (dbear-result--cell-value row-idx pk))) pks))))
+  (when dbear-result--submitting
+    (user-error "Cannot modify pending edits while submission is in progress"))
   (dbear-result--validate-pk-values pk-alist "DELETE")
   (push pk-alist dbear-result--pending-deletes)
   (message "Staged DELETE row (%d pending deletes)" (length dbear-result--pending-deletes))
@@ -2519,33 +2528,38 @@ back into original bytes; otherwise encode as raw-text bytes."
                      (let* ((entry (car remaining))
                             (kind (nth 0 entry))
                             (items (nth 1 entry))
-                            (stmt-sql (nth 2 entry)))
-                       (dbear-core-query
-                        conn-id stmt-sql
-                        :callback (lambda (response)
-                                    (let* ((data (alist-get 'data response))
-                                           (upd (alist-get 'update_result data))
-                                           (affected (or (and upd (alist-get 'affected_rows upd))
-                                                         (alist-get 'affected_rows data))))
-                                      (if (and (memq kind '(edit delete))
-                                               (numberp affected)
-                                               (zerop affected))
-                                          (progn
-                                            (dbear-query--end-conn-op conn-id)
-                                            (when (buffer-live-p result-buf)
-                                              (with-current-buffer result-buf
-                                                (setq dbear-result--submitting nil)))
-                                            (message "Aborted at statement %d/%d: 0 rows affected (stale row?); pending edit kept"
-                                                     idx (length ordered-entries)))
-                                        (remove-entry kind items)
-                                        (run-next (cdr remaining) (1+ idx)))))
-                        :error-callback (lambda (err)
-                                          (dbear-query--end-conn-op conn-id)
-                                          (when (buffer-live-p result-buf)
-                                            (with-current-buffer result-buf
-                                              (setq dbear-result--submitting nil)))
-                                          (message "Failed at statement %d/%d (%d succeeded & cleared): %s"
-                                                   idx (length ordered-entries) (1- idx) err))))))))
+                            (stmt-sql (nth 2 entry))
+                            (fail-handler
+                             (lambda (err-msg)
+                               (dbear-query--end-conn-op conn-id)
+                               (when (buffer-live-p result-buf)
+                                 (with-current-buffer result-buf
+                                   (setq dbear-result--submitting nil)))
+                               (message "Failed at statement %d/%d (%d succeeded & cleared): %s"
+                                        idx (length ordered-entries) (1- idx) err-msg))))
+                       (condition-case err
+                           (dbear-core-query
+                            conn-id stmt-sql
+                            :callback (lambda (response)
+                                        (let* ((data (alist-get 'data response))
+                                               (upd (alist-get 'update_result data))
+                                               (affected (or (and upd (alist-get 'affected_rows upd))
+                                                             (alist-get 'affected_rows data))))
+                                          (if (and (memq kind '(edit delete))
+                                                   (numberp affected)
+                                                   (zerop affected))
+                                              (progn
+                                                (dbear-query--end-conn-op conn-id)
+                                                (when (buffer-live-p result-buf)
+                                                  (with-current-buffer result-buf
+                                                    (setq dbear-result--submitting nil)))
+                                                (message "Aborted at statement %d/%d: 0 rows affected (stale row?); pending edit kept"
+                                                         idx (length ordered-entries)))
+                                            (remove-entry kind items)
+                                            (run-next (cdr remaining) (1+ idx)))))
+                            :error-callback fail-handler)
+                         (error
+                          (funcall fail-handler (error-message-string err)))))))))
               (run-next ordered-entries 1))))))
 
 (defun dbear-result-discard-changes ()

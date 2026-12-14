@@ -514,20 +514,29 @@ starts dbear-core on the remote host via SSH."
 (defvar dbear-core--active-remote-host nil
   "Remote host bound to the currently running dbear-core process, or nil for local.")
 
+(defvar dbear-core--active-remote-target nil
+  "Canonical remote target plist bound to the currently running dbear-core process, or nil for local.")
+
+(defun dbear-core--effective-target-spec ()
+  "Return canonical target plist (host, port, hop, jumps, identity, options), or nil for local."
+  (cond
+   ((and (featurep 'dbear-remote) (fboundp 'dbear-remote-detect-target))
+    (dbear-remote-detect-target))
+   ((and (boundp 'dbear-remote-host) dbear-remote-host)
+    (list :host dbear-remote-host
+          :port (or (and (boundp 'dbear-remote-port) dbear-remote-port) 22)))
+   (t nil)))
+
 (defun dbear-core--effective-target-host ()
   "Return the effective target remote host (explicit or TRAMP auto-detected), or nil for local."
-  (cond
-   ((and (boundp 'dbear-remote-host) dbear-remote-host)
-    dbear-remote-host)
-   ((and (featurep 'dbear-remote) (fboundp 'dbear-remote-detect-host))
-    (dbear-remote-detect-host))
-   (t nil)))
+  (plist-get (dbear-core--effective-target-spec) :host))
 
 (defun dbear-core--start-remote (ssh-args)
   "Start dbear-core remotely using SSH-ARGS.
 SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
   (let* ((process-connection-type nil)
-         (host (or (dbear-core--effective-target-host)
+         (target (dbear-core--effective-target-spec))
+         (host (or (plist-get target :host)
                    (and (fboundp 'dbear-remote-current-host)
                         (dbear-remote-current-host))))
          (proc (make-process
@@ -541,8 +550,10 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
                 :sentinel #'dbear-core--process-sentinel
                 :stderr (get-buffer-create " *dbear-core-stderr*"))))
     (setq dbear-core--process proc
-          dbear-core--active-remote-host host)
+          dbear-core--active-remote-host host
+          dbear-core--active-remote-target target)
     (process-put proc 'dbear-remote-host host)
+    (process-put proc 'dbear-remote-target target)
     (when (boundp 'dbear-remote--current-host)
       (setq dbear-remote--current-host host))
     (dbear-core--reset-state)
@@ -617,8 +628,10 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
                   :sentinel #'dbear-core--process-sentinel
                   :stderr (get-buffer-create " *dbear-core-stderr*"))))
       (setq dbear-core--process proc
-            dbear-core--active-remote-host nil)
+            dbear-core--active-remote-host nil
+            dbear-core--active-remote-target nil)
       (process-put proc 'dbear-remote-host nil)
+      (process-put proc 'dbear-remote-target nil)
       (when (boundp 'dbear-remote--current-host)
         (setq dbear-remote--current-host nil))
       (dbear-core--reset-state)
@@ -651,7 +664,8 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
       (ignore-errors (dbear-remote-stop-process)))
     (delete-process dbear-core--process)
     (setq dbear-core--process nil
-          dbear-core--active-remote-host nil)
+          dbear-core--active-remote-host nil
+          dbear-core--active-remote-target nil)
     (when (boundp 'dbear-remote--current-host)
       (setq dbear-remote--current-host nil))
     (message "DBear core stopped")))
@@ -922,12 +936,12 @@ RESPONSE can be either:
   "Send msgpack-encoded DATA to the backend."
   (unless (dbear-core-running-p)
     (dbear-core-start))
-  (let ((target-host (dbear-core--effective-target-host)))
-    (when (and (or dbear-core--active-remote-host target-host)
-               (not (equal dbear-core--active-remote-host target-host)))
-      (error "DBear core is running on %s, but target host is %s; run M-x dbear-core-restart"
-             (or dbear-core--active-remote-host "local")
-             (or target-host "local"))))
+  (let ((target-spec (dbear-core--effective-target-spec)))
+    (when (and (or dbear-core--active-remote-target target-spec)
+               (not (equal dbear-core--active-remote-target target-spec)))
+      (error "DBear core is running on %s, but target is %s; run M-x dbear-core-restart"
+             (or dbear-core--active-remote-target "local")
+             (or target-spec "local"))))
   (let* ((msgpack-bytes (dbear-core--msgpack-encode data))
          (len (length msgpack-bytes))
          (len-bytes (unibyte-string (logand len #xff)
