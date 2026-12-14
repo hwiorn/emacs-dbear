@@ -363,8 +363,12 @@ PIPELINE should be a JSON string representing the aggregation stages array."
      (database . ,database)
      (collection . ,collection))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback (alist-get 'indexes (alist-get 'data response)))))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (items (if (and (listp resp) (assq 'indexes resp))
+                                 (alist-get 'indexes resp)
+                               resp)))
+                 (when callback
+                   (funcall callback (if (vectorp items) (append items nil) items)))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: list indexes failed: %s" err))))
 
@@ -605,7 +609,7 @@ CALLBACK is called with the created node."
      (labels . ,labels)
      (properties . ,(json-encode properties)))
    :callback (lambda (response)
-               (let ((node (dbear-nosql--parse-graph-node response)))
+               (let ((node (dbear-nosql--parse-graph-node (dbear-nosql--unwrap response))))
                  (when callback
                    (funcall callback node))))
    :error-callback (lambda (err)
@@ -662,8 +666,9 @@ CALLBACK is called with the node."
    `((connectionId . ,connection-id)
      (nodeId . ,node-id))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback (when response (dbear-nosql--parse-graph-node response)))))
+               (let ((resp (dbear-nosql--unwrap response)))
+                 (when callback
+                   (funcall callback (when resp (dbear-nosql--parse-graph-node resp))))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: nosql_graph_get_node failed: %s" err))))
 
@@ -679,7 +684,7 @@ CALLBACK is called with the updated node."
      (nodeId . ,node-id)
      (properties . ,(json-encode properties)))
    :callback (lambda (response)
-               (let ((node (dbear-nosql--parse-graph-node response)))
+               (let ((node (dbear-nosql--parse-graph-node (dbear-nosql--unwrap response))))
                  (when callback
                    (funcall callback node))))
    :error-callback (lambda (err)
@@ -698,7 +703,7 @@ CALLBACK is called with the updated relationship."
      (relationshipId . ,relationship-id)
      (properties . ,(json-encode properties)))
    :callback (lambda (response)
-               (let ((rel (dbear-nosql--parse-graph-relationship response)))
+               (let ((rel (dbear-nosql--parse-graph-relationship (dbear-nosql--unwrap response))))
                  (when callback
                    (funcall callback rel))))
    :error-callback (lambda (err)
