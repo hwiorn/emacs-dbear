@@ -230,10 +230,18 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
       (insert "\n\n"))
     (dbear-nosql-result--insert-formatted-json json-str)))
 
+(defun dbear-nosql-result--parse-json-lossless (json-str)
+  "Parse JSON-STR preserving distinct types for {}, [], null, false, and true."
+  (json-parse-string json-str
+                     :object-type 'hash-table
+                     :array-type 'array
+                     :null-object :null
+                     :false-object :false))
+
 (defun dbear-nosql-result--insert-formatted-value (value)
   "Insert formatted VALUE, detecting if it's JSON."
   (condition-case nil
-      (let ((parsed (json-read-from-string value)))
+      (let ((parsed (dbear-nosql-result--parse-json-lossless value)))
         (dbear-nosql-result--insert-json-value parsed 0))
     (error
      (insert value))))
@@ -241,7 +249,7 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
 (defun dbear-nosql-result--insert-formatted-json (json-str)
   "Insert formatted JSON-STR with syntax highlighting."
   (condition-case _err
-      (let ((parsed (json-read-from-string json-str)))
+      (let ((parsed (dbear-nosql-result--parse-json-lossless json-str)))
         (dbear-nosql-result--insert-json-value parsed 0))
     (error
      (insert json-str))))
@@ -250,7 +258,7 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
   "Insert JSON VALUE with INDENT level."
   (let ((indent-str (make-string (* indent dbear-nosql-result-json-indent) ?\s)))
     (cond
-     ((null value)
+     ((or (eq value :null) (null value))
       (insert (propertize "null" 'face 'dbear-nosql-result-null-face)))
      ((eq value t)
       (insert (propertize "true" 'face 'dbear-nosql-result-boolean-face)))
@@ -264,14 +272,30 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
                              value)))
         (insert (propertize (format "\"%s\"" display-value) 'face 'dbear-nosql-result-string-face))))
      ((vectorp value)
-      (insert "[\n")
-      (let ((first t))
-        (cl-loop for item across value do
-                 (unless first (insert ",\n"))
-                 (setq first nil)
-                 (insert indent-str "  ")
-                 (dbear-nosql-result--insert-json-value item (1+ indent))))
-      (insert "\n" indent-str "]"))
+      (if (= (length value) 0)
+          (insert "[]")
+        (insert "[\n")
+        (let ((first t))
+          (cl-loop for item across value do
+                   (unless first (insert ",\n"))
+                   (setq first nil)
+                   (insert indent-str "  ")
+                   (dbear-nosql-result--insert-json-value item (1+ indent))))
+        (insert "\n" indent-str "]")))
+     ((hash-table-p value)
+      (if (= (hash-table-count value) 0)
+          (insert "{}")
+        (insert "{\n")
+        (let ((first t))
+          (maphash (lambda (k v)
+                     (unless first (insert ",\n"))
+                     (setq first nil)
+                     (insert indent-str "  ")
+                     (insert (propertize (format "\"%s\"" k) 'face 'dbear-nosql-result-key-face))
+                     (insert ": ")
+                     (dbear-nosql-result--insert-json-value v (1+ indent)))
+                   value))
+        (insert "\n" indent-str "}")))
      ((listp value)
       (insert "{\n")
       (let ((first t))
@@ -359,43 +383,41 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
 (defun dbear-nosql-result-expand-at-point ()
   "View the current document in a dedicated detail buffer."
   (interactive)
-  (if (null dbear-nosql-result--documents)
-      (message "No documents to view")
-    (let* ((doc (nth dbear-nosql-result--current-index dbear-nosql-result--documents))
-           (json-str (dbear-nosql-document-json doc))
-           (buf (get-buffer-create "*DBear NoSQL Document*")))
-      (with-current-buffer buf
-        (let ((inhibit-read-only t))
-          (erase-buffer)
-          (insert (propertize
-                   (format "Document %d of %d\n\n"
-                           (1+ dbear-nosql-result--current-index)
-                           (length dbear-nosql-result--documents))
-                   'face 'bold))
-          (condition-case nil
-              (let ((json-object-type 'alist)
-                    (json-array-type 'list)
-                    (json-key-type 'string))
+  (let ((doc (dbear-nosql-result--current-document)))
+    (if (null doc)
+        (message "No documents to view")
+      (let* ((idx (or (cl-position doc dbear-nosql-result--documents :test #'eq)
+                      dbear-nosql-result--current-index))
+             (json-str (dbear-nosql-document-json doc))
+             (buf (get-buffer-create "*DBear NoSQL Document*")))
+        (with-current-buffer buf
+          (let ((inhibit-read-only t))
+            (erase-buffer)
+            (insert (propertize
+                     (format "Document %d of %d\n\n"
+                             (1+ idx)
+                             (length dbear-nosql-result--documents))
+                     'face 'bold))
+            (condition-case nil
                 (insert
                  (with-temp-buffer
                    (insert json-str)
                    (goto-char (point-min))
                    (json-pretty-print (point-min) (point-max))
-                   (buffer-string))))
-            (error
-             (insert json-str)))
-          (goto-char (point-min)))
-        (special-mode))
-      (pop-to-buffer buf))))
+                   (buffer-string)))
+              (error
+               (insert json-str)))
+            (goto-char (point-min)))
+          (special-mode))
+        (pop-to-buffer buf)))))
 
 (defun dbear-nosql-result-copy ()
   "Copy current document to clipboard."
   (interactive)
-  (when dbear-nosql-result--documents
-    (let* ((doc (nth dbear-nosql-result--current-index dbear-nosql-result--documents))
-           (json-str (dbear-nosql-document-json doc)))
-      (kill-new json-str)
-      (message "Document copied to clipboard"))))
+  (when-let* ((doc (dbear-nosql-result--current-document))
+              (json-str (dbear-nosql-document-json doc)))
+    (kill-new json-str)
+    (message "Document copied to clipboard")))
 
 (defun dbear-nosql-result-copy-all ()
   "Copy all documents to clipboard as JSON array."
@@ -497,18 +519,23 @@ DOCS is a list of `dbear-nosql-document' structs."
                 (lambda (doc)
                   (let* ((json-str (dbear-nosql-document-json doc))
                          (parsed (condition-case nil
-                                     (let ((json-object-type 'alist)
-                                           (json-array-type 'list)
-                                           (json-key-type 'string))
-                                       (json-read-from-string json-str))
+                                     (dbear-nosql-result--parse-json-lossless json-str)
                                    (error nil)))
                          (cells
                           (mapcar (lambda (key)
-                                    (let ((val (and parsed (cdr (assoc key parsed)))))
+                                    (let ((val (if (hash-table-p parsed)
+                                                   (gethash key parsed :dbear-missing)
+                                                 :dbear-missing)))
                                       (cond
-                                       ((null val) "—")
+                                       ((eq val :dbear-missing) "—")
+                                       ((eq val :null) "null")
                                        ((eq val :false) "false")
                                        ((eq val t) "true")
+                                       ((or (hash-table-p val) (vectorp val))
+                                        (let ((s (json-serialize val :null-object :null :false-object :false)))
+                                          (if (> (length s) 30)
+                                              (concat (substring s 0 27) "...")
+                                            s)))
                                        (t (let ((s (format "%s" val)))
                                             (if (> (length s) 30)
                                                 (concat (substring s 0 27) "...")
@@ -671,21 +698,30 @@ In table view, uses the vtable row at point rather than the stale single-view in
       (dbear-nosql-document-id doc))))
 
 (defun dbear-nosql-result--document-filter-id (doc)
-  "Extract the typed `_id' value from DOC's JSON to preserve BSON types."
+  "Extract the lossless typed `_id' value from DOC's JSON to preserve BSON types.
+Returns `:dbear-missing' when DOC has no `_id' field."
   (let* ((json-str (and doc (fboundp 'dbear-nosql-document-json)
                         (dbear-nosql-document-json doc)))
          (parsed (when (stringp json-str)
                    (condition-case nil
-                       (let ((json-object-type 'alist)
-                             (json-array-type 'list)
-                             (json-key-type 'string))
-                         (json-read-from-string json-str))
-                     (error nil))))
-         (pair (and (listp parsed) (assoc "_id" parsed))))
-    (if pair
-        (cdr pair)
-      (and doc (fboundp 'dbear-nosql-document-id)
-           (dbear-nosql-document-id doc)))))
+                       (dbear-nosql-result--parse-json-lossless json-str)
+                     (error nil)))))
+    (if (hash-table-p parsed)
+        (let ((val (gethash "_id" parsed :dbear-missing)))
+          (if (not (eq val :dbear-missing))
+              val
+            (or (and doc (fboundp 'dbear-nosql-document-id)
+                     (dbear-nosql-document-id doc))
+                :dbear-missing)))
+      (or (and doc (fboundp 'dbear-nosql-document-id)
+               (dbear-nosql-document-id doc))
+          :dbear-missing))))
+
+(defun dbear-nosql-result--encode-id-filter (typed-id)
+  "Encode a MongoDB `_id' filter for TYPED-ID without losing empty objects/arrays/null."
+  (let ((obj (make-hash-table :test 'equal)))
+    (puthash "_id" typed-id obj)
+    (json-serialize obj :null-object :null :false-object :false)))
 
 (defun dbear-nosql-result-delete-current ()
   "Delete the currently viewed NoSQL document via the active connection."
@@ -694,8 +730,11 @@ In table view, uses the vtable row at point rather than the stale single-view in
          (typed-id (dbear-nosql-result--document-filter-id doc))
          (display-id (or (and doc (fboundp 'dbear-nosql-document-id)
                               (dbear-nosql-document-id doc))
-                         typed-id)))
-    (unless (and typed-id dbear-nosql-result--connection-id)
+                         (unless (eq typed-id :dbear-missing)
+                           (json-serialize typed-id :null-object :null :false-object :false))))
+         (result-buf (current-buffer))
+         (expected-gen dbear-nosql-result--generation))
+    (unless (and doc (not (eq typed-id :dbear-missing)) dbear-nosql-result--connection-id)
       (user-error "No active NoSQL document/connection to delete"))
     (when (yes-or-no-p (format "Delete document %s from %s.%s? "
                                display-id dbear-nosql-result--database
@@ -706,7 +745,7 @@ In table view, uses the vtable row at point rather than the stale single-view in
        `((connectionId . ,dbear-nosql-result--connection-id)
          (database . ,dbear-nosql-result--database)
          (collection . ,dbear-nosql-result--collection)
-         (filter . ,(json-encode `((_id . ,typed-id)))))
+         (filter . ,(dbear-nosql-result--encode-id-filter typed-id)))
        :callback (lambda (resp)
                    (let* ((data (alist-get 'data resp))
                           (deleted (or (alist-get 'deletedCount data)
@@ -714,6 +753,19 @@ In table view, uses the vtable row at point rather than the stale single-view in
                                        (alist-get 'deleted data))))
                      (if (and (numberp deleted) (= deleted 0))
                          (message "No matching NoSQL document deleted (0 affected) for %s" display-id)
+                       (when (buffer-live-p result-buf)
+                         (with-current-buffer result-buf
+                           (when (= dbear-nosql-result--generation expected-gen)
+                             (setq dbear-nosql-result--documents
+                                   (delq doc dbear-nosql-result--documents))
+                             (when (and (numberp dbear-nosql-result--total-count)
+                                        (> dbear-nosql-result--total-count 0))
+                               (setq dbear-nosql-result--total-count
+                                     (1- dbear-nosql-result--total-count)))
+                             (setq dbear-nosql-result--current-index
+                                   (max 0 (min dbear-nosql-result--current-index
+                                               (max 0 (1- (length dbear-nosql-result--documents))))))
+                             (dbear-nosql-result--render))))
                        (message "Deleted NoSQL document %s" display-id))))
        :error-callback (lambda (err) (message "NoSQL delete failed: %s" err))))))
 
