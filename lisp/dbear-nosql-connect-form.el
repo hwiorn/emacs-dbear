@@ -166,8 +166,9 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
   "Insert Redis connection form fields."
   (dbear-widget-text-field "Host" "localhost" nil nil 'host)
   (dbear-widget-number-field "Port" 6379 nil nil 'port)
-  (dbear-widget-text-field "Username" "" nil nil 'username)
+  (dbear-widget-text-field "Username" "" nil nil 'user)
   (dbear-widget-password-field "Password" nil nil 'password)
+  (dbear-widget-text-field "TLS (true/false)" "" nil nil 'ssl)
   (dbear-widget-blank-line)
   (dbear-widget-button-row
    (list "Connect" #'dbear-nosql-connect-form--do-connect 'dbear-form-button-primary)
@@ -371,7 +372,11 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
              (format "mongodb://%s:%d" host port)
            (format "mongodb://%s:%d/%s" host port db))))
       ("redis"
-       (format "redis://%s:%d" host port))
+       (let* ((ssl-val (alist-get 'ssl values))
+              (use-tls (and ssl-val
+                            (not (member (downcase (string-trim (format "%s" ssl-val)))
+                                         '("" "nil" "false" "0" "no"))))))
+         (format "%s://%s:%d" (if use-tls "rediss" "redis") host port)))
       ("neo4j"
        (format "bolt://%s:%d" host port))
       ("cassandra"

@@ -100,17 +100,27 @@ impl ConfigStore {
             Some(encrypted) => {
                 let decrypted = self.decrypt(&encrypted)?;
 
-                // Split password suffix if present (format: JSON|PWD:password)
-                let (json_data, password) =
-                    if let Some(pos) = decrypted.windows(5).position(|w| w == b"|PWD:") {
-                        let pwd = String::from_utf8_lossy(&decrypted[pos + 5..]).to_string();
-                        (&decrypted[..pos], Some(pwd))
-                    } else {
-                        (&decrypted[..], None)
-                    };
-
-                let config: ConnectionConfig = serde_json::from_slice(json_data)?;
-                Ok((Some(config), password))
+                // Parse JSON config, supporting optional |PWD:<password> suffix without
+                // breaking when the JSON itself contains "|PWD:" inside a string value.
+                if let Ok(config) = serde_json::from_slice::<ConnectionConfig>(&decrypted) {
+                    return Ok((Some(config), None));
+                }
+                let mut parsed: Option<(ConnectionConfig, Option<String>)> = None;
+                for (pos, w) in decrypted.windows(5).enumerate().rev() {
+                    if w == b"|PWD:" {
+                        if let Ok(config) = serde_json::from_slice::<ConnectionConfig>(&decrypted[..pos]) {
+                            let pwd = String::from_utf8_lossy(&decrypted[pos + 5..]).to_string();
+                            parsed = Some((config, Some(pwd)));
+                            break;
+                        }
+                    }
+                }
+                if let Some((config, password)) = parsed {
+                    Ok((Some(config), password))
+                } else {
+                    let config: ConnectionConfig = serde_json::from_slice(&decrypted)?;
+                    Ok((Some(config), None))
+                }
             }
             None => Ok((None, None)),
         }

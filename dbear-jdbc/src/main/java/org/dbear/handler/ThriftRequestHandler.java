@@ -927,51 +927,54 @@ public class ThriftRequestHandler {
         return ex;
     }
 
+    private String extractHostPortSegment(String url) {
+        if (url == null) return null;
+        String after;
+        if (url.contains("://")) {
+            after = url.substring(url.indexOf("://") + 3);
+        } else if (url.contains("@")) {
+            after = url.substring(url.indexOf("@") + 1);
+            if (after.startsWith("//")) {
+                after = after.substring(2);
+            }
+        } else {
+            return null;
+        }
+        int end = after.length();
+        for (char sep : new char[]{'/', ';', '?'}) {
+            int idx = after.indexOf(sep);
+            if (idx >= 0 && idx < end) {
+                end = idx;
+            }
+        }
+        String hostPort = after.substring(0, end);
+        if (hostPort.contains("@")) {
+            hostPort = hostPort.substring(hostPort.indexOf("@") + 1);
+        }
+        return hostPort;
+    }
+
     private String extractHostFromUrl(String url) {
-        if (url != null && url.contains("://")) {
-            String afterProtocol = url.substring(url.indexOf("://") + 3);
-            int end = afterProtocol.length();
-            for (char sep : new char[]{'/', ';', '?'}) {
-                int idx = afterProtocol.indexOf(sep);
-                if (idx >= 0 && idx < end) {
-                    end = idx;
-                }
-            }
-            String hostPort = afterProtocol.substring(0, end);
-            if (hostPort.contains("@")) {
-                hostPort = hostPort.substring(hostPort.indexOf("@") + 1);
-            }
+        String hostPort = extractHostPortSegment(url);
+        if (hostPort != null && !hostPort.isEmpty()) {
             if (hostPort.startsWith("[")) {
                 int closeIdx = hostPort.indexOf(']');
                 if (closeIdx > 1) {
                     return hostPort.substring(1, closeIdx);
                 }
             }
-            int colonIdx = hostPort.lastIndexOf(':');
-            if (colonIdx > 0) {
-                return hostPort.substring(0, colonIdx);
+            int firstColon = hostPort.indexOf(':');
+            if (firstColon > 0) {
+                return hostPort.substring(0, firstColon);
             }
-            if (!hostPort.isEmpty()) {
-                return hostPort;
-            }
+            return hostPort;
         }
         return "localhost";
     }
 
     private int extractPortFromUrl(String url) {
-        if (url != null && url.contains("://")) {
-            String afterProtocol = url.substring(url.indexOf("://") + 3);
-            int end = afterProtocol.length();
-            for (char sep : new char[]{'/', ';', '?'}) {
-                int idx = afterProtocol.indexOf(sep);
-                if (idx >= 0 && idx < end) {
-                    end = idx;
-                }
-            }
-            String hostPort = afterProtocol.substring(0, end);
-            if (hostPort.contains("@")) {
-                hostPort = hostPort.substring(hostPort.indexOf("@") + 1);
-            }
+        String hostPort = extractHostPortSegment(url);
+        if (hostPort != null && !hostPort.isEmpty()) {
             String portPart = null;
             if (hostPort.startsWith("[")) {
                 int closeIdx = hostPort.indexOf(']');
@@ -979,12 +982,17 @@ public class ThriftRequestHandler {
                     portPart = hostPort.substring(closeIdx + 2);
                 }
             } else {
-                int colonIdx = hostPort.lastIndexOf(':');
-                if (colonIdx > 0) {
-                    portPart = hostPort.substring(colonIdx + 1);
+                int firstColon = hostPort.indexOf(':');
+                if (firstColon > 0) {
+                    portPart = hostPort.substring(firstColon + 1);
                 }
             }
             if (portPart != null) {
+                // Handle Oracle SID syntax host:port:SID
+                int nextColon = portPart.indexOf(':');
+                if (nextColon > 0) {
+                    portPart = portPart.substring(0, nextColon);
+                }
                 try {
                     return Integer.parseInt(portPart);
                 } catch (NumberFormatException e) {

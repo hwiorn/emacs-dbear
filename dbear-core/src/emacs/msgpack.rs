@@ -3956,8 +3956,29 @@ async fn process_request(
                     },
                     "SCAN" => {
                         let cursor = parts.get(1).map(|s| s.as_str()).unwrap_or("0");
-                        let pattern = parts.get(2).map(|s| s.as_str()).unwrap_or("*");
-                        match bridge.nosql_kv_scan(&connection_id, cursor, Some(pattern), 100).await {
+                        let mut pattern: Option<&str> = None;
+                        let mut count: i32 = 100;
+                        let mut idx = 2usize;
+                        while idx < parts.len() {
+                            let tok = parts[idx].to_ascii_uppercase();
+                            if tok == "MATCH" && idx + 1 < parts.len() {
+                                pattern = Some(parts[idx + 1].as_str());
+                                idx += 2;
+                            } else if tok == "COUNT" && idx + 1 < parts.len() {
+                                if let Ok(c) = parts[idx + 1].parse::<i32>() {
+                                    if c > 0 {
+                                        count = c;
+                                    }
+                                }
+                                idx += 2;
+                            } else if idx == 2 && pattern.is_none() {
+                                pattern = Some(parts[idx].as_str());
+                                idx += 1;
+                            } else {
+                                idx += 1;
+                            }
+                        }
+                        match bridge.nosql_kv_scan(&connection_id, cursor, Some(pattern.unwrap_or("*")), count).await {
                             Ok(res) => Response::Success {
                                 id: None,
                                 data: serde_json::json!({
@@ -3973,16 +3994,16 @@ async fn process_request(
                         let pattern = parts.get(1).map(|s| s.as_str()).unwrap_or("*");
                         let mut all_keys: Vec<String> = Vec::new();
                         let mut cursor = "0".to_string();
-                        let mut truncated = false;
+                        let mut done = false;
                         for _page in 0..50 {
                             match bridge.nosql_kv_scan(&connection_id, &cursor, Some(pattern), 1000).await {
                                 Ok(res) => {
                                     all_keys.extend(res.keys);
                                     if !res.has_more || res.cursor == "0" || res.cursor.is_empty() {
+                                        done = true;
                                         break;
                                     }
                                     if all_keys.len() >= 5000 {
-                                        truncated = true;
                                         break;
                                     }
                                     cursor = res.cursor;
@@ -3998,12 +4019,12 @@ async fn process_request(
                         }
                         Response::Success {
                             id: None,
-                            data: serde_json::json!({ "keys": all_keys, "truncated": truncated }),
+                            data: serde_json::json!({ "keys": all_keys, "truncated": !done }),
                         }
                     }
                     "PING" => {
                         let msg = parts.get(1).map(|s| s.as_str()).unwrap_or("PONG");
-                        match bridge.nosql_kv_scan(&connection_id, "0", Some("__dbear_ping__"), 1).await {
+                        match bridge.nosql_ping(&connection_id).await {
                             Ok(_) => Response::Success {
                                 id: None,
                                 data: serde_json::json!({ "result": msg }),
@@ -4066,7 +4087,22 @@ async fn process_request(
                     }
                     "RENAME" if parts.len() >= 3 => {
                         if parts[1] == parts[2] {
-                            Response::Success { id: None, data: serde_json::json!({ "result": "OK" }) }
+                            match bridge.nosql_kv_type(&connection_id, &parts[1]).await {
+                                Ok(t) if !t.eq_ignore_ascii_case("none") => Response::Success {
+                                    id: None,
+                                    data: serde_json::json!({ "result": "OK" }),
+                                },
+                                Ok(_) => Response::Error {
+                                    id: None,
+                                    code: "KEY_NOT_FOUND".to_string(),
+                                    message: format!("ERR no such key: {}", parts[1]),
+                                },
+                                Err(e) => Response::Error {
+                                    id: None,
+                                    code: "NOSQL_KV_ERROR".to_string(),
+                                    message: e.to_string(),
+                                },
+                            }
                         } else {
                             Response::Error {
                                 id: None,

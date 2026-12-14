@@ -1336,6 +1336,8 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
   (let ((conn-id dbear-query--connection-id)
         (source-buf (current-buffer)))
     (dbear-query--ensure-tx-ready conn-id)
+    (when (dbear-query--conn-op-busy-p conn-id)
+      (user-error "Another operation is already running on connection %s" conn-id))
     (let ((stmts (dbear-query--split-statements (buffer-substring-no-properties (point-min) (point-max)))))
       (unless stmts
         (user-error "No SQL statements in buffer"))
@@ -2551,6 +2553,8 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
     (unless conn-id
       (user-error "No active DBear connection in this buffer"))
     (dbear-query--ensure-tx-ready conn-id)
+    (when (dbear-query--conn-op-busy-p conn-id)
+      (user-error "Another operation is already running on connection %s" conn-id))
     (require 'dbear-safety)
     (dolist (stmt (dbear-query--split-statements sql))
       (dbear-safety-check-execution conn-id stmt))

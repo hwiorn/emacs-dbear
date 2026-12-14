@@ -452,7 +452,13 @@ Debounced with idle timer to avoid excessive calls."
                               :error-callback #'ignore
                               :timeout 5))))))
 
-(cl-defun dbear-result-display (columns rows &key title sql connection-id cursor-id has-more total-available target-buffer source-buffer source-table duration affected-rows)
+(defun dbear-result--has-unsaved-changes-p ()
+  "Return non-nil if there are unsaved cell edits, inserts, or deletes."
+  (or dbear-result--pending-edits
+      dbear-result--pending-inserts
+      dbear-result--pending-deletes))
+
+(cl-defun dbear-result-display (columns rows &key title sql connection-id cursor-id has-more total-available target-buffer source-buffer source-table duration affected-rows preserve-watch-timer)
   "Display query results with COLUMNS and ROWS.
 TITLE is the buffer title.
 SQL is the query that produced the results.
@@ -469,15 +475,25 @@ SOURCE-TABLE is the table name if viewing table data."
                          (cl-incf dbear-result--buffer-counter))))))
     (with-current-buffer buf
       (dbear-result--release-open-cursors)
-      (when (and (boundp 'dbear-result--watch-timer)
-                 (timerp dbear-result--watch-timer))
-        (cancel-timer dbear-result--watch-timer)
-        (setq dbear-result--watch-timer nil))
-      (let ((inhibit-read-only t)
-            (prev-gen (or dbear-result--generation 0)))
-        (erase-buffer)
-        (dbear-result-mode)
-        (add-hook 'kill-buffer-hook #'dbear-result--release-open-cursors nil t)
+      (let ((saved-watch-timer (and preserve-watch-timer
+                                    (boundp 'dbear-result--watch-timer)
+                                    (timerp dbear-result--watch-timer)
+                                    dbear-result--watch-timer))
+            (saved-watch-interval (and preserve-watch-timer
+                                       (bound-and-true-p dbear-result--watch-interval))))
+        (when (and (not preserve-watch-timer)
+                   (boundp 'dbear-result--watch-timer)
+                   (timerp dbear-result--watch-timer))
+          (cancel-timer dbear-result--watch-timer)
+          (setq dbear-result--watch-timer nil))
+        (let ((inhibit-read-only t)
+              (prev-gen (or dbear-result--generation 0)))
+          (erase-buffer)
+          (dbear-result-mode)
+          (when saved-watch-timer
+            (setq dbear-result--watch-timer saved-watch-timer
+                  dbear-result--watch-interval saved-watch-interval))
+          (add-hook 'kill-buffer-hook #'dbear-result--release-open-cursors nil t)
         ;; Store metadata
         (setq dbear-result--columns columns)
         (setq dbear-result--all-rows (copy-sequence rows))
@@ -505,7 +521,7 @@ SOURCE-TABLE is the table name if viewing table data."
           (dbear-result--fetch-primary-keys connection-id source-table))
         (dbear-result--apply-view)
         ;; Render
-        (dbear-result--render title)))
+        (dbear-result--render title))))
     (require 'dbear-layout)
     (dbear-layout-pop-to-buffer buf 'bottom)
     buf))
@@ -1643,58 +1659,65 @@ current view or all original rows."
   (when (and dbear-result--connection-id dbear-result--sql)
     (unless (dbear-result--read-only-sql-p dbear-result--sql)
       (user-error "Refusing to refresh non-read-only SQL (could repeat write/DDL side effects)"))
-    (when dbear-result--pending-edits
-      (if (called-interactively-p 'any)
-          (unless (yes-or-no-p "Unsaved cell edits exist. Discard edits and refresh? ")
-            (user-error "Refresh cancelled"))
-        (message "DBear: Skipping auto-refresh while unsaved cell edits exist")
-        (cl-return-from dbear-result-refresh nil)))
-    (require 'dbear-core)
-    (let ((buf (current-buffer))
-          (conn-id dbear-result--connection-id)
-          (sql dbear-result--sql)
-          (src-buf dbear-result--source-buffer)
-          (src-tbl dbear-result--source-table)
-          (title (buffer-name))
-          (expected-gen dbear-result--generation))
-      (message "Refreshing results...")
-      (dbear-core-query
-       conn-id sql
-       :callback
-       (lambda (response)
-         (let* ((data (alist-get 'data response))
-                (qr (or (alist-get 'query_result data) data))
-                (cols (alist-get 'columns qr))
-                (rows (alist-get 'rows qr))
-                (cid (alist-get 'cursor_id qr))
-                (hm (eq (alist-get 'has_more qr) t))
-                (applied nil))
-           (when (buffer-live-p buf)
-             (with-current-buffer buf
-               (when (and (eql dbear-result--generation expected-gen)
-                          (not dbear-result--pending-edits))
-                 (setq applied t)
-                 (dbear-result-display
-                  cols rows
-                  :title title
-                  :sql sql
-                  :connection-id conn-id
-                  :cursor-id cid
-                  :has-more hm
-                  :target-buffer buf
-                  :source-buffer src-buf
-                  :source-table src-tbl))))
-           (when (and (not applied) hm cid (dbear-core-running-p))
-             (ignore-errors
-               (dbear-core-request "close_cursor"
-                                   `((connection_id . ,conn-id)
-                                     (cursor_id . ,cid))
-                                   :callback #'ignore
-                                   :error-callback #'ignore
-                                   :timeout 5)))))
-       :error-callback
-       (lambda (err)
-         (message "Refresh failed: %s" err))))))
+    (let ((proceed t))
+      (when (dbear-result--has-unsaved-changes-p)
+        (if (called-interactively-p 'any)
+            (if (yes-or-no-p "Unsaved edits/inserts/deletes exist. Discard and refresh? ")
+                (setq dbear-result--pending-edits nil
+                      dbear-result--pending-inserts nil
+                      dbear-result--pending-deletes nil)
+              (setq proceed nil)
+              (message "Refresh cancelled"))
+          (setq proceed nil)
+          (message "DBear: Skipping auto-refresh while unsaved changes exist")))
+      (when proceed
+        (require 'dbear-core)
+        (let ((buf (current-buffer))
+              (conn-id dbear-result--connection-id)
+              (sql dbear-result--sql)
+              (src-buf dbear-result--source-buffer)
+              (src-tbl dbear-result--source-table)
+              (title (buffer-name))
+              (expected-gen dbear-result--generation))
+          (message "Refreshing results...")
+          (dbear-core-query
+           conn-id sql
+           :callback
+           (lambda (response)
+             (let* ((data (alist-get 'data response))
+                    (qr (or (alist-get 'query_result data) data))
+                    (cols (alist-get 'columns qr))
+                    (rows (alist-get 'rows qr))
+                    (cid (alist-get 'cursor_id qr))
+                    (hm (eq (alist-get 'has_more qr) t))
+                    (applied nil))
+               (when (buffer-live-p buf)
+                 (with-current-buffer buf
+                   (when (and (eql dbear-result--generation expected-gen)
+                              (not (dbear-result--has-unsaved-changes-p)))
+                     (setq applied t)
+                     (dbear-result-display
+                      cols rows
+                      :title title
+                      :sql sql
+                      :connection-id conn-id
+                      :cursor-id cid
+                      :has-more hm
+                      :target-buffer buf
+                      :source-buffer src-buf
+                      :source-table src-tbl
+                      :preserve-watch-timer t))))
+               (when (and (not applied) hm cid (dbear-core-running-p))
+                 (ignore-errors
+                   (dbear-core-request "close_cursor"
+                                       `((connection_id . ,conn-id)
+                                         (cursor_id . ,cid))
+                                       :callback #'ignore
+                                       :error-callback #'ignore
+                                       :timeout 5)))))
+           :error-callback
+           (lambda (err)
+             (message "Refresh failed: %s" err))))))))
 
 ;;; Copy-As Commands (DBeaver/DataGrip style)
 
