@@ -381,9 +381,22 @@ public class ThriftRequestHandler {
     public QueryResult handleGetMetadata(GetMetadataRequest request) throws SQLException, DBearException {
         String connectionId = request.getConnectionId();
         String metadataType = request.getMetadataType();
-        String schema = request.getSchema();
+        String rawSchema = request.getSchema();
         String table = request.getTable();
         String catalog = null;
+        String schema = rawSchema;
+        if (rawSchema != null && rawSchema.startsWith("\u0000CAT\u0000")) {
+            String rest = rawSchema.substring(5);
+            int sep = rest.indexOf('\u0000');
+            if (sep >= 0) {
+                catalog = rest.substring(0, sep);
+                String sch = rest.substring(sep + 1);
+                schema = sch.isEmpty() ? null : sch;
+            } else {
+                catalog = rest;
+                schema = null;
+            }
+        }
 
         ConnectionContext ctx = connectionRegistry.getContext(connectionId);
         if (ctx == null) {

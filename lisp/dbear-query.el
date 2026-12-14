@@ -656,7 +656,12 @@ Shows elapsed time in the echo area every second."
 (defun dbear-query--get-conn-tx-state (conn-id)
   "Return shared transaction state plist for CONN-ID."
   (or (and conn-id (gethash conn-id dbear-query--conn-tx-state))
-      (list :autocommit t :active nil :pending nil)))
+      (list :autocommit t :active nil :pending nil :uncertain nil)))
+
+(defun dbear-query--timeout-error-p (err)
+  "Return non-nil if ERR indicates a request timeout."
+  (and (stringp err)
+       (string-match-p "timed out\\|timeout" (downcase err))))
 
 (defun dbear-query--sync-conn-tx-state (conn-id &rest updates)
   "Update shared transaction state for CONN-ID with UPDATES and sync all buffers."
@@ -665,7 +670,8 @@ Shows elapsed time in the echo area every second."
            (ac (if (plist-member updates :autocommit) (plist-get updates :autocommit) (plist-get cur :autocommit)))
            (act (if (plist-member updates :active) (plist-get updates :active) (plist-get cur :active)))
            (pend (if (plist-member updates :pending) (plist-get updates :pending) (plist-get cur :pending)))
-           (next (list :autocommit ac :active act :pending pend)))
+           (unc (if (plist-member updates :uncertain) (plist-get updates :uncertain) (plist-get cur :uncertain)))
+           (next (list :autocommit ac :active act :pending pend :uncertain unc)))
       (puthash conn-id next dbear-query--conn-tx-state)
       (dolist (b (buffer-list))
         (when (buffer-live-p b)
@@ -687,18 +693,25 @@ Shows elapsed time in the echo area every second."
           dbear-query--autocommit-pending (plist-get st :pending))))
 
 (defun dbear-query--ensure-can-change-connection ()
-  "Signal `user-error' if the current buffer has an active or pending transaction."
-  (when (or dbear-query--transaction-active dbear-query--autocommit-pending)
-    (user-error "Active or pending transaction on current connection — commit (C-c t c) or rollback (C-c t r) before switching")))
+  "Signal `user-error' if the current buffer has an active, pending, or uncertain transaction."
+  (let ((st (and dbear-query--connection-id
+                 (dbear-query--get-conn-tx-state dbear-query--connection-id))))
+    (when (or dbear-query--transaction-active
+              dbear-query--autocommit-pending
+              (plist-get st :uncertain))
+      (user-error "Active, pending, or uncertain transaction on current connection — commit (C-c t c) or rollback (C-c t r) before switching"))))
 
 (defun dbear-query--ensure-tx-ready (&optional conn-id)
-  "Signal `user-error' if a manual transaction transition is pending or not active.
+  "Signal `user-error' if a manual transaction transition is pending, uncertain, or inactive.
 When CONN-ID is provided, checks the shared per-connection transaction state."
   (let* ((cid (or conn-id (and (boundp 'dbear-query--connection-id) dbear-query--connection-id)))
          (st (when cid (dbear-query--get-conn-tx-state cid)))
          (ac (if st (plist-get st :autocommit) dbear-query--autocommit))
          (act (if st (plist-get st :active) dbear-query--transaction-active))
-         (pend (if st (plist-get st :pending) dbear-query--autocommit-pending)))
+         (pend (if st (plist-get st :pending) dbear-query--autocommit-pending))
+         (unc (and st (plist-get st :uncertain))))
+    (when unc
+      (user-error "Transaction state on %s is uncertain after a timeout. Run ROLLBACK (C-c t r) or reconnect before executing queries" (or cid "connection")))
     (when (or pend (and (not ac) (not act)))
       (user-error "Manual transaction is not active or transition is pending. Wait for transaction command or enable autocommit first"))))
 
@@ -766,10 +779,12 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
           (dbear-core-request "rollback_transaction"
             `((connection_id . ,conn-id))
             :callback (lambda (_)
-                        (dbear-query--sync-conn-tx-state conn-id :autocommit t :active nil :pending nil)
+                        (dbear-query--sync-conn-tx-state conn-id :autocommit t :active nil :pending nil :uncertain nil)
                         (message "DBear: Auto-rolled back transaction on buffer kill"))
             :error-callback (lambda (err)
-                              (dbear-query--sync-conn-tx-state conn-id :autocommit nil :active t :pending nil)
+                              (if (dbear-query--timeout-error-p err)
+                                  (dbear-query--sync-conn-tx-state conn-id :active nil :pending nil :uncertain t)
+                                (dbear-query--sync-conn-tx-state conn-id :autocommit nil :active t :pending nil))
                               (message "DBear: Failed to rollback transaction on buffer kill (%s): %s"
                                        conn-id err)))))))
   (dbear-query--stop-progress)
@@ -2157,19 +2172,23 @@ State transitions only complete after the underlying transaction RPC succeeds."
               (message "Auto-commit OFF (manual transaction mode)"))
           (dbear-query-begin-transaction
            (lambda ()
-             (dbear-query--sync-conn-tx-state conn-id :autocommit nil :active t :pending nil)
+             (dbear-query--sync-conn-tx-state conn-id :autocommit nil :active t :pending nil :uncertain nil)
              (message "Auto-commit OFF (manual transaction mode)"))
-           (lambda (_err)
-             (dbear-query--sync-conn-tx-state conn-id :autocommit t :active nil :pending nil))))
+           (lambda (err)
+             (if (dbear-query--timeout-error-p err)
+                 (dbear-query--sync-conn-tx-state conn-id :pending nil :uncertain t)
+               (dbear-query--sync-conn-tx-state conn-id :autocommit t :active nil :pending nil :uncertain nil)))))
       (if dbear-query--transaction-active
           (dbear-query-commit
            (lambda ()
-             (dbear-query--sync-conn-tx-state conn-id :autocommit t :active nil :pending nil)
+             (dbear-query--sync-conn-tx-state conn-id :autocommit t :active nil :pending nil :uncertain nil)
              (message "Auto-commit ON"))
-           (lambda (_err)
-             (dbear-query--sync-conn-tx-state conn-id :autocommit nil :active t :pending nil))
+           (lambda (err)
+             (if (dbear-query--timeout-error-p err)
+                 (dbear-query--sync-conn-tx-state conn-id :active nil :pending nil :uncertain t)
+               (dbear-query--sync-conn-tx-state conn-id :autocommit nil :active t :pending nil)))
            t)
-        (dbear-query--sync-conn-tx-state conn-id :autocommit t :active nil :pending nil)
+        (dbear-query--sync-conn-tx-state conn-id :autocommit t :active nil :pending nil :uncertain nil)
         (message "Auto-commit ON")))))
 
 (defun dbear-query-set-isolation-level (level)
@@ -2204,12 +2223,14 @@ Optional ON-SUCCESS is called after BEGIN succeeds; ON-ERROR is called with ERR 
     (dbear-core-request "begin_transaction"
       `((connection_id . ,req-conn-id))
       :callback (lambda (_)
-                  (dbear-query--sync-conn-tx-state req-conn-id :active t :pending nil)
+                  (dbear-query--sync-conn-tx-state req-conn-id :active t :pending nil :uncertain nil)
                   (if on-success
                       (funcall on-success)
                     (message "Transaction started")))
       :error-callback (lambda (err)
-                        (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil)
+                        (if (dbear-query--timeout-error-p err)
+                            (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :uncertain t)
+                          (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :uncertain nil))
                         (when on-error
                           (funcall on-error err))
                         (message "BEGIN failed: %s" err)))))
@@ -2249,25 +2270,22 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
                           (funcall on-success)
                         (message "Transaction committed")))))
       :error-callback (lambda (err)
-                        (let ((timed-out (and (stringp err)
-                                              (string-match-p "timed out\\|timeout" (downcase err)))))
-                          (if timed-out
-                              ;; Transaction state on backend is uncertain after timeout:
-                              ;; block writes until user explicitly runs ROLLBACK or BEGIN.
-                              (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :autocommit nil)
-                            (dbear-query--sync-conn-tx-state req-conn-id :pending nil)))
+                        (if (dbear-query--timeout-error-p err)
+                            (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :uncertain t)
+                          (dbear-query--sync-conn-tx-state req-conn-id :pending nil))
                         (when on-error (funcall on-error err))
                         (message "COMMIT failed: %s" err)))))
 
 (defun dbear-query-rollback (&optional on-success on-error skip-reopen)
-  "Rollback the current transaction.
+  "Rollback the current transaction (or recover from an uncertain timed-out transaction).
 Optional ON-SUCCESS/ON-ERROR callbacks run on completion.
 When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
   (interactive)
-  (let ((req-conn-id dbear-query--connection-id))
-    (when (plist-get (dbear-query--get-conn-tx-state req-conn-id) :pending)
+  (let* ((req-conn-id dbear-query--connection-id)
+         (st (dbear-query--get-conn-tx-state req-conn-id)))
+    (when (plist-get st :pending)
       (user-error "Transaction transition already in progress on %s" req-conn-id))
-    (unless dbear-query--transaction-active
+    (unless (or dbear-query--transaction-active (plist-get st :uncertain))
       (user-error "No active transaction"))
     (when (dbear-query--conn-executing-p req-conn-id)
       (user-error "Cannot ROLLBACK while a query is executing on %s" req-conn-id))
@@ -2278,29 +2296,27 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
                   (let ((ac (plist-get (dbear-query--get-conn-tx-state req-conn-id) :autocommit)))
                     (if (and (not ac) (not skip-reopen))
                         (progn
-                          (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending t)
+                          (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending t :uncertain nil)
                           (message "Transaction rolled back")
                           (dbear-core-request "begin_transaction"
                             `((connection_id . ,req-conn-id))
                             :callback (lambda (_)
-                                        (dbear-query--sync-conn-tx-state req-conn-id :active t :pending nil)
+                                        (dbear-query--sync-conn-tx-state req-conn-id :active t :pending nil :uncertain nil)
                                         (when on-success (funcall on-success)))
                             :error-callback (lambda (err)
-                                              (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil)
+                                              (if (dbear-query--timeout-error-p err)
+                                                  (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :uncertain t)
+                                                (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :uncertain nil))
                                               (when on-error (funcall on-error err))
                                               (message "Re-BEGIN after ROLLBACK failed: %s" err))))
-                      (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil)
+                      (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :uncertain nil)
                       (if on-success
                           (funcall on-success)
                         (message "Transaction rolled back")))))
       :error-callback (lambda (err)
-                        (let ((timed-out (and (stringp err)
-                                              (string-match-p "timed out\\|timeout" (downcase err)))))
-                          (if timed-out
-                              ;; Transaction state on backend is uncertain after timeout:
-                              ;; block writes until user explicitly runs ROLLBACK or BEGIN.
-                              (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :autocommit nil)
-                            (dbear-query--sync-conn-tx-state req-conn-id :pending nil)))
+                        (if (dbear-query--timeout-error-p err)
+                            (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil :uncertain t)
+                          (dbear-query--sync-conn-tx-state req-conn-id :pending nil))
                         (when on-error (funcall on-error err))
                         (message "ROLLBACK failed: %s" err)))))
 

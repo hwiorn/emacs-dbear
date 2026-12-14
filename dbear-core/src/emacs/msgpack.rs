@@ -1937,14 +1937,15 @@ async fn process_request(
         Request::Metadata {
             connection_id,
             metadata_type,
-            catalog: _,
+            catalog,
             schema,
             table,
         } => {
             tracing::info!(
-                "Metadata request: {} -> {} (schema: {:?}, table: {:?})",
+                "Metadata request: {} -> {} (catalog: {:?}, schema: {:?}, table: {:?})",
                 connection_id,
                 metadata_type,
+                catalog,
                 schema,
                 table
             );
@@ -1976,10 +1977,14 @@ async fn process_request(
 
             if let Some(bridge) = bridge {
                 let _guard = lock.lock().await;
+                let encoded_schema = match catalog.as_deref().filter(|c| !c.is_empty()) {
+                    Some(cat) => Some(format!("\u{0000}CAT\u{0000}{}\u{0000}{}", cat, schema.as_deref().unwrap_or(""))),
+                    None => schema.clone(),
+                };
                 match bridge.get_metadata(
                     &connection_id,
                     &metadata_type,
-                    schema.as_deref(),
+                    encoded_schema.as_deref(),
                     table.as_deref(),
                 ).await {
                     Ok(result) => {

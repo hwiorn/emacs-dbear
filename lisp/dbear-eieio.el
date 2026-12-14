@@ -85,13 +85,22 @@
       (dbear-entity-name entity))))
 
 (cl-defmethod dbear-entity-quoted-full-name ((entity dbear-entity))
-  "Return the fully qualified name of ENTITY with SQL-safe quoting."
+  "Return the SQL-safe qualified identifier for ENTITY, excluding the connection name.
+Applies dialect-appropriate qualification (omitting catalog when a schema parent
+is present for dialects like PostgreSQL/SQLite/Oracle)."
   (require 'dbear-core)
-  (let ((parent (dbear-entity-parent entity)))
-    (if parent
-        (concat (dbear-entity-quoted-full-name parent) "."
-                (dbear-core-quote-identifier (dbear-entity-name entity)))
-      (dbear-core-quote-identifier (dbear-entity-name entity)))))
+  (let* ((conn (dbear-entity-connection entity))
+         (driver (downcase (or (and conn (dbear-connection-driver conn)) "")))
+         (parts nil)
+         (cur entity))
+    (while (and cur (not (object-of-class-p cur 'dbear-connection)))
+      (unless (and (object-of-class-p cur 'dbear-database)
+                   parts
+                   (member driver '("postgresql" "postgres" "cockroachdb" "timescaledb"
+                                    "redshift" "greenplum" "sqlite" "libsql" "oracle" "duckdb")))
+        (push (dbear-core-quote-identifier (dbear-entity-name cur)) parts))
+      (setq cur (dbear-entity-parent cur)))
+    (mapconcat #'identity parts ".")))
 
 (cl-defmethod dbear-entity-connection ((entity dbear-entity))
   "Return the connection for ENTITY by traversing up the hierarchy."

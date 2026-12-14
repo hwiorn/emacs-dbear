@@ -313,9 +313,12 @@ Cancels any pending refresh timer to prevent concurrent refreshes."
                     (or (dbear-connection-port conn) "?")
                     (or (dbear-connection-user conn) "?")))
     (insert "\n")
-    ;; Load and display databases
-    (insert (propertize "[Loading databases...]\n" 'face 'dbear-info))
-    (dbear-browser--load-databases conn)))
+    ;; Load or reuse existing loaded databases so re-renders never wipe expanded schemas
+    (if (and (dbear-entity-loaded-p conn)
+             (dbear-connection-databases conn))
+        (dbear-browser--render-databases conn)
+      (insert (propertize "[Loading databases...]\n" 'face 'dbear-info))
+      (dbear-browser--load-databases conn))))
 
 (defun dbear-browser--load-databases (conn)
   "Load databases for connection entity CONN."
