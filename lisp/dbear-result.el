@@ -1582,16 +1582,28 @@ current view or all original rows."
 
 ;;; Copy-As Commands (DBeaver/DataGrip style)
 
-(defun dbear-result--sql-escape-value (value)
-  "Format VALUE as a SQL literal for INSERT statements."
+(defun dbear-result--mysql-backslash-dialect-p (&optional driver)
+  "Return non-nil if DRIVER interprets backslash escapes inside SQL strings."
+  (let ((d (downcase (or driver (dbear-result--active-driver) ""))))
+    (string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|polardb\\|oceanbase_mysql\\)" d)))
+
+(defun dbear-result--format-binary-literal (hex &optional driver)
+  "Format even-length HEX string as a dialect-appropriate SQL binary literal."
+  (let ((d (downcase (or driver (dbear-result--active-driver) ""))))
+    (cond
+     ((string-match-p "\\`\\(?:postgresql\\|postgres\\|cockroachdb\\|timescaledb\\|redshift\\|greenplum\\)" d)
+      (format "'\\x%s'::bytea" hex))
+     ((string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" d)
+      (format "0x%s" hex))
+     (t
+      (format "X'%s'" hex)))))
+
+(defun dbear-result--sql-escape-value (value &optional driver)
+  "Format VALUE as a dialect-safe SQL literal for INSERT statements."
   (cond
-   ((null value) "NULL")
+   ((or (null value) (eq value :null)) "NULL")
    ((numberp value) (number-to-string value))
-   ((stringp value)
-    (concat "'" (replace-regexp-in-string "'" "''" value) "'"))
-   (t (concat "'" (replace-regexp-in-string
-                    "'" "''"
-                    (format "%s" value)) "'"))))
+   (t (concat "'" (dbear-result--sql-escape (format "%s" value) driver) "'"))))
 
 (defun dbear-result--plain-column-name (idx)
   "Get the bare column name for IDX (without type annotation)."
@@ -1633,8 +1645,8 @@ Emits SQL hex literals X'...' for binary/BLOB columns."
                              (stringp v)
                              (string-match "\\`0x\\([0-9a-fA-F]*\\)\\'" v)
                              (zerop (% (length (match-string 1 v)) 2)))
-                        (format "X'%s'" (match-string 1 v))
-                      (dbear-result--sql-escape-value v))
+                        (dbear-result--format-binary-literal (match-string 1 v) driver)
+                      (dbear-result--sql-escape-value v driver))
                     vals)))
           (insert (mapconcat #'identity (nreverse vals) ", ")))
         (insert ");\n"))
@@ -1744,9 +1756,13 @@ Returns `dbear-result--source-table' if set, otherwise parses the SQL."
                               dbear-result--sql)
             (match-string 1 dbear-result--sql))))))
 
-(defun dbear-result--sql-escape (str)
-  "Escape single quotes in STR for use in SQL string literals."
-  (replace-regexp-in-string "'" "''" (format "%s" str)))
+(defun dbear-result--sql-escape (str &optional driver)
+  "Escape STR for SQL string literals using DRIVER dialect rules.
+Doubles backslashes for MySQL-family dialects and doubles single quotes for all dialects."
+  (let ((s (format "%s" str)))
+    (when (dbear-result--mysql-backslash-dialect-p driver)
+      (setq s (replace-regexp-in-string "\\\\" "\\\\\\\\" s t t)))
+    (replace-regexp-in-string "'" "''" s t t)))
 
 (defun dbear-result--mark-cell-edited (row-idx col-name)
   "Add a visual overlay on the cell at ROW-IDX / COL-NAME.
@@ -1938,16 +1954,17 @@ to send the UPDATE statement to the database."
     found))
 
 (defun dbear-result--sql-value-for-col (col-name val)
-  "Format VAL for SQL DML on COL-NAME, preserving NULL and binary X'...' literals."
-  (cond
-   ((or (null val) (eq val :null)) "NULL")
-   ((and (dbear-result--binary-col-name-p col-name)
-         (stringp val)
-         (string-match "\\`0x\\([0-9a-fA-F]*\\)\\'" val)
-         (zerop (% (length (match-string 1 val)) 2)))
-    (format "X'%s'" (match-string 1 val)))
-   (t
-    (format "'%s'" (dbear-result--sql-escape (format "%s" val))))))
+  "Format VAL for SQL DML on COL-NAME, preserving NULL, dialect escapes, and binary literals."
+  (let ((driver (dbear-result--active-driver)))
+    (cond
+     ((or (null val) (eq val :null)) "NULL")
+     ((and (dbear-result--binary-col-name-p col-name)
+           (stringp val)
+           (string-match "\\`0x\\([0-9a-fA-F]*\\)\\'" val)
+           (zerop (% (length (match-string 1 val)) 2)))
+      (dbear-result--format-binary-literal (match-string 1 val) driver))
+     (t
+      (format "'%s'" (dbear-result--sql-escape (format "%s" val) driver))))))
 
 (defun dbear-result--where-clause-for-col (col-name val)
   "Format WHERE predicate for COL-NAME = VAL, handling NULL and binary X'...' literals."

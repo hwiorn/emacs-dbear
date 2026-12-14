@@ -93,8 +93,8 @@
             (list "mongorestore"
                   "--host" host
                   (when port "--port") (when port (format "%s" port))
-                  (when (and db (not (string-empty-p db))) "--nsFrom=*.*")
-                  (when (and db (not (string-empty-p db))) (format "--nsTo=%s.*" db))
+                  (when (and db (not (string-empty-p db))) "--nsFrom=$db$.$coll$")
+                  (when (and db (not (string-empty-p db))) (format "--nsTo=%s.$coll$" db))
                   (format "--archive=%s" input-file))))
      (t
       (user-error "Native restore is not supported for driver: %s" driver)))))

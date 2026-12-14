@@ -156,8 +156,9 @@ public class ThriftRequestHandler {
                 // calls can still be cancelled, then remove once first page completes.
                 ctx.removeStatement(stmt);
                 if (!queryResult.isHasMore()) {
+                    // Release JDBC ResultSet/Statement immediately while keeping the required
+                    // Thrift cursorId field populated for response serialization.
                     ctx.closeCursor(cursorId);
-                    queryResult.unsetCursorId();
                 }
                 result.setQueryResult(queryResult);
             } else {
