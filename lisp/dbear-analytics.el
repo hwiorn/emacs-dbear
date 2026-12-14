@@ -74,6 +74,12 @@ float64 underflow or overflow.  Returns nil if VAL is not a finite decimal."
                  (net-exp (- exp (length frac-p))))
             (dbear-analytics--normalize-decimal signed-mant net-exp)))))))
 
+(defun dbear-analytics--decimal-magnitude (dec)
+  "Return base-10 order of magnitude of non-zero exact decimal DEC `(MANT . EXP)'."
+  (if (= (car dec) 0)
+      0
+    (+ (length (number-to-string (abs (car dec)))) (cdr dec))))
+
 (defun dbear-analytics--decimal-add (a b)
   "Add two exact floating-exponent decimals A and B (`(MANT . EXP)')."
   (let ((ma (car a)) (ea (cdr a))
@@ -87,32 +93,38 @@ float64 underflow or overflow.  Returns nil if VAL is not a finite decimal."
       (when (< ea eb)
         (let ((tm ma) (te ea))
           (setq ma mb ea eb mb tm eb te)))
-      (let ((diff (- ea eb)))
-        (if (<= diff 2000)
-            (dbear-analytics--normalize-decimal (+ (* ma (expt 10 diff)) mb) eb)
-          ;; Difference exceeds 2000 orders of magnitude: the larger term dominates
-          ;; by > 10^2000 so sign and leading digits are strictly preserved.
-          (cons ma ea)))))))
+      (let* ((maga (dbear-analytics--decimal-magnitude (cons ma ea)))
+             (magb (dbear-analytics--decimal-magnitude (cons mb eb)))
+             (mag-diff (- (max maga magb) (min maga magb))))
+        (if (<= mag-diff 2000)
+            (dbear-analytics--normalize-decimal (+ (* ma (expt 10 (- ea eb))) mb) eb)
+          ;; Magnitudes differ by > 2000 orders of magnitude: larger magnitude dominates.
+          (if (>= maga magb) (cons ma ea) (cons mb eb))))))))
 
 (defun dbear-analytics--decimal-sum-list (decs)
   "Sum a non-empty list of exact decimals DECS without order-dependent cancellation.
-Groups terms by exponent clusters (adjacent diff <= 2000) so cancelling large
-terms (e.g. -1e2001 and +1e2001) eliminate each other before combining with
-smaller-magnitude terms (e.g. 1)."
+Groups terms by order of magnitude (adjacent magnitude diff <= 2000) so cancelling
+large terms (e.g. `1e2001' + `-999...9' or `-1e2001' + `+1e2001') are always combined
+exactly before combining with smaller-magnitude terms."
   (let* ((sorted (sort (copy-sequence decs)
-                       (lambda (a b) (> (cdr a) (cdr b)))))
+                       (lambda (a b)
+                         (> (dbear-analytics--decimal-magnitude a)
+                            (dbear-analytics--decimal-magnitude b)))))
          (clusters nil)
          (cur-acc (car sorted))
-         (cur-exp (cdr (car sorted))))
+         (cur-mag (dbear-analytics--decimal-magnitude (car sorted))))
     (dolist (d (cdr sorted))
-      (if (<= (- cur-exp (cdr d)) 2000)
-          (progn
-            (setq cur-acc (dbear-analytics--decimal-add cur-acc d))
-            (setq cur-exp (if (= (car cur-acc) 0) (cdr d) (min cur-exp (cdr d)))))
-        (unless (= (car cur-acc) 0)
-          (push cur-acc clusters))
-        (setq cur-acc d
-              cur-exp (cdr d))))
+      (let ((d-mag (dbear-analytics--decimal-magnitude d)))
+        (if (<= (- cur-mag d-mag) 2000)
+            (progn
+              (setq cur-acc (dbear-analytics--decimal-add cur-acc d))
+              (setq cur-mag (if (= (car cur-acc) 0)
+                                d-mag
+                              (min cur-mag (dbear-analytics--decimal-magnitude cur-acc)))))
+          (unless (= (car cur-acc) 0)
+            (push cur-acc clusters))
+          (setq cur-acc d
+                cur-mag d-mag))))
     (unless (= (car cur-acc) 0)
       (push cur-acc clusters))
     (let ((non-zero (nreverse clusters)))
@@ -191,9 +203,9 @@ smaller-magnitude terms (e.g. 1)."
     (if (= m 0)
         "0"
       (let* ((extra (cond
-                     ((and (> e 0) (<= e 100)) (+ e 2))
-                     ((and (<= e 0) (>= e -100)) (max 0 (+ e 2)))
-                     (t 20)))
+                     ((and (> e 0) (<= e 100)) (+ e 6))
+                     ((> (abs e) 100) 20)
+                     (t 6)))
              (scaled-m (* (abs m) (expt 10 extra)))
              (q (/ (+ (* 2 scaled-m) count) (* 2 count)))
              (signed-q (if (< m 0) (- q) q)))

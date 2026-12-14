@@ -15,9 +15,7 @@ import java.util.stream.Collectors;
 
 public class NoSqlRequestHandler implements NoSqlService.Iface {
     private static final Logger log = LoggerFactory.getLogger(NoSqlRequestHandler.class);
-    private static final ObjectMapper objectMapper = new ObjectMapper()
-        .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-        .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_INTEGER_FOR_INTS);
+    private static final ObjectMapper objectMapper = new ObjectMapper();
     
     private final NoSqlProviderRegistry providerRegistry;
     private record NoSqlSession(NoSqlConnection connection, NoSqlDriverProvider provider) {}
