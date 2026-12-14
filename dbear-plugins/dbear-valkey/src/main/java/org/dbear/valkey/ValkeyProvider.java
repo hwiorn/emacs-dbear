@@ -131,7 +131,7 @@ public class ValkeyProvider implements KeyValueProvider {
                                                              String pattern, int count) throws NoSqlException {
         try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
             ScanParams params = new ScanParams();
-            if (pattern != null && !pattern.isEmpty()) {
+            if (pattern != null) {
                 params.match(pattern);
             }
             params.count(count);

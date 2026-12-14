@@ -769,6 +769,59 @@ fn default_cancel_queued() -> bool {
     true
 }
 
+fn tokenize_kv_command(input: &str) -> std::result::Result<Vec<String>, String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut in_token = false;
+    let mut quote: Option<char> = None;
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match quote {
+            Some(q) => {
+                if ch == '\\' {
+                    if let Some(next) = chars.next() {
+                        current.push(next);
+                    } else {
+                        return Err("Unterminated escape sequence in KV command".to_string());
+                    }
+                } else if ch == q {
+                    quote = None;
+                } else {
+                    current.push(ch);
+                }
+            }
+            None => {
+                if ch.is_whitespace() {
+                    if in_token {
+                        tokens.push(std::mem::take(&mut current));
+                        in_token = false;
+                    }
+                } else if ch == '"' || ch == '\'' {
+                    quote = Some(ch);
+                    in_token = true;
+                } else if ch == '\\' {
+                    in_token = true;
+                    if let Some(next) = chars.next() {
+                        current.push(next);
+                    } else {
+                        return Err("Unterminated escape sequence in KV command".to_string());
+                    }
+                } else {
+                    in_token = true;
+                    current.push(ch);
+                }
+            }
+        }
+    }
+    if quote.is_some() {
+        return Err("Unterminated quote in KV command".to_string());
+    }
+    if in_token {
+        tokens.push(current);
+    }
+    Ok(tokens)
+}
+
 fn ensure_dbear_extension(path: std::path::PathBuf) -> std::path::PathBuf {
     if path.is_dir() {
         return path.join("workspace.dbear");
@@ -3909,7 +3962,16 @@ async fn process_request(
                 state_guard.bridge.clone()
             };
             if let Some(bridge) = bridge {
-                let mut parts: Vec<String> = command.split_whitespace().map(|s| s.to_string()).collect();
+                let mut parts: Vec<String> = match tokenize_kv_command(&command) {
+                    Ok(tokens) => tokens,
+                    Err(msg) => {
+                        return Response::Error {
+                            id: None,
+                            code: "INVALID_COMMAND".to_string(),
+                            message: msg,
+                        };
+                    }
+                };
                 if let Some(extra) = args {
                     parts.extend(extra);
                 }
@@ -3934,7 +3996,14 @@ async fn process_request(
                                 let opt = parts[3].to_ascii_uppercase();
                                 match (opt.as_str(), parts[4].parse::<i64>()) {
                                     ("EX", Ok(s)) if s > 0 => ttl_secs = Some(s),
-                                    ("PX", Ok(ms)) if ms > 0 => ttl_secs = Some((ms + 999) / 1000),
+                                    ("PX", Ok(ms)) if ms > 0 && ms % 1000 == 0 => ttl_secs = Some(ms / 1000),
+                                    ("PX", Ok(_)) => {
+                                        return Response::Error {
+                                            id: None,
+                                            code: "INVALID_COMMAND".to_string(),
+                                            message: "SET PX requires a positive whole-second multiple of 1000ms (backend TTL has 1-second resolution)".to_string(),
+                                        };
+                                    }
                                     _ => {
                                         return Response::Error {
                                             id: None,
@@ -3988,21 +4057,44 @@ async fn process_request(
                         let mut idx = 2usize;
                         while idx < parts.len() {
                             let tok = parts[idx].to_ascii_uppercase();
-                            if tok == "MATCH" && idx + 1 < parts.len() {
+                            if tok == "MATCH" {
+                                if idx + 1 >= parts.len() {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "INVALID_COMMAND".to_string(),
+                                        message: "SCAN MATCH requires a pattern argument".to_string(),
+                                    };
+                                }
                                 pattern = Some(parts[idx + 1].as_str());
                                 idx += 2;
-                            } else if tok == "COUNT" && idx + 1 < parts.len() {
-                                if let Ok(c) = parts[idx + 1].parse::<i32>() {
-                                    if c > 0 {
-                                        count = c;
+                            } else if tok == "COUNT" {
+                                if idx + 1 >= parts.len() {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "INVALID_COMMAND".to_string(),
+                                        message: "SCAN COUNT requires a positive integer".to_string(),
+                                    };
+                                }
+                                match parts[idx + 1].parse::<i32>() {
+                                    Ok(c) if c > 0 => count = c,
+                                    _ => {
+                                        return Response::Error {
+                                            id: None,
+                                            code: "INVALID_COMMAND".to_string(),
+                                            message: format!("SCAN COUNT must be a positive integer, got '{}'", parts[idx + 1]),
+                                        };
                                     }
                                 }
                                 idx += 2;
-                            } else if idx == 2 && pattern.is_none() {
+                            } else if idx == 2 && parts.len() == 3 && pattern.is_none() {
                                 pattern = Some(parts[idx].as_str());
                                 idx += 1;
                             } else {
-                                idx += 1;
+                                return Response::Error {
+                                    id: None,
+                                    code: "INVALID_COMMAND".to_string(),
+                                    message: format!("Unsupported SCAN option '{}'; supported: SCAN <cursor> [MATCH <pattern>] [COUNT <n>]", parts[idx]),
+                                };
                             }
                         }
                         match bridge.nosql_kv_scan(&connection_id, cursor, Some(pattern.unwrap_or("*")), count).await {

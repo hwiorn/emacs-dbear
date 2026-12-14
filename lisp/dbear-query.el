@@ -1411,6 +1411,8 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
   "Execute SQL on connection CONN-ID and display results.
 Supports multi-statement execution via semicolon splitting."
   (dbear-query--ensure-tx-ready conn-id)
+  (when (dbear-query--conn-op-busy-p conn-id)
+    (user-error "Another operation is already running on connection %s" conn-id))
   (require 'dbear-safety)
   (let ((query-buf (current-buffer))
         (start-time (float-time)))

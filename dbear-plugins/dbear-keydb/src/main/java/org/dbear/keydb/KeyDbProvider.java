@@ -113,7 +113,7 @@ public class KeyDbProvider extends RedisCompatibleProvider {
                                                              String pattern, int count) throws NoSqlException {
         try (Jedis jedis = ((KeyDbConnection) conn).getPool().getResource()) {
             ScanParams params = new ScanParams();
-            if (pattern != null && !pattern.isEmpty()) {
+            if (pattern != null) {
                 params.match(pattern);
             }
             params.count(count);

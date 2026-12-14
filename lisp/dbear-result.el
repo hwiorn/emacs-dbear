@@ -500,8 +500,8 @@ SOURCE-TABLE is the table name if viewing table data."
           (when saved-watch-timer
             (setq dbear-result--watch-timer saved-watch-timer
                   dbear-result--watch-interval saved-watch-interval)
-            (when (fboundp 'dbear-result-stop-watch)
-              (add-hook 'kill-buffer-hook #'dbear-result-stop-watch nil t)))
+            (when (fboundp 'dbear-result--stop-watch)
+              (add-hook 'kill-buffer-hook #'dbear-result--stop-watch nil t)))
           (add-hook 'kill-buffer-hook #'dbear-result--release-open-cursors nil t)
         ;; Store metadata
         (setq dbear-result--columns columns)
@@ -2399,16 +2399,19 @@ back into original bytes; otherwise encode as raw-text bytes."
       (dbear-safety-check-execution conn-id sql)
       (when (yes-or-no-p (format "Execute INSERT?\n%s\n" sql))
         (require 'dbear-core)
+        (dbear-query--begin-conn-op conn-id)
         (let ((result-buf (current-buffer)))
           (dbear-core-request
            "query"
            `((connection_id . ,conn-id) (sql . ,sql))
            :callback (lambda (_)
+                       (dbear-query--end-conn-op conn-id)
                        (when (buffer-live-p result-buf)
                          (with-current-buffer result-buf
                            (message "Row inserted")
                            (dbear-result-refresh))))
            :error-callback (lambda (err)
+                             (dbear-query--end-conn-op conn-id)
                              (message "Insert failed: %s" err))))))))
 
 (defun dbear-result-delete-row ()
@@ -2439,16 +2442,29 @@ back into original bytes; otherwise encode as raw-text bytes."
       (dbear-safety-check-execution conn-id sql)
       (when (yes-or-no-p (format "DELETE row where %s? " where))
         (require 'dbear-core)
+        (dbear-query--begin-conn-op conn-id)
         (let ((result-buf (current-buffer)))
           (dbear-core-request
            "query"
            `((connection_id . ,conn-id) (sql . ,sql))
-           :callback (lambda (_)
-                       (when (buffer-live-p result-buf)
-                         (with-current-buffer result-buf
-                           (message "Row deleted")
-                           (dbear-result-refresh))))
+           :callback (lambda (resp)
+                       (dbear-query--end-conn-op conn-id)
+                       (let* ((data (alist-get 'data resp))
+                              (qr (or (alist-get 'query_result data) data))
+                              (affected (or (alist-get 'affected_rows qr)
+                                            (alist-get 'affected_rows data)
+                                            (alist-get 'update_count qr))))
+                         (when (buffer-live-p result-buf)
+                           (with-current-buffer result-buf
+                             (if (and (numberp affected) (zerop affected))
+                                 (message "DELETE matched 0 rows (no row deleted)")
+                               (message "Row deleted%s"
+                                        (if (numberp affected)
+                                            (format " (%d row(s) affected)" affected)
+                                          ""))
+                               (dbear-result-refresh))))))
            :error-callback (lambda (err)
+                             (dbear-query--end-conn-op conn-id)
                              (message "Delete failed: %s" err))))))))
 
 ;;; DBeaver-style Markdown Export, Column Stats (Calc), and Filter-by-Cell

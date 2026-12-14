@@ -179,10 +179,13 @@ jobs:
           retention-days: 5
 
   test-core:
-    name: Verify Rust Core Tests
-    runs-on: ubuntu-latest
+    name: Verify Rust Core Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     needs: verify-tag
     if: needs.verify-tag.outputs.on_main == 'true'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
