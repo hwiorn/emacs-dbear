@@ -146,29 +146,17 @@ impl CompletionProvider {
     }
 
     fn is_after_group_by(tokens: &[&str]) -> bool {
-        let mut found_group = false;
-        for t in tokens.iter().rev() {
-            if *t == "BY" && found_group {
-                return true;
-            }
-            if *t == "GROUP" {
-                found_group = true;
-            }
-        }
-        false
+        tokens
+            .iter()
+            .rposition(|t| *t == "BY")
+            .is_some_and(|idx| idx > 0 && tokens[idx - 1] == "GROUP")
     }
 
     fn is_after_order_by(tokens: &[&str]) -> bool {
-        let mut found_order = false;
-        for t in tokens.iter().rev() {
-            if *t == "BY" && found_order {
-                return true;
-            }
-            if *t == "ORDER" {
-                found_order = true;
-            }
-        }
-        false
+        tokens
+            .iter()
+            .rposition(|t| *t == "BY")
+            .is_some_and(|idx| idx > 0 && tokens[idx - 1] == "ORDER")
     }
 
     fn get_word_prefix(text: &str, offset: usize) -> String {

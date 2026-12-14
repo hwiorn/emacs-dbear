@@ -279,7 +279,7 @@ public class DataStaxDriverProvider implements DataStaxProvider {
         String urlPath = documentPath(namespace, collection, documentId) + "/" + encodeDocumentSubPath(path);
         
         try {
-            Object value = dc.getMapper().readValue(valueJson, Object.class);
+            JsonNode value = dc.getMapper().readTree(valueJson);
             dc.put(urlPath, value);
         } catch (NoSqlException e) {
             throw e;

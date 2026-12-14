@@ -147,7 +147,7 @@ impl ConfigStore {
         let mut connections = Vec::new();
         for row in rows {
             let id = row?;
-            if let Ok(Some(config)) = self.load_connection(&id) {
+            if let Some(config) = self.load_connection(&id)? {
                 connections.push(config);
             }
         }

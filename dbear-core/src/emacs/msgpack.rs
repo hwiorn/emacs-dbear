@@ -1635,10 +1635,24 @@ async fn process_request(
 
         Request::ListSavedConnections => {
             let state_guard = state.read().await;
-            let connections = if let Some(ref store) = state_guard.config_store {
-                store.list_connections_detailed().unwrap_or_default()
-            } else {
-                vec![]
+            let connections = match state_guard.config_store {
+                Some(ref store) => match store.list_connections_detailed() {
+                    Ok(conns) => conns,
+                    Err(e) => {
+                        return Response::Error {
+                            id: None,
+                            code: "CONFIG_STORE_ERROR".to_string(),
+                            message: format!("Failed to list saved connections: {}", e),
+                        };
+                    }
+                },
+                None => {
+                    return Response::Error {
+                        id: None,
+                        code: "CONFIG_STORE_UNAVAILABLE".to_string(),
+                        message: "Configuration store is not available".to_string(),
+                    };
+                }
             };
 
             Response::Success {

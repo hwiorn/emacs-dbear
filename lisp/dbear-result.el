@@ -2399,7 +2399,9 @@ Used for heuristic table-name extraction so `FROM' inside comments/strings is ig
     (apply #'string (nreverse out))))
 
 (defun dbear-result--strip-parenthesized-groups (sql)
-  "Replace parenthesized subqueries/CTE bodies (`(...)') with spaces on cleaned SQL."
+  "Collapse parenthesized subqueries/CTE bodies (`(...)') to `()' on cleaned SQL.
+Preserving empty `()' prevents derived table aliases (`FROM (SELECT ...) alias')
+from being mistaken for physical table names."
   (let ((len (length sql))
         (i 0)
         (depth 0)
@@ -2408,13 +2410,13 @@ Used for heuristic table-name extraction so `FROM' inside comments/strings is ig
       (let ((ch (aref sql i)))
         (cond
          ((= ch ?\()
-          (setq depth (1+ depth))
-          (push ?\s out))
+          (when (= depth 0) (push ?\( out))
+          (setq depth (1+ depth)))
          ((= ch ?\))
           (setq depth (max 0 (1- depth)))
-          (push ?\s out))
+          (when (= depth 0) (push ?\) out)))
          ((> depth 0)
-          (push ?\s out))
+          nil)
          (t
           (push ch out))))
       (setq i (1+ i)))
@@ -2833,9 +2835,10 @@ instead of failing with `operator does not exist'."
                                "TIME WITHOUT TIME ZONE" "TIME WITH TIME ZONE"
                                "NUMERIC" "DECIMAL" "JSON" "JSONB" "INET" "CIDR" "MACADDR")))
       (cons (format "CAST(? AS %s)" base-type) str-val))
-     ;; PostgreSQL BIT / VARBIT / BIT VARYING -> explicit bit/varbit cast
+     ;; PostgreSQL BIT / VARBIT / BIT VARYING -> explicit varbit cast preserves full bit length
+     ;; (CAST(? AS bit) in PostgreSQL means bit(1) and silently truncates multi-bit values).
      ((and is-pg (member base-type '("BIT" "VARBIT" "BIT VARYING")))
-      (cons (format "CAST(? AS %s)" (if (string= base-type "BIT") "bit" "varbit")) str-val))
+      (cons "CAST(? AS varbit)" str-val))
      ;; PostgreSQL user-defined ENUM / domain / custom types (including spaces/quoted identifiers
      ;; like "order status" or app."order status") -> explicit CAST(? AS "type").
      ((and is-pg
