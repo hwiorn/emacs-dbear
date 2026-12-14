@@ -903,7 +903,7 @@ async fn process_request(
                 .collect();
 
             if let Some(bridge) = bridge {
-                let url = build_jdbc_url(&driver, host.as_deref(), port, &database);
+                let url = resolve_jdbc_url(&bridge, &driver, host.as_deref(), port, &database).await;
                 match bridge.connect_with_url(
                     &conn_id,
                     &driver,
@@ -1033,7 +1033,7 @@ async fn process_request(
                     chrono::Utc::now().timestamp_millis(),
                     rand::random::<u16>()
                 );
-                let url = build_jdbc_url(&driver, host.as_deref(), port, &database);
+                let url = resolve_jdbc_url(&bridge, &driver, host.as_deref(), port, &database).await;
                 let props: std::collections::BTreeMap<String, String> = properties
                     .unwrap_or_default()
                     .into_iter()
@@ -1353,50 +1353,69 @@ async fn process_request(
 
                 let query_start = std::time::Instant::now();
 
-                let thrift_params: Vec<crate::generated::SqlParameter> = params
+                let thrift_params: Vec<crate::generated::SqlParameter> = match params
                     .unwrap_or_default()
                     .into_iter()
-                    .map(|v| {
+                    .enumerate()
+                    .map(|(idx, v)| {
                         use crate::generated::{SqlParameter, SqlParameterType};
                         match v {
                             serde_json::Value::Null => {
-                                SqlParameter::new(SqlParameterType::NULL, None, None, None, None, None)
+                                Ok(SqlParameter::new(SqlParameterType::NULL, None, None, None, None, None))
                             }
                             serde_json::Value::Bool(b) => {
-                                SqlParameter::new(SqlParameterType::BOOLEAN, Some(b), None, None, None, None)
+                                Ok(SqlParameter::new(SqlParameterType::BOOLEAN, Some(b), None, None, None, None))
                             }
                             serde_json::Value::Number(n) => {
                                 if let Some(i) = n.as_i64() {
                                     if i >= i32::MIN as i64 && i <= i32::MAX as i64 {
-                                        SqlParameter::new(SqlParameterType::INT, None, Some(i as i32), None, None, None)
+                                        Ok(SqlParameter::new(SqlParameterType::INT, None, Some(i as i32), None, None, None))
                                     } else {
-                                        SqlParameter::new(SqlParameterType::LONG, None, None, Some(i), None, None)
+                                        Ok(SqlParameter::new(SqlParameterType::LONG, None, None, Some(i), None, None))
                                     }
-                                } else {
-                                    SqlParameter::new(
+                                } else if n.is_u64() {
+                                    Err(format!(
+                                        "Parameter #{} ({}) exceeds signed 64-bit integer range; pass as string/decimal to avoid precision loss",
+                                        idx + 1,
+                                        n
+                                    ))
+                                } else if let Some(f) = n.as_f64().filter(|f| f.is_finite()) {
+                                    Ok(SqlParameter::new(
                                         SqlParameterType::DOUBLE,
                                         None,
                                         None,
                                         None,
-                                        n.as_f64().map(thrift::OrderedFloat),
+                                        Some(thrift::OrderedFloat(f)),
                                         None,
-                                    )
+                                    ))
+                                } else {
+                                    Err(format!("Parameter #{} ({}) is not a finite number", idx + 1, n))
                                 }
                             }
                             serde_json::Value::String(s) => {
-                                SqlParameter::new(SqlParameterType::STRING, None, None, None, None, Some(s))
+                                Ok(SqlParameter::new(SqlParameterType::STRING, None, None, None, None, Some(s)))
                             }
-                            other => SqlParameter::new(
+                            other => Ok(SqlParameter::new(
                                 SqlParameterType::STRING,
                                 None,
                                 None,
                                 None,
                                 None,
                                 Some(other.to_string()),
-                            ),
+                            )),
                         }
                     })
-                    .collect();
+                    .collect::<Result<Vec<_>, String>>()
+                {
+                    Ok(p) => p,
+                    Err(msg) => {
+                        return Response::Error {
+                            id: None,
+                            code: "INVALID_PARAMETER".to_string(),
+                            message: msg,
+                        };
+                    }
+                };
 
                 let query_future = bridge.execute_query(
                     &connection_id,
@@ -3979,17 +3998,77 @@ async fn process_request(
                 let parsed: Result<Vec<serde_json::Value>, _> = serde_json::from_str(&vectors);
                 match parsed {
                     Ok(entries) => {
-                        let mut ids = Vec::new();
-                        let mut vecs = Vec::new();
-                        let mut metas = Vec::new();
-                        for entry in &entries {
-                            ids.push(entry.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string());
-                            if let Some(arr) = entry.get("vector").and_then(|v| v.as_array()) {
-                                let v: Vec<f64> = arr.iter().filter_map(|x| x.as_f64()).collect();
-                                vecs.push(v);
-                            } else {
-                                vecs.push(vec![]);
+                        if entries.is_empty() {
+                            return Response::Error {
+                                id: None,
+                                code: "NOSQL_VECTOR_INSERT_VALIDATION_ERROR".to_string(),
+                                message: "Vector batch must not be empty".to_string(),
+                            };
+                        }
+                        let mut ids = Vec::with_capacity(entries.len());
+                        let mut vecs = Vec::with_capacity(entries.len());
+                        let mut metas = Vec::with_capacity(entries.len());
+                        let mut expected_dim: Option<usize> = None;
+                        for (idx, entry) in entries.iter().enumerate() {
+                            let id_str = match entry.get("id") {
+                                Some(serde_json::Value::String(s)) if !s.trim().is_empty() => s.clone(),
+                                Some(serde_json::Value::Number(n)) if n.is_i64() || n.is_u64() => n.to_string(),
+                                _ => {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "NOSQL_VECTOR_INSERT_VALIDATION_ERROR".to_string(),
+                                        message: format!(
+                                            "Vector entry #{} must have a non-empty string or integer 'id'",
+                                            idx
+                                        ),
+                                    };
+                                }
+                            };
+                            let arr = match entry.get("vector").and_then(|v| v.as_array()) {
+                                Some(a) if !a.is_empty() => a,
+                                _ => {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "NOSQL_VECTOR_INSERT_VALIDATION_ERROR".to_string(),
+                                        message: format!(
+                                            "Vector entry #{} (id={}) must have a non-empty numeric 'vector' array",
+                                            idx, id_str
+                                        ),
+                                    };
+                                }
+                            };
+                            let mut v = Vec::with_capacity(arr.len());
+                            for (c_idx, coord) in arr.iter().enumerate() {
+                                match coord.as_f64().filter(|x| x.is_finite()) {
+                                    Some(f) => v.push(f),
+                                    None => {
+                                        return Response::Error {
+                                            id: None,
+                                            code: "NOSQL_VECTOR_INSERT_VALIDATION_ERROR".to_string(),
+                                            message: format!(
+                                                "Vector entry #{} (id={}) has non-numeric or non-finite coordinate at index {}",
+                                                idx, id_str, c_idx
+                                            ),
+                                        };
+                                    }
+                                }
                             }
+                            if let Some(dim) = expected_dim {
+                                if v.len() != dim {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "NOSQL_VECTOR_INSERT_VALIDATION_ERROR".to_string(),
+                                        message: format!(
+                                            "Vector entry #{} (id={}) has dimension {}, expected {}",
+                                            idx, id_str, v.len(), dim
+                                        ),
+                                    };
+                                }
+                            } else {
+                                expected_dim = Some(v.len());
+                            }
+                            ids.push(id_str);
+                            vecs.push(v);
                             metas.push(entry.get("metadata").map(|m| m.to_string()).unwrap_or_else(|| "{}".to_string()));
                         }
                         match bridge.nosql_vector_insert(
@@ -4082,10 +4161,54 @@ fn decode_sql_null_rows(rows: &[Vec<String>]) -> Vec<Vec<serde_json::Value>> {
         .collect()
 }
 
+async fn resolve_jdbc_url(
+    bridge: &crate::ipc::thrift_bridge::ThriftBridgeManager,
+    driver: &str,
+    host: Option<&str>,
+    port: Option<u16>,
+    database: &str,
+) -> String {
+    if let Ok(status) = bridge.list_drivers().await {
+        if let Some(info) = status.loaded_drivers.into_iter().find(|d| d.id == driver) {
+            if let Some(tpl) = info.url_template.as_deref().filter(|t| !t.is_empty()) {
+                let default_port = info.default_port.and_then(|p| u16::try_from(p).ok());
+                return render_jdbc_url_template(tpl, host, port.or(default_port), database);
+            }
+        }
+    }
+    let builtin = crate::driver::DriverRegistry::new();
+    if let Some(desc) = builtin.get(driver) {
+        if !desc.url_template.is_empty() {
+            return render_jdbc_url_template(&desc.url_template, host, port.or(desc.default_port), database);
+        }
+    }
+    build_jdbc_url(driver, host, port, database)
+}
+
+fn render_jdbc_url_template(
+    template: &str,
+    host: Option<&str>,
+    port: Option<u16>,
+    database: &str,
+) -> String {
+    let h = host.unwrap_or("localhost");
+    let mut url = template
+        .replace("{host}", h)
+        .replace("{database}", database)
+        .replace("{file}", database);
+    if let Some(p) = port {
+        url = url.replace("{port}", &p.to_string());
+    } else {
+        url = url.replace(":{port}", "").replace("{port}", "");
+    }
+    url
+}
+
 fn build_jdbc_url(driver: &str, host: Option<&str>, port: Option<u16>, database: &str) -> String {
     match driver {
         "sqlite" => format!("jdbc:sqlite:{}", database),
         "duckdb" => format!("jdbc:duckdb:{}", database),
+        "h2" => format!("jdbc:h2:{}", database),
         "postgresql" => {
             let h = host.unwrap_or("localhost");
             let p = port.unwrap_or(5432);
@@ -4100,6 +4223,21 @@ fn build_jdbc_url(driver: &str, host: Option<&str>, port: Option<u16>, database:
             let h = host.unwrap_or("localhost");
             let p = port.unwrap_or(3306);
             format!("jdbc:mariadb://{}:{}/{}", h, p, database)
+        }
+        "mssql" | "sqlserver" => {
+            let h = host.unwrap_or("localhost");
+            let p = port.unwrap_or(1433);
+            format!("jdbc:sqlserver://{}:{};databaseName={}", h, p, database)
+        }
+        "oracle" => {
+            let h = host.unwrap_or("localhost");
+            let p = port.unwrap_or(1521);
+            format!("jdbc:oracle:thin:@{}:{}/{}", h, p, database)
+        }
+        "clickhouse" => {
+            let h = host.unwrap_or("localhost");
+            let p = port.unwrap_or(8123);
+            format!("jdbc:clickhouse://{}:{}/{}", h, p, database)
         }
         _ => {
             let h = host.unwrap_or("localhost");

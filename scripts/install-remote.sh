@@ -136,6 +136,12 @@ if $BUILD_FIRST; then
         exit 1
     }
     
+    echo -e "  Installing plugin parent POM & API..."
+    (cd "$PROJECT_ROOT/dbear-plugins" && mvn install -N -DskipTests -q && mvn install -pl dbear-plugin-api -DskipTests -q) || {
+        echo -e "${RED}Failed to install dbear-plugin-api${NC}"
+        exit 1
+    }
+
     echo -e "  Building Java bridge..."
     (cd "$PROJECT_ROOT/dbear-jdbc" && mvn package -DskipTests -q) || {
         echo -e "${RED}Failed to build dbear-jdbc${NC}"

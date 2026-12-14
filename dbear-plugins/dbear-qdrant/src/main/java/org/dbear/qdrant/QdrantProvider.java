@@ -130,7 +130,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 for (float v : vectors.get(i)) vec.add(v);
                 
                 Points.PointStruct.Builder pointBuilder = Points.PointStruct.newBuilder()
-                    .setId(id(UUID.fromString(padUuid(ids.get(i)))))
+                    .setId(toPointId(ids.get(i)))
                     .setVectors(vectors(vec));
                 if (metadata != null && i < metadata.size() && metadata.get(i) != null) {
                     for (Map.Entry<String, Object> entry : metadata.get(i).entrySet()) {
@@ -149,6 +149,29 @@ public class QdrantProvider implements QdrantExtendedProvider {
         }
     }
     
+    private Points.PointId toPointId(String rawId) {
+        String trimmed = rawId != null ? rawId.trim() : "";
+        if (!trimmed.isEmpty() && trimmed.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            try {
+                return Points.PointId.newBuilder()
+                    .setNum(Long.parseUnsignedLong(trimmed))
+                    .build();
+            } catch (NumberFormatException ignored) {
+                // Fall through to UUID conversion for oversized digit strings
+            }
+        }
+        return id(UUID.fromString(padUuid(trimmed)));
+    }
+
+    private String pointIdToString(Points.PointId pointId) {
+        if (pointId == null) {
+            return null;
+        }
+        return pointId.hasNum()
+            ? Long.toUnsignedString(pointId.getNum())
+            : pointId.getUuid();
+    }
+
     private String padUuid(String id) {
         try {
             UUID.fromString(id);
@@ -191,7 +214,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
                     Map<String, Object> payload = new LinkedHashMap<>();
                     r.getPayloadMap().forEach((k, v) -> payload.put(k, convertValue(v)));
                     return VectorSearchResult.VectorMatch.of(
-                        r.getId().getUuid(),
+                        pointIdToString(r.getId()),
                         r.getScore(),
                         payload
                     );
@@ -215,7 +238,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
     public void delete(NoSqlConnection conn, String collection, List<String> ids) throws NoSqlException {
         try {
             List<Points.PointId> pointIds = ids.stream()
-                .map(id -> id(UUID.fromString(padUuid(id))))
+                .map(this::toPointId)
                 .collect(Collectors.toList());
             
             getClient(conn).deleteAsync(collection, pointIds).get();
@@ -275,7 +298,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 .setWithVectors(Points.WithVectorsSelector.newBuilder().setEnable(withVectors).build());
             
             if (cursor != null && !cursor.isEmpty()) {
-                builder.setOffset(id(UUID.fromString(cursor)));
+                builder.setOffset(toPointId(cursor));
             }
             
             var response = getClient(conn).scrollAsync(builder.build()).get();
@@ -283,17 +306,20 @@ public class QdrantProvider implements QdrantExtendedProvider {
             List<Map<String, Object>> points = new ArrayList<>();
             for (var point : response.getResultList()) {
                 Map<String, Object> p = new LinkedHashMap<>();
-                p.put("id", point.getId().getUuid());
+                p.put("id", pointIdToString(point.getId()));
                 if (withPayload) {
                     Map<String, Object> payload = new LinkedHashMap<>();
                     point.getPayloadMap().forEach((k, v) -> payload.put(k, convertValue(v)));
                     p.put("payload", payload);
                 }
+                if (withVectors && point.hasVectors()) {
+                    p.put("vectors", point.getVectors().getVector().getDataList());
+                }
                 points.add(p);
             }
             
             String nextCursor = response.hasNextPageOffset() 
-                ? response.getNextPageOffset().getUuid() 
+                ? pointIdToString(response.getNextPageOffset()) 
                 : null;
             
             return new ScrollResult(points, nextCursor);
@@ -330,12 +356,12 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 .setWithPayload(enable(true));
             
             for (String pid : positiveIds) {
-                builder.addPositive(id(UUID.fromString(padUuid(pid))));
+                builder.addPositive(toPointId(pid));
             }
             
             if (negativeIds != null) {
                 for (String nid : negativeIds) {
-                    builder.addNegative(id(UUID.fromString(padUuid(nid))));
+                    builder.addNegative(toPointId(nid));
                 }
             }
             
@@ -346,7 +372,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
                     Map<String, Object> payload = new LinkedHashMap<>();
                     r.getPayloadMap().forEach((k, v) -> payload.put(k, convertValue(v)));
                     return VectorSearchResult.VectorMatch.of(
-                        r.getId().getUuid(),
+                        pointIdToString(r.getId()),
                         r.getScore(),
                         payload
                     );
@@ -773,7 +799,10 @@ public class QdrantProvider implements QdrantExtendedProvider {
             }
             String numStr = input.substring(start, pos);
             try {
-                return isFloat ? Double.parseDouble(numStr) : Long.parseLong(numStr);
+                if (isFloat) {
+                    return Double.valueOf(Double.parseDouble(numStr));
+                }
+                return Long.valueOf(Long.parseLong(numStr));
             } catch (NumberFormatException e) {
                 throw new IllegalArgumentException("Invalid number '" + numStr + "'");
             }
@@ -802,7 +831,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
             boolean withPayload, boolean withVectors) throws NoSqlException {
         try {
             List<Points.PointId> pointIds = ids.stream()
-                .map(pid -> id(UUID.fromString(padUuid(pid))))
+                .map(this::toPointId)
                 .collect(Collectors.toList());
             
             var response = getClient(conn).retrieveAsync(collection, pointIds, 
@@ -813,11 +842,14 @@ public class QdrantProvider implements QdrantExtendedProvider {
             List<Map<String, Object>> points = new ArrayList<>();
             for (var point : response) {
                 Map<String, Object> p = new LinkedHashMap<>();
-                p.put("id", point.getId().getUuid());
+                p.put("id", pointIdToString(point.getId()));
                 if (withPayload) {
                     Map<String, Object> payload = new LinkedHashMap<>();
                     point.getPayloadMap().forEach((k, v) -> payload.put(k, convertValue(v)));
                     p.put("payload", payload);
+                }
+                if (withVectors && point.hasVectors()) {
+                    p.put("vectors", point.getVectors().getVector().getDataList());
                 }
                 points.add(p);
             }

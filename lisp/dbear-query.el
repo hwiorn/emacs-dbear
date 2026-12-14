@@ -651,13 +651,17 @@ Shows elapsed time in the echo area every second."
 
 (defun dbear-query--on-buffer-kill ()
   "Clean up timers and state when query buffer is killed."
-  ;; Auto-rollback any active transaction
-  (when dbear-query--transaction-active
-    (ignore-errors
-      (dbear-session-request "query"
-        `((connection_id . ,dbear-query--connection-id) (sql . "ROLLBACK"))
-        :callback (lambda (_) (message "DBear: Auto-rolled back transaction on buffer kill"))
-        :error-callback (lambda (_) nil))))
+  ;; Auto-rollback any active transaction via RPC so JDBC autoCommit is restored.
+  (when (and dbear-query--transaction-active dbear-query--connection-id)
+    (let ((conn-id dbear-query--connection-id))
+      (setq dbear-query--transaction-active nil)
+      (ignore-errors
+        (dbear-session-request "rollback_transaction"
+          `((connection_id . ,conn-id))
+          :callback (lambda (_) (message "DBear: Auto-rolled back transaction on buffer kill"))
+          :error-callback (lambda (err)
+                            (message "DBear: Failed to rollback transaction on buffer kill (%s): %s"
+                                     conn-id err))))))
   (dbear-query--stop-progress)
   (setq dbear-query--executing nil)
   (dbear-query--auto-save-cleanup))
@@ -1219,6 +1223,10 @@ and PostgreSQL `$$' dollar-quoted blocks."
 (defun dbear-query-execute-sql (conn-id sql)
   "Execute SQL on connection CONN-ID and display results.
 Supports multi-statement execution via semicolon splitting."
+  (when (or dbear-query--autocommit-pending
+            (and (not dbear-query--autocommit)
+                 (not dbear-query--transaction-active)))
+    (user-error "Manual transaction is not active (autocommit is OFF). Run BEGIN or enable autocommit first"))
   (require 'dbear-safety)
   (dbear-safety-check-execution conn-id sql)
   (let ((query-buf (current-buffer))
@@ -1869,22 +1877,53 @@ If no parameters found, return SQL unchanged."
 (defvar-local dbear-query--isolation-level "READ COMMITTED"
   "Active SQL transaction isolation level for this query buffer.")
 
+(defvar-local dbear-query--autocommit-pending nil
+  "Non-nil while transitioning to manual transaction mode or re-opening a transaction.")
+
 (defun dbear-query-toggle-autocommit ()
   "Toggle auto-commit mode for the current query buffer.
-Disabling auto-commit starts a manual transaction; enabling it commits or prompts."
+Disabling auto-commit starts a manual transaction and only sets AC OFF after BEGIN succeeds."
   (interactive)
-  (setq dbear-query--autocommit (not dbear-query--autocommit))
   (if dbear-query--autocommit
-      (progn
-        (when dbear-query--transaction-active
-          (dbear-query-commit))
-        (message "Auto-commit ON"))
-    (unless dbear-query--transaction-active
-      (dbear-query-begin-transaction))
-    (message "Auto-commit OFF (manual transaction mode)"))
-  (when (fboundp 'dbear-query--header-line)
-    (setq header-line-format (dbear-query--header-line))
-    (force-mode-line-update)))
+      (if dbear-query--transaction-active
+          (progn
+            (setq dbear-query--autocommit nil
+                  dbear-query--autocommit-pending nil)
+            (when (fboundp 'dbear-query--header-line)
+              (setq header-line-format (dbear-query--header-line))
+              (force-mode-line-update))
+            (message "Auto-commit OFF (manual transaction mode)"))
+        (let ((buf (current-buffer)))
+          (setq dbear-query--autocommit-pending t)
+          (when (fboundp 'dbear-query--header-line)
+            (setq header-line-format (dbear-query--header-line))
+            (force-mode-line-update))
+          (dbear-query-begin-transaction
+           (lambda ()
+             (when (buffer-live-p buf)
+               (with-current-buffer buf
+                 (setq dbear-query--autocommit nil
+                       dbear-query--autocommit-pending nil)
+                 (when (fboundp 'dbear-query--header-line)
+                   (setq header-line-format (dbear-query--header-line))
+                   (force-mode-line-update))
+                 (message "Auto-commit OFF (manual transaction mode)"))))
+           (lambda (_err)
+             (when (buffer-live-p buf)
+               (with-current-buffer buf
+                 (setq dbear-query--autocommit t
+                       dbear-query--autocommit-pending nil)
+                 (when (fboundp 'dbear-query--header-line)
+                   (setq header-line-format (dbear-query--header-line))
+                   (force-mode-line-update))))))))
+    (setq dbear-query--autocommit t
+          dbear-query--autocommit-pending nil)
+    (when dbear-query--transaction-active
+      (dbear-query-commit))
+    (when (fboundp 'dbear-query--header-line)
+      (setq header-line-format (dbear-query--header-line))
+      (force-mode-line-update))
+    (message "Auto-commit ON")))
 
 (defun dbear-query-set-isolation-level (level)
   "Set SQL transaction isolation LEVEL for the current session."
@@ -1903,8 +1942,9 @@ Disabling auto-commit starts a manual transaction; enabling it commits or prompt
         :error-callback (lambda (err) (message "Set isolation failed: %s" err))))
     sql))
 
-(defun dbear-query-begin-transaction ()
-  "Start a transaction on the current connection."
+(defun dbear-query-begin-transaction (&optional on-success on-error)
+  "Start a transaction on the current connection.
+Optional ON-SUCCESS is called after BEGIN succeeds; ON-ERROR is called with ERR on failure."
   (interactive)
   (when dbear-query--transaction-active
     (user-error "Transaction already active"))
@@ -1915,11 +1955,25 @@ Disabling auto-commit starts a manual transaction; enabling it commits or prompt
       :callback (lambda (_)
                   (when (buffer-live-p buf)
                     (with-current-buffer buf
-                      (setq dbear-query--transaction-active t)
-                      (setq header-line-format (dbear-query--header-line))
-                      (force-mode-line-update)))
-                  (message "Transaction started"))
-      :error-callback (lambda (err) (message "BEGIN failed: %s" err)))))
+                      (setq dbear-query--transaction-active t
+                            dbear-query--autocommit-pending nil)
+                      (when (fboundp 'dbear-query--header-line)
+                        (setq header-line-format (dbear-query--header-line))
+                        (force-mode-line-update))))
+                  (if on-success
+                      (funcall on-success)
+                    (message "Transaction started")))
+      :error-callback (lambda (err)
+                        (when (buffer-live-p buf)
+                          (with-current-buffer buf
+                            (setq dbear-query--transaction-active nil
+                                  dbear-query--autocommit-pending nil)
+                            (when (fboundp 'dbear-query--header-line)
+                              (setq header-line-format (dbear-query--header-line))
+                              (force-mode-line-update))))
+                        (when on-error
+                          (funcall on-error err))
+                        (message "BEGIN failed: %s" err)))))
 
 (defun dbear-query-commit ()
   "Commit the current transaction."
@@ -1934,9 +1988,11 @@ Disabling auto-commit starts a manual transaction; enabling it commits or prompt
                   (when (buffer-live-p buf)
                     (with-current-buffer buf
                       (setq dbear-query--transaction-active nil)
-                      (setq header-line-format (dbear-query--header-line))
-                      (force-mode-line-update)
+                      (when (fboundp 'dbear-query--header-line)
+                        (setq header-line-format (dbear-query--header-line))
+                        (force-mode-line-update))
                       (unless dbear-query--autocommit
+                        (setq dbear-query--autocommit-pending t)
                         (dbear-query-begin-transaction))))
                   (message "Transaction committed"))
       :error-callback (lambda (err) (message "COMMIT failed: %s" err)))))
@@ -1954,9 +2010,11 @@ Disabling auto-commit starts a manual transaction; enabling it commits or prompt
                   (when (buffer-live-p buf)
                     (with-current-buffer buf
                       (setq dbear-query--transaction-active nil)
-                      (setq header-line-format (dbear-query--header-line))
-                      (force-mode-line-update)
+                      (when (fboundp 'dbear-query--header-line)
+                        (setq header-line-format (dbear-query--header-line))
+                        (force-mode-line-update))
                       (unless dbear-query--autocommit
+                        (setq dbear-query--autocommit-pending t)
                         (dbear-query-begin-transaction))))
                   (message "Transaction rolled back"))
       :error-callback (lambda (err) (message "ROLLBACK failed: %s" err)))))
