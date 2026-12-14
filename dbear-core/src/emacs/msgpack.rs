@@ -4462,27 +4462,17 @@ async fn process_request(
                         }
                     }
                     "MGET" if parts.len() >= 2 => {
-                        let mut values: Vec<Option<String>> = Vec::with_capacity(parts.len() - 1);
-                        for k in &parts[1..] {
-                            match bridge.nosql_kv_get(&connection_id, k).await {
-                                Ok(kv) => values.push(Some(kv.value)),
-                                Err(e) => {
-                                    let msg = e.to_string();
-                                    if msg.contains("KEY_NOT_FOUND") || msg.contains("WRONGTYPE") {
-                                        values.push(None);
-                                    } else {
-                                        return Response::Error {
-                                            id: None,
-                                            code: "NOSQL_KV_ERROR".to_string(),
-                                            message: msg,
-                                        };
-                                    }
-                                }
-                            }
-                        }
-                        Response::Success {
-                            id: None,
-                            data: serde_json::json!({ "values": values }),
+                        let keys: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
+                        match bridge.nosql_kv_mget(&connection_id, keys).await {
+                            Ok(values) => Response::Success {
+                                id: None,
+                                data: serde_json::json!({ "values": values }),
+                            },
+                            Err(e) => Response::Error {
+                                id: None,
+                                code: "NOSQL_KV_ERROR".to_string(),
+                                message: e.to_string(),
+                            },
                         }
                     }
                     "RENAME" if parts.len() >= 3 => {

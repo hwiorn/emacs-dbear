@@ -2445,12 +2445,17 @@ Supported formats: svg, plantuml, mermaid, dbml, ascii."
   "Return composite key (CATALOG SCHEMA TABLE) for unambiguous table lookup."
   (list (or catalog "") (or schema "") (or table "")))
 
-(defun dbear-erd--entity-id (schema table multi-schema-p)
-  "Return canonical entity identifier for TABLE in SCHEMA.
-Qualifies with SCHEMA when MULTI-SCHEMA-P is non-nil and SCHEMA is non-empty."
-  (if (and multi-schema-p schema (not (string-empty-p schema)))
-      (format "%s.%s" schema table)
-    table))
+(defun dbear-erd--entity-id (catalog schema table multi-catalog-p multi-schema-p)
+  "Return canonical entity identifier for TABLE in CATALOG/SCHEMA.
+Qualifies with CATALOG when MULTI-CATALOG-P is non-nil and CATALOG is non-empty,
+and with SCHEMA when MULTI-SCHEMA-P (or MULTI-CATALOG-P) is non-nil and SCHEMA is non-empty."
+  (let ((has-cat (and catalog (not (string-empty-p catalog))))
+        (has-sch (and schema (not (string-empty-p schema)))))
+    (cond
+     ((and multi-catalog-p has-cat has-sch) (format "%s.%s.%s" catalog schema table))
+     ((and multi-catalog-p has-cat) (format "%s.%s" catalog table))
+     ((and multi-schema-p has-sch) (format "%s.%s" schema table))
+     (t table))))
 
 (defun dbear-erd--build-schema-data (tables table-details)
   "Transform structured metadata TABLES and TABLE-DETAILS into ERD data.
@@ -2464,22 +2469,38 @@ Returns a plist `(:entities ... :associations ...)' suitable for `dbear-erd-show
          (schema-indices (make-hash-table :test 'equal))
          (next-schema-idx 0)
          (norm-tables (dbear-erd--normalize-seq tables))
+         (distinct-catalogs (let ((s (make-hash-table :test 'equal)))
+                              (dolist (tbl norm-tables)
+                                (let ((c (or (alist-get 'catalog tbl) "")))
+                                  (unless (string-empty-p c)
+                                    (puthash c t s))))
+                              (hash-table-count s)))
          (distinct-schemas (let ((s (make-hash-table :test 'equal)))
                              (dolist (tbl norm-tables)
                                (let ((sc (or (alist-get 'schema tbl) "")))
                                  (unless (string-empty-p sc)
                                    (puthash sc t s))))
                              (hash-table-count s)))
-         (multi-schema-p (> distinct-schemas 1)))
+         (multi-catalog-p (> distinct-catalogs 1))
+         (multi-schema-p (> distinct-schemas 1))
+         (entity-key-set (let ((s (make-hash-table :test 'equal)))
+                           (dolist (tbl norm-tables)
+                             (puthash (dbear-erd--table-key
+                                       (or (alist-get 'catalog tbl) "")
+                                       (or (alist-get 'schema tbl) "")
+                                       (alist-get 'name tbl))
+                                      t s))
+                           s)))
     (dolist (tbl norm-tables)
       (let* ((tbl-name (alist-get 'name tbl))
              (tbl-schema (or (alist-get 'schema tbl) ""))
              (tbl-cat (or (alist-get 'catalog tbl) ""))
              (tbl-key (dbear-erd--table-key tbl-cat tbl-schema tbl-name))
-             (entity-id (dbear-erd--entity-id tbl-schema tbl-name multi-schema-p))
-             (schema-idx (or (gethash tbl-schema schema-indices)
+             (entity-id (dbear-erd--entity-id tbl-cat tbl-schema tbl-name multi-catalog-p multi-schema-p))
+             (schema-key (if multi-catalog-p (format "%s.%s" tbl-cat tbl-schema) tbl-schema))
+             (schema-idx (or (gethash schema-key schema-indices)
                              (let ((idx next-schema-idx))
-                               (puthash tbl-schema idx schema-indices)
+                               (puthash schema-key idx schema-indices)
                                (setq next-schema-idx (1+ next-schema-idx))
                                idx)))
              (detail (or (cdr (assoc tbl-key table-details))
@@ -2499,8 +2520,16 @@ Returns a plist `(:entities ... :associations ...)' suitable for `dbear-erd-show
           (let* ((fk-col (alist-get 'fk_column fk))
                  (pk-table (alist-get 'pk_table fk))
                  (pk-schema (or (alist-get 'pk_schema fk) tbl-schema))
+                 (pk-cat (or (alist-get 'pk_catalog fk) tbl-cat))
+                 (cross-schema-p (and pk-schema (not (string-empty-p pk-schema))
+                                      (not (string= pk-schema tbl-schema))))
+                 (cross-cat-p (and pk-cat (not (string-empty-p pk-cat))
+                                   (not (string= pk-cat tbl-cat))))
                  (target-id (and pk-table
-                                 (dbear-erd--entity-id pk-schema pk-table multi-schema-p)))
+                                 (dbear-erd--entity-id
+                                  pk-cat pk-schema pk-table
+                                  (or multi-catalog-p cross-cat-p)
+                                  (or multi-schema-p cross-schema-p))))
                  (fk-name (or (alist-get 'fk_name fk)
                               (format "fk_%s_%s" entity-id (or target-id ""))))
                  (dedup-key (format "%s:%s:%s" entity-id fk-name (or target-id ""))))

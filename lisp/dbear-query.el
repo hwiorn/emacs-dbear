@@ -965,13 +965,19 @@ Supports ASCII letters, digits, `_', `$', and non-ASCII Unicode letters/digits."
       (and (>= ch ?0) (<= ch ?9))
       (= ch ?$)))
 
-(defun dbear-query--array-constructor-bracket-p (sql i)
-  "Return non-nil if `[' at index I in SQL opens an `ARRAY[...]' constructor."
+(defun dbear-query--array-constructor-bracket-p (sql i &optional bracket-stack)
+  "Return non-nil if `[' at index I in SQL opens an `ARRAY[...]' constructor.
+Also recognizes nested multi-dimensional array constructor brackets such as
+`ARRAY[[:a, :b], [:c, :d]]' when inside a constructor (car BRACKET-STACK is nil)
+and preceded by `[' or `,'."
   (save-match-data
     (let ((case-fold-search t)
           (prefix (substring sql 0 i)))
-      (and (string-match "\\([A-Za-z_][A-Za-z0-9_]*\\)\\s-*\\'" prefix)
-           (string= (upcase (match-string 1 prefix)) "ARRAY")))))
+      (or (and (string-match "\\([A-Za-z_][A-Za-z0-9_]*\\)\\s-*\\'" prefix)
+               (string= (upcase (match-string 1 prefix)) "ARRAY"))
+          (and bracket-stack
+               (null (car bracket-stack))
+               (string-match "[\[,(]\\s-*\\'" prefix))))))
 
 (defun dbear-query--dollar-quote-tag-at (sql i)
   "Return PostgreSQL dollar-quote opening tag at index I in SQL, or nil.
@@ -1347,7 +1353,7 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
          ((and bracket-id (= ch ?\[))
           (setq in-bracket t i (1+ i)))
          ((and (not bracket-id) (= ch ?\[))
-          (push (not (dbear-query--array-constructor-bracket-p sql i)) bracket-stack)
+          (push (not (dbear-query--array-constructor-bracket-p sql i bracket-stack)) bracket-stack)
           (setq i (1+ i)))
          ((and (not bracket-id) (= ch ?\]))
           (pop bracket-stack)
@@ -1539,7 +1545,7 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
           (push "[" out)
           (setq i (1+ i)))
          ((and (not bracket-id) (= ch ?\[))
-          (push (not (dbear-query--array-constructor-bracket-p sql i)) bracket-stack)
+          (push (not (dbear-query--array-constructor-bracket-p sql i bracket-stack)) bracket-stack)
           (push "[" out)
           (setq i (1+ i)))
          ((and (not bracket-id) (= ch ?\]))
@@ -2453,7 +2459,7 @@ Returns list of (START END TOKEN) in source order."
                 (setq i (1+ i))))))
          ;; PostgreSQL array subscript/slice vs ARRAY[...] constructor brackets
          ((and (not bracket-id) (= ch ?\[))
-          (push (not (dbear-query--array-constructor-bracket-p sql i)) bracket-stack)
+          (push (not (dbear-query--array-constructor-bracket-p sql i bracket-stack)) bracket-stack)
           (setq i (1+ i)))
          ((and (not bracket-id) (= ch ?\]))
           (pop bracket-stack)

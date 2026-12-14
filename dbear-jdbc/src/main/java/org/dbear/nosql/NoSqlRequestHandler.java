@@ -597,6 +597,35 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         }
     }
     
+    public org.dbear.thrift.KeyValue kvMget(KeyValueDeleteRequest request) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
+            NoSqlSession session = getSession(request.getConnectionId());
+            NoSqlConnection connection = session.connection();
+            if (!(session.provider() instanceof KeyValueProvider provider)) {
+                throw createException("INVALID_PROVIDER",
+                    "Provider does not support key-value operations: " + session.provider().getDriverId());
+            }
+            try {
+                List<String> keys = request.getKeys() != null ? request.getKeys() : List.of();
+                Map<String, String> found = keys.isEmpty() ? Map.of() : provider.mget(connection, keys);
+                List<String> ordered = new ArrayList<>(keys.size());
+                for (String k : keys) {
+                    ordered.add(found != null ? found.get(k) : null);
+                }
+                org.dbear.thrift.KeyValue kv = new org.dbear.thrift.KeyValue();
+                kv.setKey("MGET");
+                kv.setValue(objectMapper.writeValueAsString(ordered));
+                kv.setType("json");
+                kv.setTtl(-1L);
+                return kv;
+            } catch (NoSqlException e) {
+                throw createException(e.getErrorCode(), e.getMessage());
+            } catch (Exception e) {
+                throw createException("MGET_FAILED", e.getMessage());
+            }
+        }
+    }
+
     @Override
     public void kvSet(KeyValueSetRequest request) throws DBearException, TException {
         try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {

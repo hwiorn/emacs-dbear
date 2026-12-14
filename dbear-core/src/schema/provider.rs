@@ -562,10 +562,12 @@ impl SchemaProvider {
         vec![ConstraintInfo {
             name: pk_name.unwrap_or_else(|| format!("{}_pkey", table)),
             table_name: table.to_string(),
+            catalog: None,
             schema,
             constraint_type: ConstraintType::PrimaryKey,
             columns,
             ref_table: None,
+            ref_catalog: None,
             ref_schema: None,
             ref_columns: vec![],
             check_clause: None,
@@ -677,7 +679,7 @@ impl SchemaProvider {
                 }
             };
 
-            fk_map.entry((is_named, fk_cat, schema.clone(), fk_table.clone(), fk_name.clone()))
+            fk_map.entry((is_named, fk_cat.clone(), schema.clone(), fk_table.clone(), fk_name.clone()))
                 .and_modify(|(_, cols)| {
                     cols.push((key_seq, fk_column.clone(), pk_column.clone()));
                 })
@@ -685,10 +687,12 @@ impl SchemaProvider {
                     ConstraintInfo {
                         name: fk_name,
                         table_name: fk_table,
+                        catalog: fk_cat,
                         schema,
                         constraint_type: ConstraintType::ForeignKey,
                         columns: Vec::new(),
                         ref_table: pk_table,
+                        ref_catalog: pk_cat,
                         ref_schema: pk_schema,
                         ref_columns: Vec::new(),
                         check_clause: None,
@@ -1153,16 +1157,20 @@ impl SchemaProvider {
                 let fk_rows: Vec<_> = fks.into_iter().flat_map(|fk| {
                     let fk_name = fk.name.clone();
                     let fk_table = fk.table_name.clone();
+                    let fk_catalog = fk.catalog.clone();
                     let fk_schema = fk.schema.clone();
                     let pk_table = fk.ref_table.clone();
+                    let pk_catalog = fk.ref_catalog.clone();
                     let pk_schema = fk.ref_schema.clone();
                     fk.columns.into_iter().zip(fk.ref_columns).map(move |(fk_col, pk_col)| {
                         serde_json::json!({
                             "fk_name": fk_name.clone(),
                             "fk_table": fk_table.clone(),
+                            "fk_catalog": fk_catalog.clone(),
                             "fk_schema": fk_schema.clone(),
                             "fk_column": fk_col,
                             "pk_table": pk_table,
+                            "pk_catalog": pk_catalog,
                             "pk_schema": pk_schema,
                             "pk_column": pk_col,
                         })
@@ -1499,22 +1507,26 @@ mod tests {
         ];
         let pks = vec![ConstraintInfo {
             name: "orders_pkey".to_string(),
+            catalog: None,
             schema: None,
             table_name: "orders".to_string(),
             constraint_type: ConstraintType::PrimaryKey,
             columns: vec!["ID".to_string()],
             ref_table: None,
+            ref_catalog: None,
             ref_schema: None,
             ref_columns: vec![],
             check_clause: None,
         }];
         let fks = vec![ConstraintInfo {
             name: "fk_orders_user".to_string(),
+            catalog: None,
             schema: None,
             table_name: "orders".to_string(),
             constraint_type: ConstraintType::ForeignKey,
             columns: vec!["USER_ID".to_string()],
             ref_table: Some("users".to_string()),
+            ref_catalog: None,
             ref_schema: None,
             ref_columns: vec!["id".to_string()],
             check_clause: None,

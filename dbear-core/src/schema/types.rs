@@ -77,10 +77,14 @@ pub struct IndexInfo {
 pub struct ConstraintInfo {
     pub name: String,
     pub table_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<String>,
     pub schema: Option<String>,
     pub constraint_type: ConstraintType,
     pub columns: Vec<String>,
     pub ref_table: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ref_catalog: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ref_schema: Option<String>,
     pub ref_columns: Vec<String>,

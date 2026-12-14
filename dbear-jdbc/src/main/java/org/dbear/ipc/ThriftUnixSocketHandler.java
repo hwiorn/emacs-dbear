@@ -188,6 +188,7 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 135 -> handleNoSqlKvExpire(thriftBytes);
                 case 136 -> handleNoSqlKvType(thriftBytes);
                 case 137 -> handleNoSqlKvExecute(thriftBytes);
+                case 138 -> handleNoSqlKvMget(thriftBytes);
                 case 140 -> handleNoSqlGraphListLabels(thriftBytes);
                 case 141 -> handleNoSqlGraphListRelTypes(thriftBytes);
                 case 142 -> handleNoSqlGraphQuery(thriftBytes);
@@ -685,6 +686,22 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
             return wrapError(ThriftTransport.serialize(e.getError()));
         } catch (Exception e) {
             log.error("NoSQL kvGet error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleNoSqlKvMget(byte[] requestBytes) throws TException {
+        byte[] check = checkNoSqlHandler();
+        if (check != null) return check;
+        
+        KeyValueDeleteRequest request = ThriftTransport.deserialize(requestBytes, KeyValueDeleteRequest.class);
+        try {
+            KeyValue response = noSqlHandler.kvMget(request);
+            return wrapSuccess(ThriftTransport.serialize(response));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL kvMget error", e);
             return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
         }
     }
