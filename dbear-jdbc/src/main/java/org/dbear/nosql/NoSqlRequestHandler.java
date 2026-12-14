@@ -1208,22 +1208,53 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             List<String> ids = request.getIds();
             List<List<Double>> vectors = request.getVectors();
             List<String> metadataList = request.getMetadata();
-            
+
+            // Pre-validate and parse entire batch before writing any point
+            List<float[]> parsedVectors = new ArrayList<>(ids.size());
+            List<Map<String, Object>> parsedMetadatas = new ArrayList<>(ids.size());
             for (int i = 0; i < ids.size(); i++) {
-                String id = ids.get(i);
                 List<Double> vectorList = vectors.get(i);
-                
                 float[] vector = new float[vectorList.size()];
                 for (int j = 0; j < vectorList.size(); j++) {
                     vector[j] = vectorList.get(j).floatValue();
                 }
-                
+                parsedVectors.add(vector);
+
                 Map<String, Object> metadata = null;
                 if (metadataList != null && i < metadataList.size() && metadataList.get(i) != null) {
-                    metadata = objectMapper.readValue(metadataList.get(i), Map.class);
+                    Object parsed = objectMapper.readValue(metadataList.get(i), Object.class);
+                    if (parsed != null && !(parsed instanceof Map)) {
+                        throw createException("INVALID_METADATA",
+                            "Vector entry " + i + " metadata must be a JSON object");
+                    }
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> map = (Map<String, Object>) parsed;
+                    metadata = map;
                 }
-                
-                provider.upsert(connection, request.getCollection(), id, vector, metadata);
+                parsedMetadatas.add(metadata);
+            }
+
+            int succeeded = 0;
+            try {
+                for (int i = 0; i < ids.size(); i++) {
+                    provider.upsert(connection, request.getCollection(), ids.get(i),
+                        parsedVectors.get(i), parsedMetadatas.get(i));
+                    succeeded++;
+                }
+            } catch (NoSqlException e) {
+                if (succeeded > 0) {
+                    throw createException("PARTIAL_UPSERT_ERROR",
+                        "Partial failure after upserting " + succeeded + "/" + ids.size()
+                            + " items: " + e.getMessage());
+                }
+                throw e;
+            } catch (Exception e) {
+                if (succeeded > 0) {
+                    throw createException("PARTIAL_UPSERT_ERROR",
+                        "Partial failure after upserting " + succeeded + "/" + ids.size()
+                            + " items: " + e.getMessage());
+                }
+                throw e;
             }
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());

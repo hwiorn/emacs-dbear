@@ -221,7 +221,16 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
     (dbear-nosql-vector-search
      conn-id collection vector top-k
      (lambda (data)
-       (dbear-nosql-result-show-graph conn-id data query)))))
+       (let* ((raw-matches (or (alist-get 'matches data)
+                               (alist-get 'results data)))
+              (match-list (if (vectorp raw-matches)
+                              (append raw-matches nil)
+                            raw-matches))
+              (result (dbear-nosql-graph-result-create
+                       :records match-list
+                       :keys '("id" "score" "metadata")
+                       :total-count (length match-list))))
+         (dbear-nosql-result-show-graph result conn-id))))))
 
 (defun dbear-nosql-query--execute-wide-column-query (query)
   "Execute a Wide-Column CQL QUERY."
@@ -230,7 +239,8 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
     (dbear-nosql-wide-column-query
      conn-id query
      (lambda (data)
-       (dbear-nosql-result-show-graph conn-id data query)))))
+       (let ((result (dbear-nosql--parse-graph-result data)))
+         (dbear-nosql-result-show-graph result conn-id))))))
 
 (defun dbear-nosql-query--dispatch (query)
   "Dispatch QUERY according to `dbear-nosql-query--category'."

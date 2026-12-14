@@ -345,7 +345,9 @@ When SAVE-PASSWORD is non-nil, persist the password; otherwise omit it."
                         (user     . ,(alist-get 'user params))
                         (password . ,(when save-password (alist-get 'password params)))
                         (save_password . ,persist-pass)
-                        (properties . ,all-props))))
+                        ;; Send an explicit empty hash-table ({}) when all properties were cleared
+                        ;; so Rust distinguishes explicit deletion from omitted (None / no-op).
+                        (properties . ,(if all-props all-props (make-hash-table :test 'equal))))))
     (if editing-id
         (dbear-core-update-saved-connection
          editing-id conn-params

@@ -302,8 +302,12 @@ Functions are called with the connection ID as argument.")
               ""))))
 
 (defun dbear-connect--properties-get (props key)
-  "Return property value for KEY from PROPS alist."
-  (cdr (assoc key props)))
+  "Return property value for KEY from PROPS alist, matching string or symbol keys."
+  (when (listp props)
+    (let* ((str-key (if (stringp key) key (symbol-name key)))
+           (sym-key (intern str-key)))
+      (or (cdr (assoc str-key props))
+          (cdr (assq sym-key props))))))
 
 (defun dbear-connect--properties-number (props key default)
   "Return numeric property KEY from PROPS or DEFAULT."
@@ -398,6 +402,32 @@ Functions are called with the connection ID as argument.")
         (user . ,(dbear-connect--properties-get props "proxy.user"))
         (password . ,(dbear-connect--properties-get props "proxy.password"))))))
 
+(defun dbear-connect--properties-to-ssl-params (props)
+  "Convert SSL properties PROPS to SSL param alist."
+  (let ((mode (dbear-connect--properties-get props "ssl.mode")))
+    (when (and mode (not (equal mode "disable")))
+      (delq nil
+            `((mode . ,mode)
+              ,(when-let* ((v (dbear-connect--properties-get props "ssl.ca"))) `(ca . ,v))
+              ,(when-let* ((v (dbear-connect--properties-get props "ssl.key"))) `(key . ,v))
+              ,(when-let* ((v (dbear-connect--properties-get props "ssl.cert"))) `(cert . ,v)))))))
+
+(defun dbear-connect--properties-to-pool-params (props)
+  "Convert pool properties PROPS to pool param alist."
+  (when (equal (dbear-connect--properties-get props "pool.enabled") "true")
+    (delq nil
+          `((enabled . t)
+            ,(when-let* ((v (dbear-connect--properties-get props "pool.maxSize")))
+               `(max-size . ,(if (stringp v) (string-to-number v) v)))
+            ,(when-let* ((v (dbear-connect--properties-get props "pool.minIdle")))
+               `(min-idle . ,(if (stringp v) (string-to-number v) v)))
+            ,(when-let* ((v (dbear-connect--properties-get props "pool.connectionTimeout")))
+               `(connection-timeout . ,(if (stringp v) (string-to-number v) v)))
+            ,(when-let* ((v (dbear-connect--properties-get props "pool.idleTimeout")))
+               `(idle-timeout . ,(if (stringp v) (string-to-number v) v)))
+            ,(when-let* ((v (dbear-connect--properties-get props "pool.maxLifetime")))
+               `(max-lifetime . ,(if (stringp v) (string-to-number v) v)))))))
+
 (defun dbear-connect--apply-saved-properties (props)
   "Apply saved connection PROPS to connection wizard state."
   (setq dbear-connect--network-hops nil)
@@ -405,13 +435,16 @@ Functions are called with the connection ID as argument.")
   (setq dbear-connect--ssh-jump-hosts nil)
   (setq dbear-connect--proxy-params nil)
   (setq dbear-connect--ssl-params nil)
+  (setq dbear-connect--pool-params nil)
   (when props
     (let ((network-hops (dbear-connect--properties-to-network-hops props)))
       (if (and network-hops (> (length network-hops) 0))
           (setq dbear-connect--network-hops network-hops)
         (setq dbear-connect--ssh-params (dbear-connect--properties-to-ssh-params props))
         (setq dbear-connect--ssh-jump-hosts (dbear-connect--properties-to-ssh-jumps props))
-        (setq dbear-connect--proxy-params (dbear-connect--properties-to-proxy props))))))
+        (setq dbear-connect--proxy-params (dbear-connect--properties-to-proxy props))))
+    (setq dbear-connect--ssl-params (dbear-connect--properties-to-ssl-params props))
+    (setq dbear-connect--pool-params (dbear-connect--properties-to-pool-params props))))
 
 (defun dbear-connect--saved-key (index)
   "Return key string for saved connection at INDEX (0-based).

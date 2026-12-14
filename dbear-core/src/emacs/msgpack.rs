@@ -534,6 +534,7 @@ struct AppState {
     connection_lifecycle_locks: HashMap<String, Arc<Mutex<()>>>,
     connection_gen: HashMap<String, u64>,
     connection_cancel_gen: HashMap<String, u64>,
+    connection_cancel_barrier: HashMap<String, Arc<tokio::sync::RwLock<()>>>,
     active_request_id: HashMap<String, u64>,
     cancelled_request_ids: std::collections::HashSet<u64>,
     chunk_states: HashMap<u64, ChunkState>,
@@ -559,6 +560,7 @@ impl AppState {
             connection_lifecycle_locks: HashMap::new(),
             connection_gen: HashMap::new(),
             connection_cancel_gen: HashMap::new(),
+            connection_cancel_barrier: HashMap::new(),
             active_request_id: HashMap::new(),
             cancelled_request_ids: std::collections::HashSet::new(),
             chunk_states: HashMap::new(),
@@ -1529,6 +1531,18 @@ async fn process_request(
                     lock.lock().await
                 };
 
+                // Drain any in-flight per-request CancelQuery for the previous query on this
+                // connection BEFORE marking this query active or dispatching to Java.
+                let cancel_barrier = {
+                    let mut state_guard = state.write().await;
+                    state_guard
+                        .connection_cancel_barrier
+                        .entry(connection_id.clone())
+                        .or_insert_with(|| Arc::new(tokio::sync::RwLock::new(())))
+                        .clone()
+                };
+                let _ = cancel_barrier.write().await;
+
                 {
                     let mut state_guard = state.write().await;
                     let still_connected = state_guard.connections.contains_key(&connection_id);
@@ -1659,7 +1673,11 @@ async fn process_request(
                                 .connection_cancel_gen
                                 .get(&conn_id_for_check)
                                 .unwrap_or(&0);
-                            if current_cancel_gen != cancel_gen_snapshot
+                            let req_cancelled = request_id
+                                .map(|rid| state_guard.cancelled_request_ids.contains(&rid))
+                                .unwrap_or(false);
+                            if req_cancelled
+                                || current_cancel_gen != cancel_gen_snapshot
                                 || !state_guard.connections.contains_key(&conn_id_for_check)
                             {
                                 return Err(anyhow::anyhow!("QUERY_CANCELLED"));
@@ -1669,6 +1687,11 @@ async fn process_request(
                     );
                     match tokio::time::timeout(remaining, query_future).await {
                         Ok(Err(e)) if e.to_string().contains("QUERY_CANCELLED") => {
+                            let mut sg = state.write().await;
+                            sg.active_request_id.remove(&connection_id);
+                            if let Some(rid) = request_id {
+                                sg.cancelled_request_ids.remove(&rid);
+                            }
                             return Response::Error {
                                 id: None,
                                 code: "QUERY_CANCELLED".to_string(),
@@ -1817,7 +1840,11 @@ async fn process_request(
                                     .connection_cancel_gen
                                     .get(&conn_id_for_check)
                                     .unwrap_or(&0);
-                                if current_cancel_gen != cancel_gen_snapshot
+                                let req_cancelled = request_id
+                                    .map(|rid| state_guard.cancelled_request_ids.contains(&rid))
+                                    .unwrap_or(false);
+                                if req_cancelled
+                                    || current_cancel_gen != cancel_gen_snapshot
                                     || !state_guard.connections.contains_key(&conn_id_for_check)
                                 {
                                     return Err(anyhow::anyhow!("QUERY_CANCELLED"));
@@ -1828,6 +1855,11 @@ async fn process_request(
                         .await
                     {
                         Err(e) if e.to_string().contains("QUERY_CANCELLED") => {
+                            let mut sg = state.write().await;
+                            sg.active_request_id.remove(&connection_id);
+                            if let Some(rid) = request_id {
+                                sg.cancelled_request_ids.remove(&rid);
+                            }
                             return Response::Error {
                                 id: None,
                                 code: "QUERY_CANCELLED".to_string(),
@@ -1837,6 +1869,14 @@ async fn process_request(
                         res => res,
                     }
                 };
+
+                {
+                    let mut sg = state.write().await;
+                    sg.active_request_id.remove(&connection_id);
+                    if let Some(rid) = request_id {
+                        sg.cancelled_request_ids.remove(&rid);
+                    }
+                }
 
                 match result {
                     Ok(result) => {
@@ -2171,32 +2211,64 @@ async fn process_request(
             cancel_queued,
             target_request_id,
         } => {
-            let (bridge, should_cancel_jdbc) = {
-                let mut state_guard = state.write().await;
-                if let Some(tid) = target_request_id {
-                    // Per-request cancel: mark only this target_request_id cancelled;
-                    // only cancel JDBC if this exact request is currently active on the connection.
+            if let Some(tid) = target_request_id {
+                // Per-request cancel with barrier synchronization:
+                // 1. Mark target_request_id cancelled and obtain per-connection cancel barrier.
+                let (bridge, cancel_barrier) = {
+                    let mut state_guard = state.write().await;
                     state_guard.cancelled_request_ids.insert(tid);
-                    let is_active = state_guard.active_request_id.get(&connection_id) == Some(&tid);
-                    (state_guard.bridge.clone(), is_active)
-                } else {
-                    if cancel_queued {
-                        let entry = state_guard
-                            .connection_cancel_gen
-                            .entry(connection_id.clone())
-                            .or_insert(0);
-                        *entry = entry.wrapping_add(1);
-                    }
-                    (state_guard.bridge.clone(), true)
-                }
-            };
-
-            if !should_cancel_jdbc {
-                return Response::Success {
-                    id: None,
-                    data: serde_json::json!({ "cancelled": true }),
+                    let barrier = state_guard
+                        .connection_cancel_barrier
+                        .entry(connection_id.clone())
+                        .or_insert_with(|| Arc::new(tokio::sync::RwLock::new(())))
+                        .clone();
+                    (state_guard.bridge.clone(), barrier)
                 };
+                // 2. Hold read guard across active-check and JDBC cancel so no subsequent query
+                //    can start on this connection until our JDBC cancel completes.
+                let _barrier_guard = cancel_barrier.read().await;
+                let is_active = {
+                    let state_guard = state.read().await;
+                    state_guard.active_request_id.get(&connection_id) == Some(&tid)
+                };
+                if !is_active {
+                    return Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "cancelled": true }),
+                    };
+                }
+                if let Some(bridge) = bridge {
+                    return match bridge.cancel_query(&connection_id).await {
+                        Ok(cancelled) => Response::Success {
+                            id: None,
+                            data: serde_json::json!({ "cancelled": cancelled }),
+                        },
+                        Err(e) => Response::Error {
+                            id: None,
+                            code: "CANCEL_ERROR".to_string(),
+                            message: e.to_string(),
+                        },
+                    };
+                } else {
+                    return Response::Error {
+                        id: None,
+                        code: "NO_BRIDGE".to_string(),
+                        message: "Java bridge not initialized".to_string(),
+                    };
+                }
             }
+
+            let bridge = {
+                let mut state_guard = state.write().await;
+                if cancel_queued {
+                    let entry = state_guard
+                        .connection_cancel_gen
+                        .entry(connection_id.clone())
+                        .or_insert(0);
+                    *entry = entry.wrapping_add(1);
+                }
+                state_guard.bridge.clone()
+            };
 
             if let Some(bridge) = bridge {
                 match bridge.cancel_query(&connection_id).await {
@@ -4888,9 +4960,20 @@ async fn process_request(
                             } else {
                                 expected_dim = Some(v.len());
                             }
+                            let meta_str = match entry.get("metadata") {
+                                None | Some(serde_json::Value::Null) => "{}".to_string(),
+                                Some(m) if m.is_object() => m.to_string(),
+                                _ => {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "NOSQL_VECTOR_UPSERT_PARSE_ERROR".to_string(),
+                                        message: format!("Vector entry {} 'metadata' must be a JSON object", idx),
+                                    };
+                                }
+                            };
                             ids.push(id_str);
                             vecs.push(v);
-                            metas.push(entry.get("metadata").map(|m| m.to_string()).unwrap_or_else(|| "{}".to_string()));
+                            metas.push(meta_str);
                         }
                         match bridge.nosql_vector_insert(
                             &connection_id,
@@ -4988,9 +5071,20 @@ async fn process_request(
                             } else {
                                 expected_dim = Some(v.len());
                             }
+                            let meta_str = match entry.get("metadata") {
+                                None | Some(serde_json::Value::Null) => "{}".to_string(),
+                                Some(m) if m.is_object() => m.to_string(),
+                                _ => {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "NOSQL_VECTOR_UPSERT_PARSE_ERROR".to_string(),
+                                        message: format!("Vector entry {} 'metadata' must be a JSON object", idx),
+                                    };
+                                }
+                            };
                             ids.push(id_str);
                             vecs.push(v);
-                            metas.push(entry.get("metadata").map(|m| m.to_string()).unwrap_or_else(|| "{}".to_string()));
+                            metas.push(meta_str);
                         }
                         match bridge.nosql_vector_upsert(
                             &connection_id,
