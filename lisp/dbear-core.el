@@ -424,9 +424,11 @@ Returns an Emacs integer or float for values outside fixnum range."
   (expand-file-name (or (bound-and-true-p dbear-setup-install-dir) "~/.dbear")))
 
 (defun dbear-core--find-binary ()
-  "Find the dbear-core binary."
+  "Find the dbear-core binary.
+Prefers explicit `dbear-core-binary-path', then the version-matched install
+directory pair (`<install-dir>/bin/dbear'), before falling back to PATH or
+the local build tree."
   (or dbear-core-binary-path
-      (executable-find "dbear")
       (let* ((install-dir (dbear-core--setup-install-dir))
              (installed (expand-file-name
                          (if (eq system-type 'windows-nt)
@@ -434,6 +436,7 @@ Returns an Emacs integer or float for values outside fixnum range."
                            "bin/dbear")
                          install-dir)))
         (when (file-executable-p installed) installed))
+      (executable-find "dbear")
       (let* ((lib (locate-library "dbear-core"))
              (pkg-dir (file-name-directory (or lib load-file-name ".")))
              (exe (if (eq system-type 'windows-nt) "dbear.exe" "dbear")))

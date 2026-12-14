@@ -2453,7 +2453,8 @@ Supported formats: svg, plantuml, mermaid, dbml, ascii."
 
 (defun dbear-erd--entity-id (catalog schema table multi-catalog-p multi-schema-p)
   "Return canonical collision-free entity ID for TABLE in CATALOG/SCHEMA.
-Escapes components containing `.' or `\"' so `\"a.b\".c' never collides with `a.\"b.c\"'."
+Escapes components containing `.' or `\"' so `\"a.b\".c' never collides with `a.\"b.c\"',
+and quotes single-schema table names containing `.' so external FKs never mislink."
   (let ((has-cat (and catalog (not (string-empty-p catalog))))
         (has-sch (and schema (not (string-empty-p schema))))
         (qt (dbear-erd--quote-id-part table)))
@@ -2464,7 +2465,7 @@ Escapes components containing `.' or `\"' so `\"a.b\".c' never collides with `a.
       (format "%s.%s" (dbear-erd--quote-id-part catalog) qt))
      ((and multi-schema-p has-sch)
       (format "%s.%s" (dbear-erd--quote-id-part schema) qt))
-     (t table))))
+     (t qt))))
 
 (defun dbear-erd--build-schema-data (tables table-details)
   "Transform structured metadata TABLES and TABLE-DETAILS into ERD data.
@@ -2530,6 +2531,8 @@ Returns a plist `(:entities ... :associations ...)' suitable for `dbear-erd-show
                  (pk-table (alist-get 'pk_table fk))
                  (pk-schema (or (alist-get 'pk_schema fk) tbl-schema))
                  (pk-cat (or (alist-get 'pk_catalog fk) tbl-cat))
+                 (target-key (and pk-table (dbear-erd--table-key pk-cat pk-schema pk-table)))
+                 (target-present-p (and target-key (gethash target-key entity-key-set)))
                  (cross-schema-p (and pk-schema (not (string-empty-p pk-schema))
                                       (not (string= pk-schema tbl-schema))))
                  (cross-cat-p (and pk-cat (not (string-empty-p pk-cat))
@@ -2537,11 +2540,11 @@ Returns a plist `(:entities ... :associations ...)' suitable for `dbear-erd-show
                  (target-id (and pk-table
                                  (dbear-erd--entity-id
                                   pk-cat pk-schema pk-table
-                                  (or multi-catalog-p cross-cat-p)
-                                  (or multi-schema-p cross-schema-p))))
+                                  (or multi-catalog-p cross-cat-p (and (not target-present-p) (not (string-empty-p pk-cat))))
+                                  (or multi-schema-p cross-schema-p (and (not target-present-p) (not (string-empty-p pk-schema)))))))
                  (fk-name (or (alist-get 'fk_name fk)
                               (format "fk_%s_%s" entity-id (or target-id ""))))
-                 (dedup-key (format "%s:%s:%s" entity-id fk-name (or target-id ""))))
+                 (dedup-key (list entity-id fk-name target-id)))
             (when fk-col
               (puthash fk-col t fk-set))
             (when (and target-id (not (gethash dedup-key seen-fks)))
@@ -2551,22 +2554,22 @@ Returns a plist `(:entities ... :associations ...)' suitable for `dbear-erd-show
                           :constraintName fk-name
                           :cardinality "N:1")
                     associations))))
-        ;; Build attributes
+        ;; Build attributes (MsgPack decodes JSON false as `:false', which is truthy in Elisp!)
         (dolist (col raw-cols)
           (let* ((col-name (alist-get 'name col))
                  (col-type (or (alist-get 'type col)
                                (alist-get 'data_type col)
                                ""))
-                 (nullable (alist-get 'nullable col))
+                 (nullable (eq (alist-get 'nullable col) t))
                  (is-pk (or (gethash col-name pk-set)
-                            (and (alist-get 'primary_key col) t)))
+                            (eq (alist-get 'primary_key col) t)))
                  (is-fk (and (gethash col-name fk-set) t)))
             (when col-name
               (push (list :name col-name
                           :dataType col-type
                           :isPrimaryKey (and is-pk t)
                           :isForeignKey is-fk
-                          :isNullable (and nullable t))
+                          :isNullable nullable)
                     attrs))))
         (when tbl-name
           (push (list :name entity-id

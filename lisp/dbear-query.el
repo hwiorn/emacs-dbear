@@ -965,60 +965,130 @@ Supports ASCII letters, digits, `_', `$', and non-ASCII Unicode letters/digits."
       (and (>= ch ?0) (<= ch ?9))
       (= ch ?$)))
 
-(defun dbear-query--prev-significant-end (sql i)
-  "Return index right after the last non-whitespace, non-comment token before I in SQL."
-  (let ((pos i)
-        (nested (dbear-query--nested-block-comment-dialect-p))
-        (moved t))
-    (while (and moved (> pos 0))
-      (setq moved nil)
-      ;; Skip trailing whitespace
-      (while (and (> pos 0) (memq (aref sql (1- pos)) '(?\s ?\t ?\n ?\r)))
-        (setq pos (1- pos) moved t))
-      ;; Skip trailing block comment /* ... */ (supporting nesting when dialect allows)
-      (when (and (>= pos 2)
-                 (= (aref sql (- pos 2)) ?*)
-                 (= (aref sql (- pos 1)) ?/))
-        (let ((depth 1)
-              (k (- pos 2)))
-          (while (and (>= k 2) (> depth 0))
-            (cond
-             ((and nested (= (aref sql (- k 2)) ?*) (= (aref sql (- k 1)) ?/))
-              (setq depth (1+ depth) k (- k 2)))
-             ((and (= (aref sql (- k 2)) ?/) (= (aref sql (- k 1)) ?*))
-              (setq depth (1- depth) k (- k 2)))
-             (t (setq k (1- k)))))
-          (when (= depth 0)
-            (setq pos k moved t))))
-      ;; Skip trailing line comment (-- ... or MySQL # ...) that ended on a previous line
-      (when (and (> pos 0) (not moved))
-        (let ((line-start pos))
-          (while (and (> line-start 0) (/= (aref sql (1- line-start)) ?\n))
-            (setq line-start (1- line-start)))
-          (let ((scan line-start)
-                (mysql-cmt (dbear-query--mysql-comment-dialect-p))
-                (found nil))
-            (while (and (< scan pos) (not found))
-              (if (dbear-query--line-comment-start-p sql scan pos mysql-cmt)
-                  (setq found scan)
-                (setq scan (1+ scan))))
-            (when found
-              (setq pos found moved t))))))
-    pos))
+(defun dbear-query--last-token-before (sql target-idx)
+  "Scan SQL forward up to TARGET-IDX, skipping strings and comments, and return
+the last significant token kind before TARGET-IDX: `array', `open-or-comma', or `other'."
+  (let ((i 0)
+        (len (min target-idx (length sql)))
+        (mysql-bs (dbear-query--mysql-backslash-dialect-p))
+        (bracket-id (dbear-query--bracket-ident-dialect-p))
+        (nested-block (dbear-query--nested-block-comment-dialect-p))
+        (mysql-cmt (dbear-query--mysql-comment-dialect-p))
+        (last-tok 'other))
+    (while (< i len)
+      (let ((ch (aref sql i))
+            (next (when (< (1+ i) len) (aref sql (1+ i)))))
+        (cond
+         ;; Whitespace: preserve last-tok
+         ((memq ch '(?\s ?\t ?\n ?\r))
+          (setq i (1+ i)))
+         ;; Line comment (-- or MySQL #): preserve last-tok
+         ((dbear-query--line-comment-start-p sql i len mysql-cmt)
+          (setq i (+ i (dbear-query--line-comment-start-p sql i len mysql-cmt)))
+          (while (and (< i len) (/= (aref sql i) ?\n))
+            (setq i (1+ i))))
+         ;; Block comment /* ... */: preserve last-tok
+         ((and (= ch ?/) (eql next ?*))
+          (let ((depth 1))
+            (setq i (+ i 2))
+            (while (and (< i len) (> depth 0))
+              (cond
+               ((and nested-block (< (1+ i) len) (= (aref sql i) ?/) (= (aref sql (1+ i)) ?*))
+                (setq depth (1+ depth) i (+ i 2)))
+               ((and (< (1+ i) len) (= (aref sql i) ?*) (= (aref sql (1+ i)) ?/))
+                (setq depth (1- depth) i (+ i 2)))
+               (t (setq i (1+ i)))))))
+         ;; PG escape string E'...'
+         ((and (memq ch '(?E ?e))
+               (eql next ?')
+               (or (= i 0) (not (dbear-query--ident-char-p (aref sql (1- i))))))
+          (setq i (+ i 2) last-tok 'other)
+          (let ((done nil))
+            (while (and (< i len) (not done))
+              (cond
+               ((and (= (aref sql i) ?\\) (< (1+ i) len)) (setq i (+ i 2)))
+               ((= (aref sql i) ?')
+                (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?'))
+                    (setq i (+ i 2))
+                  (setq i (1+ i) done t)))
+               (t (setq i (1+ i)))))))
+         ;; Single-quoted string
+         ((= ch ?')
+          (setq i (1+ i) last-tok 'other)
+          (let ((done nil))
+            (while (and (< i len) (not done))
+              (cond
+               ((and mysql-bs (= (aref sql i) ?\\) (< (1+ i) len)) (setq i (+ i 2)))
+               ((= (aref sql i) ?')
+                (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?'))
+                    (setq i (+ i 2))
+                  (setq i (1+ i) done t)))
+               (t (setq i (1+ i)))))))
+         ;; Double-quoted identifier
+         ((= ch ?\")
+          (setq i (1+ i) last-tok 'other)
+          (let ((done nil))
+            (while (and (< i len) (not done))
+              (cond
+               ((and mysql-bs (= (aref sql i) ?\\) (< (1+ i) len)) (setq i (+ i 2)))
+               ((= (aref sql i) ?\")
+                (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?\"))
+                    (setq i (+ i 2))
+                  (setq i (1+ i) done t)))
+               (t (setq i (1+ i)))))))
+         ;; Backtick identifier
+         ((= ch ?`)
+          (setq i (1+ i) last-tok 'other)
+          (let ((done nil))
+            (while (and (< i len) (not done))
+              (if (= (aref sql i) ?`)
+                  (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?`))
+                      (setq i (+ i 2))
+                    (setq i (1+ i) done t))
+                (setq i (1+ i))))))
+         ;; Bracket identifier on MSSQL/SQLite
+         ((and bracket-id (= ch ?\[))
+          (setq i (1+ i) last-tok 'other)
+          (let ((done nil))
+            (while (and (< i len) (not done))
+              (if (= (aref sql i) ?\])
+                  (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?\]))
+                      (setq i (+ i 2))
+                    (setq i (1+ i) done t))
+                (setq i (1+ i))))))
+         ;; PG dollar-quoted string
+         ((and (= ch ?$) (dbear-query--dollar-quote-tag-at sql i))
+          (let* ((tag (dbear-query--dollar-quote-tag-at sql i))
+                 (close-pos (string-search tag sql (+ i (length tag)))))
+            (setq last-tok 'other
+                  i (if (and close-pos (< close-pos len))
+                        (+ close-pos (length tag))
+                      len))))
+         ;; Opening delimiters / comma
+         ((memq ch '(?\[ ?, ?\())
+          (setq last-tok 'open-or-comma i (1+ i)))
+         ;; Identifier / keyword
+         ((dbear-query--ident-start-char-p ch)
+          (let ((start i))
+            (setq i (1+ i))
+            (while (and (< i len) (dbear-query--ident-char-p (aref sql i)))
+              (setq i (1+ i)))
+            (setq last-tok (if (string= (upcase (substring sql start i)) "ARRAY")
+                               'array
+                             'other))))
+         (t
+          (setq last-tok 'other i (1+ i))))))
+    last-tok))
 
 (defun dbear-query--array-constructor-bracket-p (sql i &optional bracket-stack)
   "Return non-nil if `[' at index I in SQL opens an `ARRAY[...]' constructor.
-Skips intervening whitespace and SQL comments before I, and recognizes nested
-multi-dimensional array constructor brackets such as `ARRAY[/* c */ [:a, :b]]'."
-  (save-match-data
-    (let* ((case-fold-search t)
-           (sig-end (dbear-query--prev-significant-end sql i))
-           (prefix (substring sql 0 sig-end)))
-      (or (and (string-match "\\([A-Za-z_][A-Za-z0-9_]*\\)\\'" prefix)
-               (string= (upcase (match-string 1 prefix)) "ARRAY"))
-          (and bracket-stack
-               (null (car bracket-stack))
-               (string-match "[\[,(]\\'" prefix))))))
+Uses forward lexical scanning so string literals containing `--' or `/*' never
+corrupt token detection, and handles nested multi-dimensional constructors."
+  (let ((tok (dbear-query--last-token-before sql i)))
+    (or (eq tok 'array)
+        (and bracket-stack
+             (null (car bracket-stack))
+             (eq tok 'open-or-comma)))))
 
 (defun dbear-query--dollar-quote-tag-at (sql i)
   "Return PostgreSQL dollar-quote opening tag at index I in SQL, or nil.

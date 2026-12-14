@@ -96,6 +96,29 @@ public class IgniteProvider implements KeyValueProvider {
         try { return getCache(c, "default").get(k); }
         catch (Exception e) { throw new NoSqlException("GET_FAILED", e.getMessage()); }
     }
+
+    @Override public KeyValueEntry getEntry(NoSqlConnection c, String k) throws NoSqlException {
+        org.apache.ignite.IgniteLock lock = null;
+        try {
+            lock = keyLock(c, k);
+            lock.lock();
+            IgniteCache<String, String> cache = getCache(c, "default");
+            String value = cache.get(k);
+            if (value == null) {
+                return null;
+            }
+            Long expAt = getTtlMetaCache(c).get(k);
+            long ttlVal;
+            if (expAt == null) {
+                ttlVal = -1L;
+            } else {
+                long remMs = expAt - System.currentTimeMillis();
+                ttlVal = remMs <= 0 ? 0L : Math.max(1L, (remMs + 999L) / 1000L);
+            }
+            return new KeyValueEntry(value, "string", ttlVal);
+        } catch (Exception e) { throw new NoSqlException("GET_FAILED", e.getMessage()); }
+        finally { if (lock != null && lock.isHeldByCurrentThread()) lock.unlock(); }
+    }
     
     private IgniteCache<String, Long> getTtlMetaCache(NoSqlConnection conn) {
         return ((IgniteConnection) conn).getIgnite().getOrCreateCache("__dbear_ttl_meta__");

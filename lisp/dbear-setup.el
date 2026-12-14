@@ -205,6 +205,43 @@ resolved to a concrete tag so Core and JDBC versions never drift."
                dbear-setup-github-repo))
       resolved)))
 
+(defun dbear-setup--pid-alive-p (pid)
+  "Return non-nil if OS process PID appears to be running."
+  (when (and (integerp pid) (> pid 0))
+    (if (eq system-type 'windows-nt)
+        t
+      (zerop (call-process "kill" nil nil nil "-0" (number-to-string pid))))))
+
+(defun dbear-setup--acquire-lock (lock-dir)
+  "Acquire exclusive directory LOCK-DIR, recovering stale locks from dead processes."
+  (let ((acquired nil)
+        (attempts 0))
+    (while (and (not acquired) (< attempts 2))
+      (setq attempts (1+ attempts))
+      (condition-case nil
+          (progn
+            (make-directory lock-dir nil)
+            (let ((pid-file (expand-file-name "pid" lock-dir)))
+              (with-temp-file pid-file
+                (insert (format "%d\n" (emacs-pid)))))
+            (setq acquired t))
+        (file-already-exists
+         (let* ((pid-file (expand-file-name "pid" lock-dir))
+                (pid (when (file-exists-p pid-file)
+                       (with-temp-buffer
+                         (insert-file-contents pid-file)
+                         (string-to-number (string-trim (buffer-string))))))
+                (attrs (file-attributes lock-dir))
+                (age (if attrs
+                         (float-time (time-subtract (current-time) (file-attribute-modification-time attrs)))
+                       0))
+                (stale (or (and (integerp pid) (> pid 0) (not (dbear-setup--pid-alive-p pid)))
+                           (and (or (null pid) (<= pid 0)) (> age 60)))))
+           (if (and stale (< attempts 2))
+               (ignore-errors (delete-directory lock-dir t))
+             (user-error "Another DBear setup is already in progress (lock: %s)" lock-dir))))))
+    acquired))
+
 ;;; Public Interactive Commands
 
 ;;;###autoload
@@ -229,30 +266,23 @@ With prefix argument FORCE, re-download even if files already exist."
          (archive (dbear-setup--archive-name target))
          (archive-url (dbear-setup--asset-url archive ver))
          (jar-url (dbear-setup--asset-url "dbear-jdbc.jar" ver))
-         (installed-ver (dbear-setup--installed-version))
-         (missing-any (or (not (file-executable-p bin-path))
-                          (not (file-exists-p jar-path))))
-         (version-mismatch (or (null installed-ver)
-                               (not (equal installed-ver ver))))
-         ;; Whenever an update or partial install is needed, replace BOTH core & JDBC
-         ;; from the same resolved release tag so their protocol versions stay in sync.
-         (need-update (or force missing-any version-mismatch)))
+         (lock-dir (expand-file-name ".setup.lock" jar-dir))
+         (lock-acquired nil))
     (make-directory bin-dir t)
     (make-directory jar-dir t)
     (make-directory (dbear-setup-plugins-dir) t)
     (make-directory (dbear-setup-drivers-dir) t)
-    ;; Acquire an exclusive directory lock and stage all 3 files (core, JDBC, version marker)
-    ;; with unique per-run backup paths so concurrent setups or interruptions never corrupt state.
-    (when need-update
-      (let ((lock-dir (expand-file-name ".setup.lock" jar-dir))
-            (lock-acquired nil))
-        (condition-case nil
-            (progn
-              (make-directory lock-dir nil)
-              (setq lock-acquired t))
-          (file-already-exists
-           (user-error "Another DBear setup is already in progress (lock: %s)" lock-dir)))
-        (unwind-protect
+    ;; Acquire exclusive lock BEFORE checking installation state so concurrent
+    ;; setups cannot observe a half-swapped installation and skip updating.
+    (setq lock-acquired (dbear-setup--acquire-lock lock-dir))
+    (unwind-protect
+        (let* ((installed-ver (dbear-setup--installed-version))
+               (missing-any (or (not (file-executable-p bin-path))
+                                (not (file-exists-p jar-path))))
+               (version-mismatch (or (null installed-ver)
+                                     (not (equal installed-ver ver))))
+               (need-update (or force missing-any version-mismatch)))
+          (when need-update
             (let* ((stage-dir (make-temp-file "dbear-setup-stage-" t))
                    (staged-bin nil)
                    (staged-jar nil)
@@ -326,9 +356,9 @@ With prefix argument FORCE, re-download even if files already exist."
                     (when (and backed-up-bin (file-exists-p bin-bak))
                       (ignore-errors (rename-file bin-bak bin-path t)))))
                 (when (file-directory-p stage-dir)
-                  (ignore-errors (delete-directory stage-dir t)))))
-          (when (and lock-acquired (file-directory-p lock-dir))
-            (ignore-errors (delete-directory lock-dir t))))))
+                  (ignore-errors (delete-directory stage-dir t)))))))
+      (when (and lock-acquired (file-directory-p lock-dir))
+        (ignore-errors (delete-directory lock-dir t))))
     (message "DBear Setup complete: binary=%s, bridge=%s" bin-path jar-path)
     (list :binary bin-path :jdbc-jar jar-path :version ver)))
 

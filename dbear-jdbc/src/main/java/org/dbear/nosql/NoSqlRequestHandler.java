@@ -572,24 +572,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         }
         
         try {
-            String value = provider.get(connection, request.getKey());
-            if (value == null) {
-                throw createException("KEY_NOT_FOUND", "Key not found: " + request.getKey());
-            }
-            String keyType = null;
-            try {
-                keyType = provider.type(connection, request.getKey());
-            } catch (Exception ignored) {
-            }
-            long ttl = provider.ttl(connection, request.getKey());
-            if ("none".equalsIgnoreCase(keyType) || ttl == -2L) {
+            KeyValueProvider.KeyValueEntry entry = provider.getEntry(connection, request.getKey());
+            if (entry == null || entry.value() == null) {
                 throw createException("KEY_NOT_FOUND", "Key not found: " + request.getKey());
             }
             org.dbear.thrift.KeyValue kv = new org.dbear.thrift.KeyValue();
             kv.setKey(request.getKey());
-            kv.setValue(value);
-            kv.setType(keyType != null && !keyType.isEmpty() ? keyType : "string");
-            kv.setTtl(ttl);
+            kv.setValue(entry.value());
+            kv.setType(entry.type() != null && !entry.type().isEmpty() ? entry.type() : "string");
+            kv.setTtl(entry.ttl());
             return kv;
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());

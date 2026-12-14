@@ -211,6 +211,27 @@ public class RedisProvider implements RedisExtendedProvider {
             throw new NoSqlException("EXISTS_FAILED", e.getMessage());
         }
     }
+
+    @Override
+    public KeyValueEntry getEntry(NoSqlConnection conn, String key) throws NoSqlException {
+        try (Jedis jedis = ((RedisConnection) conn).getPool().getResource()) {
+            redis.clients.jedis.Transaction tx = jedis.multi();
+            redis.clients.jedis.Response<String> valResp = tx.get(key);
+            redis.clients.jedis.Response<String> typeResp = tx.type(key);
+            redis.clients.jedis.Response<Long> ttlResp = tx.ttl(key);
+            tx.exec();
+            String value = valResp.get();
+            if (value == null) return null;
+            String keyType = typeResp.get();
+            if ("none".equalsIgnoreCase(keyType)) return null;
+            Long ttlObj = ttlResp.get();
+            long ttlVal = ttlObj != null ? ttlObj : -1L;
+            if (ttlVal == -2L) return null;
+            return new KeyValueEntry(value, keyType, ttlVal);
+        } catch (Exception e) {
+            throw new NoSqlException("GET_FAILED", e.getMessage());
+        }
+    }
     
     @Override
     public void mset(NoSqlConnection conn, Map<String, String> keyValues) throws NoSqlException {

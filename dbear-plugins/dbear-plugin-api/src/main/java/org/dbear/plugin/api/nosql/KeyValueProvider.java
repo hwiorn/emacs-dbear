@@ -12,7 +12,22 @@ public interface KeyValueProvider extends NoSqlDriverProvider {
         return NoSqlCategory.KEY_VALUE;
     }
     
+    record KeyValueEntry(String value, String type, long ttl) {}
+
     String get(NoSqlConnection conn, String key) throws NoSqlException;
+
+    default KeyValueEntry getEntry(NoSqlConnection conn, String key) throws NoSqlException {
+        String value = get(conn, key);
+        if (value == null) return null;
+        String keyType = null;
+        try {
+            keyType = type(conn, key);
+        } catch (Exception ignored) {}
+        if ("none".equalsIgnoreCase(keyType)) return null;
+        long ttl = ttl(conn, key);
+        if (ttl == -2L) return null;
+        return new KeyValueEntry(value, keyType, ttl);
+    }
     
     void set(NoSqlConnection conn, String key, String value) throws NoSqlException;
     

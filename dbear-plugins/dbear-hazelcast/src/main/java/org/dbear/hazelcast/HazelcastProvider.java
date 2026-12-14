@@ -93,6 +93,24 @@ public class HazelcastProvider implements KeyValueProvider {
         try { return getMap(c, "default").get(k); }
         catch (Exception e) { throw new NoSqlException("GET_FAILED", e.getMessage()); }
     }
+
+    @Override public KeyValueEntry getEntry(NoSqlConnection c, String k) throws NoSqlException {
+        try {
+            var entry = getMap(c, "default").getEntryView(k);
+            if (entry == null || entry.getValue() == null) {
+                return null;
+            }
+            long expTime = entry.getExpirationTime();
+            long ttlVal;
+            if (expTime <= 0 || expTime == Long.MAX_VALUE) {
+                ttlVal = -1L;
+            } else {
+                long remainingMs = expTime - System.currentTimeMillis();
+                ttlVal = remainingMs <= 0 ? 0L : Math.max(1L, (remainingMs + 999L) / 1000L);
+            }
+            return new KeyValueEntry(entry.getValue(), "string", ttlVal);
+        } catch (Exception e) { throw new NoSqlException("GET_FAILED", e.getMessage()); }
+    }
     
     @Override public void set(NoSqlConnection c, String k, String v) throws NoSqlException {
         try { getMap(c, "default").put(k, v); }
