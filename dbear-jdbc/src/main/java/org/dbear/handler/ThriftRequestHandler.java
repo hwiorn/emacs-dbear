@@ -905,7 +905,7 @@ public class ThriftRequestHandler {
                        a.usename AS username, a.query
                 FROM pg_locks l
                 LEFT JOIN pg_database d ON l.database = d.oid
-                LEFT JOIN pg_class c ON l.relation = c.oid
+                LEFT JOIN pg_class c ON l.relation = c.oid AND (d.datname = current_database() OR l.database = 0)
                 LEFT JOIN pg_stat_activity a ON l.pid = a.pid
                 WHERE l.pid <> pg_backend_pid()
                 ORDER BY l.pid

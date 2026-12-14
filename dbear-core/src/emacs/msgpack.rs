@@ -5160,6 +5160,13 @@ async fn process_request(
                         }
                     }
                     "PING" => {
+                        if parts.len() > 2 {
+                            return Response::Error {
+                                id: None,
+                                code: "INVALID_ARGUMENTS".to_string(),
+                                message: "ERR wrong number of arguments for 'ping' command".to_string(),
+                            };
+                        }
                         let msg = parts.get(1).map(|s| s.as_str()).unwrap_or("PONG");
                         match bridge.nosql_ping(&connection_id).await {
                             Ok(_) => Response::Success {

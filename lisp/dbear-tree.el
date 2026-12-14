@@ -809,12 +809,17 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
                (table-type (and (cl-typep value 'dbear-table)
                                 (slot-boundp value 'table-type)
                                 (oref value table-type)))
+               (is-partitioned (and (stringp table-type)
+                                    (string-match-p "partitioned" (downcase table-type))))
                (select-sql
                 (cond
                  ((string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" driver)
                   (format "SELECT TOP 1000 * FROM %s" safe-name))
                  ((string-match-p "\\`oracle" driver)
                   (format "SELECT * FROM %s FETCH FIRST 1000 ROWS ONLY" safe-name))
+                 ((and (not is-partitioned)
+                       (string-match-p "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)" driver))
+                  (format "SELECT * FROM ONLY %s LIMIT 1000" safe-name))
                  (t
                   (format "SELECT * FROM %s LIMIT 1000" safe-name)))))
           (require 'dbear-core)

@@ -213,7 +213,7 @@ If nil, searches in the project's references/dbeaver/plugins directory."
 
 (defun dbear-core--msgpack-encode-string (s)
   "Encode string S."
-  (let* ((bytes (encode-coding-string s 'utf-8))
+  (let* ((bytes (encode-coding-string s 'utf-8-unix))
          (len (length bytes)))
     (cond
      ((< len 32)
@@ -439,7 +439,7 @@ Returns an Emacs integer or float for values outside fixnum range."
 
 (defun dbear-core--msgpack-decode-string (len bytes)
   "Decode string of LEN from BYTES."
-  (cons (decode-coding-string (substring bytes 0 len) 'utf-8)
+  (cons (decode-coding-string (substring bytes 0 len) 'utf-8-unix)
         (substring bytes len)))
 
 (defun dbear-core--msgpack-decode-bin (size-bytes bytes)

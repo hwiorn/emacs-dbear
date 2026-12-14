@@ -733,6 +733,8 @@ Rejects multi-line input and parses quoted arguments properly."
             (dbear-nosql-result-show-keys keys)
             (message "SCAN returned %d key(s) (next cursor: %s)" (length keys) cursor)))))
       ("PING"
+       (when (> (length args) 1)
+         (user-error "PING takes at most 1 message argument, got %d" (length args)))
        (dbear-nosql-query--kv-raw conn-id "PING" args
         (lambda (res)
           (message "PING: %s" (or (alist-get 'result (alist-get 'data res)) "PONG")))))

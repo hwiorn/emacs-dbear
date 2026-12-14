@@ -447,7 +447,15 @@ Refreshes the plugin list UI after successful reload."
 
 (defun dbear-plugin--install-local-jar (jar-path)
   "Copy JAR-PATH to plugin directory and reload."
-  (let* ((plugin-dir (expand-file-name "~/.dbear/plugins/"))
+  (let* ((env-dir (getenv "DBEAR_PLUGIN_PATH"))
+         (plugin-dir (file-name-as-directory
+                      (cond
+                       ((and env-dir (not (string-empty-p env-dir)))
+                        (expand-file-name env-dir))
+                       ((and (require 'dbear-setup nil t)
+                             (fboundp 'dbear-setup-plugins-dir))
+                        (dbear-setup-plugins-dir))
+                       (t (expand-file-name "~/.dbear/plugins/")))))
          (jar-name (file-name-nondirectory jar-path))
          (dest-path (expand-file-name jar-name plugin-dir)))
     (unless (file-directory-p plugin-dir)
