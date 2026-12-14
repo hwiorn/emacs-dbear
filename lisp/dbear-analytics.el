@@ -29,14 +29,30 @@
 (defconst dbear-analytics--spark-blocks "▁▂▃▄▅▆▇█"
   "Eight Unicode vertical bar blocks for inline sparklines.")
 
+(defun dbear-analytics--normalize-decimal (mant exp)
+  "Normalize exact decimal `(MANT . EXP)' by stripping trailing decimal zeros."
+  (if (= mant 0)
+      (cons 0 0)
+    (let* ((neg (< mant 0))
+           (s (number-to-string (abs mant)))
+           (len (length s))
+           (trimmed (if (string-match "0+\\'" s)
+                        (substring s 0 (match-beginning 0))
+                      s))
+           (dropped (- len (length trimmed)))
+           (m (string-to-number trimmed)))
+      (cons (if neg (- m) m) (+ exp dropped)))))
+
 (defun dbear-analytics--parse-exact-decimal (val)
-  "Parse VAL into exact fixed-point `(MANTISSA . SCALE)' where MANTISSA is an
-exact Emacs integer (bignum) and SCALE >= 0 is the decimal place count.
-Normalizes trailing zeros before checking the exponent cap (`|net-exp| <= 1000')
-so equivalent forms like `1E-400' and `-10E-401' are both parsed exactly."
+  "Parse VAL into exact floating-exponent decimal `(MANTISSA . EXP)' representing
+MANTISSA * 10^EXP with arbitrary-precision Emacs integer MANTISSA and any integer EXP.
+Supports arbitrarily large or small exponents (e.g. `1E-1000', `-1.1E-1000') without
+float64 underflow or overflow.  Returns nil if VAL is not a finite decimal."
   (let ((s (cond
             ((integerp val) (number-to-string val))
-            ((floatp val) (format "%.17g" val))
+            ((floatp val) (if (and (not (isnan val)) (not (= val 1.0e+INF)) (not (= val -1.0e+INF)))
+                              (format "%.17g" val)
+                            nil))
             ((stringp val) (string-trim val))
             (t nil))))
     (when (and s (string-match
@@ -53,50 +69,69 @@ so equivalent forms like `1E-400' and `-10E-401' are both parsed exactly."
                         raw-digits)))
         (if (string-empty-p no-lead)
             (cons 0 0)
-          (let* ((lead-len (length no-lead))
-                 (no-trail (if (string-match "0+\\'" no-lead)
-                               (substring no-lead 0 (match-beginning 0))
-                             no-lead))
-                 (stripped-zeros (- lead-len (length no-trail)))
-                 (net-exp (+ (- exp (length frac-p)) stripped-zeros)))
-            (when (<= (abs net-exp) 1000)
-              (let* ((mant (string-to-number no-trail))
-                     (signed-mant (if neg (- mant) mant)))
-                (if (>= net-exp 0)
-                    (cons (* signed-mant (expt 10 net-exp)) 0)
-                  (cons signed-mant (- net-exp)))))))))))
+          (let* ((mant (string-to-number no-lead))
+                 (signed-mant (if neg (- mant) mant))
+                 (net-exp (- exp (length frac-p))))
+            (dbear-analytics--normalize-decimal signed-mant net-exp)))))))
 
 (defun dbear-analytics--decimal-add (a b)
-  "Add two exact decimals A and B (`(MANT . SCALE)')."
-  (let* ((sa (cdr a))
-         (sb (cdr b))
-         (s (max sa sb))
-         (ma (if (< sa s) (* (car a) (expt 10 (- s sa))) (car a)))
-         (mb (if (< sb s) (* (car b) (expt 10 (- s sb))) (car b))))
-    (cons (+ ma mb) s)))
+  "Add two exact floating-exponent decimals A and B (`(MANT . EXP)')."
+  (let ((ma (car a)) (ea (cdr a))
+        (mb (car b)) (eb (cdr b)))
+    (cond
+     ((= ma 0) b)
+     ((= mb 0) a)
+     ((= ea eb) (dbear-analytics--normalize-decimal (+ ma mb) ea))
+     (t
+      ;; Ensure a has the larger exponent
+      (when (< ea eb)
+        (let ((tm ma) (te ea))
+          (setq ma mb ea eb mb tm eb te)))
+      (let ((diff (- ea eb)))
+        (if (<= diff 2000)
+            (dbear-analytics--normalize-decimal (+ (* ma (expt 10 diff)) mb) eb)
+          ;; Difference exceeds 2000 orders of magnitude: the larger term dominates
+          ;; by > 10^2000 so sign and leading digits are strictly preserved.
+          (cons ma ea)))))))
 
 (defun dbear-analytics--decimal-cmp (a b)
-  "Compare two exact decimals A and B; return -1, 0, or 1."
-  (let* ((sa (cdr a))
-         (sb (cdr b))
-         (s (max sa sb))
-         (ma (if (< sa s) (* (car a) (expt 10 (- s sa))) (car a)))
-         (mb (if (< sb s) (* (car b) (expt 10 (- s sb))) (car b))))
-    (cond ((< ma mb) -1)
-          ((> ma mb) 1)
-          (t 0))))
+  "Compare two exact floating-exponent decimals A and B; return -1, 0, or 1."
+  (let ((ma (car a)) (ea (cdr a))
+        (mb (car b)) (eb (cdr b)))
+    (cond
+     ((and (= ma 0) (= mb 0)) 0)
+     ((= ma 0) (if (> mb 0) -1 1))
+     ((= mb 0) (if (> ma 0) 1 -1))
+     ((and (< ma 0) (> mb 0)) -1)
+     ((and (> ma 0) (< mb 0)) 1)
+     (t
+      ;; Same sign: compare order of magnitude = digit_count(|m|) + exp
+      (let* ((sa (number-to-string (abs ma)))
+             (sb (number-to-string (abs mb)))
+             (maga (+ (length sa) ea))
+             (magb (+ (length sb) eb))
+             (pos (> ma 0)))
+        (cond
+         ((/= maga magb)
+          (if pos (if (< maga magb) -1 1) (if (< maga magb) 1 -1)))
+         ((string= sa sb) 0)
+         (t
+          (let ((cmp (if (string< sa sb) -1 1)))
+            (if pos cmp (- cmp))))))))))
 
 (defun dbear-analytics--decimal-to-string (dec)
-  "Format exact decimal DEC `(MANT . SCALE)' as an exact base-10 string without float rounding."
-  (let* ((m (car dec))
-         (s (cdr dec))
-         (neg (< m 0))
-         (abs-m (abs m)))
+  "Format exact decimal DEC `(MANT . EXP)' as an exact base-10 string without float rounding."
+  (let* ((norm (dbear-analytics--normalize-decimal (car dec) (cdr dec)))
+         (m (car norm))
+         (e (cdr norm)))
     (cond
      ((= m 0) "0")
-     ((= s 0) (format "%s%d" (if neg "-" "") abs-m))
-     (t
-      (let* ((digits (number-to-string abs-m))
+     ((and (>= e 0) (<= e 20))
+      (format "%d%s" m (make-string e ?0)))
+     ((and (< e 0) (<= (- e) 20))
+      (let* ((neg (< m 0))
+             (digits (number-to-string (abs m)))
+             (s (- e))
              (padded (if (<= (length digits) s)
                          (concat (make-string (1+ (- s (length digits))) ?0) digits)
                        digits))
@@ -104,25 +139,46 @@ so equivalent forms like `1E-400' and `-10E-401' are both parsed exactly."
         (format "%s%s.%s"
                 (if neg "-" "")
                 (substring padded 0 split)
-                (substring padded split)))))))
+                (substring padded split))))
+     (t
+      ;; Scientific notation for extreme exponents (|exp| > 20): exact sign & digits
+      (let* ((neg (< m 0))
+             (digits (number-to-string (abs m)))
+             (sci-exp (+ e (1- (length digits)))))
+        (if (= (length digits) 1)
+            (format "%s%se%s%d" (if neg "-" "") digits (if (>= sci-exp 0) "+" "") sci-exp)
+          (format "%s%s.%se%s%d"
+                  (if neg "-" "")
+                  (substring digits 0 1)
+                  (substring digits 1)
+                  (if (>= sci-exp 0) "+" "")
+                  sci-exp)))))))
 
 (defun dbear-analytics--decimal-avg-string (sum-dec count)
-  "Format exact average of SUM-DEC divided by integer COUNT to at least 2 decimal places."
-  (let* ((m (car sum-dec))
-         (s (cdr sum-dec))
-         (out-scale (max 2 s))
-         (extra (- out-scale s))
-         (scaled-m (* (abs m) (expt 10 extra)))
-         ;; Half-up rounded integer division: (2*scaled-m + count) / (2*count)
-         (q (/ (+ (* 2 scaled-m) count) (* 2 count)))
-         (signed-q (if (< m 0) (- q) q)))
-    (dbear-analytics--decimal-to-string (cons signed-q out-scale))))
+  "Format exact average of SUM-DEC `(MANT . EXP)' divided by integer COUNT."
+  (let* ((norm (dbear-analytics--normalize-decimal (car sum-dec) (cdr sum-dec)))
+         (m (car norm))
+         (e (cdr norm)))
+    (if (= m 0)
+        "0"
+      (let* ((extra (if (and (>= e -20) (<= e 20)) (max 0 (+ e 2)) 6))
+             (scaled-m (* (abs m) (expt 10 extra)))
+             (q (/ (+ (* 2 scaled-m) count) (* 2 count)))
+             (signed-q (if (< m 0) (- q) q)))
+        (dbear-analytics--decimal-to-string (cons signed-q (- e extra)))))))
 
 (defun dbear-analytics--decimal-to-number (dec)
-  "Convert exact decimal DEC `(MANT . SCALE)' to exact integer (if scale=0) or float."
-  (if (= (cdr dec) 0)
-      (car dec)
-    (/ (float (car dec)) (expt 10.0 (cdr dec)))))
+  "Convert exact decimal DEC `(MANT . EXP)' to exact integer (if integer within range) or float."
+  (let* ((norm (dbear-analytics--normalize-decimal (car dec) (cdr dec)))
+         (m (car norm))
+         (e (cdr norm)))
+    (cond
+     ((= m 0) 0)
+     ((and (>= e 0) (<= e 100)) (* m (expt 10 e)))
+     ((> e 308) (if (> m 0) 1.0e+INF -1.0e+INF))
+     ((< e -324) (if (> m 0) 0.0 -0.0))
+     ((>= e 0) (* (float m) (expt 10.0 e)))
+     (t (/ (float m) (expt 10.0 (- e)))))))
 
 (defun dbear-analytics--to-number (val)
   "Convert VAL to an exact integer or float if numeric (including scientific notation), otherwise nil."

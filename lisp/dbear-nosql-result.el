@@ -241,23 +241,105 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
                      :null-object :null
                      :false-object :false))
 
+(defun dbear-nosql-result--insert-pretty-json-raw (json-str)
+  "Pretty-print JSON-STR with syntax faces directly from raw JSON tokens.
+Never deserializes JSON numbers through IEEE-754 float64, so high-precision
+numeric literals (e.g. `9007199254740993.0') and escaped strings are displayed
+verbatim with zero precision loss."
+  ;; Validate JSON syntax first; on invalid JSON fall back to raw text.
+  (dbear-nosql-result--parse-json-lossless json-str)
+  (let ((len (length json-str))
+        (i 0)
+        (indent 0)
+        (step dbear-nosql-result-json-indent))
+    (cl-labels ((skip-ws ()
+                  (while (and (< i len) (memq (aref json-str i) '(?\s ?\t ?\n ?\r)))
+                    (setq i (1+ i))))
+                (emit-indent ()
+                  (insert (make-string (* indent step) ?\s)))
+                (scan-string ()
+                  (let ((start i))
+                    (setq i (1+ i))
+                    (while (and (< i len) (not (= (aref json-str i) ?\")))
+                      (if (= (aref json-str i) ?\\)
+                          (setq i (min len (+ i 2)))
+                        (setq i (1+ i))))
+                    (when (< i len) (setq i (1+ i)))
+                    (substring json-str start i))))
+      (skip-ws)
+      (while (< i len)
+        (let ((ch (aref json-str i)))
+          (cond
+           ((or (= ch ?{) (= ch ?\[))
+            (let ((close-ch (if (= ch ?{) ?} ?\])))
+              (setq i (1+ i))
+              (skip-ws)
+              (if (and (< i len) (= (aref json-str i) close-ch))
+                  (progn
+                    (insert (char-to-string ch) (char-to-string close-ch))
+                    (setq i (1+ i)))
+                (insert (char-to-string ch) "\n")
+                (setq indent (1+ indent))
+                (emit-indent))))
+           ((or (= ch ?}) (= ch ?\]))
+            (setq indent (max 0 (1- indent)))
+            (insert "\n")
+            (emit-indent)
+            (insert (char-to-string ch))
+            (setq i (1+ i)))
+           ((= ch ?,)
+            (insert ",\n")
+            (setq i (1+ i))
+            (emit-indent))
+           ((= ch ?:)
+            (insert ": ")
+            (setq i (1+ i)))
+           ((= ch ?\")
+            (let ((tok (scan-string)))
+              (skip-ws)
+              (let ((is-key (and (< i len) (= (aref json-str i) ?:))))
+                (if is-key
+                    (insert (propertize tok 'face 'dbear-nosql-result-key-face))
+                  (let ((disp (if (> (length tok) (+ dbear-nosql-result-max-string-length 2))
+                                  (concat (substring tok 0 (1+ dbear-nosql-result-max-string-length)) "...\"")
+                                tok)))
+                    (insert (propertize disp 'face 'dbear-nosql-result-string-face)))))))
+           ((or (= ch ?-) (and (>= ch ?0) (<= ch ?9)))
+            (let ((start i))
+              (while (and (< i len)
+                          (not (memq (aref json-str i) '(?\s ?\t ?\n ?\r ?, ?} ?\]))))
+                (setq i (1+ i)))
+              (insert (propertize (substring json-str start i)
+                                  'face 'dbear-nosql-result-number-face))))
+           ((and (<= (+ i 4) len) (string= (substring json-str i (+ i 4)) "null"))
+            (insert (propertize "null" 'face 'dbear-nosql-result-null-face))
+            (setq i (+ i 4)))
+           ((and (<= (+ i 4) len) (string= (substring json-str i (+ i 4)) "true"))
+            (insert (propertize "true" 'face 'dbear-nosql-result-boolean-face))
+            (setq i (+ i 4)))
+           ((and (<= (+ i 5) len) (string= (substring json-str i (+ i 5)) "false"))
+            (insert (propertize "false" 'face 'dbear-nosql-result-boolean-face))
+            (setq i (+ i 5)))
+           (t
+            (insert (char-to-string ch))
+            (setq i (1+ i)))))
+        (skip-ws)))))
+
 (defun dbear-nosql-result--insert-formatted-value (value)
   "Insert formatted VALUE, pretty-printing only JSON objects/arrays (`{...}' or `[...]').
-Scalar KV strings (such as `9007199254740993.0' or `00123') are inserted verbatim
-so JSON float parsing never alters stored string precision."
+Scalar KV strings and JSON numeric literals are preserved verbatim with zero
+float64 precision loss."
   (if (and (stringp value) (string-match-p "\\`[ \t\n\r]*[{\\[]" value))
       (condition-case nil
-          (let ((parsed (dbear-nosql-result--parse-json-lossless value)))
-            (dbear-nosql-result--insert-json-value parsed 0))
+          (dbear-nosql-result--insert-pretty-json-raw value)
         (error
          (insert value)))
     (insert (if (stringp value) value (format "%s" value)))))
 
 (defun dbear-nosql-result--insert-formatted-json (json-str)
-  "Insert formatted JSON-STR with syntax highlighting."
+  "Insert formatted JSON-STR with syntax highlighting and verbatim numbers."
   (condition-case _err
-      (let ((parsed (dbear-nosql-result--parse-json-lossless json-str)))
-        (dbear-nosql-result--insert-json-value parsed 0))
+      (dbear-nosql-result--insert-pretty-json-raw json-str)
     (error
      (insert json-str))))
 
