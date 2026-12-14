@@ -197,7 +197,7 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
 ;;; Query Execution
 
 (defun dbear-nosql-query--execute-vector-query (query)
-  "Execute a JSON vector search QUERY ({\"collection\", \"vector\", \"top_k\"})."
+  "Execute a JSON vector search QUERY ({\"collection\", \"vector\", \"top_k\", \"filter\"})."
   (let* ((conn-id dbear-nosql-query--connection-id)
          (parsed (condition-case err
                      (let ((json-object-type 'alist)
@@ -205,6 +205,7 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
                        (json-read-from-string query))
                    (error
                     (user-error "Invalid Vector search JSON: %s" (error-message-string err)))))
+         (action (alist-get 'action parsed))
          (collection (or (alist-get 'collection parsed)
                          (alist-get 'collectionName parsed)
                          dbear-nosql-query--collection))
@@ -212,7 +213,14 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
          (top-k (or (alist-get 'top_k parsed)
                     (alist-get 'topK parsed)
                     (alist-get 'limit parsed)
-                    10)))
+                    10))
+         (raw-filter (alist-get 'filter parsed))
+         (filter-str (cond
+                      ((null raw-filter) nil)
+                      ((stringp raw-filter) raw-filter)
+                      (t (json-encode raw-filter)))))
+    (when (and action (not (equal (downcase (format "%s" action)) "search")))
+      (user-error "Vector action \"%s\" is not supported by vector search; omit \"action\" or use \"search\"" action))
     (unless (and (stringp collection) (not (string-empty-p collection)))
       (user-error "Vector search JSON requires a non-empty \"collection\" field"))
     (unless (and (listp vector) vector)
@@ -230,7 +238,8 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
                        :records match-list
                        :keys '("id" "score" "metadata")
                        :total-count (length match-list))))
-         (dbear-nosql-result-show-graph result conn-id))))))
+         (dbear-nosql-result-show-graph result conn-id)))
+     filter-str)))
 
 (defun dbear-nosql-query--execute-wide-column-query (query)
   "Execute a Wide-Column CQL QUERY."
@@ -390,22 +399,52 @@ quote state (disabled for Cypher where `-->' is a relationship arrow)."
    (equal dbear-nosql-query--category "WIDE_COLUMN")))
 
 (defun dbear-nosql-query--execute-document-query (query)
-  "Execute document QUERY (MongoDB-style)."
+  "Execute document QUERY (MongoDB-style filter object or aggregation pipeline array)."
   (unless dbear-nosql-query--database
     (call-interactively #'dbear-nosql-query-set-database))
   (unless dbear-nosql-query--collection
     (call-interactively #'dbear-nosql-query-set-collection))
   (when (and dbear-nosql-query--database dbear-nosql-query--collection)
-    (let ((conn-id dbear-nosql-query--connection-id)
-          (db dbear-nosql-query--database)
-          (coll dbear-nosql-query--collection)
-          (flt query))
-      (message "Executing query...")
-      (dbear-nosql-find
-       conn-id db coll flt nil 0 100
-       (lambda (docs total has-more)
-         (dbear-nosql-result-show docs total has-more
-                                  conn-id db coll flt))))))
+    (let* ((conn-id dbear-nosql-query--connection-id)
+           (db dbear-nosql-query--database)
+           (coll dbear-nosql-query--collection)
+           (trimmed (string-trim (or query ""))))
+      (cond
+       ;; MongoDB shell helpers (e.g. db.collection.getIndexes()) are not JSON find filters
+       ((string-prefix-p "db." trimmed)
+        (user-error "MongoDB shell command \"%s\" is not supported in document query; pass a JSON filter {} or aggregation pipeline [...]" trimmed))
+       ;; Aggregation pipeline array: [{"$match": ...}, {"$limit": ...}]
+       ((string-prefix-p "[" trimmed)
+        (message "Executing aggregation pipeline on %s.%s..." db coll)
+        (dbear-nosql-aggregate
+         conn-id db coll trimmed
+         (lambda (data)
+           (let* ((raw-docs (or (alist-get 'documents data) data))
+                  (doc-list (if (vectorp raw-docs) (append raw-docs nil) raw-docs))
+                  (docs (mapcar (lambda (d)
+                                  (if (dbear-nosql-document-p d)
+                                      d
+                                    (dbear-nosql-document-create
+                                     :id (or (alist-get 'id d) (alist-get '_id d) "")
+                                     :json (or (alist-get 'json d)
+                                               (if (stringp d) d (json-encode d))))))
+                                (if (listp doc-list) doc-list nil))))
+             (dbear-nosql-result-show docs (length docs) nil conn-id db coll trimmed)))))
+       (t
+        ;; Reject command envelopes like {"explain": {...}} instead of silently running coll.find()
+        (let ((parsed (condition-case nil
+                          (json-parse-string trimmed :object-type 'hash-table)
+                        (error nil))))
+          (when (and (hash-table-p parsed)
+                     (= (hash-table-count parsed) 1)
+                     (hash-table-p (gethash "explain" parsed)))
+            (user-error "MongoDB \"explain\" command is not supported by document find; pass a filter document {} or aggregation pipeline [...]")))
+        (message "Executing query...")
+        (dbear-nosql-find
+         conn-id db coll trimmed nil 0 100
+         (lambda (docs total has-more)
+           (dbear-nosql-result-show docs total has-more
+                                    conn-id db coll trimmed))))))))
 
 (defun dbear-nosql-query--kv-raw (conn-id command args callback)
   "Send a raw Redis COMMAND with ARGS to CONN-ID, calling CALLBACK with response."

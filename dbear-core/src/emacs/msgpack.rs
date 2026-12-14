@@ -475,6 +475,8 @@ pub enum Request {
         collection_name: String,
         vector: Vec<f64>,
         limit: Option<i32>,
+        #[serde(default)]
+        filter: Option<String>,
     },
     #[serde(rename = "nosql_vector_insert")]
     NoSqlVectorInsert {
@@ -5115,6 +5117,7 @@ async fn process_request(
             collection_name,
             vector,
             limit,
+            filter,
         } => {
             let bridge = {
                 let state_guard = state.read().await;
@@ -5127,7 +5130,7 @@ async fn process_request(
                     &collection_name,
                     vector,
                     limit.unwrap_or(10),
-                    None,
+                    filter.as_deref(),
                 ).await {
                     Ok(result) => {
                         let matches: Vec<_> = result.matches.iter().map(|m| {

@@ -826,17 +826,20 @@ CALLBACK is called with the list of collection alists."
                      (message "DBear NoSQL: vector list collections failed: %s" err))))
 
 (defun dbear-nosql-vector-search (connection-id collection-name vector
-                                                &optional limit callback)
+                                                &optional limit callback filter)
   "Search vectors in COLLECTION-NAME on CONNECTION-ID.
 VECTOR is the query vector (a list of floats).
 LIMIT is the maximum number of results (default 10).
+FILTER is an optional JSON filter string.
 CALLBACK is called with the result data."
   (dbear-core-request
    "nosql_vector_search"
    `((connectionId . ,connection-id)
      (collectionName . ,collection-name)
      (vector . ,(vconcat vector))
-     (limit . ,(or limit 10)))
+     (limit . ,(or limit 10))
+     ,@(when (and (stringp filter) (not (string-empty-p filter)))
+         `((filter . ,filter))))
    :callback (lambda (response)
                (when callback
                  (funcall callback (alist-get 'data response))))

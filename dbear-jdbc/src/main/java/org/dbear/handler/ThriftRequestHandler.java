@@ -189,7 +189,7 @@ public class ThriftRequestHandler {
                             break;
                         }
                     }
-                } catch (SQLException | AbstractMethodError ignored) {
+                } catch (java.sql.SQLFeatureNotSupportedException | AbstractMethodError ignored) {
                     // Some minimal JDBC drivers (e.g. SQLite) do not support getMoreResults
                 }
                 if (foundRs) {
@@ -223,6 +223,7 @@ public class ThriftRequestHandler {
                 } else {
                     // Check whether additional ResultSets exist (e.g. stored procedures
                     // returning 2+ SELECTs) instead of silently discarding them.
+                    // Do NOT swallow real SQLExceptions (e.g. THROW after first SELECT).
                     boolean hasExtraResultSet = false;
                     try {
                         while (true) {
@@ -234,7 +235,7 @@ public class ThriftRequestHandler {
                                 break;
                             }
                         }
-                    } catch (SQLException | AbstractMethodError ignored) {
+                    } catch (java.sql.SQLFeatureNotSupportedException | AbstractMethodError ignored) {
                         // Minimal JDBC drivers may not support getMoreResults
                     }
                     try { rs.close(); } catch (SQLException ignored) {}
@@ -318,7 +319,30 @@ public class ThriftRequestHandler {
             }
 
             if (!hasMore) {
+                boolean hasExtraResultSet = false;
+                if (fetchStmt != null) {
+                    try {
+                        while (true) {
+                            if (fetchStmt.getMoreResults()) {
+                                hasExtraResultSet = true;
+                                break;
+                            }
+                            if (fetchStmt.getUpdateCount() == -1) {
+                                break;
+                            }
+                        }
+                    } catch (java.sql.SQLFeatureNotSupportedException | AbstractMethodError ignored) {
+                        // Minimal JDBC drivers may not support getMoreResults
+                    }
+                }
                 ctx.closeCursor(effectiveCursorId);
+                if (hasExtraResultSet) {
+                    ctx.markIdle();
+                    throw createException(
+                        "MULTIPLE_RESULT_SETS_UNSUPPORTED",
+                        "Statement returned multiple result sets; single-statement execution only supports one result set per call",
+                        null);
+                }
             }
 
             ctx.markIdle();

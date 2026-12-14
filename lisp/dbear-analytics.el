@@ -30,9 +30,13 @@
   "Eight Unicode vertical bar blocks for inline sparklines.")
 
 (defun dbear-analytics--to-number (val)
-  "Convert VAL to a float if numeric (including scientific notation), otherwise nil."
+  "Convert VAL to an exact integer or float if numeric (including scientific notation), otherwise nil."
   (cond
+   ((integerp val) val)
    ((numberp val) (float val))
+   ((and (stringp val)
+         (string-match-p "\\`[ \t]*[+-]?[0-9]+[ \t]*\\'" val))
+    (string-to-number (string-trim val)))
    ((and (stringp val)
          (string-match-p
           "\\`[ \t]*[+-]?\\(?:[0-9]+\\(?:\\.[0-9]*\\)?\\|\\.[0-9]+\\)\\(?:[eE][+-]?[0-9]+\\)?[ \t]*\\'"

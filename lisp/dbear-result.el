@@ -3151,7 +3151,11 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
           (cl-incf non-null)
           (puthash val t seen)
           (cond
+           ((integerp val) (push val nums))
            ((numberp val) (push (float val) nums))
+           ((and (stringp val)
+                 (string-match-p "\\`[ \t]*[+-]?[0-9]+[ \t]*\\'" val))
+            (push (string-to-number (string-trim val)) nums))
            ((and (stringp val)
                  (string-match-p dbear-result--numeric-string-regexp val))
             (push (float (string-to-number (string-trim val))) nums))))))
@@ -3399,7 +3403,7 @@ Uses dialect-appropriate row-limit syntax for MSSQL and Oracle."
   (interactive)
   (let* ((pos (dbear-result--current-position))
          (row-idx (and pos (car pos)))
-         (rows (or dbear-result--filtered-rows dbear-result--rows)))
+         (rows (or dbear-result--filtered-rows (dbear-result--current-view-rows))))
     (unless (and row-idx (< row-idx (length rows)))
       (user-error "No row selected"))
     (let ((text (dbear-result--format-vertical-record
