@@ -76,11 +76,14 @@ treats `file:~/app.db' as relative to the current directory, not `$HOME'."
         (expand-file-name db)))))
 
 (defun dbear-backup--sqlite-protected-paths (src-path)
-  "Return list of SQLite database files (main + WAL/SHM/journal sidecars) for SRC-PATH."
-  (list src-path
-        (concat src-path "-wal")
-        (concat src-path "-shm")
-        (concat src-path "-journal")))
+  "Return SQLite DB + WAL/SHM/journal sidecars for SRC-PATH and its truename."
+  (let* ((real-src (file-truename src-path))
+         (bases (delete-dups (list src-path real-src)))
+         (paths nil))
+    (dolist (base bases)
+      (dolist (suffix '("" "-wal" "-shm" "-journal"))
+        (push (concat base suffix) paths)))
+    (delete-dups (nreverse paths))))
 
 (defun dbear-backup--sqlite-same-file-p (path-a path-b)
   "Return non-nil if PATH-A and PATH-B refer to the same file or symlink target."

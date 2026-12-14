@@ -264,7 +264,16 @@ public class IgniteProvider implements KeyValueProvider {
             IgniteCache<String, String> cache = getCache(c, "default");
             int offset = 0;
             if (cursor != null && !cursor.isEmpty()) {
-                try { offset = Math.max(0, Integer.parseInt(cursor)); } catch (NumberFormatException ignored) {}
+                try {
+                    offset = Integer.parseInt(cursor.trim());
+                } catch (NumberFormatException e) {
+                    throw new NoSqlException("INVALID_CURSOR",
+                        "Invalid SCAN cursor (expected non-negative integer): " + cursor);
+                }
+                if (offset < 0) {
+                    throw new NoSqlException("INVALID_CURSOR",
+                        "Invalid SCAN cursor (expected non-negative integer): " + cursor);
+                }
             }
             int limit = count > 0 ? count : 100;
             String regex = (pattern == null) ? null : globToRegex(pattern);
@@ -280,7 +289,8 @@ public class IgniteProvider implements KeyValueProvider {
             boolean hasMore = end < size;
             String nextCursor = hasMore ? String.valueOf(end) : "0";
             return org.dbear.plugin.api.nosql.model.ScanResult.of(page, nextCursor, hasMore);
-        } catch (Exception e) { throw new NoSqlException("SCAN_FAILED", e.getMessage()); }
+        } catch (NoSqlException e) { throw e; }
+        catch (Exception e) { throw new NoSqlException("SCAN_FAILED", e.getMessage()); }
     }
     
     @Override public long ttl(NoSqlConnection c, String k) throws NoSqlException {

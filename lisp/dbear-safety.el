@@ -112,13 +112,23 @@ names like \"where\" or \"drop\" are never mistaken for SQL keywords."
                 (setq i (1+ i))))
             (unless closed (setq i len)))
           (push ?\s out))
-         ;; Single-quoted string literal '...' (also handles E'...')
+         ;; Single-quoted string literal '...' (only treat backslash as escape
+         ;; inside PostgreSQL E'...' / e'...' escape strings; standard SQL uses '')
          ((= ch ?')
-          (let ((done nil))
+          (let* ((is-escape-str
+                  (and out
+                       (memq (car out) '(?E ?e))
+                       (or (null (cdr out))
+                           (not (let ((prev (cadr out)))
+                                  (or (and (>= prev ?a) (<= prev ?z))
+                                      (and (>= prev ?A) (<= prev ?Z))
+                                      (and (>= prev ?0) (<= prev ?9))
+                                      (= prev ?_)))))))
+                 (done nil))
             (setq i (1+ i))
             (while (and (< i len) (not done))
               (cond
-               ((= (aref s i) ?\\)
+               ((and is-escape-str (= (aref s i) ?\\))
                 (setq i (min len (+ i 2))))
                ((= (aref s i) ?')
                 (if (and (< (1+ i) len) (= (aref s (1+ i)) ?'))
@@ -127,17 +137,30 @@ names like \"where\" or \"drop\" are never mistaken for SQL keywords."
                (t (setq i (1+ i))))))
           (dolist (c (string-to-list " '' ")) (push c out)))
          ;; Quoted identifiers: "...", `...`
+         ;; Preserve identifier text when immediately followed by `(' so quoted
+         ;; function calls like pg_catalog."nextval"('seq') remain visible to
+         ;; state-mutating function checks.
          ((memq ch '(?\" ?`))
           (let ((end-ch ch)
+                (ident-chars nil)
                 (done nil))
             (setq i (1+ i))
             (while (and (< i len) (not done))
               (if (= (aref s i) end-ch)
                   (if (and (< (1+ i) len) (= (aref s (1+ i)) end-ch))
-                      (setq i (+ i 2))
+                      (progn (push end-ch ident-chars)
+                             (setq i (+ i 2)))
                     (setq i (1+ i) done t))
-                (setq i (1+ i)))))
-          (dolist (c (string-to-list " _IDENT_ ")) (push c out)))
+                (push (aref s i) ident-chars)
+                (setq i (1+ i))))
+            (let ((k i))
+              (while (and (< k len) (memq (aref s k) '(?\s ?\t ?\n ?\r)))
+                (setq k (1+ k)))
+              (let ((replacement
+                     (if (and (< k len) (= (aref s k) ?\())
+                         (concat " " (apply #'string (nreverse ident-chars)) " ")
+                       " _IDENT_ ")))
+                (dolist (c (string-to-list replacement)) (push c out))))))
          ;; Bracketed tokens: [...] can be either SQL Server quoted identifiers
          ;; (e.g. [DROP], [order id]) or PostgreSQL array constructors/subscripts
          ;; (e.g. ARRAY[nextval('s')], arr[nextval('s')]). Only collapse to _IDENT_
@@ -155,7 +178,7 @@ names like \"where\" or \"drop\" are never mistaken for SQL keywords."
                   (if (and (< (1+ j) len) (= (aref s (1+ j)) ?\]))
                       (setq j (+ j 2))
                     (setq closed t)))
-                 ((memq c2 '(?\( ?\) ?, ?\; ?' ?\[))
+                 ((memq c2 '(?\( ?\) ?\; ?' ?\[))
                   (setq has-expr t
                         j (1+ j)))
                  (t (setq j (1+ j))))))
