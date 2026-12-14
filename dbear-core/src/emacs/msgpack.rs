@@ -841,8 +841,8 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
     let bytes = raw.as_bytes();
     let len = bytes.len();
     let mut i = 0usize;
-    // Stack of (container_is_object, in_metadata_scope)
-    let mut stack: Vec<(bool, bool)> = Vec::new();
+    // Stack of (container_is_object, in_metadata_scope, in_vector_scope)
+    let mut stack: Vec<(bool, bool, bool)> = Vec::new();
     let mut last_key: Option<String> = None;
     let mut expect_value = false;
 
@@ -891,10 +891,16 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
                 i += 1;
             }
             b'{' | b'[' => {
-                let parent_meta = stack.last().map(|&(_, m)| m).unwrap_or(false);
+                let (parent_meta, parent_vec) = stack
+                    .last()
+                    .map(|&(_, m, v)| (m, v))
+                    .unwrap_or((false, false));
                 let enter_meta = parent_meta
                     || (expect_value && last_key.as_deref() == Some("metadata"));
-                stack.push((b == b'{', enter_meta));
+                let enter_vec = !enter_meta
+                    && (parent_vec
+                        || (b == b'[' && expect_value && last_key.as_deref() == Some("vector")));
+                stack.push((b == b'{', enter_meta, enter_vec));
                 last_key = None;
                 expect_value = false;
                 i += 1;
@@ -906,7 +912,7 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
                 i += 1;
             }
             b',' => {
-                if stack.last().map(|&(is_obj, _)| is_obj).unwrap_or(false) {
+                if stack.last().map(|&(is_obj, _, _)| is_obj).unwrap_or(false) {
                     last_key = None;
                     expect_value = false;
                 }
@@ -923,8 +929,22 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
                 }
                 let token = &raw[start..i];
                 let is_int_token = !token.contains('.') && !token.contains('e') && !token.contains('E');
-                let in_meta = stack.last().map(|&(_, m)| m).unwrap_or(false);
-                if is_int_token {
+                let (in_meta, in_vec) = stack
+                    .last()
+                    .map(|&(_, m, v)| (m, v))
+                    .unwrap_or((false, false));
+                if in_vec {
+                    let parsed = token.parse::<f64>().map_err(|_| {
+                        format!("Invalid vector coordinate token {}", token)
+                    })?;
+                    let orig_nonzero = canonical_decimal_parts(token).1 != "0";
+                    if !is_valid_f32_coord(parsed) || (orig_nonzero && parsed == 0.0) {
+                        return Err(format!(
+                            "Vector coordinate {} overflows or underflows 32-bit float range",
+                            token
+                        ));
+                    }
+                } else if is_int_token {
                     if in_meta {
                         if token.parse::<i64>().is_err() {
                             return Err(format!(

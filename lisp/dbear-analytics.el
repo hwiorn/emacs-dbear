@@ -276,24 +276,35 @@ are then summed exactly at a common exponent using GMP bignums."
 
 (defun dbear-analytics--sparkline (values)
   "Render numeric VALUES list as a Unicode sparkline string."
-  (let ((nums (delq nil (mapcar #'dbear-analytics--to-number values))))
-    (if (null nums)
-        ""
-      (let ((max-idx (1- (length dbear-analytics--spark-blocks))))
-        (if (cl-every #'integerp nums)
-            ;; Exact integer arithmetic preserves full precision for >53-bit integers
-            ;; (e.g. 9007199254740992 vs 9007199254740993) without float rounding.
-            (let* ((lo (apply #'min nums))
-                   (hi (apply #'max nums))
-                   (span (- hi lo)))
-              (apply #'string
-                     (mapcar (lambda (n)
-                               (let ((idx (if (<= span 0)
-                                              (/ max-idx 2)
-                                            (/ (+ (* 2 max-idx (- n lo)) span) (* 2 span)))))
-                                 (aref dbear-analytics--spark-blocks
-                                       (max 0 (min max-idx idx)))))
-                             nums)))
+  (let ((decs (delq nil (mapcar #'dbear-analytics--parse-exact-decimal values)))
+        (max-idx (1- (length dbear-analytics--spark-blocks))))
+    (cond
+     ((null decs) "")
+     ((<= (- (apply #'max (mapcar #'cdr decs))
+             (apply #'min (mapcar #'cdr decs)))
+          dbear-analytics--decimal-max-exact-span)
+      ;; Exact decimal-aligned integer arithmetic preserves full precision for
+      ;; >53-bit integers, DECIMAL strings (e.g. 9007199254740992.0 vs .93.0),
+      ;; and extreme exponents without IEEE 754 overflow or rounding.
+      (let* ((min-exp (apply #'min (mapcar #'cdr decs)))
+             (scaled (mapcar (lambda (d)
+                               (* (car d) (expt 10 (- (cdr d) min-exp))))
+                             decs))
+             (lo (apply #'min scaled))
+             (hi (apply #'max scaled))
+             (span (- hi lo)))
+        (apply #'string
+               (mapcar (lambda (n)
+                         (let ((idx (if (<= span 0)
+                                        (/ max-idx 2)
+                                      (/ (+ (* 2 max-idx (- n lo)) span) (* 2 span)))))
+                           (aref dbear-analytics--spark-blocks
+                                 (max 0 (min max-idx idx)))))
+                       scaled))))
+     (t
+      (let ((nums (delq nil (mapcar #'dbear-analytics--to-number values))))
+        (if (null nums)
+            ""
           (let* ((lo-f (float (apply #'min nums)))
                  (hi-f (float (apply #'max nums)))
                  (span (- hi-f lo-f))
@@ -315,7 +326,7 @@ are then summed exactly at a common exponent using GMP bignums."
                                          (round (* max-idx ratio)))))))
                                (aref dbear-analytics--spark-blocks
                                      (max 0 (min max-idx idx)))))
-                           nums))))))))
+                           nums)))))))))
 
 (defun dbear-analytics--bar-chart (pairs &optional max-width)
   "Render `(LABEL . NUMBER)' PAIRS as an aligned horizontal Unicode bar chart."
@@ -325,13 +336,15 @@ are then summed exactly at a common exponent using GMP bignums."
                          when num collect (cons (format "%s" (or lbl "NULL")) num))))
     (if (null valid)
         "(No numeric data to chart)"
-      (let* ((max-v (max 1e-9 (apply #'max (mapcar (lambda (p) (abs (float (cdr p)))) valid))))
+      (let* ((max-v (apply #'max (mapcar (lambda (p) (abs (float (cdr p)))) valid)))
              (lbl-w (min 24 (apply #'max 1 (mapcar (lambda (p) (string-width (car p))) valid)))))
         (mapconcat
          (lambda (pair)
            (let* ((lbl (truncate-string-to-width (car pair) lbl-w nil ?\s))
                   (num (cdr pair))
-                  (ratio (max 0.0 (min 1.0 (/ (abs (float num)) max-v))))
+                  (ratio (if (<= max-v 0.0)
+                             0.0
+                           (max 0.0 (min 1.0 (/ (abs (float num)) max-v)))))
                   (bar-len (max 1 (round (* width ratio)))))
              (format "%s | %s  %g" lbl (make-string bar-len ?█) num)))
          valid "\n")))))

@@ -668,7 +668,19 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 throw new NoSqlException("INVALID_FILTER",
                     "Range operator '" + entry.getKey() + "' for field '" + field + "' requires a numeric value");
             }
+            if (num instanceof Long l) {
+                double asDouble = (double) l;
+                if ((long) asDouble != l) {
+                    throw new NoSqlException("INVALID_FILTER",
+                        "Range bound " + l + " for field '" + field
+                        + "' exceeds 53-bit double precision and cannot be represented exactly in Qdrant range filter");
+                }
+            }
             double val = num.doubleValue();
+            if (!Double.isFinite(val)) {
+                throw new NoSqlException("INVALID_FILTER",
+                    "Range bound for field '" + field + "' must be a finite number");
+            }
             switch (entry.getKey()) {
                 case "gt", "$gt" -> rangeBuilder.setGt(val);
                 case "gte", "$gte" -> rangeBuilder.setGte(val);

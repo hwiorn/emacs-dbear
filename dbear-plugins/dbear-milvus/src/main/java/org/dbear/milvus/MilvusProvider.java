@@ -196,36 +196,69 @@ public class MilvusProvider implements MilvusExtendedProvider {
         insertBatch(conn, collection, List.of(id), List.of(vector), metadata != null ? List.of(metadata) : null);
     }
     
-    private String resolveVectorFieldName(NoSqlConnection conn, String collection) {
+    private record CollectionFields(String pkField, DataType pkType, String vectorField) {}
+
+    private CollectionFields resolveCollectionFields(NoSqlConnection conn, String collection) {
+        String pkField = "id";
+        DataType pkType = DataType.VarChar;
+        String vectorField = "vector";
         try {
             DescribeCollectionResp resp = getClient(conn).describeCollection(
                 DescribeCollectionReq.builder().collectionName(collection).build());
             if (resp != null && resp.getCollectionSchema() != null
                     && resp.getCollectionSchema().getFieldSchemaList() != null) {
                 for (var field : resp.getCollectionSchema().getFieldSchemaList()) {
+                    String fname = field.getName();
+                    if (fname == null || fname.isEmpty()) {
+                        continue;
+                    }
+                    if (Boolean.TRUE.equals(field.getIsPrimaryKey())) {
+                        pkField = fname;
+                        if (field.getDataType() != null) {
+                            pkType = field.getDataType();
+                        }
+                    }
                     DataType dt = field.getDataType();
                     if (dt == DataType.FloatVector || dt == DataType.Float16Vector
                             || dt == DataType.BFloat16Vector || dt == DataType.BinaryVector) {
-                        if (field.getName() != null && !field.getName().isEmpty()) {
-                            return field.getName();
-                        }
+                        vectorField = fname;
                     }
                 }
             }
         } catch (Exception ignored) {
-            // Fall back to default field name when collection description is unavailable
+            // Fall back to defaults when collection description is unavailable
         }
-        return "vector";
+        return new CollectionFields(pkField, pkType, vectorField);
+    }
+
+    private String resolveVectorFieldName(NoSqlConnection conn, String collection) {
+        return resolveCollectionFields(conn, collection).vectorField();
+    }
+
+    private static void putPrimaryKeyProperty(com.google.gson.JsonObject row, CollectionFields fields, String rawId)
+            throws NoSqlException {
+        if (fields.pkType() == DataType.Int64) {
+            try {
+                row.addProperty(fields.pkField(), Long.parseLong(rawId));
+            } catch (NumberFormatException e) {
+                throw new NoSqlException("INVALID_ID",
+                    "Milvus Int64 primary key '" + fields.pkField() + "' requires a 64-bit integer ID, got: '" + rawId + "'");
+            }
+        } else {
+            row.addProperty(fields.pkField(), rawId);
+        }
     }
 
     @Override
     public void insertBatch(NoSqlConnection conn, String collection, List<String> ids, List<float[]> vectors, List<Map<String, Object>> metadata) throws NoSqlException {
         try {
-            String vectorField = resolveVectorFieldName(conn, collection);
+            CollectionFields fields = resolveCollectionFields(conn, collection);
+            String pkField = fields.pkField();
+            String vectorField = fields.vectorField();
             List<com.google.gson.JsonObject> data = new ArrayList<>();
             for (int i = 0; i < ids.size(); i++) {
                 com.google.gson.JsonObject row = new com.google.gson.JsonObject();
-                row.addProperty("id", ids.get(i));
+                putPrimaryKeyProperty(row, fields, ids.get(i));
                 com.google.gson.JsonArray vecArray = new com.google.gson.JsonArray();
                 for (float v : vectors.get(i)) vecArray.add(v);
                 row.add(vectorField, vecArray);
@@ -234,7 +267,7 @@ public class MilvusProvider implements MilvusExtendedProvider {
                     for (Map.Entry<String, Object> entry : metadata.get(i).entrySet()) {
                         String key = entry.getKey();
                         if (key == null) continue;
-                        if ("id".equals(key) || vectorField.equals(key)) {
+                        if (pkField.equals(key) || vectorField.equals(key)) {
                             throw new NoSqlException("INVALID_METADATA",
                                 "Milvus metadata cannot contain reserved field '" + key + "'");
                         }
@@ -259,9 +292,11 @@ public class MilvusProvider implements MilvusExtendedProvider {
     @Override
     public void upsert(NoSqlConnection conn, String collection, String id, float[] vector, Map<String, Object> metadata) throws NoSqlException {
         try {
-            String vectorField = resolveVectorFieldName(conn, collection);
+            CollectionFields fields = resolveCollectionFields(conn, collection);
+            String pkField = fields.pkField();
+            String vectorField = fields.vectorField();
             com.google.gson.JsonObject row = new com.google.gson.JsonObject();
-            row.addProperty("id", id);
+            putPrimaryKeyProperty(row, fields, id);
             com.google.gson.JsonArray vecArray = new com.google.gson.JsonArray();
             for (float v : vector) vecArray.add(v);
             row.add(vectorField, vecArray);
@@ -270,7 +305,7 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 for (Map.Entry<String, Object> entry : metadata.entrySet()) {
                     String key = entry.getKey();
                     if (key == null) continue;
-                    if ("id".equals(key) || vectorField.equals(key)) {
+                    if (pkField.equals(key) || vectorField.equals(key)) {
                         throw new NoSqlException("INVALID_METADATA",
                             "Milvus metadata cannot contain reserved field '" + key + "'");
                     }

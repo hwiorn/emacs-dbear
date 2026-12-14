@@ -120,6 +120,29 @@ jobs:
       - name: Run Clippy
         run: cd dbear-core && cargo clippy --all-targets
 
+  rust-core-linux-arm64:
+    name: Rust Core (Linux ARM64)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: dbear-core
+
+      - name: Run Rust tests (Linux ARM64)
+        run: cd dbear-core && cargo test --no-fail-fast
+
+      - name: Build Linux ARM64 release binary
+        run: cd dbear-core && cargo build --release --target aarch64-unknown-linux-gnu
+
   rust-core-windows:
     name: Rust Core (Windows x86_64)
     runs-on: windows-latest

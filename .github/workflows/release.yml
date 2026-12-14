@@ -96,7 +96,7 @@ jobs:
           retention-days: 5
 
   build-core:
-    name: Build Core (${{ matrix.os }})
+    name: Build Core (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     needs: verify-tag
     if: needs.verify-tag.outputs.on_main == 'true'
@@ -105,6 +105,9 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
+            artifact: dbear
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
             artifact: dbear
           - os: macos-latest
             target: x86_64-apple-darwin
@@ -188,7 +191,7 @@ jobs:
     if: needs.verify-tag.outputs.on_main == 'true'
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -279,6 +282,7 @@ jobs:
           # Verify all expected platform archives exist before publishing
           for expected in \
             release/dbear-x86_64-unknown-linux-gnu.tar.gz \
+            release/dbear-aarch64-unknown-linux-gnu.tar.gz \
             release/dbear-x86_64-apple-darwin.tar.gz \
             release/dbear-aarch64-apple-darwin.tar.gz \
             release/dbear-x86_64-pc-windows-msvc.zip; do
@@ -334,6 +338,7 @@ jobs:
             
             #### Core Binary
             - Linux (x86_64): `dbear-x86_64-unknown-linux-gnu.tar.gz`
+            - Linux (ARM64): `dbear-aarch64-unknown-linux-gnu.tar.gz`
             - macOS (Intel): `dbear-x86_64-apple-darwin.tar.gz`
             - macOS (Apple Silicon): `dbear-aarch64-apple-darwin.tar.gz`
             - Windows (x86_64): `dbear-x86_64-pc-windows-msvc.zip`
