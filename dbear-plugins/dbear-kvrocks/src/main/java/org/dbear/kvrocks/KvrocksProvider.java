@@ -42,12 +42,24 @@ public class KvrocksProvider extends RedisCompatibleProvider {
         try (Jedis j = ((KvrocksConnection)c).getPool().getResource()) { j.setex(k, ttl, v); }
         catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
     }
+    private static final String UPDATE_STRING_KEEP_TTL_LUA =
+        "local t = redis.call('TYPE', KEYS[1]).ok\n" +
+        "if t == 'none' then return -1 end\n" +
+        "if t ~= 'string' then return -2 end\n" +
+        "redis.call('SET', KEYS[1], ARGV[1], 'XX', 'KEEPTTL')\n" +
+        "return 1";
+
     @Override public void updateExistingKeepTtl(NoSqlConnection c, String k, String v) throws NoSqlException {
         try (Jedis j = ((KvrocksConnection)c).getPool().getResource()) {
-            String res = j.set(k, v, redis.clients.jedis.params.SetParams.setParams().xx().keepTtl());
-            if (res == null) {
+            Object res = j.eval(UPDATE_STRING_KEEP_TTL_LUA,
+                Collections.singletonList(k), Collections.singletonList(v));
+            long code = (res instanceof Number) ? ((Number) res).longValue() : -1L;
+            if (code == -1L) {
                 throw new NoSqlException("KEY_NOT_FOUND",
                     "Key does not exist or has expired (refusing to recreate): " + k);
+            } else if (code == -2L) {
+                throw new NoSqlException("WRONGTYPE",
+                    "Key type changed and is no longer a string (refusing to overwrite): " + k);
             }
         } catch (NoSqlException e) { throw e; }
         catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }

@@ -109,13 +109,25 @@ public class RedisProvider implements RedisExtendedProvider {
         }
     }
 
+    private static final String UPDATE_STRING_KEEP_TTL_LUA =
+        "local t = redis.call('TYPE', KEYS[1]).ok\n" +
+        "if t == 'none' then return -1 end\n" +
+        "if t ~= 'string' then return -2 end\n" +
+        "redis.call('SET', KEYS[1], ARGV[1], 'XX', 'KEEPTTL')\n" +
+        "return 1";
+
     @Override
     public void updateExistingKeepTtl(NoSqlConnection conn, String key, String value) throws NoSqlException {
         try (Jedis jedis = ((RedisConnection) conn).getPool().getResource()) {
-            String res = jedis.set(key, value, redis.clients.jedis.params.SetParams.setParams().xx().keepTtl());
-            if (res == null) {
+            Object res = jedis.eval(UPDATE_STRING_KEEP_TTL_LUA,
+                Collections.singletonList(key), Collections.singletonList(value));
+            long code = (res instanceof Number) ? ((Number) res).longValue() : -1L;
+            if (code == -1L) {
                 throw new NoSqlException("KEY_NOT_FOUND",
                     "Key does not exist or has expired (refusing to recreate): " + key);
+            } else if (code == -2L) {
+                throw new NoSqlException("WRONGTYPE",
+                    "Key type changed and is no longer a string (refusing to overwrite): " + key);
             }
         } catch (NoSqlException e) {
             throw e;

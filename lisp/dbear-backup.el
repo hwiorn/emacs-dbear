@@ -19,14 +19,47 @@
 
 (declare-function dbear-layout-pop-to-buffer "dbear-layout" (buffer &optional role session-id))
 
+(require 'url-util)
+
+(defun dbear-backup--sqlite-memory-p (db)
+  "Return non-nil if SQLite DB refers to an in-memory database."
+  (let ((s (downcase (string-trim (or db "")))))
+    (or (string-empty-p s)
+        (string= s ":memory:")
+        (string-prefix-p "file::memory:" s)
+        (and (string-prefix-p "file:" s)
+             (string-match-p "[?&]mode=memory\\(?:&\\|#\\|\\'\\)" s)))))
+
+(defun dbear-backup--sqlite-uri-to-path (db)
+  "Extract the underlying local filesystem path from SQLite DB or `file:' URI.
+Returns nil for in-memory or empty SQLite targets."
+  (when (and (stringp db) (not (dbear-backup--sqlite-memory-p db)))
+    (let ((case-fold-search t))
+      (if (string-match "\\`file:" db)
+          (let* ((rest (substring db (match-end 0)))
+                 (no-frag (car (split-string rest "#" t)))
+                 (raw-path (car (split-string (or no-frag "") "\\?" t)))
+                 (path (cond
+                        ((string-match "\\`//localhost\\(/.*\\)\\'" raw-path)
+                         (match-string 1 raw-path))
+                        ((string-match "\\`//\\(/.*\\)\\'" raw-path)
+                         (match-string 1 raw-path))
+                        (t raw-path)))
+                 (decoded (url-unhex-string (or path ""))))
+            (unless (string-empty-p decoded)
+              (expand-file-name decoded)))
+        (expand-file-name db)))))
+
 (defun dbear-backup--normalize-sqlite-path (db)
-  "Expand SQLite DB path (including leading `~') unless it is special (`:memory:' or `file:' URI)."
-  (if (or (null db)
-          (string-empty-p db)
-          (string= db ":memory:")
-          (string-prefix-p "file:" db))
-      (or db "")
-    (expand-file-name db)))
+  "Validate and normalize SQLite DB path for external `sqlite3' CLI.
+Rejects in-memory databases and expands leading `~' for local file paths."
+  (when (dbear-backup--sqlite-memory-p db)
+    (user-error "Native sqlite3 backup/restore is not supported for in-memory SQLite databases (%s)"
+                (or db "")))
+  (let ((case-fold-search t))
+    (if (string-match-p "\\`file:" db)
+        db
+      (expand-file-name db))))
 
 (defun dbear-backup--sqlite-quote-path (path)
   "Quote PATH for SQLite dot-commands like .output and .read."
@@ -135,14 +168,16 @@
                    (database . ,database)
                    (user . ,user))))
     ;; Guard against truncating the source SQLite database by dumping into the same file/link
+    ;; (also resolves SQLite `file:' URIs such as `file:/data/app.db?mode=rw').
     (when (and (string-match-p "sqlite" (downcase (or driver "")))
                (stringp database)
                (not (string-empty-p database)))
-      (let ((src-path (expand-file-name database)))
-        (when (or (and (file-exists-p src-path)
-                       (file-exists-p expanded-output)
-                       (file-equal-p src-path expanded-output))
-                  (equal (file-truename src-path) (file-truename expanded-output)))
+      (let ((src-path (dbear-backup--sqlite-uri-to-path database)))
+        (when (and src-path
+                   (or (and (file-exists-p src-path)
+                            (file-exists-p expanded-output)
+                            (file-equal-p src-path expanded-output))
+                       (equal (file-truename src-path) (file-truename expanded-output))))
           (user-error "Backup output file cannot be the same as the source SQLite database: %s"
                       expanded-output))))
     (let* ((cmd (dbear-backup--build-dump-command driver params expanded-output))
