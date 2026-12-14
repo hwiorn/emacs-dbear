@@ -314,6 +314,8 @@ Rejects multi-line input and parses quoted arguments properly."
     (pcase cmd
       ;; String / core operations
       ("GET"
+       (unless (and (= (length args) 1) (car args))
+         (user-error "GET requires exactly 1 key argument"))
        (dbear-nosql-kv-get conn-id (car args)
         (lambda (value)
           (dbear-nosql-result-show-value (car args) value))))

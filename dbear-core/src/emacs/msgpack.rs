@@ -4040,13 +4040,23 @@ async fn process_request(
                             Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                         }
                     }
-                    "TTL" if parts.len() >= 2 => match bridge.nosql_kv_ttl(&connection_id, &parts[1]).await {
+                    "TTL" if parts.len() == 2 => match bridge.nosql_kv_ttl(&connection_id, &parts[1]).await {
                         Ok(t) => Response::Success { id: None, data: serde_json::json!({ "ttl": t }) },
                         Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                     },
-                    "TYPE" if parts.len() >= 2 => match bridge.nosql_kv_type(&connection_id, &parts[1]).await {
+                    "TTL" => Response::Error {
+                        id: None,
+                        code: "INVALID_COMMAND".to_string(),
+                        message: "TTL requires exactly 1 key argument".to_string(),
+                    },
+                    "TYPE" if parts.len() == 2 => match bridge.nosql_kv_type(&connection_id, &parts[1]).await {
                         Ok(t) => Response::Success { id: None, data: serde_json::json!({ "type": t }) },
                         Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                    },
+                    "TYPE" => Response::Error {
+                        id: None,
+                        code: "INVALID_COMMAND".to_string(),
+                        message: "TYPE requires exactly 1 key argument".to_string(),
                     },
                     "EXPIRE" if parts.len() == 3 => match parts[2].parse::<i64>() {
                         Ok(secs) if secs >= 0 => match bridge.nosql_kv_expire(&connection_id, &parts[1], secs).await {

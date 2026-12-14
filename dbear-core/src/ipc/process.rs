@@ -73,12 +73,13 @@ impl JavaBridge {
         if let Some(stdout) = child.stdout.take() {
             tokio::spawn(async move {
                 let mut reader = BufReader::new(stdout);
-                let mut line = String::new();
+                let mut buf = Vec::new();
                 loop {
-                    line.clear();
-                    match reader.read_line(&mut line).await {
+                    buf.clear();
+                    match reader.read_until(b'\n', &mut buf).await {
                         Ok(0) => break,
                         Ok(_) => {
+                            let line = String::from_utf8_lossy(&buf);
                             let trimmed = line.trim();
                             if !trimmed.is_empty() {
                                 tracing::debug!("[Java stdout] {}", trimmed);
@@ -93,12 +94,12 @@ impl JavaBridge {
         if let Some(stderr) = child.stderr.take() {
             tokio::spawn(async move {
                 let mut reader = BufReader::new(stderr);
-                let mut line = String::new();
+                let mut buf = Vec::new();
                 loop {
-                    line.clear();
-                    match reader.read_line(&mut line).await {
+                    buf.clear();
+                    match reader.read_until(b'\n', &mut buf).await {
                         Ok(0) => break,
-                        Ok(_) => tracing::debug!("[Java] {}", line.trim()),
+                        Ok(_) => tracing::debug!("[Java] {}", String::from_utf8_lossy(&buf).trim()),
                         Err(_) => break,
                     }
                 }

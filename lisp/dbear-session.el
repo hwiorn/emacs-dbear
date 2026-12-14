@@ -82,8 +82,12 @@ Distinct from the EIEIO `dbear-connection' class in dbear-eieio.el."
     (let ((requests (gethash buffer dbear-session--buffer-requests)))
       (puthash buffer (cons request-id requests) dbear-session--buffer-requests))))
 
+(defvar dbear-session--request-meta (make-hash-table :test 'equal)
+  "Map from request-id to plist (:connection-id CONN-ID :on-cancel FN).")
+
 (defun dbear-session--unregister-request (request-id)
   "Unregister REQUEST-ID from tracking."
+  (remhash request-id dbear-session--request-meta)
   (let ((buffer (gethash request-id dbear-session--request-buffers)))
     (when buffer
       (remhash request-id dbear-session--request-buffers)
@@ -94,33 +98,40 @@ Distinct from the EIEIO `dbear-connection' class in dbear-eieio.el."
   "Cancel all pending requests for BUFFER, closing any backend cursors they return."
   (let ((request-ids (gethash buffer dbear-session--buffer-requests)))
     (dolist (request-id request-ids)
-      (dbear-core--cancel-request-timer request-id)
-      (remhash request-id dbear-core--chunked-responses)
-      (remhash request-id dbear-session--request-buffers)
-      (when (gethash request-id dbear-core--pending-requests)
-        (puthash request-id
-                 (cons (lambda (resp)
-                         (let* ((data (alist-get 'data resp))
-                                (qr (or (alist-get 'query_result data) data))
-                                (conn-id (or (alist-get 'connection_id data)
-                                             (alist-get 'connection_id qr)))
-                                (cid (alist-get 'cursor_id qr))
-                                (hm (eq (alist-get 'has_more qr) t)))
-                           (when (and hm cid conn-id (fboundp 'dbear-core-running-p) (dbear-core-running-p))
-                             (ignore-errors
-                               (dbear-core-request "close_cursor"
-                                                   `((connection_id . ,conn-id)
-                                                     (cursor_id . ,cid))
-                                                   :callback #'ignore
-                                                   :error-callback #'ignore
-                                                   :timeout 5)))))
-                       #'ignore)
-                 dbear-core--pending-requests)))
+      (let* ((meta (gethash request-id dbear-session--request-meta))
+             (meta-conn-id (plist-get meta :connection-id))
+             (on-cancel (plist-get meta :on-cancel)))
+        (remhash request-id dbear-session--request-meta)
+        (dbear-core--cancel-request-timer request-id)
+        (remhash request-id dbear-core--chunked-responses)
+        (remhash request-id dbear-session--request-buffers)
+        (when on-cancel
+          (ignore-errors (funcall on-cancel)))
+        (when (gethash request-id dbear-core--pending-requests)
+          (puthash request-id
+                   (cons (lambda (resp)
+                           (let* ((data (alist-get 'data resp))
+                                  (qr (or (alist-get 'query_result data) data))
+                                  (conn-id (or meta-conn-id
+                                               (alist-get 'connection_id data)
+                                               (alist-get 'connection_id qr)))
+                                  (cid (alist-get 'cursor_id qr))
+                                  (hm (eq (alist-get 'has_more qr) t)))
+                             (when (and hm cid conn-id (fboundp 'dbear-core-running-p) (dbear-core-running-p))
+                               (ignore-errors
+                                 (dbear-core-request "close_cursor"
+                                                     `((connection_id . ,conn-id)
+                                                       (cursor_id . ,cid))
+                                                     :callback #'ignore
+                                                     :error-callback #'ignore
+                                                     :timeout 5)))))
+                         #'ignore)
+                   dbear-core--pending-requests))))
     (remhash buffer dbear-session--buffer-requests)))
 
 ;;; Safe Request API
 
-(cl-defun dbear-session-request (type params &key callback error-callback buffer)
+(cl-defun dbear-session-request (type params &key callback error-callback buffer on-cancel)
   "Send request with buffer-aware callbacks.
 TYPE and PARAMS are passed to backend.
 CALLBACK and ERROR-CALLBACK are wrapped to check BUFFER liveness.
@@ -148,6 +159,10 @@ If BUFFER is nil, uses current buffer."
                               (when original-error
                                 (funcall original-error err))))))
       (setcar id-cell request-id)
+      (puthash request-id
+               (list :connection-id (and (listp params) (alist-get 'connection_id params))
+                     :on-cancel on-cancel)
+               dbear-session--request-meta)
       (dbear-session--register-request request-id buf)
       request-id)))
 

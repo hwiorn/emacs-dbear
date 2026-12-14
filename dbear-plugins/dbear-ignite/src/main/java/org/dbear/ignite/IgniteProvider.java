@@ -103,16 +103,29 @@ public class IgniteProvider implements KeyValueProvider {
         } catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
     }
     
+    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Long>> keyExpiries =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
     @Override public boolean delete(NoSqlConnection c, String k) throws NoSqlException {
-        try { return getCache(c, "default").remove(k); }
-        catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
+        try {
+            var exp = keyExpiries.get(c.getConnectionId());
+            if (exp != null) exp.remove(k);
+            return getCache(c, "default").remove(k);
+        } catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
     }
     
     @Override public long delete(NoSqlConnection c, List<String> keys) throws NoSqlException {
         try {
             IgniteCache<String, String> cache = getCache(c, "default");
-            cache.removeAll(new HashSet<>(keys));
-            return keys.size();
+            var exp = keyExpiries.get(c.getConnectionId());
+            long deleted = 0;
+            for (String k : new HashSet<>(keys)) {
+                if (exp != null) exp.remove(k);
+                if (cache.remove(k)) {
+                    deleted++;
+                }
+            }
+            return deleted;
         } catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
     }
     
@@ -130,9 +143,7 @@ public class IgniteProvider implements KeyValueProvider {
                 try { offset = Math.max(0, Integer.parseInt(cursor)); } catch (NumberFormatException ignored) {}
             }
             int limit = count > 0 ? count : 100;
-            String regex = (pattern == null)
-                ? null
-                : "\\Q" + pattern.replace("*", "\\E.*\\Q") + "\\E";
+            String regex = (pattern == null) ? null : globToRegex(pattern);
             List<String> matched = StreamSupport.stream(cache.spliterator(), false)
                 .map(e -> e.getKey())
                 .filter(k -> regex == null || k.matches(regex))
@@ -149,14 +160,32 @@ public class IgniteProvider implements KeyValueProvider {
     @Override public long ttl(NoSqlConnection c, String k) throws NoSqlException {
         try {
             if (!getCache(c, "default").containsKey(k)) {
+                var exp = keyExpiries.get(c.getConnectionId());
+                if (exp != null) exp.remove(k);
                 return -2;
             }
-            return -1;
+            var exp = keyExpiries.get(c.getConnectionId());
+            Long expAt = exp != null ? exp.get(k) : null;
+            if (expAt == null) {
+                return -1;
+            }
+            long remMs = expAt - System.currentTimeMillis();
+            if (remMs <= 0) {
+                getCache(c, "default").remove(k);
+                exp.remove(k);
+                return -2;
+            }
+            return remMs / 1000L;
         } catch (Exception e) { throw new NoSqlException("TTL_FAILED", e.getMessage()); }
     }
     
     @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {
         try {
+            if (s <= 0) {
+                var exp = keyExpiries.get(c.getConnectionId());
+                if (exp != null) exp.remove(k);
+                return getCache(c, "default").remove(k);
+            }
             IgniteCache<String, String> cache = getCache(c, "default")
                 .withExpiryPolicy(new javax.cache.expiry.ModifiedExpiryPolicy(new Duration(TimeUnit.SECONDS, s)));
             Boolean updated = cache.invoke(k, (entry, args) -> {
@@ -166,8 +195,48 @@ public class IgniteProvider implements KeyValueProvider {
                 entry.setValue(entry.getValue());
                 return Boolean.TRUE;
             });
-            return Boolean.TRUE.equals(updated);
+            boolean ok = Boolean.TRUE.equals(updated);
+            if (ok) {
+                keyExpiries.computeIfAbsent(c.getConnectionId(), id -> new java.util.concurrent.ConcurrentHashMap<>())
+                    .put(k, System.currentTimeMillis() + s * 1000L);
+            }
+            return ok;
         } catch (Exception e) { throw new NoSqlException("EXPIRE_FAILED", e.getMessage()); }
+    }
+
+    private static String globToRegex(String glob) {
+        StringBuilder sb = new StringBuilder("^");
+        int len = glob.length();
+        for (int i = 0; i < len; i++) {
+            char ch = glob.charAt(i);
+            switch (ch) {
+                case '*' -> sb.append(".*");
+                case '?' -> sb.append('.');
+                case '\\' -> {
+                    if (i + 1 < len) {
+                        sb.append(java.util.regex.Pattern.quote(String.valueOf(glob.charAt(++i))));
+                    } else {
+                        sb.append("\\\\");
+                    }
+                }
+                case '[' -> {
+                    int close = glob.indexOf(']', i + 1);
+                    if (close > i) {
+                        String cls = glob.substring(i + 1, close);
+                        if (cls.startsWith("!")) {
+                            cls = "^" + cls.substring(1);
+                        }
+                        sb.append('[').append(cls).append(']');
+                        i = close;
+                    } else {
+                        sb.append("\\[");
+                    }
+                }
+                default -> sb.append(java.util.regex.Pattern.quote(String.valueOf(ch)));
+            }
+        }
+        sb.append('$');
+        return sb.toString();
     }
     
     @Override public String type(NoSqlConnection c, String k) throws NoSqlException {

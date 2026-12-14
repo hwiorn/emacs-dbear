@@ -113,9 +113,7 @@ public class HazelcastProvider implements KeyValueProvider {
                 try { offset = Math.max(0, Integer.parseInt(cursor)); } catch (NumberFormatException ignored) {}
             }
             int limit = count > 0 ? count : 100;
-            String regex = (pattern == null)
-                ? null
-                : "\\Q" + pattern.replace("*", "\\E.*\\Q") + "\\E";
+            String regex = (pattern == null) ? null : globToRegex(pattern);
             List<String> matched = map.keySet().stream()
                 .filter(k -> regex == null || k.matches(regex))
                 .sorted()
@@ -142,8 +140,46 @@ public class HazelcastProvider implements KeyValueProvider {
     @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {
         try {
             IMap<String, String> map = getMap(c, "default");
+            if (s <= 0) {
+                return map.remove(k) != null;
+            }
             return map.setTtl(k, s, java.util.concurrent.TimeUnit.SECONDS);
         } catch (Exception e) { throw new NoSqlException("EXPIRE_FAILED", e.getMessage()); }
+    }
+
+    private static String globToRegex(String glob) {
+        StringBuilder sb = new StringBuilder("^");
+        int len = glob.length();
+        for (int i = 0; i < len; i++) {
+            char ch = glob.charAt(i);
+            switch (ch) {
+                case '*' -> sb.append(".*");
+                case '?' -> sb.append('.');
+                case '\\' -> {
+                    if (i + 1 < len) {
+                        sb.append(java.util.regex.Pattern.quote(String.valueOf(glob.charAt(++i))));
+                    } else {
+                        sb.append("\\\\");
+                    }
+                }
+                case '[' -> {
+                    int close = glob.indexOf(']', i + 1);
+                    if (close > i) {
+                        String cls = glob.substring(i + 1, close);
+                        if (cls.startsWith("!")) {
+                            cls = "^" + cls.substring(1);
+                        }
+                        sb.append('[').append(cls).append(']');
+                        i = close;
+                    } else {
+                        sb.append("\\[");
+                    }
+                }
+                default -> sb.append(java.util.regex.Pattern.quote(String.valueOf(ch)));
+            }
+        }
+        sb.append('$');
+        return sb.toString();
     }
     
     @Override public String type(NoSqlConnection c, String k) throws NoSqlException {

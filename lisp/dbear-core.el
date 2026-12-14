@@ -919,7 +919,12 @@ TIMEOUT overrides `dbear-core-request-timeout' for this request."
          (timeout-secs (or timeout dbear-core-request-timeout)))
     (setq dbear-core--last-request-id id)
     (puthash id (cons callback error-callback) dbear-core--pending-requests)
-    (dbear-core--send-raw request)
+    (condition-case err
+        (dbear-core--send-raw request)
+      (error
+       (remhash id dbear-core--pending-requests)
+       (remhash id dbear-core--chunked-responses)
+       (signal (car err) (cdr err))))
     (if sync
         (let ((result nil) (error-result nil) (done nil))
           (puthash id

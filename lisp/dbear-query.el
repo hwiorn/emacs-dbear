@@ -913,15 +913,19 @@ line comments (--), and block comments (/* */)."
                         dollar-tag nil
                         i (+ i tag-len -1)))
               (setq current (concat current (string ch))))))
-         ;; Single quote mode
+         ;; Single quote mode (handle '' and \' escapes)
          (in-single-quote
           (setq current (concat current (string ch)))
-          (when (= ch ?')
+          (cond
+           ((and (= ch ?\\) next-ch)
+            (setq current (concat current (string next-ch)))
+            (cl-incf i))
+           ((= ch ?')
             (if (eql next-ch ?')
                 (progn
                   (setq current (concat current "'"))
                   (cl-incf i))
-              (setq in-single-quote nil))))
+              (setq in-single-quote nil)))))
          ;; Double quote mode
          (in-double-quote
           (setq current (concat current (string ch)))
@@ -1124,22 +1128,51 @@ Otherwise, return the entire buffer content."
 
 (defun dbear-query--extract-parameters (sql)
   "Return ordered unique list of `:name' and `${name}' parameter names in SQL.
-Ignores parameters inside single-quoted string literals and PostgreSQL `::type' casts."
+Ignores parameters inside string literals, comments, dollar-quoted strings, and `::type' casts."
   (let ((i 0)
         (len (length sql))
         (in-quote nil)
+        (in-line-comment nil)
+        (in-block-comment nil)
+        (dollar-tag nil)
         (params nil))
     (while (< i len)
-      (let ((ch (aref sql i)))
+      (let ((ch (aref sql i))
+            (next (when (< (1+ i) len) (aref sql (1+ i)))))
         (cond
-         ;; Single-quoted string literal (handle '' escape)
-         ((= ch ?')
-          (if (and in-quote (< (1+ i) len) (= (aref sql (1+ i)) ?'))
-              (setq i (+ i 2))
-            (setq in-quote (not in-quote)
-                  i (1+ i))))
-         (in-quote
+         (in-line-comment
+          (when (= ch ?\n) (setq in-line-comment nil))
           (setq i (1+ i)))
+         (in-block-comment
+          (if (and (= ch ?*) (eql next ?/))
+              (setq in-block-comment nil i (+ i 2))
+            (setq i (1+ i))))
+         (dollar-tag
+          (let ((tlen (length dollar-tag)))
+            (if (and (= ch ?$) (<= (+ i tlen) len)
+                     (string= (substring sql i (+ i tlen)) dollar-tag))
+                (setq dollar-tag nil i (+ i tlen))
+              (setq i (1+ i)))))
+         (in-quote
+          (cond
+           ((and (= ch ?\\) next) (setq i (+ i 2)))
+           ((and (= ch ?') (eql next ?')) (setq i (+ i 2)))
+           ((= ch ?') (setq in-quote nil i (1+ i)))
+           (t (setq i (1+ i)))))
+         ((= ch ?')
+          (setq in-quote t i (1+ i)))
+         ((and (= ch ?-) (eql next ?-))
+          (setq in-line-comment t i (+ i 2)))
+         ((and (= ch ?/) (eql next ?*))
+          (setq in-block-comment t i (+ i 2)))
+         ((and (= ch ?$)
+               (not (eql next ?{))
+               (save-match-data
+                 (let ((case-fold-search nil))
+                   (and (string-match "\\`\\(\\$[A-Za-z_]*\\$\\)" (substring sql i))
+                        (let ((tag (match-string 1 (substring sql i))))
+                          (setq dollar-tag tag i (+ i (length tag)))
+                          t))))))
          ;; PostgreSQL :: cast — skip both colons
          ((and (= ch ?:) (< (1+ i) len) (= (aref sql (1+ i)) ?:))
           (setq i (+ i 2)))
@@ -1193,25 +1226,72 @@ Ignores parameters inside single-quoted string literals and PostgreSQL `::type' 
 
 (defun dbear-query--substitute-parameters (sql values)
   "Substitute `:name' and `${name}' in SQL using VALUES alist `(NAME . RAW)'.
-Skips single-quoted literals and PostgreSQL `::type' casts."
+Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' casts."
   (let ((i 0)
         (len (length sql))
         (in-quote nil)
+        (in-line-comment nil)
+        (in-block-comment nil)
+        (dollar-tag nil)
         (out nil))
     (while (< i len)
-      (let ((ch (aref sql i)))
+      (let ((ch (aref sql i))
+            (next (when (< (1+ i) len) (aref sql (1+ i)))))
         (cond
-         ((= ch ?')
-          (if (and in-quote (< (1+ i) len) (= (aref sql (1+ i)) ?'))
-              (progn
-                (push "''" out)
-                (setq i (+ i 2)))
-            (setq in-quote (not in-quote))
-            (push "'" out)
-            (setq i (1+ i))))
-         (in-quote
+         (in-line-comment
           (push (char-to-string ch) out)
+          (when (= ch ?\n) (setq in-line-comment nil))
           (setq i (1+ i)))
+         (in-block-comment
+          (if (and (= ch ?*) (eql next ?/))
+              (progn
+                (push "*/" out)
+                (setq in-block-comment nil i (+ i 2)))
+            (push (char-to-string ch) out)
+            (setq i (1+ i))))
+         (dollar-tag
+          (let ((tlen (length dollar-tag)))
+            (if (and (= ch ?$) (<= (+ i tlen) len)
+                     (string= (substring sql i (+ i tlen)) dollar-tag))
+                (progn
+                  (push dollar-tag out)
+                  (setq dollar-tag nil i (+ i tlen)))
+              (push (char-to-string ch) out)
+              (setq i (1+ i)))))
+         (in-quote
+          (cond
+           ((and (= ch ?\\) next)
+            (push (concat "\\" (char-to-string next)) out)
+            (setq i (+ i 2)))
+           ((and (= ch ?') (eql next ?'))
+            (push "''" out)
+            (setq i (+ i 2)))
+           ((= ch ?')
+            (setq in-quote nil)
+            (push "'" out)
+            (setq i (1+ i)))
+           (t
+            (push (char-to-string ch) out)
+            (setq i (1+ i)))))
+         ((= ch ?')
+          (setq in-quote t)
+          (push "'" out)
+          (setq i (1+ i)))
+         ((and (= ch ?-) (eql next ?-))
+          (push "--" out)
+          (setq in-line-comment t i (+ i 2)))
+         ((and (= ch ?/) (eql next ?*))
+          (push "/*" out)
+          (setq in-block-comment t i (+ i 2)))
+         ((and (= ch ?$)
+               (not (eql next ?{))
+               (save-match-data
+                 (let ((case-fold-search nil))
+                   (and (string-match "\\`\\(\\$[A-Za-z_]*\\$\\)" (substring sql i))
+                        (let ((tag (match-string 1 (substring sql i))))
+                          (push tag out)
+                          (setq dollar-tag tag i (+ i (length tag)))
+                          t))))))
          ((and (= ch ?:) (< (1+ i) len) (= (aref sql (1+ i)) ?:))
           (push "::" out)
           (setq i (+ i 2)))
@@ -1258,79 +1338,6 @@ Skips single-quoted literals and PostgreSQL `::type' casts."
             (push (cons p val) values)
             (setf (alist-get p dbear-query--param-values nil nil #'equal) val)))
         (dbear-query--substitute-parameters sql values)))))
-
-(defun dbear-query--split-statements (sql)
-  "Split multi-statement SQL string into individual non-empty statements.
-Respects single/double quotes, `--' line comments, `/* */' block comments,
-and PostgreSQL `$$' dollar-quoted blocks."
-  (let ((stmts nil)
-        (len (length sql))
-        (i 0)
-        (start 0)
-        (in-single nil)
-        (in-double nil)
-        (in-dollar nil)
-        (in-line-comment nil)
-        (in-block-comment nil))
-    (while (< i len)
-      (let ((ch (aref sql i))
-            (next (when (< (1+ i) len) (aref sql (1+ i)))))
-        (cond
-         (in-line-comment
-          (when (eq ch ?\n) (setq in-line-comment nil))
-          (setq i (1+ i)))
-         (in-block-comment
-          (if (and (eq ch ?*) (eq next ?/))
-              (setq in-block-comment nil i (+ i 2))
-            (setq i (1+ i))))
-         (in-single
-          (if (and (eq ch ?') (eq next ?'))
-              (setq i (+ i 2))
-            (when (eq ch ?') (setq in-single nil))
-            (setq i (1+ i))))
-         (in-double
-          (if (and (eq ch ?\") (eq next ?\"))
-              (setq i (+ i 2))
-            (when (eq ch ?\") (setq in-double nil))
-            (setq i (1+ i))))
-         (in-dollar
-          ;; Match closing dollar-quote tag identical to opening tag
-          (let ((tlen (length in-dollar)))
-            (if (and (<= (+ i tlen) len)
-                     (string= (substring sql i (+ i tlen)) in-dollar))
-                (setq in-dollar nil i (+ i tlen))
-              (setq i (1+ i)))))
-         ((and (eq ch ?-) (eq next ?-))
-          (setq in-line-comment t i (+ i 2)))
-         ((and (eq ch ?/) (eq next ?*))
-          (setq in-block-comment t i (+ i 2)))
-         ((eq ch ?$)
-          (let ((j (1+ i)))
-            (while (and (< j len)
-                        (let ((c (aref sql j)))
-                          (or (and (>= c ?a) (<= c ?z))
-                              (and (>= c ?A) (<= c ?Z))
-                              (and (>= c ?0) (<= c ?9))
-                              (= c ?_))))
-              (setq j (1+ j)))
-            (if (and (< j len) (= (aref sql j) ?$))
-                (setq in-dollar (substring sql i (1+ j))
-                      i (1+ j))
-              (setq i (1+ i)))))
-         ((eq ch ?')
-          (setq in-single t i (1+ i)))
-         ((eq ch ?\")
-          (setq in-double t i (1+ i)))
-         ((eq ch ?\;)
-          (let ((piece (string-trim (substring sql start i))))
-            (unless (string-empty-p piece)
-              (push piece stmts)))
-          (setq i (1+ i) start i))
-         (t (setq i (1+ i))))))
-    (let ((tail (string-trim (substring sql start))))
-      (unless (string-empty-p tail)
-        (push tail stmts)))
-    (nreverse stmts)))
 
 (defun dbear-query--run-script-step (conn-id stmts idx result-buf &optional source-buf)
   "Sequentially execute STMTS starting at IDX on CONN-ID, collecting into RESULT-BUF.
@@ -1413,7 +1420,11 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
                 dbear-result--connection-id conn-id))
         (dbear-query--begin-conn-op conn-id)
         (message "Executing %d SQL statement(s) sequentially..." (length stmts))
-        (dbear-query--run-script-step conn-id stmts 0 result-buf source-buf)
+        (condition-case err
+            (dbear-query--run-script-step conn-id stmts 0 result-buf source-buf)
+          (error
+           (dbear-query--end-conn-op conn-id)
+           (signal (car err) (cdr err))))
         (length stmts)))))
 
 (defun dbear-query-execute ()
@@ -1579,6 +1590,7 @@ ACCUM is an alist tracking multi-result state across the chain."
        (fetch_size . 1000)
        (timeout_ms . ,(* (or (and (boundp 'dbear-core-request-timeout) dbear-core-request-timeout) 60) 1000)))
      :buffer query-buf
+     :on-cancel (lambda () (dbear-query--end-conn-op conn-id))
      :callback (lambda (response)
                  ;; Process this statement's result
                  (let* ((data (alist-get 'data response))
@@ -1640,11 +1652,15 @@ ACCUM is an alist tracking multi-result state across the chain."
                        (when (fboundp 'dbear-lsp-refresh-schema)
                          (ignore-errors (dbear-lsp-refresh-schema)))
                        (run-hooks 'dbear-query--ddl-executed-hook)))
-                   (if remaining
+                   (if (and remaining
+                            (not (dbear-query--conn-op-aborted-p conn-id))
+                            (or (null query-buf)
+                                (and (buffer-live-p query-buf)
+                                     (with-current-buffer query-buf dbear-query--executing))))
                        ;; More statements to execute
                        (dbear-query--execute-chain
                         conn-id remaining (1+ index) total query-buf start-time accum)
-                     ;; All done - finalize
+                     ;; All done (or cancelled) - finalize
                      (dbear-query--end-conn-op conn-id)
                      (let ((duration (- (float-time) start-time)))
                        (when (buffer-live-p query-buf)
