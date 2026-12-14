@@ -18,26 +18,57 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     private static final ObjectMapper objectMapper = new ObjectMapper();
     
     private final NoSqlProviderRegistry providerRegistry;
-    private final Map<String, NoSqlConnection> connections = new ConcurrentHashMap<>();
-    private final Map<String, NoSqlDriverProvider> connectionProviders = new ConcurrentHashMap<>();
+    private record NoSqlSession(NoSqlConnection connection, NoSqlDriverProvider provider) {}
+
+    private interface ReadLockGuard extends AutoCloseable {
+        @Override void close();
+    }
+
+    private final Map<String, NoSqlSession> sessions = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> mongoTxSessions = new ConcurrentHashMap<>();
-    private final Object[] idStripes = new Object[64];
+    private final java.util.concurrent.locks.ReentrantReadWriteLock[] idLocks =
+        new java.util.concurrent.locks.ReentrantReadWriteLock[64];
     
     public NoSqlRequestHandler(NoSqlProviderRegistry providerRegistry) {
         this.providerRegistry = providerRegistry;
-        for (int i = 0; i < idStripes.length; i++) {
-            idStripes[i] = new Object();
+        for (int i = 0; i < idLocks.length; i++) {
+            idLocks[i] = new java.util.concurrent.locks.ReentrantReadWriteLock();
         }
     }
 
-    private Object lockFor(String id) {
-        int idx = id == null ? 0 : (id.hashCode() & 0x7fffffff) % idStripes.length;
-        return idStripes[idx];
+    private java.util.concurrent.locks.ReentrantReadWriteLock rwLockFor(String id) {
+        int idx = id == null ? 0 : (id.hashCode() & 0x7fffffff) % idLocks.length;
+        return idLocks[idx];
+    }
+
+    private ReadLockGuard acquireReadLock(String id) {
+        var lock = rwLockFor(id).readLock();
+        lock.lock();
+        return lock::unlock;
+    }
+
+    private NoSqlSession getSession(String connectionId) throws DBearException {
+        NoSqlSession session = sessions.get(connectionId);
+        if (session == null) {
+            throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId);
+        }
+        return session;
+    }
+
+    private NoSqlConnection lookupConn(String connectionId) {
+        NoSqlSession s = sessions.get(connectionId);
+        return s != null ? s.connection() : null;
+    }
+
+    private NoSqlDriverProvider lookupProvider(String connectionId) {
+        NoSqlSession s = sessions.get(connectionId);
+        return s != null ? s.provider() : null;
     }
 
     private void cleanupConnectionLocked(String connectionId) {
-        NoSqlConnection oldConn = connections.remove(connectionId);
-        NoSqlDriverProvider oldProvider = connectionProviders.remove(connectionId);
+        NoSqlSession oldSession = sessions.remove(connectionId);
+        NoSqlConnection oldConn = oldSession != null ? oldSession.connection() : null;
+        NoSqlDriverProvider oldProvider = oldSession != null ? oldSession.provider() : null;
         Set<String> activeTxSessions = mongoTxSessions.remove(connectionId);
         if (activeTxSessions != null && oldConn != null
                 && oldProvider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider) {
@@ -75,14 +106,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             throw createException("UNKNOWN_DRIVER", "Unknown NoSQL driver: " + driverId);
         }
         
-        synchronized (lockFor(connectionId)) {
-            if (connections.containsKey(connectionId)) {
+        var writeLock = rwLockFor(connectionId).writeLock();
+        writeLock.lock();
+        try {
+            if (sessions.containsKey(connectionId)) {
                 cleanupConnectionLocked(connectionId);
             }
             try {
                 NoSqlConnection connection = provider.connect(url, user, password, properties);
-                connections.put(connectionId, connection);
-                connectionProviders.put(connectionId, provider);
+                sessions.put(connectionId, new NoSqlSession(connection, provider));
                 
                 String parsedHost = "localhost";
                 int parsedPort = provider.getDefaultPort();
@@ -111,26 +143,34 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             } catch (NoSqlException e) {
                 throw createException(e.getErrorCode(), e.getMessage());
             }
+        } finally {
+            writeLock.unlock();
         }
     }
     
     @Override
     public void disconnect(DisconnectRequest request) throws DBearException, TException {
         String connectionId = request.getConnectionId();
-        synchronized (lockFor(connectionId)) {
+        var writeLock = rwLockFor(connectionId).writeLock();
+        writeLock.lock();
+        try {
             cleanupConnectionLocked(connectionId);
             log.info("Disconnected from NoSQL database: {}", connectionId);
+        } finally {
+            writeLock.unlock();
         }
     }
     
     @Override
     public void ping(String connectionId) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         
         try {
             connection.ping();
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
+        }
         }
     }
     
@@ -194,6 +234,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     
     @Override
     public List<String> listDatabases(String connectionId) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         NoSqlDriverProvider rawProvider = providerRegistry.get(connection.getDriverId());
         if (rawProvider == null) {
@@ -225,11 +266,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public List<org.dbear.thrift.CollectionInfo> listCollections(String connectionId, String database) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         NoSqlDriverProvider rawProvider = providerRegistry.get(connection.getDriverId());
         if (rawProvider == null) {
@@ -289,11 +332,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.DocumentResult documentFind(DocumentFindRequest request) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         NoSqlDriverProvider rawProvider = providerRegistry.get(connection.getDriverId());
         if (rawProvider instanceof org.dbear.plugin.api.nosql.datastax.DataStaxProvider dsp) {
@@ -427,11 +472,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("QUERY_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.InsertResult documentInsert(DocumentInsertRequest request) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         DocumentProvider provider = getDocumentProvider(request.getConnectionId());
         
@@ -450,11 +497,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("INSERT_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public NoSqlUpdateResult documentUpdate(DocumentUpdateRequest request) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         DocumentProvider provider = getDocumentProvider(request.getConnectionId());
         
@@ -479,11 +528,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("UPDATE_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.DeleteResult documentDelete(DocumentDeleteRequest request) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         DocumentProvider provider = getDocumentProvider(request.getConnectionId());
         
@@ -504,10 +555,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("DELETE_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.KeyValue kvGet(KeyValueGetRequest request) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         KeyValueProvider provider = getKeyValueProvider(request.getConnectionId());
         
@@ -531,10 +584,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void kvSet(KeyValueSetRequest request) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         KeyValueProvider provider = getKeyValueProvider(request.getConnectionId());
         
@@ -547,10 +602,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public long kvDelete(KeyValueDeleteRequest request) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         KeyValueProvider provider = getKeyValueProvider(request.getConnectionId());
         
@@ -559,11 +616,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.ScanResult kvScan(KeyValueScanRequest request) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         KeyValueProvider provider = getKeyValueProvider(request.getConnectionId());
         
@@ -581,10 +640,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public long kvTtl(String connectionId, String key) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         KeyValueProvider provider = getKeyValueProvider(connectionId);
         
@@ -593,10 +654,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public boolean kvExpire(String connectionId, String key, long seconds) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         KeyValueProvider provider = getKeyValueProvider(connectionId);
         
@@ -605,10 +668,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String kvType(String connectionId, String key) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         KeyValueProvider provider = getKeyValueProvider(connectionId);
         
@@ -617,10 +682,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public List<String> graphListLabels(String connectionId) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -629,10 +696,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public List<String> graphListRelationshipTypes(String connectionId) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -641,10 +710,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.GraphResult graphQuery(GraphQueryRequest request) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         GraphProvider provider = getGraphProvider(request.getConnectionId());
         
@@ -662,11 +733,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("QUERY_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.GraphNode graphCreateNode(String connectionId, List<String> labels, String properties) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -684,11 +757,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("CREATE_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.GraphRelationship graphCreateRelationship(String connectionId, String startNodeId, 
             String endNodeId, String type, String properties) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -706,10 +781,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("CREATE_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public void graphDeleteNode(String connectionId, String nodeId) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -718,11 +795,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void graphDeleteRelationship(String connectionId, String relationshipId) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -731,10 +810,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public List<String> graphListPropertyKeys(String connectionId) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -743,11 +824,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.GraphNode graphGetNode(String connectionId, String nodeId) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -757,11 +840,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.GraphRelationship graphGetRelationship(String connectionId, String relationshipId) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -772,11 +857,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.GraphNode graphUpdateNode(String connectionId, String nodeId, String properties) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -794,11 +881,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("UPDATE_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.GraphRelationship graphUpdateRelationship(String connectionId, String relationshipId, 
             String properties) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -816,10 +905,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("UPDATE_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public long graphCountNodes(String connectionId, String label) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -828,10 +919,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public long graphCountRelationships(String connectionId, String type) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         GraphProvider provider = getGraphProvider(connectionId);
         
@@ -840,11 +933,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public List<org.dbear.thrift.VectorCollectionInfo> vectorListCollections(String connectionId) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         VectorProvider provider = getVectorProvider(connectionId);
         
@@ -858,11 +953,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void vectorCreateCollection(String connectionId, String name, int dimension, String metricType) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         VectorProvider provider = getVectorProvider(connectionId);
         
@@ -874,10 +971,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (IllegalArgumentException e) {
             throw createException("INVALID_METRIC", "Invalid metric type: " + metricType);
         }
+        }
     }
     
     @Override
     public void vectorDropCollection(String connectionId, String name) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         VectorProvider provider = getVectorProvider(connectionId);
         
@@ -886,10 +985,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void vectorInsert(VectorInsertRequest request) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         VectorProvider provider = getVectorProvider(request.getConnectionId());
         
@@ -930,10 +1031,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("INSERT_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.VectorSearchResult vectorSearch(VectorSearchRequest request) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         VectorProvider provider = getVectorProvider(request.getConnectionId());
         
@@ -956,11 +1059,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void vectorDelete(String connectionId, String collection, List<String> ids) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         VectorProvider provider = getVectorProvider(connectionId);
         
@@ -969,11 +1074,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.VectorCollectionInfo vectorGetCollectionInfo(String connectionId, String name) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         VectorProvider provider = getVectorProvider(connectionId);
         
@@ -984,11 +1091,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void vectorCreateIndex(String connectionId, String collection, String indexType, String params) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         VectorProvider provider = getVectorProvider(connectionId);
         
@@ -1005,10 +1114,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("INDEX_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public void vectorDropIndex(String connectionId, String collection) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         NoSqlConnection connection = getConnection(connectionId);
         VectorProvider provider = getVectorProvider(connectionId);
         
@@ -1017,10 +1128,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void vectorUpsert(VectorInsertRequest request) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         VectorProvider provider = getVectorProvider(request.getConnectionId());
         
@@ -1050,11 +1163,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("UPSERT_ERROR", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.VectorSearchResult vectorHybridSearch(VectorHybridSearchRequest request) 
             throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         VectorProvider provider = getVectorProvider(request.getConnectionId());
         
@@ -1073,10 +1188,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String documentAggregate(DocumentAggregateRequest request) throws DBearException, TException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         NoSqlConnection connection = getConnection(request.getConnectionId());
         DocumentProvider provider = getDocumentProvider(request.getConnectionId());
         
@@ -1110,10 +1227,11 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("AGGREGATE_ERROR", e.getMessage());
         }
+        }
     }
     
     private NoSqlConnection getConnection(String connectionId) throws DBearException {
-        NoSqlConnection connection = connections.get(connectionId);
+        NoSqlConnection connection = lookupConn(connectionId);
         if (connection == null) {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId);
         }
@@ -1121,7 +1239,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     }
     
     private DocumentProvider getDocumentProvider(String connectionId) throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (provider == null) {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId);
         }
@@ -1135,7 +1253,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     }
     
     private KeyValueProvider getKeyValueProvider(String connectionId) throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (provider == null) {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId);
         }
@@ -1149,7 +1267,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     }
     
     private GraphProvider getGraphProvider(String connectionId) throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (provider == null) {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId);
         }
@@ -1163,7 +1281,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     }
     
     private VectorProvider getVectorProvider(String connectionId) throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (provider == null) {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId);
         }
@@ -1366,13 +1484,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     @Override
     public String mongoGridFsUpload(org.dbear.thrift.MongoGridFsUploadRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.getConnectionId());
+            NoSqlConnection conn = lookupConn(request.getConnectionId());
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            NoSqlDriverProvider provider = lookupProvider(request.getConnectionId());
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "GridFS only supported for MongoDB");
             }
@@ -1393,18 +1512,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public ByteBuffer mongoGridFsDownload(org.dbear.thrift.MongoGridFsDownloadRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.getConnectionId());
+            NoSqlConnection conn = lookupConn(request.getConnectionId());
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            NoSqlDriverProvider provider = lookupProvider(request.getConnectionId());
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "GridFS only supported for MongoDB");
             }
@@ -1424,18 +1545,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public List<org.dbear.thrift.MongoGridFsFileInfo> mongoGridFsList(org.dbear.thrift.MongoGridFsListRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.getConnectionId());
+            NoSqlConnection conn = lookupConn(request.getConnectionId());
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            NoSqlDriverProvider provider = lookupProvider(request.getConnectionId());
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "GridFS only supported for MongoDB");
             }
@@ -1471,18 +1594,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void mongoGridFsDelete(String connectionId, String database, String fileId) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            NoSqlDriverProvider provider = lookupProvider(connectionId);
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "GridFS only supported for MongoDB");
             }
@@ -1495,18 +1620,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String mongoStartTransaction(org.dbear.thrift.MongoStartTransactionRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.getConnectionId());
+            NoSqlConnection conn = lookupConn(request.getConnectionId());
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            NoSqlDriverProvider provider = lookupProvider(request.getConnectionId());
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Transactions only supported for MongoDB");
             }
@@ -1528,18 +1655,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void mongoCommitTransaction(String connectionId, String sessionId) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            NoSqlDriverProvider provider = lookupProvider(connectionId);
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Transactions only supported for MongoDB");
             }
@@ -1559,18 +1688,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void mongoAbortTransaction(String connectionId, String sessionId) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            NoSqlDriverProvider provider = lookupProvider(connectionId);
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Transactions only supported for MongoDB");
             }
@@ -1590,18 +1721,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.DocumentResult mongoTextSearch(org.dbear.thrift.MongoTextSearchRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.getConnectionId());
+            NoSqlConnection conn = lookupConn(request.getConnectionId());
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            NoSqlDriverProvider provider = lookupProvider(request.getConnectionId());
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Text search only supported for MongoDB");
             }
@@ -1627,18 +1760,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.DocumentResult mongoGeoNear(org.dbear.thrift.MongoGeoNearRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.getConnectionId());
+            NoSqlConnection conn = lookupConn(request.getConnectionId());
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            NoSqlDriverProvider provider = lookupProvider(request.getConnectionId());
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Geospatial queries only supported for MongoDB");
             }
@@ -1669,18 +1804,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.DocumentResult mongoGeoWithin(org.dbear.thrift.MongoGeoWithinRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.getConnectionId());
+            NoSqlConnection conn = lookupConn(request.getConnectionId());
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            NoSqlDriverProvider provider = lookupProvider(request.getConnectionId());
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Geospatial queries only supported for MongoDB");
             }
@@ -1708,18 +1845,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void mongoCreateIndex(org.dbear.thrift.MongoCreateIndexRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.getConnectionId());
+            NoSqlConnection conn = lookupConn(request.getConnectionId());
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            NoSqlDriverProvider provider = lookupProvider(request.getConnectionId());
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Index management only supported for MongoDB");
             }
@@ -1744,18 +1883,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public List<org.dbear.thrift.MongoIndexInfo> mongoListIndexes(String connectionId, String database, String collection) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            NoSqlDriverProvider provider = lookupProvider(connectionId);
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Index management only supported for MongoDB");
             }
@@ -1786,18 +1927,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void mongoDropIndex(String connectionId, String database, String collection, String indexName) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            NoSqlDriverProvider provider = lookupProvider(connectionId);
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Index management only supported for MongoDB");
             }
@@ -1810,18 +1953,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void mongoCreateCollection(org.dbear.thrift.MongoCreateCollectionRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.getConnectionId());
+            NoSqlConnection conn = lookupConn(request.getConnectionId());
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            NoSqlDriverProvider provider = lookupProvider(request.getConnectionId());
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Collection management only supported for MongoDB");
             }
@@ -1843,18 +1988,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void mongoCreateTimeSeriesCollection(org.dbear.thrift.MongoCreateTimeSeriesCollectionRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.getConnectionId());
+            NoSqlConnection conn = lookupConn(request.getConnectionId());
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(request.getConnectionId());
+            NoSqlDriverProvider provider = lookupProvider(request.getConnectionId());
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Time series collections only supported for MongoDB");
             }
@@ -1881,18 +2028,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void mongoDropCollection(String connectionId, String database, String collection) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            NoSqlDriverProvider provider = lookupProvider(connectionId);
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Collection management only supported for MongoDB");
             }
@@ -1905,18 +2054,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String mongoGetCollectionStats(String connectionId, String database, String collection) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            NoSqlDriverProvider provider = lookupProvider(connectionId);
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Collection stats only supported for MongoDB");
             }
@@ -1930,18 +2081,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("GET_STATS_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public String mongoGetDatabaseStats(String connectionId, String database) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            NoSqlDriverProvider provider = lookupProvider(connectionId);
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Database stats only supported for MongoDB");
             }
@@ -1955,18 +2108,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("GET_STATS_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.MongoSchemaInfo mongoInferDetailedSchema(String connectionId, String database, 
             String collection, int sampleSize) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             
-            NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+            NoSqlDriverProvider provider = lookupProvider(connectionId);
             if (!(provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider)) {
                 throw createException("UNSUPPORTED", "Schema inference only supported for MongoDB");
             }
@@ -1985,6 +2140,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
+        }
         }
     }
     
@@ -2025,7 +2181,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     
     private org.dbear.plugin.api.nosql.redis.RedisExtendedProvider getRedisProvider(String connectionId) 
             throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (!(provider instanceof org.dbear.plugin.api.nosql.redis.RedisExtendedProvider)) {
             throw createException("UNSUPPORTED", "Feature only supported for Redis");
         }
@@ -2035,8 +2191,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     @Override
     public long redisPublish(String connectionId, String channel, String message) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2047,13 +2204,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String redisXadd(String connectionId, String stream, java.util.Map<String, String> fields) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2064,13 +2223,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<RedisStreamEntry> redisXrange(String connectionId, String stream, 
             String start, String end, int count) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2084,13 +2245,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<RedisStreamEntry> redisXread(RedisStreamReadRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.connectionId);
+            NoSqlConnection conn = lookupConn(request.connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2104,13 +2267,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void redisXgroupCreate(String connectionId, String stream, String group, 
             String id, boolean mkstream) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2121,13 +2286,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<RedisStreamEntry> redisXreadGroup(RedisStreamGroupReadRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.connectionId);
+            NoSqlConnection conn = lookupConn(request.connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2142,13 +2309,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public long redisXack(String connectionId, String stream, String group, 
             java.util.List<String> ids) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2159,12 +2328,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public long redisXlen(String connectionId, String stream) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2175,12 +2346,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String redisEval(RedisEvalRequest request) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.connectionId);
+            NoSqlConnection conn = lookupConn(request.connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2192,12 +2365,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String redisScriptLoad(String connectionId, String script) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2208,13 +2383,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String redisEvalsha(String connectionId, String sha, java.util.List<String> keys, 
             java.util.List<String> arguments) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2226,13 +2403,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<RedisScoredValue> redisZrangeWithScores(String connectionId, String key, 
             long start, long stop) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2246,13 +2425,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<RedisScoredValue> redisZrangeByScore(String connectionId, String key, 
             double min, double max, int offset, int count) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2266,13 +2447,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public long redisPfadd(String connectionId, String key, java.util.List<String> elements) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2283,13 +2466,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public long redisPfcount(String connectionId, java.util.List<String> keys) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2300,13 +2485,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public long redisGeoadd(String connectionId, String key, double longitude, 
             double latitude, String member) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2317,13 +2504,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<RedisGeoResult> redisGeosearch(RedisGeoSearchRequest request) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
         try {
-            NoSqlConnection conn = connections.get(request.connectionId);
+            NoSqlConnection conn = lookupConn(request.connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2338,12 +2527,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String redisInfo(String connectionId, String section) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2360,12 +2551,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("INFO_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public long redisDbsize(String connectionId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2375,6 +2568,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
+        }
         }
     }
     
@@ -2437,7 +2631,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     
     private org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider getNeo4jProvider(String connectionId) 
             throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (!(provider instanceof org.dbear.plugin.api.nosql.neo4j.Neo4jExtendedProvider)) {
             throw createException("UNSUPPORTED", "Feature only supported for Neo4j");
         }
@@ -2447,8 +2641,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     @Override
     public String neo4jBeginTransaction(String connectionId, String database, String accessMode) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2459,13 +2654,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.GraphResult neo4jExecuteInTransaction(String connectionId, String txId, String query, 
             String parameters) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2485,12 +2682,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("TX_QUERY_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public void neo4jCommitTransaction(String connectionId, String txId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2501,12 +2700,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void neo4jRollbackTransaction(String connectionId, String txId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2517,13 +2718,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public Neo4jBatchResult neo4jExecuteBatch(String connectionId, java.util.List<Neo4jBatchQuery> queries) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2563,12 +2766,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("BATCH_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<String> neo4jListDatabases(String connectionId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2579,12 +2784,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void neo4jCreateDatabase(String connectionId, String database) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2595,12 +2802,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void neo4jDropDatabase(String connectionId, String database) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2611,12 +2820,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<Neo4jIndexInfo> neo4jListIndexes(String connectionId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2643,13 +2854,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void neo4jCreateIndex(String connectionId, String name, String label, 
             java.util.List<String> properties, String indexType) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2660,12 +2873,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void neo4jDropIndex(String connectionId, String name) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2676,12 +2891,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<Neo4jConstraintInfo> neo4jListConstraints(String connectionId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2704,13 +2921,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void neo4jCreateConstraint(String connectionId, String name, String label, 
             java.util.List<String> properties, String constraintType) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2721,12 +2940,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void neo4jDropConstraint(String connectionId, String name) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2737,12 +2958,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public Neo4jServerInfo neo4jGetServerInfo(String connectionId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2766,13 +2989,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("SERVER_INFO_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public Neo4jQueryPlan neo4jExplainQuery(String connectionId, String query, String parameters) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2792,13 +3017,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("EXPLAIN_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public Neo4jQueryPlan neo4jProfileQuery(String connectionId, String query, String parameters) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2817,6 +3044,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             throw createException(e.getErrorCode(), e.getMessage());
         } catch (Exception e) {
             throw createException("PROFILE_FAILED", e.getMessage());
+        }
         }
     }
     
@@ -2898,7 +3126,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     
     private org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider getMilvusProvider(String connectionId) 
             throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (!(provider instanceof org.dbear.plugin.api.nosql.milvus.MilvusExtendedProvider)) {
             throw createException("UNSUPPORTED", "Feature only supported for Milvus");
         }
@@ -2908,8 +3136,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     @Override
     public java.util.List<String> milvusListPartitions(String connectionId, String collection) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2920,13 +3149,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void milvusCreatePartition(String connectionId, String collection, String partition) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2937,13 +3168,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void milvusDropPartition(String connectionId, String collection, String partition) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2954,13 +3187,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void milvusLoadPartitions(String connectionId, String collection, java.util.List<String> partitions) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2971,13 +3206,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void milvusReleasePartitions(String connectionId, String collection, java.util.List<String> partitions) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -2988,12 +3225,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void milvusLoadCollection(String connectionId, String collection) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3004,12 +3243,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void milvusReleaseCollection(String connectionId, String collection) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3020,12 +3261,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public boolean milvusIsCollectionLoaded(String connectionId, String collection) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3036,12 +3279,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void milvusFlush(String connectionId, java.util.List<String> collections) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3052,13 +3297,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String milvusQuery(String connectionId, String collection, String expr, 
             java.util.List<String> outputFields, int limit) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3074,13 +3321,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("QUERY_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public String milvusGetByIds(String connectionId, String collection, java.util.List<String> ids, 
             java.util.List<String> outputFields) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3096,12 +3345,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("GET_BY_IDS_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public long milvusGetRowCount(String connectionId, String collection) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3112,13 +3363,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public MilvusCollectionStats milvusGetCollectionStats(String connectionId, String collection) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3143,13 +3396,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("GET_STATS_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<String> milvusListAliases(String connectionId, String collection) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3160,13 +3415,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void milvusCreateAlias(String connectionId, String collection, String alias) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3177,12 +3434,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void milvusDropAlias(String connectionId, String alias) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3193,13 +3452,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     // ==================== Qdrant Extended Operations ====================
     
     private org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider getQdrantProvider(String connectionId) 
             throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (!(provider instanceof org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider)) {
             throw createException("UNSUPPORTED", "Feature only supported for Qdrant");
         }
@@ -3209,8 +3469,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     @Override
     public void qdrantCreatePayloadIndex(String connectionId, String collection, String field, 
             String fieldType) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3221,13 +3482,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void qdrantDeletePayloadIndex(String connectionId, String collection, String field) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3238,13 +3501,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public QdrantScrollResult qdrantScroll(String connectionId, String collection, String cursor, 
             int limit, boolean withPayload, boolean withVectors) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3265,14 +3530,16 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("SCROLL_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.VectorSearchResult qdrantRecommend(String connectionId, String collection, 
             java.util.List<String> positiveIds, java.util.List<String> negativeIds, int limit) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3286,12 +3553,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String qdrantCreateSnapshot(String connectionId, String collection) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3302,13 +3571,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<QdrantSnapshotInfo> qdrantListSnapshots(String connectionId, String collection) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3330,13 +3601,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void qdrantDeleteSnapshot(String connectionId, String collection, String snapshotName) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3347,13 +3620,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public long qdrantCountPoints(String connectionId, String collection, String filter) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3364,13 +3639,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String qdrantGetPoints(String connectionId, String collection, java.util.List<String> ids, 
             boolean withPayload, boolean withVectors) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3386,11 +3663,12 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("GET_POINTS_FAILED", e.getMessage());
         }
+        }
     }
     
     private org.dbear.plugin.api.nosql.cassandra.CassandraExtendedProvider getCassandraProvider(String connectionId) 
             throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (!(provider instanceof org.dbear.plugin.api.nosql.cassandra.CassandraExtendedProvider)) {
             throw createException("UNSUPPORTED", "Feature only supported for Cassandra");
         }
@@ -3400,8 +3678,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     @Override
     public void cassandraExecuteBatch(String connectionId, java.util.List<String> statements, String batchType) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3411,13 +3690,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void cassandraInsertWithTtl(String connectionId, String keyspace, String table, 
             String values, int ttlSeconds) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3431,13 +3712,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("INSERT_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public void cassandraUpdateWithTtl(String connectionId, String keyspace, String table, 
             String values, String whereClause, int ttlSeconds) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3451,13 +3734,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("UPDATE_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public boolean cassandraInsertIfNotExists(String connectionId, String keyspace, String table, 
             String values) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3471,13 +3756,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("INSERT_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public boolean cassandraUpdateIf(String connectionId, String keyspace, String table, 
             String values, String whereClause, String condition) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3491,13 +3778,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("UPDATE_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public boolean cassandraDeleteIf(String connectionId, String keyspace, String table, 
             String whereClause, String condition) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3507,12 +3796,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String cassandraPrepareStatement(String connectionId, String cql) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3522,13 +3813,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String cassandraExecutePrepared(String connectionId, String preparedId, String values) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3545,13 +3838,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("EXECUTE_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.CassandraPagedResult cassandraExecuteQueryPaged(String connectionId, 
             String cql, int pageSize, String pagingState) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3570,13 +3865,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("QUERY_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.CassandraTraceResult cassandraExecuteWithTracing(String connectionId, String cql) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3608,12 +3905,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("QUERY_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public String cassandraGetClusterInfo(String connectionId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3626,13 +3925,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("QUERY_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<org.dbear.thrift.CassandraNodeInfo> cassandraListNodes(String connectionId) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3659,6 +3960,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     // ========================================================================
@@ -3667,7 +3969,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     
     private org.dbear.plugin.api.nosql.turso.TursoProvider getTursoProvider(String connectionId) 
             throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (provider == null) {
             throw createException("INVALID_CONNECTION", "Connection not found");
         }
@@ -3680,8 +3982,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     @Override
     public java.util.List<org.dbear.thrift.TursoDatabaseInfo> tursoListDatabases(String connectionId) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3696,13 +3999,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.TursoDatabaseInfo tursoGetDatabaseInfo(String connectionId, String database) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3715,13 +4020,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.TursoDatabaseInfo tursoCreateDatabase(String connectionId, String name, 
             String group, String region) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3734,12 +4041,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void tursoDeleteDatabase(String connectionId, String database) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3749,13 +4058,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<org.dbear.thrift.TursoGroupInfo> tursoListGroups(String connectionId) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3770,13 +4081,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.TursoGroupInfo tursoCreateGroup(String connectionId, String name, 
             String primaryRegion, java.util.List<String> replicaRegions) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3789,12 +4102,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void tursoDeleteGroup(String connectionId, String group) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3804,13 +4119,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<org.dbear.thrift.TursoLocationInfo> tursoListLocations(String connectionId) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3830,13 +4147,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<org.dbear.thrift.TursoReplicaInfo> tursoListReplicas(String connectionId, 
             String database) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3851,13 +4170,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.TursoReplicaInfo tursoAddReplica(String connectionId, String database, 
             String region) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3870,13 +4191,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void tursoRemoveReplica(String connectionId, String database, String region) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3886,13 +4209,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.TursoBranchInfo tursoCreateBranch(String connectionId, String database, 
             String branchName) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3905,13 +4230,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<org.dbear.thrift.TursoBranchInfo> tursoListBranches(String connectionId, 
             String database) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3926,13 +4253,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void tursoDeleteBranch(String connectionId, String database, String branchName) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3942,13 +4271,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.TursoTokenInfo tursoCreateToken(String connectionId, String database, 
             String expiration, String authorization) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3966,12 +4297,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void tursoRevokeTokens(String connectionId, String database) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3981,12 +4314,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.TursoUsageInfo tursoGetUsage(String connectionId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -3999,13 +4334,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.TursoUsageInfo tursoGetDatabaseUsage(String connectionId, String database) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4017,6 +4354,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
+        }
         }
     }
     
@@ -4085,7 +4423,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     
     private org.dbear.plugin.api.nosql.scylladb.ScyllaDbProvider getScyllaDbProvider(String connectionId) 
             throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (provider == null) {
             throw createException("INVALID_CONNECTION", "Connection not found");
         }
@@ -4097,8 +4435,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     
     @Override
     public java.util.List<String> scyllaListTables(String connectionId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4106,13 +4445,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.ScyllaTableInfo scyllaDescribeTable(String connectionId, String tableName) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4124,6 +4465,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
@@ -4131,8 +4473,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             java.util.List<org.dbear.thrift.ScyllaAttributeDefinition> attributes,
             java.util.List<org.dbear.thrift.ScyllaKeySchemaElement> keySchema,
             String options) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4160,12 +4503,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("CREATE_TABLE_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public void scyllaDeleteTable(String connectionId, String tableName) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4173,12 +4518,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String scyllaGetItem(String connectionId, String tableName, String key) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4193,12 +4540,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("GET_ITEM_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public void scyllaPutItem(String connectionId, String tableName, String item) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4212,13 +4561,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("PUT_ITEM_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public void scyllaUpdateItem(String connectionId, String tableName, String key, String updates) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4234,12 +4585,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("UPDATE_ITEM_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public void scyllaDeleteItem(String connectionId, String tableName, String key) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4253,14 +4606,16 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("DELETE_ITEM_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.ScyllaScanResult scyllaScan(String connectionId, String tableName,
             String filterExpression, String expressionValues, int limit, String startKey) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4286,14 +4641,16 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("SCAN_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.ScyllaQueryResult scyllaQuery(String connectionId, String tableName,
             String keyConditionExpression, String filterExpression, String expressionValues, 
             int limit, String startKey) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4320,12 +4677,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("QUERY_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public void scyllaBatchWriteItems(String connectionId, String requestItems) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4358,12 +4717,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("BATCH_WRITE_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public String scyllaBatchGetItems(String connectionId, String requestItems) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4394,6 +4755,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             throw createException(e.getErrorCode(), e.getMessage());
         } catch (Exception e) {
             throw createException("BATCH_GET_FAILED", e.getMessage());
+        }
         }
     }
     
@@ -4436,7 +4798,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     
     private org.dbear.plugin.api.nosql.datastax.DataStaxProvider getDataStaxProvider(String connectionId) 
             throws DBearException {
-        NoSqlDriverProvider provider = connectionProviders.get(connectionId);
+        NoSqlDriverProvider provider = lookupProvider(connectionId);
         if (provider == null) {
             throw createException("INVALID_CONNECTION", "Connection not found");
         }
@@ -4448,8 +4810,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     
     @Override
     public java.util.List<String> datastaxListNamespaces(String connectionId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4457,12 +4820,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void datastaxCreateNamespace(String connectionId, String namespace) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4470,12 +4835,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void datastaxDeleteNamespace(String connectionId, String namespace) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4483,13 +4850,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public java.util.List<org.dbear.thrift.DataStaxCollectionInfo> datastaxListCollections(
             String connectionId, String namespace) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4511,13 +4880,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void datastaxCreateCollection(String connectionId, String namespace, String collection) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4525,13 +4896,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void datastaxDeleteCollection(String connectionId, String namespace, String collection) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4539,14 +4912,16 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public org.dbear.thrift.DataStaxDocumentResult datastaxSearchDocuments(String connectionId, 
             String namespace, String collection, String whereClause, int pageSize, String pageState) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4566,13 +4941,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (Exception e) {
             throw createException("SEARCH_FAILED", e.getMessage());
         }
+        }
     }
     
     @Override
     public String datastaxCreateDocument(String connectionId, String namespace, String collection, 
             String documentJson) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4580,13 +4957,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String datastaxGetDocument(String connectionId, String namespace, String collection, 
             String documentId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4594,13 +4973,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void datastaxUpdateDocument(String connectionId, String namespace, String collection, 
             String documentId, String documentJson) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4608,13 +4989,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void datastaxPatchDocument(String connectionId, String namespace, String collection, 
             String documentId, String patchJson) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4622,13 +5005,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void datastaxDeleteDocument(String connectionId, String namespace, String collection, 
             String documentId) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4636,13 +5021,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String datastaxGetDocumentPath(String connectionId, String namespace, String collection, 
             String documentId, String path) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4650,13 +5037,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void datastaxUpdateDocumentPath(String connectionId, String namespace, String collection, 
             String documentId, String path, String valueJson) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4664,13 +5053,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void datastaxDeleteDocumentPath(String connectionId, String namespace, String collection, 
             String documentId, String path) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4678,13 +5069,15 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public String datastaxGetJsonSchema(String connectionId, String namespace, String collection) 
             throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
@@ -4692,19 +5085,22 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
+        }
     }
     
     @Override
     public void datastaxSetJsonSchema(String connectionId, String namespace, String collection, 
             String schemaJson) throws DBearException {
+        try (ReadLockGuard _rl = acquireReadLock(connectionId)) {
         try {
-            NoSqlConnection conn = connections.get(connectionId);
+            NoSqlConnection conn = lookupConn(connectionId);
             if (conn == null) {
                 throw createException("INVALID_CONNECTION", "Connection not found");
             }
             getDataStaxProvider(connectionId).setJsonSchema(conn, namespace, collection, schemaJson);
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
+        }
         }
     }
 }

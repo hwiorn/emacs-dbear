@@ -566,6 +566,7 @@ impl SchemaProvider {
             constraint_type: ConstraintType::PrimaryKey,
             columns,
             ref_table: None,
+            ref_schema: None,
             ref_columns: vec![],
             check_clause: None,
         }]
@@ -676,11 +677,6 @@ impl SchemaProvider {
                 }
             };
 
-            let qualified_ref_table = match (&pk_schema, &pk_table) {
-                (Some(ps), Some(pt)) if !ps.is_empty() => Some(format!("{}.{}", ps, pt)),
-                (_, pt) => pt.clone(),
-            };
-
             fk_map.entry((is_named, fk_cat, schema.clone(), fk_table.clone(), fk_name.clone()))
                 .and_modify(|(_, cols)| {
                     cols.push((key_seq, fk_column.clone(), pk_column.clone()));
@@ -692,7 +688,8 @@ impl SchemaProvider {
                         schema,
                         constraint_type: ConstraintType::ForeignKey,
                         columns: Vec::new(),
-                        ref_table: qualified_ref_table,
+                        ref_table: pk_table,
+                        ref_schema: pk_schema,
                         ref_columns: Vec::new(),
                         check_clause: None,
                     },
@@ -1158,13 +1155,15 @@ impl SchemaProvider {
                     let fk_table = fk.table_name.clone();
                     let fk_schema = fk.schema.clone();
                     let pk_table = fk.ref_table.clone();
-                    fk.columns.into_iter().zip(fk.ref_columns.into_iter()).map(move |(fk_col, pk_col)| {
+                    let pk_schema = fk.ref_schema.clone();
+                    fk.columns.into_iter().zip(fk.ref_columns).map(move |(fk_col, pk_col)| {
                         serde_json::json!({
                             "fk_name": fk_name.clone(),
                             "fk_table": fk_table.clone(),
                             "fk_schema": fk_schema.clone(),
                             "fk_column": fk_col,
                             "pk_table": pk_table,
+                            "pk_schema": pk_schema,
                             "pk_column": pk_col,
                         })
                     })
@@ -1505,6 +1504,7 @@ mod tests {
             constraint_type: ConstraintType::PrimaryKey,
             columns: vec!["ID".to_string()],
             ref_table: None,
+            ref_schema: None,
             ref_columns: vec![],
             check_clause: None,
         }];
@@ -1515,6 +1515,7 @@ mod tests {
             constraint_type: ConstraintType::ForeignKey,
             columns: vec!["USER_ID".to_string()],
             ref_table: Some("users".to_string()),
+            ref_schema: None,
             ref_columns: vec!["id".to_string()],
             check_clause: None,
         }];

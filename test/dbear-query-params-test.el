@@ -52,8 +52,13 @@
                    "SELECT foo$1, '42' FROM t"))
     (should (equal (mapcar #'car (dbear-query--detect-params "SELECT 가격$1, $1 FROM t"))
                    '("$1")))
-    (should (equal (mapcar #'car (dbear-query--detect-params "SELECT xs[1:n], :real_param FROM t"))
-                   '(":real_param")))))
+    (should (equal (mapcar #'car (dbear-query--detect-params "SELECT xs[1:n], xs[:n], xs[1 :n], :real_param FROM t"))
+                   '(":real_param")))
+    (should (equal (dbear-query--extract-parameters "SELECT xs[1:n], xs[:n], xs[1 :n], :real_param FROM t")
+                   '("real_param")))
+    (should (equal (dbear-query--substitute-parameters "SELECT xs[:n], :real_param FROM t" '(("real_param" . "3")))
+                   "SELECT xs[:n], 3 FROM t"))
+    (should (= (length (dbear-query--split-statements "SELECT $본문$a;b$본문$; SELECT 2;")) 2))))
 
 (provide 'dbear-query-params-test)
 ;;; dbear-query-params-test.el ends here

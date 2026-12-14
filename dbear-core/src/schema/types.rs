@@ -81,6 +81,8 @@ pub struct ConstraintInfo {
     pub constraint_type: ConstraintType,
     pub columns: Vec<String>,
     pub ref_table: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ref_schema: Option<String>,
     pub ref_columns: Vec<String>,
     pub check_clause: Option<String>,
 }
