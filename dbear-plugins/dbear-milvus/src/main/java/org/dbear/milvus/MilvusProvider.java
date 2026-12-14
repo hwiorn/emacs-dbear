@@ -40,8 +40,11 @@ public class MilvusProvider implements MilvusExtendedProvider {
         try {
             String uri = url.replace("milvus://", "http://");
             ConnectConfig.ConnectConfigBuilder builder = ConnectConfig.builder().uri(uri);
-            if (user != null && password != null) {
-                builder.token(user + ":" + password);
+            String tokenProp = properties != null ? properties.get("token") : null;
+            if (tokenProp != null && !tokenProp.isBlank()) {
+                builder.token(tokenProp.trim());
+            } else if ((user != null && !user.isBlank()) || (password != null && !password.isBlank())) {
+                builder.token((user != null ? user : "") + ":" + (password != null ? password : ""));
             }
             MilvusClientV2 client = new MilvusClientV2(builder.build());
             return new MilvusConnection(UUID.randomUUID().toString(), getDriverId(), client);

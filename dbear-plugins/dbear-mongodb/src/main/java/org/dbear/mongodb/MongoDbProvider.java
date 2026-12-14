@@ -64,13 +64,23 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
     @Override
     public NoSqlConnection connect(String url, String user, String password, Map<String, String> properties) 
             throws NoSqlException {
+        MongoClient client = null;
         try {
             ConnectionString connString = new ConnectionString(url);
-            MongoClientSettings settings = MongoClientSettings.builder()
-                .applyConnectionString(connString)
-                .build();
+            MongoClientSettings.Builder settingsBuilder = MongoClientSettings.builder()
+                .applyConnectionString(connString);
+            if (connString.getCredential() == null && user != null && !user.isEmpty()) {
+                String authSource = (properties != null && properties.get("auth-source") != null && !properties.get("auth-source").isEmpty())
+                    ? properties.get("auth-source")
+                    : (properties != null && properties.get("authSource") != null && !properties.get("authSource").isEmpty()
+                        ? properties.get("authSource")
+                        : "admin");
+                char[] pwd = password != null ? password.toCharArray() : new char[0];
+                settingsBuilder.credential(
+                    com.mongodb.MongoCredential.createCredential(user, authSource, pwd));
+            }
             
-            MongoClient client = MongoClients.create(settings);
+            client = MongoClients.create(settingsBuilder.build());
             
             client.listDatabaseNames().first();
             
@@ -78,6 +88,9 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             return new MongoDbConnection(connectionId, getDriverId(), client);
             
         } catch (Exception e) {
+            if (client != null) {
+                try { client.close(); } catch (Exception ignored) {}
+            }
             throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to MongoDB: " + e.getMessage());
         }
     }

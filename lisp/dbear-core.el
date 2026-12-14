@@ -923,9 +923,10 @@ TIMEOUT overrides `dbear-core-request-timeout' for this request."
             (error "DBear request timed out"))
           result)
       ;; Async mode: set a timeout timer to prevent request leaks
-      (let ((timer (run-with-timer
-                    timeout-secs nil
-                    #'dbear-core--request-timeout id type)))
+      (let* ((conn-id (and (listp params) (alist-get 'connection_id params)))
+             (timer (run-with-timer
+                     timeout-secs nil
+                     #'dbear-core--request-timeout id type conn-id)))
         (puthash id timer dbear-core--request-timers))
       id)))
 
@@ -935,10 +936,18 @@ TIMEOUT overrides `dbear-core-request-timeout' for this request."
     (cancel-timer timer)
     (remhash id dbear-core--request-timers)))
 
-(defun dbear-core--request-timeout (id type)
-  "Handle timeout for async request ID of TYPE."
+(defun dbear-core--request-timeout (id type &optional conn-id)
+  "Handle timeout for async request ID of TYPE.
+When a SQL query times out on CONN-ID, also send `cancel_query' so the
+backend does not silently complete a timed-out write."
   (remhash id dbear-core--request-timers)
   (remhash id dbear-core--chunked-responses)
+  (when (and conn-id (member type '("query" "execute_query")) (dbear-core-running-p))
+    (ignore-errors
+      (dbear-core-request "cancel_query" `((connection_id . ,conn-id))
+                          :callback #'ignore
+                          :error-callback #'ignore
+                          :timeout 5)))
   (when-let* ((callbacks (gethash id dbear-core--pending-requests)))
     (remhash id dbear-core--pending-requests)
     (when (cdr callbacks)

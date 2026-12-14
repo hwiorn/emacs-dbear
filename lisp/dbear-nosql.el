@@ -548,7 +548,14 @@ CALLBACK is called with the result."
          (rec-list (if (vectorp raw-recs) (append raw-recs nil) raw-recs))
          (raw-keys (alist-get 'keys data)))
     (dbear-nosql-graph-result-create
-     :records (mapcar (lambda (r) (if (stringp r) (json-read-from-string r) r)) rec-list)
+     :records (mapcar (lambda (r)
+                        (if (stringp r)
+                            (let ((json-object-type 'alist)
+                                  (json-array-type 'list)
+                                  (json-key-type 'string))
+                              (json-read-from-string r))
+                          r))
+                      rec-list)
      :keys (if (vectorp raw-keys) (append raw-keys nil) raw-keys)
      :total-count (or (alist-get 'totalCount data) (alist-get 'total_count data) 0))))
 

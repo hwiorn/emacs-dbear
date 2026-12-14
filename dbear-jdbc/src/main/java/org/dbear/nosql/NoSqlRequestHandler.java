@@ -152,10 +152,25 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     @Override
     public List<String> listDatabases(String connectionId) throws DBearException, TException {
         NoSqlConnection connection = getConnection(connectionId);
-        DocumentProvider provider = getDocumentProvider(connectionId);
-        
+        NoSqlDriverProvider rawProvider = providerRegistry.get(connection.getDriverId());
+        if (rawProvider == null) {
+            throw createException("PROVIDER_NOT_FOUND", "No provider for driver: " + connection.getDriverId());
+        }
         try {
-            return provider.listDatabases(connection);
+            if (rawProvider instanceof DocumentProvider dp) {
+                return dp.listDatabases(connection);
+            }
+            if (rawProvider instanceof WideColumnProvider wp) {
+                return wp.listKeyspaces(connection);
+            }
+            if (rawProvider instanceof org.dbear.plugin.api.nosql.scylladb.ScyllaDbProvider) {
+                return List.of("default");
+            }
+            if (rawProvider instanceof VectorProvider) {
+                return List.of("default");
+            }
+            throw createException("UNSUPPORTED_OPERATION",
+                "Driver does not support listing databases: " + connection.getDriverId());
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }
@@ -165,16 +180,48 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     public List<org.dbear.thrift.CollectionInfo> listCollections(String connectionId, String database) 
             throws DBearException, TException {
         NoSqlConnection connection = getConnection(connectionId);
-        DocumentProvider provider = getDocumentProvider(connectionId);
-        
+        NoSqlDriverProvider rawProvider = providerRegistry.get(connection.getDriverId());
+        if (rawProvider == null) {
+            throw createException("PROVIDER_NOT_FOUND", "No provider for driver: " + connection.getDriverId());
+        }
         try {
-            List<org.dbear.plugin.api.nosql.model.CollectionInfo> collections = 
-                provider.listCollections(connection, database);
-            
-            return collections.stream()
-                .map(this::convertCollectionInfo)
-                .collect(Collectors.toList());
-                
+            if (rawProvider instanceof DocumentProvider dp) {
+                List<org.dbear.plugin.api.nosql.model.CollectionInfo> collections =
+                    dp.listCollections(connection, database);
+                return collections.stream()
+                    .map(this::convertCollectionInfo)
+                    .collect(Collectors.toList());
+            }
+            if (rawProvider instanceof WideColumnProvider wp) {
+                return wp.listTables(connection, database).stream()
+                    .map(t -> {
+                        org.dbear.thrift.CollectionInfo ci = new org.dbear.thrift.CollectionInfo();
+                        ci.setName(t);
+                        return ci;
+                    })
+                    .collect(Collectors.toList());
+            }
+            if (rawProvider instanceof org.dbear.plugin.api.nosql.scylladb.ScyllaDbProvider sp) {
+                return sp.listTables(connection).stream()
+                    .map(t -> {
+                        org.dbear.thrift.CollectionInfo ci = new org.dbear.thrift.CollectionInfo();
+                        ci.setName(t);
+                        return ci;
+                    })
+                    .collect(Collectors.toList());
+            }
+            if (rawProvider instanceof VectorProvider vp) {
+                return vp.listCollections(connection).stream()
+                    .map(vc -> {
+                        org.dbear.thrift.CollectionInfo ci = new org.dbear.thrift.CollectionInfo();
+                        ci.setName(vc.name());
+                        ci.setDocumentCount(vc.vectorCount());
+                        return ci;
+                    })
+                    .collect(Collectors.toList());
+            }
+            throw createException("UNSUPPORTED_OPERATION",
+                "Driver does not support listing collections: " + connection.getDriverId());
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         }

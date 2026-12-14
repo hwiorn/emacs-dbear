@@ -2018,11 +2018,15 @@ back into original bytes; otherwise encode as raw-text bytes."
          (ordered-entries (dbear-result--build-pending-sql-entries nil))
          (full-sql (mapconcat (lambda (e) (nth 2 e)) ordered-entries ";\n")))
     (require 'dbear-query)
+    (require 'dbear-safety)
     (dbear-query--ensure-tx-ready conn-id)
+    (dolist (entry ordered-entries)
+      (dbear-safety-check-execution conn-id (nth 2 entry)))
     (when (yes-or-no-p (format "Execute %d statement(s)?\n%s\n"
                                (length ordered-entries) full-sql))
           (require 'dbear-core)
           (setq dbear-result--submitting t)
+          (dbear-query--begin-conn-op conn-id)
           (let ((result-buf (current-buffer)))
             (cl-labels
                 ((remove-entry (kind items)
@@ -2040,13 +2044,15 @@ back into original bytes; otherwise encode as raw-text bytes."
                                           (delq it dbear-result--pending-deletes))))))))
                  (run-next (remaining idx)
                    (if (null remaining)
-                       (when (buffer-live-p result-buf)
-                         (with-current-buffer result-buf
-                           (setq dbear-result--submitting nil)
-                           (unless dbear-result--pending-edits
-                             (dbear-result--clear-edit-overlays))
-                           (message "All %d changes submitted successfully" (length ordered-entries))
-                           (dbear-result-refresh)))
+                       (progn
+                         (dbear-query--end-conn-op conn-id)
+                         (when (buffer-live-p result-buf)
+                           (with-current-buffer result-buf
+                             (setq dbear-result--submitting nil)
+                             (unless dbear-result--pending-edits
+                               (dbear-result--clear-edit-overlays))
+                             (message "All %d changes submitted successfully" (length ordered-entries))
+                             (dbear-result-refresh))))
                      (let* ((entry (car remaining))
                             (kind (nth 0 entry))
                             (items (nth 1 entry))
@@ -2064,6 +2070,7 @@ back into original bytes; otherwise encode as raw-text bytes."
                                                (numberp affected)
                                                (zerop affected))
                                           (progn
+                                            (dbear-query--end-conn-op conn-id)
                                             (when (buffer-live-p result-buf)
                                               (with-current-buffer result-buf
                                                 (setq dbear-result--submitting nil)))
@@ -2072,6 +2079,7 @@ back into original bytes; otherwise encode as raw-text bytes."
                                         (remove-entry kind items)
                                         (run-next (cdr remaining) (1+ idx)))))
                         :error-callback (lambda (err)
+                                          (dbear-query--end-conn-op conn-id)
                                           (when (buffer-live-p result-buf)
                                             (with-current-buffer result-buf
                                               (setq dbear-result--submitting nil)))
@@ -2107,6 +2115,7 @@ back into original bytes; otherwise encode as raw-text bytes."
          (conn-id dbear-result--connection-id))
     (unless table (user-error "Cannot determine table name"))
     (require 'dbear-query)
+    (require 'dbear-safety)
     (dbear-query--ensure-tx-ready conn-id)
     (let ((sql (format "INSERT INTO %s (%s) VALUES (%s)"
                        table
@@ -2115,6 +2124,7 @@ back into original bytes; otherwise encode as raw-text bytes."
                                               (format "'%s'" (dbear-result--sql-escape (cdr v))))
                                             values)
                                     ", "))))
+      (dbear-safety-check-execution conn-id sql)
       (when (yes-or-no-p (format "Execute INSERT?\n%s\n" sql))
         (require 'dbear-core)
         (let ((result-buf (current-buffer)))
@@ -2141,6 +2151,7 @@ back into original bytes; otherwise encode as raw-text bytes."
     (unless table (user-error "Cannot determine table name"))
     (unless pks (user-error "No primary key — cannot generate safe DELETE"))
     (require 'dbear-query)
+    (require 'dbear-safety)
     (dbear-query--ensure-tx-ready conn-id)
     (let* ((pk-values (mapcar (lambda (pk)
                                 (cons pk (dbear-result--cell-value row-idx pk)))
@@ -2152,6 +2163,7 @@ back into original bytes; otherwise encode as raw-text bytes."
                            pk-values)
                    " AND "))
            (sql (format "DELETE FROM %s WHERE %s" table where)))
+      (dbear-safety-check-execution conn-id sql)
       (when (yes-or-no-p (format "DELETE row where %s? " where))
         (require 'dbear-core)
         (let ((result-buf (current-buffer)))

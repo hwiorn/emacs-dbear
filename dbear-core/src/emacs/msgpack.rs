@@ -1421,26 +1421,20 @@ async fn process_request(
                     }
                 };
 
-                let mut query_future = Box::pin(bridge.execute_query(
-                    &connection_id,
-                    &sql,
-                    thrift_params,
-                    fetch_size.unwrap_or(1000) as i32,
-                    timeout_value.map(|value| value as i64),
-                ));
-
                 let result = if let Some(ms) = timeout_value {
-                    match tokio::time::timeout(std::time::Duration::from_millis(ms), &mut query_future).await {
+                    let query_future = bridge.execute_query(
+                        &connection_id,
+                        &sql,
+                        thrift_params,
+                        fetch_size.unwrap_or(1000) as i32,
+                        Some(ms as i64),
+                    );
+                    match tokio::time::timeout(std::time::Duration::from_millis(ms), query_future).await {
                         Ok(res) => res,
                         Err(_) => {
+                            // query_future is dropped here so queued/unsent queries are never sent;
+                            // send priority cancel_query for queries already executing in JDBC.
                             let _ = bridge.cancel_query(&connection_id).await;
-                            // Wait briefly while holding the connection lock so the cancelled JDBC
-                            // execution finishes before any subsequent COMMIT/query can run.
-                            let _ = tokio::time::timeout(
-                                std::time::Duration::from_secs(5),
-                                &mut query_future,
-                            )
-                            .await;
                             return Response::Error {
                                 id: None,
                                 code: "QUERY_TIMEOUT".to_string(),
@@ -1449,7 +1443,13 @@ async fn process_request(
                         }
                     }
                 } else {
-                    query_future.await
+                    bridge.execute_query(
+                        &connection_id,
+                        &sql,
+                        thrift_params,
+                        fetch_size.unwrap_or(1000) as i32,
+                        None,
+                    ).await
                 };
 
                 match result {
@@ -1653,17 +1653,7 @@ async fn process_request(
                 let state_guard = state.read().await;
                 let active_cursor = state_guard.connections.get(&connection_id)
                     .and_then(|c| c.cursor_id.clone());
-                let cursor = match (&requested_cursor_id, &active_cursor) {
-                    (Some(req), Some(act)) if req != act => {
-                        return Response::Error {
-                            id: None,
-                            code: "CURSOR_MISMATCH".to_string(),
-                            message: format!("Requested cursor {} does not match active cursor {}", req, act),
-                        };
-                    }
-                    (Some(req), _) => Some(req.clone()),
-                    (None, act) => act.clone(),
-                };
+                let cursor = requested_cursor_id.clone().or(active_cursor);
                 let lock = state_guard.connection_locks.get(&connection_id).cloned();
                 (state_guard.bridge.clone(), cursor, lock)
             };
@@ -3809,18 +3799,14 @@ async fn process_request(
                         }
                     }
                     "RENAME" if parts.len() >= 3 => {
-                        match bridge.nosql_kv_get(&connection_id, &parts[1]).await {
-                            Ok(kv) => {
-                                let ttl = bridge.nosql_kv_ttl(&connection_id, &parts[1]).await.ok().filter(|&t| t > 0);
-                                match bridge.nosql_kv_set(&connection_id, &parts[2], &kv.value, ttl).await {
-                                    Ok(_) => match bridge.nosql_kv_delete(&connection_id, vec![parts[1].clone()]).await {
-                                        Ok(_) => Response::Success { id: None, data: serde_json::json!({ "result": "OK" }) },
-                                        Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
-                                    },
-                                    Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
-                                }
+                        if parts[1] == parts[2] {
+                            Response::Success { id: None, data: serde_json::json!({ "result": "OK" }) }
+                        } else {
+                            Response::Error {
+                                id: None,
+                                code: "UNSUPPORTED_KV_COMMAND".to_string(),
+                                message: "Atomic RENAME is not supported by the generic KV backend".to_string(),
                             }
-                            Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                         }
                     }
                     other => Response::Error {

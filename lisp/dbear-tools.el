@@ -159,21 +159,60 @@ Returns a plist with `:added-tables', `:removed-tables', `:modified-tables'."
     (nreverse fields)))
 
 (defun dbear-tools--parse-csv (text &optional delimiter)
-  "Parse CSV TEXT into `(:headers (...) :rows ((...) ...))'."
-  (let* ((raw-lines (split-string (replace-regexp-in-string "\r\n?" "\n" text) "\n" t))
-         (parsed (mapcar (lambda (l) (dbear-tools--parse-csv-line l delimiter)) raw-lines)))
-    (list :headers (car parsed)
-          :rows (cdr parsed))))
+  "Parse RFC-4180 CSV TEXT (including quoted multi-line fields) into
+`(:headers (...) :rows ((...) ...))'.
+Unquoted empty fields parse as nil (SQL NULL); quoted empty fields parse as \"\"."
+  (let* ((delim (or delimiter ?,))
+         (norm (replace-regexp-in-string "\r\n?" "\n" (or text "")))
+         (len (length norm))
+         (i 0)
+         (records nil)
+         (fields nil)
+         (cur nil)
+         (in-quote nil)
+         (was-quoted nil))
+    (while (< i len)
+      (let ((ch (aref norm i)))
+        (cond
+         (in-quote
+          (cond
+           ((and (= ch ?\") (< (1+ i) len) (= (aref norm (1+ i)) ?\"))
+            (push ?\" cur)
+            (setq i (+ i 2)))
+           ((= ch ?\")
+            (setq in-quote nil i (1+ i)))
+           (t
+            (push ch cur)
+            (setq i (1+ i)))))
+         ((= ch ?\")
+          (setq in-quote t was-quoted t i (1+ i)))
+         ((= ch delim)
+          (let ((val (if (and (null cur) (not was-quoted)) nil (apply #'string (nreverse cur)))))
+            (push val fields))
+          (setq cur nil was-quoted nil i (1+ i)))
+         ((= ch ?\n)
+          (let ((val (if (and (null cur) (not was-quoted)) nil (apply #'string (nreverse cur)))))
+            (push val fields))
+          (push (nreverse fields) records)
+          (setq fields nil cur nil was-quoted nil i (1+ i)))
+         (t
+          (push ch cur)
+          (setq i (1+ i))))))
+    (when (or cur fields was-quoted)
+      (let ((val (if (and (null cur) (not was-quoted)) nil (apply #'string (nreverse cur)))))
+        (push val fields))
+      (push (nreverse fields) records))
+    (let ((parsed (nreverse records)))
+      (list :headers (mapcar (lambda (h) (or h "")) (car parsed))
+            :rows (cdr parsed)))))
 
 (defun dbear-tools--sql-literal (val)
-  "Format VAL as an SQL literal."
+  "Format VAL as an SQL literal, preserving string types (never coercing \"\" or numeric strings)."
   (cond
    ((or (null val) (eq val :null)) "NULL")
    ((eq val t) "TRUE")
    ((eq val :json-false) "FALSE")
    ((numberp val) (number-to-string val))
-   ((and (stringp val) (string-empty-p val)) "NULL")
-   ((and (stringp val) (string-match-p "\\`-?[0-9]+\\(\\.[0-9]+\\)?\\'" val)) val)
    (t (format "'%s'" (replace-regexp-in-string "'" "''" (format "%s" val))))))
 
 (defun dbear-tools--build-insert-statements (table headers rows)
@@ -789,13 +828,17 @@ passing an empty schema."
                               (mapcar
                                (lambda (tbl)
                                  (let* ((tn (alist-get 'name tbl))
+                                        (ts (or schema (alist-get 'schema tbl)))
+                                        (qual-name (if (and ts (not (string-empty-p ts)))
+                                                       (format "%s.%s" ts tn)
+                                                     tn))
                                         (c-raw (alist-get 'columns (alist-get 'data (alist-get tn results nil nil #'equal))))
                                         (cols (mapcar (lambda (c)
                                                         (list :name (alist-get 'name c)
                                                               :type (or (alist-get 'type c) "TEXT")
                                                               :nullable (alist-get 'nullable c)))
                                                       (if (vectorp c-raw) (append c-raw nil) c-raw))))
-                                   (cons tn cols)))
+                                   (cons qual-name cols)))
                                tables)))))))
            (dolist (tbl tables)
              (let ((tn (alist-get 'name tbl))
@@ -864,31 +907,59 @@ passing an empty schema."
          (read-string "Target table: ")
          (read-number "Max rows to transfer: " 1000)))
   (require 'dbear-core)
-  (let ((sql (format "SELECT * FROM %s LIMIT %d"
-                     (dbear-tools--quote-ident source-table)
-                     (max 1 (or limit 1000)))))
+  (let* ((max-rows (max 1 (or limit 1000)))
+         (sql (format "SELECT * FROM %s LIMIT %d"
+                      (dbear-tools--quote-ident source-table)
+                      max-rows)))
     (dbear-core-query
      source-conn sql
+     :fetch-size max-rows
      :callback
      (lambda (resp)
        (let* ((data (alist-get 'data resp))
               (qr (or (alist-get 'query_result data) data))
               (cols (alist-get 'columns qr))
-              (rows (alist-get 'rows qr))
-              (transfer-sql (dbear-tools--build-transfer-sql target-table cols rows))
-              (buf (get-buffer-create
-                    (format "*DBear Transfer: %s -> %s*" source-table target-table))))
-         (with-current-buffer buf
-           (erase-buffer)
-           (insert (format "-- Transfer %d rows: %s.%s -> %s.%s\n"
-                           (length rows) source-conn source-table target-conn target-table))
-           (insert transfer-sql)
-           (sql-mode)
-           (goto-char (point-min)))
-         (require 'dbear-layout)
-         (dbear-layout-pop-to-buffer buf 'main target-conn)
-         (message "Prepared transfer SQL (%d rows) for %s.%s"
-                  (length rows) target-conn target-table)))
+              (rows (let ((r (alist-get 'rows qr)))
+                      (if (vectorp r) (append r nil) r)))
+              (cursor-id (alist-get 'cursor_id qr))
+              (has-more (eq (alist-get 'has_more qr) t)))
+         (cl-labels
+             ((finish (all-rows)
+                (let* ((transfer-sql (dbear-tools--build-transfer-sql target-table cols all-rows))
+                       (buf (get-buffer-create
+                             (format "*DBear Transfer: %s -> %s*" source-table target-table))))
+                  (with-current-buffer buf
+                    (erase-buffer)
+                    (insert (format "-- Transfer %d rows: %s.%s -> %s.%s\n"
+                                    (length all-rows) source-conn source-table target-conn target-table))
+                    (insert transfer-sql)
+                    (sql-mode)
+                    (goto-char (point-min)))
+                  (require 'dbear-layout)
+                  (dbear-layout-pop-to-buffer buf 'main target-conn)
+                  (message "Prepared transfer SQL (%d rows) for %s.%s"
+                           (length all-rows) target-conn target-table)))
+              (fetch-rest (acc cur)
+                (if (or (>= (length acc) max-rows) (null cur))
+                    (finish (seq-take acc max-rows))
+                  (dbear-core-fetch-more
+                   source-conn
+                   :cursor-id cur
+                   :fetch-size (- max-rows (length acc))
+                   :callback (lambda (more-resp)
+                               (let* ((md (alist-get 'data more-resp))
+                                      (mr (let ((r (alist-get 'rows md)))
+                                            (if (vectorp r) (append r nil) r)))
+                                      (more (eq (alist-get 'has_more md) t))
+                                      (next-acc (append acc mr)))
+                                 (if (and more mr (< (length next-acc) max-rows))
+                                     (fetch-rest next-acc cur)
+                                   (finish (seq-take next-acc max-rows)))))
+                   :error-callback (lambda (err)
+                                     (message "Transfer pagination failed: %s" err))))))
+           (if (and has-more cursor-id (< (length rows) max-rows))
+               (fetch-rest rows cursor-id)
+             (finish rows)))))
      :error-callback (lambda (err) (message "Transfer read failed: %s" err)))))
 
 ;;;###autoload
@@ -901,11 +972,14 @@ passing an empty schema."
          (read-string "Primary key column: " "id")
          (read-number "Max rows per side: " 1000)))
   (require 'dbear-core)
-  (let ((sql (format "SELECT * FROM %s LIMIT %d"
-                     (dbear-tools--quote-ident table)
-                     (max 1 (or limit 1000)))))
+  (let* ((max-rows (max 1 (or limit 1000)))
+         (sql (format "SELECT * FROM %s ORDER BY %s LIMIT %d"
+                      (dbear-tools--quote-ident table)
+                      (dbear-tools--quote-ident pk-col)
+                      max-rows)))
     (dbear-core-query
      source-conn sql
+     :fetch-size max-rows
      :callback
      (lambda (src-resp)
        (let* ((sdata (alist-get 'data src-resp))
@@ -915,27 +989,57 @@ passing an empty schema."
                                (if (vectorp scols) (append scols nil) scols)))
               (srows (mapcar (lambda (r) (if (vectorp r) (append r nil) r))
                              (let ((raw (alist-get 'rows sqr)))
-                               (if (vectorp raw) (append raw nil) raw)))))
+                               (if (vectorp raw) (append raw nil) raw))))
+              (s-truncated (>= (length srows) max-rows)))
          (dbear-core-query
           target-conn sql
+          :fetch-size max-rows
           :callback
           (lambda (tgt-resp)
             (let* ((tdata (alist-get 'data tgt-resp))
                    (tqr (or (alist-get 'query_result tdata) tdata))
-                   (trows (mapcar (lambda (r) (if (vectorp r) (append r nil) r))
-                                  (let ((raw (alist-get 'rows tqr)))
-                                    (if (vectorp raw) (append raw nil) raw))))
-                   (diff (dbear-tools--diff-rows headers pk-col srows trows))
+                   (tcols (alist-get 'columns tqr))
+                   (theaders (mapcar (lambda (c) (or (alist-get 'name c) (format "%s" c)))
+                                     (if (vectorp tcols) (append tcols nil) tcols)))
+                   (trows-raw (mapcar (lambda (r) (if (vectorp r) (append r nil) r))
+                                      (let ((raw (alist-get 'rows tqr)))
+                                        (if (vectorp raw) (append raw nil) raw))))
+                   (t-truncated (>= (length trows-raw) max-rows))
+                   ;; Align target columns by column name to match source headers
+                   (col-map (mapcar (lambda (h) (cl-position h theaders :test #'equal)) headers))
+                   (trows (mapcar (lambda (r)
+                                    (mapcar (lambda (pos) (when pos (nth pos r))) col-map))
+                                  trows-raw))
+                   (pk-idx (cl-position pk-col headers :test #'equal))
+                   (dup-check
+                    (lambda (rows side)
+                      (let ((seen (make-hash-table :test #'equal)))
+                        (dolist (r rows)
+                          (let ((k (and pk-idx (nth pk-idx r))))
+                            (when (gethash k seen)
+                              (user-error "Duplicate primary key '%s' in %s rows; cannot diff safely" k side))
+                            (puthash k t seen))))))
+                   (_ (funcall dup-check srows "source"))
+                   (_ (funcall dup-check trows "target"))
+                   (raw-diff (dbear-tools--diff-rows headers pk-col srows trows))
+                   ;; When either side hit LIMIT, omit DELETEs to avoid deleting uncompared tail rows
+                   (diff (if (or s-truncated t-truncated)
+                             (list :inserted (plist-get raw-diff :inserted)
+                                   :updated (plist-get raw-diff :updated)
+                                   :deleted nil)
+                           raw-diff))
                    (sync-sql (dbear-tools--generate-row-sync-sql table headers pk-col diff))
                    (buf (get-buffer-create
                          (format "*DBear Data Diff: %s*" table))))
               (with-current-buffer buf
                 (erase-buffer)
-                (insert (format "-- Data Diff (%s): +%d inserted, ~%d updated, -%d deleted\n\n"
+                (insert (format "-- Data Diff (%s): +%d inserted, ~%d updated, -%d deleted%s\n\n"
                                 table
                                 (length (plist-get diff :inserted))
                                 (length (plist-get diff :updated))
-                                (length (plist-get diff :deleted))))
+                                (length (plist-get diff :deleted))
+                                (if (or s-truncated t-truncated)
+                                    " (DELETE omitted: LIMIT reached)" "")))
                 (insert sync-sql "\n")
                 (sql-mode)
                 (goto-char (point-min)))

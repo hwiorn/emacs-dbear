@@ -701,16 +701,34 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
     (when (or pend (and (not ac) (not act)))
       (user-error "Manual transaction is not active or transition is pending. Wait for transaction command or enable autocommit first"))))
 
+(defvar dbear-query--conn-busy-ops (make-hash-table :test #'equal)
+  "Count of active batch/script/edit operations per connection ID.")
+
+(defun dbear-query--begin-conn-op (conn-id)
+  "Increment active batch operation count for CONN-ID."
+  (when conn-id
+    (puthash conn-id (1+ (gethash conn-id dbear-query--conn-busy-ops 0))
+             dbear-query--conn-busy-ops)))
+
+(defun dbear-query--end-conn-op (conn-id)
+  "Decrement active batch operation count for CONN-ID."
+  (when conn-id
+    (let ((next (max 0 (1- (gethash conn-id dbear-query--conn-busy-ops 0)))))
+      (if (zerop next)
+          (remhash conn-id dbear-query--conn-busy-ops)
+        (puthash conn-id next dbear-query--conn-busy-ops)))))
+
 (defun dbear-query--conn-executing-p (conn-id)
-  "Return non-nil if any live query buffer for CONN-ID is currently executing."
+  "Return non-nil if any query, script, or edit batch is executing on CONN-ID."
   (and conn-id
-       (cl-some (lambda (b)
-                  (and (buffer-live-p b)
-                       (with-current-buffer b
-                         (and (derived-mode-p 'dbear-query-mode)
-                              (equal dbear-query--connection-id conn-id)
-                              dbear-query--executing))))
-                (buffer-list))))
+       (or (> (gethash conn-id dbear-query--conn-busy-ops 0) 0)
+           (cl-some (lambda (b)
+                      (and (buffer-live-p b)
+                           (with-current-buffer b
+                             (and (derived-mode-p 'dbear-query-mode)
+                                  (equal dbear-query--connection-id conn-id)
+                                  dbear-query--executing))))
+                    (buffer-list)))))
 
 (defun dbear-query--on-buffer-kill ()
   "Clean up timers and state when query buffer is killed."
@@ -728,12 +746,15 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
                                    (equal dbear-query--connection-id conn-id)))))
                      (buffer-list))))
       (unless other-tab-exists
-        (dbear-query--sync-conn-tx-state conn-id :autocommit t :active nil :pending nil)
+        (dbear-query--sync-conn-tx-state conn-id :pending t)
         (ignore-errors
-          (dbear-session-request "rollback_transaction"
+          (dbear-core-request "rollback_transaction"
             `((connection_id . ,conn-id))
-            :callback (lambda (_) (message "DBear: Auto-rolled back transaction on buffer kill"))
+            :callback (lambda (_)
+                        (dbear-query--sync-conn-tx-state conn-id :autocommit t :active nil :pending nil)
+                        (message "DBear: Auto-rolled back transaction on buffer kill"))
             :error-callback (lambda (err)
+                              (dbear-query--sync-conn-tx-state conn-id :autocommit nil :active t :pending nil)
                               (message "DBear: Failed to rollback transaction on buffer kill (%s): %s"
                                        conn-id err)))))))
   (dbear-query--stop-progress)
@@ -1212,14 +1233,16 @@ and PostgreSQL `$$' dollar-quoted blocks."
 (defun dbear-query--run-script-step (conn-id stmts idx result-buf)
   "Sequentially execute STMTS starting at IDX on CONN-ID, collecting into RESULT-BUF."
   (if (>= idx (length stmts))
-      (when (buffer-live-p result-buf)
-        (with-current-buffer result-buf
-          (when (> (length dbear-result--resultsets) 0)
-            (dbear-result-switch-resultset 0))
-          (display-buffer result-buf))
-        (message "Script complete: %d statement(s) executed" (length stmts)))
+      (progn
+        (dbear-query--end-conn-op conn-id)
+        (when (buffer-live-p result-buf)
+          (with-current-buffer result-buf
+            (when (> (length dbear-result--resultsets) 0)
+              (dbear-result-switch-resultset 0))
+            (display-buffer result-buf))
+          (message "Script complete: %d statement(s) executed" (length stmts))))
     (let ((sql (nth idx stmts)))
-      (dbear-session-request "query"
+      (dbear-core-request "query"
         `((connection_id . ,conn-id) (sql . ,sql))
         :callback (lambda (resp)
                     (when (buffer-live-p result-buf)
@@ -1237,27 +1260,33 @@ and PostgreSQL `$$' dollar-quoted blocks."
                            cursor-id has-more))))
                     (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf))
         :error-callback (lambda (err)
+                          (dbear-query--end-conn-op conn-id)
                           (message "Script stopped at statement %d: %s" (1+ idx) err))))))
 
 (defun dbear-query-execute-script ()
   "Split current buffer into SQL statements and execute sequentially into result tabs."
   (interactive)
-  (dbear-query--ensure-tx-ready)
-  (let ((stmts (dbear-query--split-statements (buffer-substring-no-properties (point-min) (point-max)))))
-    (unless stmts
-      (user-error "No SQL statements in buffer"))
-    (require 'dbear-result)
-    (let ((result-buf (get-buffer-create (format "*DBear Result: %s*"
-                                                 (or dbear-query--connection-id "script")))))
-      (with-current-buffer result-buf
-        (unless (derived-mode-p 'dbear-result-mode)
-          (dbear-result-mode))
-        (setq dbear-result--resultsets nil
-              dbear-result--active-resultset-index 0
-              dbear-result--connection-id dbear-query--connection-id))
-      (message "Executing %d SQL statement(s) sequentially..." (length stmts))
-      (dbear-query--run-script-step dbear-query--connection-id stmts 0 result-buf)
-      (length stmts))))
+  (let ((conn-id dbear-query--connection-id))
+    (dbear-query--ensure-tx-ready conn-id)
+    (let ((stmts (dbear-query--split-statements (buffer-substring-no-properties (point-min) (point-max)))))
+      (unless stmts
+        (user-error "No SQL statements in buffer"))
+      (require 'dbear-safety)
+      (dolist (stmt stmts)
+        (dbear-safety-check-execution conn-id stmt))
+      (require 'dbear-result)
+      (let ((result-buf (get-buffer-create (format "*DBear Result: %s*"
+                                                   (or conn-id "script")))))
+        (with-current-buffer result-buf
+          (unless (derived-mode-p 'dbear-result-mode)
+            (dbear-result-mode))
+          (setq dbear-result--resultsets nil
+                dbear-result--active-resultset-index 0
+                dbear-result--connection-id conn-id))
+        (dbear-query--begin-conn-op conn-id)
+        (message "Executing %d SQL statement(s) sequentially..." (length stmts))
+        (dbear-query--run-script-step conn-id stmts 0 result-buf)
+        (length stmts)))))
 
 (defun dbear-query-execute ()
   "Execute the current SQL query."
@@ -1303,9 +1332,8 @@ and PostgreSQL `$$' dollar-quoted blocks."
 (defun dbear-query-execute-sql (conn-id sql)
   "Execute SQL on connection CONN-ID and display results.
 Supports multi-statement execution via semicolon splitting."
-  (dbear-query--ensure-tx-ready)
+  (dbear-query--ensure-tx-ready conn-id)
   (require 'dbear-safety)
-  (dbear-safety-check-execution conn-id sql)
   (let ((query-buf (current-buffer))
         (start-time (float-time)))
     (when (dbear-query--dot-command-p sql)
@@ -1321,10 +1349,12 @@ Supports multi-statement execution via semicolon splitting."
                 (user-error "%s" hint)))))))
     ;; Prompt for parameter values if SQL contains placeholders
     (setq sql (dbear-query--prompt-params sql))
-    ;; Split into statements
+    ;; Split into statements and enforce safety guard on EVERY statement
     (let ((statements (dbear-query--split-statements sql)))
       (unless statements
         (user-error "No SQL statements to execute"))
+      (dolist (stmt statements)
+        (dbear-safety-check-execution conn-id stmt))
       ;; Confirm destructive SQL
       (unless (dbear-query--confirm-destructive statements)
         (user-error "Execution cancelled"))
@@ -2101,7 +2131,7 @@ Optional ON-SUCCESS is called after BEGIN succeeds; ON-ERROR is called with ERR 
     (when (dbear-query--conn-executing-p req-conn-id)
       (user-error "Cannot start transaction while a query is executing on %s" req-conn-id))
     (dbear-query--sync-conn-tx-state req-conn-id :pending t)
-    (dbear-session-request "begin_transaction"
+    (dbear-core-request "begin_transaction"
       `((connection_id . ,req-conn-id))
       :callback (lambda (_)
                   (dbear-query--sync-conn-tx-state req-conn-id :active t :pending nil)
@@ -2125,7 +2155,7 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
     (when (dbear-query--conn-executing-p req-conn-id)
       (user-error "Cannot COMMIT while a query is executing on %s" req-conn-id))
     (dbear-query--sync-conn-tx-state req-conn-id :pending t)
-    (dbear-session-request "commit_transaction"
+    (dbear-core-request "commit_transaction"
       `((connection_id . ,req-conn-id))
       :callback (lambda (_)
                   (let ((ac (plist-get (dbear-query--get-conn-tx-state req-conn-id) :autocommit)))
@@ -2133,7 +2163,7 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
                         (progn
                           (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending t)
                           (message "Transaction committed")
-                          (dbear-session-request "begin_transaction"
+                          (dbear-core-request "begin_transaction"
                             `((connection_id . ,req-conn-id))
                             :callback (lambda (_)
                                         (dbear-query--sync-conn-tx-state req-conn-id :active t :pending nil)
@@ -2162,7 +2192,7 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
     (when (dbear-query--conn-executing-p req-conn-id)
       (user-error "Cannot ROLLBACK while a query is executing on %s" req-conn-id))
     (dbear-query--sync-conn-tx-state req-conn-id :pending t)
-    (dbear-session-request "rollback_transaction"
+    (dbear-core-request "rollback_transaction"
       `((connection_id . ,req-conn-id))
       :callback (lambda (_)
                   (let ((ac (plist-get (dbear-query--get-conn-tx-state req-conn-id) :autocommit)))
@@ -2170,7 +2200,7 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
                         (progn
                           (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending t)
                           (message "Transaction rolled back")
-                          (dbear-session-request "begin_transaction"
+                          (dbear-core-request "begin_transaction"
                             `((connection_id . ,req-conn-id))
                             :callback (lambda (_)
                                         (dbear-query--sync-conn-tx-state req-conn-id :active t :pending nil)

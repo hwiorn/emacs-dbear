@@ -258,16 +258,56 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
    :error-callback (lambda (err)
                      (message "Redis %s failed: %s" command err))))
 
+(defun dbear-nosql-query--tokenize-kv-line (line)
+  "Tokenize a single KV command LINE respecting single/double quotes and escapes.
+Signals `user-error' on unterminated quotes."
+  (let ((len (length line))
+        (i 0)
+        (tokens nil)
+        (cur nil)
+        (in-quote nil)
+        (has-token nil))
+    (while (< i len)
+      (let ((ch (aref line i)))
+        (cond
+         (in-quote
+          (cond
+           ((and (= ch ?\\) (= in-quote ?\") (< (1+ i) len))
+            (push (aref line (1+ i)) cur)
+            (setq i (+ i 2)))
+           ((= ch in-quote)
+            (setq in-quote nil i (1+ i)))
+           (t
+            (push ch cur)
+            (setq i (1+ i)))))
+         ((or (= ch ?\") (= ch ?'))
+          (setq in-quote ch has-token t i (1+ i)))
+         ((and (= ch ?\\) (< (1+ i) len))
+          (push (aref line (1+ i)) cur)
+          (setq has-token t i (+ i 2)))
+         ((or (= ch ?\s) (= ch ?\t))
+          (when has-token
+            (push (apply #'string (nreverse cur)) tokens)
+            (setq cur nil has-token nil))
+          (setq i (1+ i)))
+         (t
+          (push ch cur)
+          (setq has-token t i (1+ i))))))
+    (when in-quote
+      (user-error "Unterminated quote in KV command"))
+    (when has-token
+      (push (apply #'string (nreverse cur)) tokens))
+    (nreverse tokens)))
+
 (defun dbear-nosql-query--execute-kv-command (command)
   "Execute a single Redis-style COMMAND line.
-Rejects multi-line input so subsequent lines are never merged into arguments
-of destructive commands like DEL."
+Rejects multi-line input and parses quoted arguments properly."
   (let* ((lines (seq-filter (lambda (l) (not (string-empty-p (string-trim l))))
                             (split-string (or command "") "\n")))
          (_ (when (> (length lines) 1)
               (user-error "Execute one KV command per line (got %d lines)" (length lines))))
          (single-line (or (car lines) ""))
-         (parts (split-string (string-trim single-line) "[ \t]+" t))
+         (parts (dbear-nosql-query--tokenize-kv-line single-line))
          (cmd (upcase (or (car parts) "")))
          (args (cdr parts))
          (conn-id dbear-nosql-query--connection-id))

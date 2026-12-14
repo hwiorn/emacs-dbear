@@ -337,7 +337,11 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
                   (dolist (key '(organization api-key token datacenter keyspace collection grpc-port auth-source ssl))
                     (let ((v (alist-get key values)))
                       (when (and v (not (equal v "")))
-                        (push (cons (symbol-name key) (format "%s" v)) p))))
+                        (let ((prop-name (pcase key
+                                           ('api-key "apiKey")
+                                           ('auth-source "authSource")
+                                           (_ (symbol-name key)))))
+                          (push (cons prop-name (format "%s" v)) p)))))
                   (nreverse p)))
          (url (dbear-nosql-connect-form--build-url driver host port values))
          (buf (current-buffer)))
@@ -378,7 +382,11 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
        (let ((db (db-path 'database "default")))
          (format "milvus://%s:%d/%s" host port db)))
       ("qdrant"
-       (format "qdrant://%s:%d" host port))
+       (let* ((raw-gp (alist-get 'grpc-port values))
+              (gp (cond ((numberp raw-gp) raw-gp)
+                        ((and (stringp raw-gp) (not (string-empty-p raw-gp))) (string-to-number raw-gp))
+                        (t 6334))))
+         (format "qdrant://%s:%d" host (if (> gp 0) gp 6334))))
       ((or "valkey" "dragonfly" "keydb" "garnet" "kvrocks")
        (format "%s://%s:%d" driver host port))
       ("scylladb"

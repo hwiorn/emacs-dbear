@@ -252,8 +252,49 @@ Async callbacks compare against this to avoid inserting stale content.")
         ("WIDE_COLUMN" (dbear-nosql-browser--render-wide-column-store))
         ("GRAPH" (dbear-nosql-browser--render-graph-store))
         ("VECTOR" (dbear-nosql-browser--render-vector-store))
-        (_ (insert "Unknown NoSQL category\n"))))
+        ("DISTRIBUTED_SQL" (dbear-nosql-browser--render-distributed-sql-store))
+        (_ (insert (format "Unsupported NoSQL category: %s\n" dbear-nosql-browser--category)))))
     (goto-char (point-min))))
+
+(defun dbear-nosql-browser--render-distributed-sql-store ()
+  "Render distributed SQL store (e.g. Turso) databases."
+  (let ((conn-id (dbear-nosql-connection-id dbear-nosql-browser--connection))
+        (buf (current-buffer))
+        (gen dbear-nosql-browser--render-generation))
+    (magit-insert-section (databases)
+      (magit-insert-heading "Databases")
+      (insert "  Loading databases...\n"))
+    (dbear-core-request
+     "nosql_turso_list_databases"
+     `((connectionId . ,conn-id))
+     :callback (lambda (resp)
+                 (when (buffer-live-p buf)
+                   (with-current-buffer buf
+                     (when (= dbear-nosql-browser--render-generation gen)
+                       (let* ((data (alist-get 'data resp))
+                              (raw (or (alist-get 'databases data) data))
+                              (dbs (if (vectorp raw) (append raw nil) raw))
+                              (inhibit-read-only t))
+                         (save-excursion
+                           (goto-char (point-min))
+                           (when (search-forward "  Loading databases...\n" nil t)
+                             (replace-match
+                              (if dbs
+                                  (mapconcat (lambda (d)
+                                               (format "  - %s\n"
+                                                       (if (listp d) (or (alist-get 'name d) d) d)))
+                                             dbs "")
+                                "  (No databases found)\n")
+                              t t))))))))
+     :error-callback (lambda (err)
+                       (when (buffer-live-p buf)
+                         (with-current-buffer buf
+                           (when (= dbear-nosql-browser--render-generation gen)
+                             (let ((inhibit-read-only t))
+                               (save-excursion
+                                 (goto-char (point-min))
+                                 (when (search-forward "  Loading databases...\n" nil t)
+                                   (replace-match (format "  Error: %s\n" err) t t)))))))))))
 
 (defun dbear-nosql-browser--insert-header ()
   "Insert the browser header."

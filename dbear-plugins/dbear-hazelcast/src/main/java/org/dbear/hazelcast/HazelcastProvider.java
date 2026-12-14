@@ -27,23 +27,36 @@ public class HazelcastProvider implements KeyValueProvider {
     @Override
     public NoSqlConnection connect(String url, String user, String password, Map<String, String> properties) throws NoSqlException {
         try {
-            Config config = new Config();
-            config.setClusterName("dbear-" + UUID.randomUUID().toString().substring(0, 8));
-            config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);
-            
-            if (url != null && !url.contains("embedded")) {
-                String host = url.replace("hazelcast://", "").split(":")[0];
-                int port = 5701;
-                if (url.contains(":")) {
-                    try { port = Integer.parseInt(url.split(":")[2]); } catch (Exception ignored) {}
-                }
-                config.getNetworkConfig().getJoin().getTcpIpConfig()
-                    .setEnabled(true)
-                    .addMember(host + ":" + port);
+            if (url != null && url.contains("embedded")) {
+                Config config = new Config();
+                config.setClusterName("dbear-" + UUID.randomUUID().toString().substring(0, 8));
+                config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);
+                HazelcastInstance instance = Hazelcast.newHazelcastInstance(config);
+                return new HazelcastConnection(UUID.randomUUID().toString(), getDriverId(), instance);
             }
-            
-            HazelcastInstance instance = Hazelcast.newHazelcastInstance(config);
-            return new HazelcastConnection(UUID.randomUUID().toString(), getDriverId(), instance);
+
+            String host = "127.0.0.1";
+            int port = 5701;
+            if (url != null && !url.isBlank()) {
+                String cleaned = url.trim().replace("hazelcast://", "");
+                int slash = cleaned.indexOf('/');
+                if (slash >= 0) cleaned = cleaned.substring(0, slash);
+                int colon = cleaned.lastIndexOf(':');
+                if (colon > 0) {
+                    host = cleaned.substring(0, colon);
+                    try { port = Integer.parseInt(cleaned.substring(colon + 1)); } catch (Exception ignored) {}
+                } else if (!cleaned.isEmpty()) {
+                    host = cleaned;
+                }
+            }
+
+            com.hazelcast.client.config.ClientConfig clientConfig = new com.hazelcast.client.config.ClientConfig();
+            if (properties != null && properties.get("clusterName") != null && !properties.get("clusterName").isBlank()) {
+                clientConfig.setClusterName(properties.get("clusterName"));
+            }
+            clientConfig.getNetworkConfig().addAddress(host + ":" + port);
+            HazelcastInstance client = com.hazelcast.client.HazelcastClient.newHazelcastClient(clientConfig);
+            return new HazelcastConnection(UUID.randomUUID().toString(), getDriverId(), client);
         } catch (Exception e) {
             throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to Hazelcast: " + e.getMessage());
         }
