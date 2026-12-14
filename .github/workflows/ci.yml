@@ -150,10 +150,35 @@ jobs:
       - name: Install Thrift compiler
         run: sudo apt-get update && sudo apt-get install -y thrift-compiler
 
-      - name: Verify Thrift IDL compiles for Rust and Java
+      - name: Verify Thrift IDL compiles and matches committed Rust and Java bindings
         run: |
           mkdir -p /tmp/thrift-check/rs /tmp/thrift-check/java
           thrift --gen rs -out /tmp/thrift-check/rs thrift/dbear.thrift
           thrift --gen java -out /tmp/thrift-check/java thrift/dbear.thrift
           test -s /tmp/thrift-check/rs/dbear.rs
           test -d /tmp/thrift-check/java/org/dbear/thrift
+          python3 - <<'PY'
+          import re, sys
+          from pathlib import Path
+
+          def rust_symbols(path):
+              txt = Path(path).read_text()
+              return sorted(set(re.findall(r'^\s*pub\s+(?:struct|enum|trait|fn)\s+([A-Za-z0-9_]+)', txt, re.M)))
+
+          gen_rs = rust_symbols('/tmp/thrift-check/rs/dbear.rs')
+          cur_rs = rust_symbols('dbear-core/src/generated/dbear.rs')
+          if gen_rs != cur_rs:
+              missing = sorted(set(gen_rs) - set(cur_rs))
+              extra = sorted(set(cur_rs) - set(gen_rs))
+              print(f"Rust Thrift bindings drift! missing={missing[:10]}, extra={extra[:10]}", file=sys.stderr)
+              sys.exit(1)
+
+          gen_java = sorted(p.name for p in Path('/tmp/thrift-check/java/org/dbear/thrift').glob('*.java'))
+          cur_java = sorted(p.name for p in Path('dbear-jdbc/src/main/java/org/dbear/thrift').glob('*.java'))
+          if gen_java != cur_java:
+              missing = sorted(set(gen_java) - set(cur_java))
+              extra = sorted(set(cur_java) - set(gen_java))
+              print(f"Java Thrift bindings file drift! missing={missing[:10]}, extra={extra[:10]}", file=sys.stderr)
+              sys.exit(1)
+          print(f"Thrift bindings match: {len(cur_rs)} Rust symbols, {len(cur_java)} Java files.")
+          PY

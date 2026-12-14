@@ -20,6 +20,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     private final NoSqlProviderRegistry providerRegistry;
     private final Map<String, NoSqlConnection> connections = new ConcurrentHashMap<>();
     private final Map<String, NoSqlDriverProvider> connectionProviders = new ConcurrentHashMap<>();
+    private final Map<String, Set<String>> mongoTxSessions = new ConcurrentHashMap<>();
     
     public NoSqlRequestHandler(NoSqlProviderRegistry providerRegistry) {
         this.providerRegistry = providerRegistry;
@@ -68,7 +69,19 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     public void disconnect(DisconnectRequest request) throws DBearException, TException {
         String connectionId = request.getConnectionId();
         NoSqlConnection connection = connections.remove(connectionId);
-        connectionProviders.remove(connectionId);
+        NoSqlDriverProvider provider = connectionProviders.remove(connectionId);
+        Set<String> activeTxSessions = mongoTxSessions.remove(connectionId);
+        if (activeTxSessions != null && connection != null
+                && provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider) {
+            for (String sessionId : activeTxSessions) {
+                try {
+                    mongoProvider.abortTransaction(connection, sessionId);
+                } catch (Exception e) {
+                    log.warn("Error cleaning up MongoDB transaction session {} on disconnect: {}",
+                        sessionId, e.getMessage());
+                }
+            }
+        }
         
         if (connection != null) {
             try {
@@ -252,12 +265,29 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         if (rawProvider instanceof org.dbear.plugin.api.nosql.datastax.DataStaxProvider dsp) {
             try {
                 String whereClause = request.isSetFilter() ? request.getFilter() : null;
-                int limit = request.isSetLimit() ? request.getLimit() : 100;
-                var dsRes = dsp.searchDocuments(connection, request.getDatabase(), request.getCollection(),
-                    whereClause, limit, null);
+                int limit = request.isSetLimit() && request.getLimit() > 0 ? request.getLimit() : 100;
+                int skip = request.isSetSkip() && request.getSkip() > 0 ? request.getSkip() : 0;
+                int pageSize = Math.min(Math.max(limit, 20), 20);
                 List<org.dbear.thrift.Document> docs = new ArrayList<>();
-                if (dsRes != null && dsRes.documents() != null) {
-                    for (Map<String, Object> docMap : dsRes.documents()) {
+                String pageState = null;
+                int skipped = 0;
+                boolean hasMore = false;
+                while (docs.size() < limit) {
+                    var dsRes = dsp.searchDocuments(connection, request.getDatabase(), request.getCollection(),
+                        whereClause, pageSize, pageState);
+                    List<Map<String, Object>> pageDocs = (dsRes != null && dsRes.documents() != null)
+                        ? dsRes.documents()
+                        : List.of();
+                    String nextPageState = (dsRes != null && dsRes.pageState() != null && !dsRes.pageState().isEmpty())
+                        ? dsRes.pageState()
+                        : null;
+                    int idx = 0;
+                    while (idx < pageDocs.size() && skipped < skip) {
+                        skipped++;
+                        idx++;
+                    }
+                    while (idx < pageDocs.size() && docs.size() < limit) {
+                        Map<String, Object> docMap = pageDocs.get(idx++);
                         org.dbear.thrift.Document d = new org.dbear.thrift.Document();
                         Object idObj = docMap.get("_id");
                         d.setId(idObj != null ? idObj.toString() : "");
@@ -266,11 +296,24 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                         d.setJson(json);
                         docs.add(d);
                     }
+                    if (idx < pageDocs.size()) {
+                        hasMore = true;
+                        break;
+                    }
+                    if (nextPageState == null || pageDocs.isEmpty()) {
+                        hasMore = false;
+                        break;
+                    }
+                    pageState = nextPageState;
+                    if (docs.size() >= limit) {
+                        hasMore = true;
+                        break;
+                    }
                 }
                 org.dbear.thrift.DocumentResult out = new org.dbear.thrift.DocumentResult();
                 out.setDocuments(docs);
                 out.setTotalCount(docs.size());
-                out.setHasMore(dsRes != null && dsRes.pageState() != null && !dsRes.pageState().isEmpty());
+                out.setHasMore(hasMore);
                 return out;
             } catch (NoSqlException e) {
                 throw createException(e.getErrorCode(), e.getMessage());
@@ -1393,7 +1436,10 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             org.dbear.plugin.api.nosql.mongodb.model.MongoStartTransactionRequest txRequest = 
                 org.dbear.plugin.api.nosql.mongodb.model.MongoStartTransactionRequest.of();
             
-            return mongoProvider.startTransaction(conn, txRequest);
+            String sessionId = mongoProvider.startTransaction(conn, txRequest);
+            mongoTxSessions.computeIfAbsent(request.getConnectionId(), k -> ConcurrentHashMap.newKeySet())
+                .add(sessionId);
+            return sessionId;
             
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
@@ -1417,7 +1463,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
                 (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
             
-            mongoProvider.commitTransaction(conn, sessionId);
+            try {
+                mongoProvider.commitTransaction(conn, sessionId);
+            } finally {
+                Set<String> sids = mongoTxSessions.get(connectionId);
+                if (sids != null) {
+                    sids.remove(sessionId);
+                }
+            }
             
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
@@ -1441,7 +1494,14 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider = 
                 (org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider) provider;
             
-            mongoProvider.abortTransaction(conn, sessionId);
+            try {
+                mongoProvider.abortTransaction(conn, sessionId);
+            } finally {
+                Set<String> sids = mongoTxSessions.get(connectionId);
+                if (sids != null) {
+                    sids.remove(sessionId);
+                }
+            }
             
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());

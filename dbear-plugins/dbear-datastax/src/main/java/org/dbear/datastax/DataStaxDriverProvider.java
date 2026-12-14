@@ -140,13 +140,13 @@ public class DataStaxDriverProvider implements DataStaxProvider {
         
         List<String> params = new ArrayList<>();
         if (whereClause != null && !whereClause.isEmpty()) {
-            params.add("where=" + whereClause);
+            params.add("where=" + java.net.URLEncoder.encode(whereClause, java.nio.charset.StandardCharsets.UTF_8));
         }
         if (pageSize > 0) {
             params.add("page-size=" + pageSize);
         }
         if (pageState != null && !pageState.isEmpty()) {
-            params.add("page-state=" + pageState);
+            params.add("page-state=" + java.net.URLEncoder.encode(pageState, java.nio.charset.StandardCharsets.UTF_8));
         }
         
         if (!params.isEmpty()) {

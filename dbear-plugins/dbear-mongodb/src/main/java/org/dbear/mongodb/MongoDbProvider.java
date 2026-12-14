@@ -479,38 +479,36 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
     @Override
     public void commitTransaction(NoSqlConnection conn, String sessionId) 
             throws NoSqlException {
+        ClientSession session = sessions.get(sessionId);
+        if (session == null) {
+            throw new NoSqlException("INVALID_SESSION", "Session not found: " + sessionId);
+        }
         try {
-            ClientSession session = sessions.get(sessionId);
-            if (session == null) {
-                throw new NoSqlException("INVALID_SESSION", "Session not found: " + sessionId);
-            }
-            
             session.commitTransaction();
-            session.close();
-            sessions.remove(sessionId);
-            activeSessions.remove(conn, session);
-            
         } catch (Exception e) {
             throw new NoSqlException("TRANSACTION_COMMIT_FAILED", e.getMessage());
+        } finally {
+            sessions.remove(sessionId);
+            activeSessions.remove(conn, session);
+            try { session.close(); } catch (Exception ignored) {}
         }
     }
     
     @Override
     public void abortTransaction(NoSqlConnection conn, String sessionId) 
             throws NoSqlException {
+        ClientSession session = sessions.get(sessionId);
+        if (session == null) {
+            throw new NoSqlException("INVALID_SESSION", "Session not found: " + sessionId);
+        }
         try {
-            ClientSession session = sessions.get(sessionId);
-            if (session == null) {
-                throw new NoSqlException("INVALID_SESSION", "Session not found: " + sessionId);
-            }
-            
             session.abortTransaction();
-            session.close();
-            sessions.remove(sessionId);
-            activeSessions.remove(conn, session);
-            
         } catch (Exception e) {
             throw new NoSqlException("TRANSACTION_ABORT_FAILED", e.getMessage());
+        } finally {
+            sessions.remove(sessionId);
+            activeSessions.remove(conn, session);
+            try { session.close(); } catch (Exception ignored) {}
         }
     }
     

@@ -508,23 +508,54 @@ SOURCE-TABLE is the table name if viewing table data."
   (when (and dbear-result--connection-id (fboundp 'dbear-connect-get-active))
     (alist-get 'driver (dbear-connect-get-active dbear-result--connection-id))))
 
+(defun dbear-result--split-qualified-name (name)
+  "Split SQL qualified NAME on dots outside quoted identifiers.
+Respects double-quoted \"...\", backtick `...`, and bracketed [...] segments
+including doubled escape quotes."
+  (let ((len (length name))
+        (i 0)
+        (start 0)
+        (quote-char nil)
+        (parts nil))
+    (while (< i len)
+      (let ((ch (aref name i)))
+        (cond
+         (quote-char
+          (let ((end-ch (if (= quote-char ?\[) ?\] quote-char)))
+            (if (= ch end-ch)
+                (if (and (< (1+ i) len) (= (aref name (1+ i)) end-ch))
+                    (setq i (1+ i))
+                  (setq quote-char nil)))))
+         ((memq ch '(?\" ?` ?\[))
+          (setq quote-char ch))
+         ((= ch ?.)
+          (let ((seg (substring name start i)))
+            (unless (string-empty-p seg)
+              (push seg parts)))
+          (setq start (1+ i)))))
+      (setq i (1+ i)))
+    (let ((tail (substring name start len)))
+      (unless (string-empty-p tail)
+        (push tail parts)))
+    (nreverse parts)))
+
 (defun dbear-result--quote-ident (ident)
-  "Quote SQL identifier IDENT when it contains uppercase, spaces, or special chars.
-Uses case-sensitive matching (`case-fold-search' nil) and the active connection's
-dialect quoting rules (`dbear-core-quote-identifier')."
-  (let ((case-fold-search nil))
-    (cond
-     ((or (null ident) (string-empty-p ident) (equal ident "<table>")) ident)
-     ((string-match-p "\\`[\"`\\[]" ident) ident)
-     ((string-match-p "\\`[a-z_][a-z0-9_]*\\'" ident) ident)
-     (t (require 'dbear-core)
-        (dbear-core-quote-identifier ident (dbear-result--active-driver))))))
+  "Quote SQL identifier IDENT using the active connection's dialect rules.
+Always quotes unquoted identifiers so SQL reserved words (e.g. `order',
+`group', `user') are never emitted bare."
+  (cond
+   ((or (null ident) (string-empty-p ident) (equal ident "<table>")) ident)
+   ((string-match-p "\\`[\"`\\[]" ident) ident)
+   (t (require 'dbear-core)
+      (dbear-core-quote-identifier ident (dbear-result--active-driver)))))
 
 (defun dbear-result--quote-table-name (table)
   "Quote each dot-separated component of TABLE consistently for DML."
   (if (or (null table) (equal table "<table>"))
       table
-    (mapconcat #'dbear-result--quote-ident (split-string table "\\." t) ".")))
+    (mapconcat #'dbear-result--quote-ident
+               (dbear-result--split-qualified-name table)
+               ".")))
 
 (defun dbear-result--fetch-primary-keys (conn-id table-name)
   "Fetch primary keys for TABLE-NAME and set `dbear-result--primary-keys'."
@@ -1626,7 +1657,7 @@ Emits SQL hex literals X'...' for binary/BLOB columns."
          (raw-tbl (or table-name dbear-result--source-table "table_name"))
          (tbl (mapconcat (lambda (seg)
                            (dbear-core-quote-identifier (dbear-result--unquote-ident seg) driver))
-                         (split-string raw-tbl "\\." t) "."))
+                         (dbear-result--split-qualified-name raw-tbl) "."))
          (col-count (length dbear-result--columns))
          (binary-cols (mapcar #'dbear-result--binary-col-p
                               (number-sequence 0 (1- col-count))))
@@ -1761,7 +1792,7 @@ Returns `dbear-result--source-table' if set, otherwise parses the SQL."
 Doubles backslashes for MySQL-family dialects and doubles single quotes for all dialects."
   (let ((s (format "%s" str)))
     (when (dbear-result--mysql-backslash-dialect-p driver)
-      (setq s (replace-regexp-in-string "\\\\" "\\\\\\\\" s t t)))
+      (setq s (replace-regexp-in-string "\\\\" "\\\\" s t t)))
     (replace-regexp-in-string "'" "''" s t t)))
 
 (defun dbear-result--mark-cell-edited (row-idx col-name)
@@ -1806,26 +1837,31 @@ to send the UPDATE statement to the database."
                                    (truncate-string-to-width (format "%s" old-value) 30)
                                  "NULL"))
                        (when old-value (format "%s" old-value)))))
-      (unless (equal (format "%s" old-value) new-value)
-        ;; Deduplicate pending edits for the same row/PK + column, keeping only the latest value
-        (let* ((pks dbear-result--primary-keys)
-               (pk-key (when pks
-                         (mapcar (lambda (pk) (cons pk (alist-get pk row-snapshot nil nil #'equal))) pks)))
-               (existing (cl-find-if
-                          (lambda (e)
-                            (and (equal (nth 1 e) col-name)
-                                 (if pk-key
-                                     (equal (mapcar (lambda (pk) (cons pk (alist-get pk (nth 4 e) nil nil #'equal))) pks)
-                                            pk-key)
-                                   (eql (nth 0 e) row-idx))))
-                          dbear-result--pending-edits))
-               (orig-old (if existing (nth 2 existing) old-value)))
+      (let* ((pks dbear-result--primary-keys)
+             (pk-key (when pks
+                       (mapcar (lambda (pk) (cons pk (alist-get pk row-snapshot nil nil #'equal))) pks)))
+             (existing (cl-find-if
+                        (lambda (e)
+                          (and (equal (nth 1 e) col-name)
+                               (if pk-key
+                                   (equal (mapcar (lambda (pk) (cons pk (alist-get pk (nth 4 e) nil nil #'equal))) pks)
+                                          pk-key)
+                                 (eql (nth 0 e) row-idx))))
+                        dbear-result--pending-edits))
+             (orig-old (if existing (nth 2 existing) old-value)))
+        (if (equal (if orig-old (format "%s" orig-old) "") new-value)
+            (when existing
+              (setq dbear-result--pending-edits (delq existing dbear-result--pending-edits))
+              (dbear-result--clear-edit-overlays)
+              (dolist (e dbear-result--pending-edits)
+                (dbear-result--mark-cell-edited (nth 0 e) (nth 1 e)))
+              (message "Edit reverted for %s.%s" (or (dbear-result--table-name) "?") col-name))
           (when existing
             (setq dbear-result--pending-edits (delq existing dbear-result--pending-edits)))
-          (push (list row-idx col-name orig-old new-value row-snapshot) dbear-result--pending-edits))
-        (dbear-result--mark-cell-edited row-idx col-name)
-        (message "Edit recorded: %s.%s = '%s' (C-c C-c to submit, C-c C-k to discard)"
-                 (or (dbear-result--table-name) "?") col-name new-value)))))
+          (push (list row-idx col-name orig-old new-value row-snapshot) dbear-result--pending-edits)
+          (dbear-result--mark-cell-edited row-idx col-name)
+          (message "Edit recorded: %s.%s = '%s' (C-c C-c to submit, C-c C-k to discard)"
+                   (or (dbear-result--table-name) "?") col-name new-value))))))
 
 (defvar-local dbear-result--resultsets nil
   "List of resultset plists (`:label', `:columns', `:rows') for multi-result tabs.")
@@ -2469,13 +2505,25 @@ Quotes schema/table and column identifiers properly and preserves BLOB hex liter
   (dbear-result--render)
   (message "PII masking %s" (if dbear-result--masking-enabled "ON" "OFF")))
 
-(defun dbear-result--build-fk-query (target-table target-column value)
-  "Build a safe SELECT query following a foreign key to TARGET-TABLE.TARGET-COLUMN."
+(defun dbear-result--build-fk-query (target-table target-column value &optional driver)
+  "Build a safe SELECT query following a foreign key to TARGET-TABLE.TARGET-COLUMN.
+Uses dialect-appropriate row-limit syntax for MSSQL and Oracle."
   (require 'dbear-tools)
-  (format "SELECT * FROM %s WHERE %s = %s LIMIT 100;"
-          (dbear-tools--quote-ident target-table)
-          (dbear-tools--quote-ident target-column)
-          (dbear-tools--sql-literal value)))
+  (let* ((drv (downcase (or driver (dbear-result--active-driver) "")))
+         (q-table (if (string-empty-p drv)
+                      (dbear-tools--quote-ident target-table)
+                    (dbear-result--quote-table-name target-table)))
+         (q-col (if (string-empty-p drv)
+                    (dbear-tools--quote-ident target-column)
+                  (dbear-core-quote-identifier target-column drv)))
+         (lit (dbear-tools--sql-literal value)))
+    (cond
+     ((string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" drv)
+      (format "SELECT TOP 100 * FROM %s WHERE %s = %s;" q-table q-col lit))
+     ((string-match-p "\\`oracle" drv)
+      (format "SELECT * FROM %s WHERE %s = %s FETCH FIRST 100 ROWS ONLY;" q-table q-col lit))
+     (t
+      (format "SELECT * FROM %s WHERE %s = %s LIMIT 100;" q-table q-col lit)))))
 
 (defun dbear-result-follow-fk (target-table target-column)
   "Follow the foreign key value at point to TARGET-TABLE.TARGET-COLUMN."

@@ -1533,7 +1533,11 @@ async fn process_request(
                             }
                             let mut state_guard = state.write().await;
                             if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
-                                conn_state.cursor_id = Some(qr.cursor_id.clone());
+                                conn_state.cursor_id = if qr.has_more {
+                                    Some(qr.cursor_id.clone())
+                                } else {
+                                    None
+                                };
                             }
                             
                             let columns: Vec<_> = qr.columns.iter().map(|c| {
@@ -1751,7 +1755,9 @@ async fn process_request(
                         if !result.has_more {
                             let mut state_guard = state.write().await;
                             if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
-                                conn_state.cursor_id = None;
+                                if conn_state.cursor_id.as_deref() == Some(cursor_id.as_str()) {
+                                    conn_state.cursor_id = None;
+                                }
                             }
                         }
                         

@@ -19,6 +19,12 @@
 
 (declare-function dbear-layout-pop-to-buffer "dbear-layout" (buffer &optional role session-id))
 
+(defun dbear-backup--sqlite-quote-path (path)
+  "Quote PATH for SQLite dot-commands like .output and .read."
+  (let* ((s (replace-regexp-in-string "\\\\" "\\\\" path t t))
+         (s (replace-regexp-in-string "\"" "\\\"" s t t)))
+    (format "\"%s\"" s)))
+
 (defun dbear-backup--build-dump-command (driver params output-file)
   "Build native dump command `(PROGRAM . ARGS)' for DRIVER, PARAMS, OUTPUT-FILE."
   (let ((d (downcase (or driver "")))
@@ -48,7 +54,7 @@
                   "-r" output-file
                   db)))
      ((string-match-p "sqlite" d)
-      (list "sqlite3" db (format ".output %s" output-file) ".dump"))
+      (list "sqlite3" db (format ".output %s" (dbear-backup--sqlite-quote-path output-file)) ".dump"))
      ((string-match-p "mongo" d)
       (delq nil
             (list "mongodump"
@@ -87,7 +93,7 @@
                   "-e" (format "source %s" input-file)
                   db)))
      ((string-match-p "sqlite" d)
-      (list "sqlite3" db (format ".read %s" input-file)))
+      (list "sqlite3" db (format ".read %s" (dbear-backup--sqlite-quote-path input-file))))
      ((string-match-p "mongo" d)
       (delq nil
             (list "mongorestore"

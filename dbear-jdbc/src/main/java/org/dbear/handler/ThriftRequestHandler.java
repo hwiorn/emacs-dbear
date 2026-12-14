@@ -210,7 +210,12 @@ public class ThriftRequestHandler {
         }
 
         ctx.markBusy();
+        Statement fetchStmt = null;
         try {
+            try { fetchStmt = rs.getStatement(); } catch (SQLException ignored) {}
+            if (fetchStmt != null) {
+                ctx.addStatement(fetchStmt);
+            }
             List<List<String>> rows = new ArrayList<>();
             int rowCount = fetchRows(rs, rows, fetchSize);
 
@@ -237,8 +242,13 @@ public class ThriftRequestHandler {
             return result;
 
         } catch (SQLException e) {
+            ctx.closeCursor(effectiveCursorId);
             ctx.markError();
             throw createException("SQL_ERROR", e.getMessage(), e.getSQLState());
+        } finally {
+            if (fetchStmt != null) {
+                ctx.removeStatement(fetchStmt);
+            }
         }
     }
 
@@ -417,22 +427,29 @@ public class ThriftRequestHandler {
         }
 
         String cursorId = UUID.randomUUID().toString();
+        boolean keepCursorOpen = false;
         try {
             QueryResultData queryResult = buildQueryResultData(rs, 100000, cursorId);
+            if (queryResult.isHasMore()) {
+                ctx.setCurrentResultSet(rs, cursorId);
+                keepCursorOpen = true;
+            }
 
             QueryResult result = new QueryResult();
             result.setConnectionId(connectionId);
             result.setQueryResult(queryResult);
             return result;
         } finally {
-            // Close ResultSet and its parent Statement (if any) to prevent leaks.
-            // Custom metadata methods (triggers, sequences, etc.) create PreparedStatements
-            // that won't be auto-closed when only the ResultSet is closed.
-            Statement parentStmt = null;
-            try { parentStmt = rs.getStatement(); } catch (SQLException ignored) {}
-            rs.close();
-            if (parentStmt != null) {
-                try { parentStmt.close(); } catch (SQLException ignored) {}
+            if (!keepCursorOpen) {
+                // Close ResultSet and its parent Statement (if any) to prevent leaks.
+                // Custom metadata methods (triggers, sequences, etc.) create PreparedStatements
+                // that won't be auto-closed when only the ResultSet is closed.
+                Statement parentStmt = null;
+                try { parentStmt = rs.getStatement(); } catch (SQLException ignored) {}
+                rs.close();
+                if (parentStmt != null) {
+                    try { parentStmt.close(); } catch (SQLException ignored) {}
+                }
             }
         }
     }

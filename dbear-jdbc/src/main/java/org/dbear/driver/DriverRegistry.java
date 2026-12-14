@@ -15,6 +15,7 @@ public class DriverRegistry {
 
     private final Map<String, DriverDescriptor> drivers = new HashMap<>();
     private final Map<String, Driver> loadedDrivers = new HashMap<>();
+    private final Map<String, DriverShim> registeredShims = new HashMap<>();
     private Path driverPath;
     private final List<Path> extraDriverPaths = new java.util.concurrent.CopyOnWriteArrayList<>();
     private Path dbeaverPluginsPath;
@@ -46,6 +47,14 @@ public class DriverRegistry {
             for (String prevId : pluginRegisteredDriverIds) {
                 drivers.remove(prevId);
                 loadedDrivers.remove(prevId);
+                DriverShim prevShim = registeredShims.remove(prevId);
+                if (prevShim != null) {
+                    try {
+                        DriverManager.deregisterDriver(prevShim);
+                    } catch (SQLException e) {
+                        log.warn("Failed to deregister DriverShim for {}: {}", prevId, e.getMessage());
+                    }
+                }
             }
             pluginRegisteredDriverIds.clear();
 
@@ -467,7 +476,17 @@ public class DriverRegistry {
         Class<?> driverClass = classLoader.loadClass(desc.className());
         Driver driver = (Driver) driverClass.getDeclaredConstructor().newInstance();
         
-        DriverManager.registerDriver(new DriverShim(driver));
+        DriverShim prevShim = registeredShims.remove(driverId);
+        if (prevShim != null) {
+            try {
+                DriverManager.deregisterDriver(prevShim);
+            } catch (SQLException e) {
+                log.warn("Failed to deregister previous DriverShim for {}: {}", driverId, e.getMessage());
+            }
+        }
+        DriverShim shim = new DriverShim(driver);
+        DriverManager.registerDriver(shim);
+        registeredShims.put(driverId, shim);
         
         loadedDrivers.put(driverId, driver);
         
