@@ -47,12 +47,23 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             connections.put(connectionId, connection);
             connectionProviders.put(connectionId, provider);
             
+            String parsedHost = "localhost";
+            int parsedPort = provider.getDefaultPort();
+            try {
+                java.net.URI parsedUri = new java.net.URI(url);
+                if (parsedUri.getHost() != null && !parsedUri.getHost().isBlank()) {
+                    parsedHost = parsedUri.getHost();
+                }
+                if (parsedUri.getPort() > 0) {
+                    parsedPort = parsedUri.getPort();
+                }
+            } catch (Exception ignored) {}
             NoSqlConnectionInfo info = new NoSqlConnectionInfo();
             info.setConnectionId(connectionId);
             info.setDriver(driverId);
             info.setCategory(convertCategory(provider.getCategory()));
-            info.setHost("localhost");
-            info.setPort(provider.getDefaultPort());
+            info.setHost(parsedHost);
+            info.setPort(parsedPort);
             info.setState("CONNECTED");
             info.setConnectedAt(System.currentTimeMillis());
             info.setLastUsedAt(System.currentTimeMillis());

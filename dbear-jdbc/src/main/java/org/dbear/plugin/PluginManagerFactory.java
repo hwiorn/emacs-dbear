@@ -242,6 +242,7 @@ public class PluginManagerFactory {
             
         } catch (Exception e) {
             log.error("Error reloading all plugins: {}", e.getMessage(), e);
+            throw new RuntimeException("Failed to reload all plugins: " + e.getMessage(), e);
         }
     }
     

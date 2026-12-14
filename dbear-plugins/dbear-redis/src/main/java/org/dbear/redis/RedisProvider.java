@@ -60,11 +60,17 @@ public class RedisProvider implements RedisExtendedProvider {
             
             int db = parseRedisDatabase(uri);
             int port = uri.getPort() > 0 ? uri.getPort() : getDefaultPort();
+            String usr = (user != null && !user.isEmpty()) ? user : null;
             String pwd = (password != null && !password.isEmpty()) ? password : null;
-            JedisPool pool = new JedisPool(poolConfig, uri.getHost(), port, 2000, pwd, db);
+            JedisPool pool = (usr != null)
+                ? new JedisPool(poolConfig, uri.getHost(), port, 2000, 2000, usr, pwd, db, null)
+                : new JedisPool(poolConfig, uri.getHost(), port, 2000, pwd, db);
             
             try (Jedis jedis = pool.getResource()) {
                 jedis.ping();
+            } catch (Exception pingErr) {
+                pool.close();
+                throw pingErr;
             }
             
             String connectionId = UUID.randomUUID().toString();

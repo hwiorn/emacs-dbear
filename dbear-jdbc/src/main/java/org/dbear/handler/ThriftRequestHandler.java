@@ -31,8 +31,11 @@ public class ThriftRequestHandler {
 
     public ThriftRequestHandler(ConnectionRegistry connectionRegistry) {
         this.connectionRegistry = connectionRegistry;
-        Path downloadDir = Paths.get(System.getProperty("user.home"), ".dbear", "drivers");
-        Path pluginDir = Paths.get(System.getProperty("user.home"), ".dbear", "plugins");
+        String envDrivers = System.getenv("DBEAR_DRIVER_PATH");
+        Path downloadDir = (envDrivers != null && !envDrivers.isBlank())
+            ? Paths.get(envDrivers)
+            : Paths.get(System.getProperty("user.home"), ".dbear", "drivers");
+        Path pluginDir = PluginManagerFactory.getPluginPath();
         this.parallelDownloader = new ParallelMavenDownloader(downloadDir);
         this.pluginDownloader = new PluginDownloader(pluginDir);
     }
@@ -688,7 +691,7 @@ public class ThriftRequestHandler {
             return createEmptyResultSet("ROLE_NAME", "IS_SUPERUSER", "CAN_CREATE_DB", "CAN_LOGIN");
         }
         
-        return conn.createStatement().executeQuery(sql);
+        return executeStatementQuery(conn, sql);
     }
 
     private ResultSet getTablespacesResultSet(Connection conn) throws SQLException {
@@ -714,7 +717,7 @@ public class ThriftRequestHandler {
             return createEmptyResultSet("TABLESPACE_NAME", "LOCATION", "SIZE", "OWNER");
         }
         
-        return conn.createStatement().executeQuery(sql);
+        return executeStatementQuery(conn, sql);
     }
 
     private ResultSet getSessionsResultSet(Connection conn) throws SQLException {
@@ -744,7 +747,7 @@ public class ThriftRequestHandler {
             return createEmptyResultSet("SESSION_ID", "USERNAME", "DATABASE_NAME", "STATE", "QUERY");
         }
         
-        return conn.createStatement().executeQuery(sql);
+        return executeStatementQuery(conn, sql);
     }
 
     private ResultSet getLocksResultSet(Connection conn) throws SQLException {
@@ -782,7 +785,7 @@ public class ThriftRequestHandler {
             return createEmptyResultSet("PID", "LOCK_TYPE", "MODE", "GRANTED", "RELATION_NAME");
         }
         
-        return conn.createStatement().executeQuery(sql);
+        return executeStatementQuery(conn, sql);
     }
 
     private ResultSet getDatabaseInfoResultSet(DatabaseMetaData dbMeta) throws SQLException {
@@ -803,6 +806,16 @@ public class ThriftRequestHandler {
         rows.add(new String[]{"Max Column Name Length", String.valueOf(dbMeta.getMaxColumnNameLength())});
         
         return new SimpleResultSet(new String[]{"PROPERTY", "VALUE"}, rows);
+    }
+
+    private static ResultSet executeStatementQuery(Connection conn, String sql) throws SQLException {
+        Statement stmt = conn.createStatement();
+        try {
+            return stmt.executeQuery(sql);
+        } catch (SQLException e) {
+            try { stmt.close(); } catch (SQLException ignored) {}
+            throw e;
+        }
     }
 
     private ResultSet createEmptyResultSet(String... columnNames) {
@@ -915,13 +928,23 @@ public class ThriftRequestHandler {
     }
 
     private String extractHostFromUrl(String url) {
-        if (url.contains("://")) {
+        if (url != null && url.contains("://")) {
             String afterProtocol = url.substring(url.indexOf("://") + 3);
-            if (afterProtocol.contains("/")) {
-                String hostPort = afterProtocol.substring(0, afterProtocol.indexOf("/"));
-                if (hostPort.contains(":")) {
-                    return hostPort.substring(0, hostPort.indexOf(":"));
+            int end = afterProtocol.length();
+            for (char sep : new char[]{'/', ';', '?'}) {
+                int idx = afterProtocol.indexOf(sep);
+                if (idx >= 0 && idx < end) {
+                    end = idx;
                 }
+            }
+            String hostPort = afterProtocol.substring(0, end);
+            if (hostPort.contains("@")) {
+                hostPort = hostPort.substring(hostPort.indexOf("@") + 1);
+            }
+            if (hostPort.contains(":")) {
+                return hostPort.substring(0, hostPort.indexOf(":"));
+            }
+            if (!hostPort.isEmpty()) {
                 return hostPort;
             }
         }
@@ -929,13 +952,21 @@ public class ThriftRequestHandler {
     }
 
     private int extractPortFromUrl(String url) {
-        if (url.contains("://")) {
+        if (url != null && url.contains("://")) {
             String afterProtocol = url.substring(url.indexOf("://") + 3);
-            if (afterProtocol.contains(":")) {
-                String portPart = afterProtocol.substring(afterProtocol.indexOf(":") + 1);
-                if (portPart.contains("/")) {
-                    portPart = portPart.substring(0, portPart.indexOf("/"));
+            int end = afterProtocol.length();
+            for (char sep : new char[]{'/', ';', '?'}) {
+                int idx = afterProtocol.indexOf(sep);
+                if (idx >= 0 && idx < end) {
+                    end = idx;
                 }
+            }
+            String hostPort = afterProtocol.substring(0, end);
+            if (hostPort.contains("@")) {
+                hostPort = hostPort.substring(hostPort.indexOf("@") + 1);
+            }
+            if (hostPort.contains(":")) {
+                String portPart = hostPort.substring(hostPort.indexOf(":") + 1);
                 try {
                     return Integer.parseInt(portPart);
                 } catch (NumberFormatException e) {

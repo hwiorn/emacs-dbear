@@ -404,15 +404,21 @@ public class PluginDownloader {
             Path backupPath = Path.of(latestBackup.backupPath());
             
             Path currentPlugin = findInstalledPlugin(pluginId);
-            if (currentPlugin != null) {
-                Files.delete(currentPlugin);
-            }
-            
             Path targetPath = pluginDir.resolve(backupPath.getFileName().toString()
                 .replaceFirst("\\.backup-\\d+$", ""));
-            Files.copy(backupPath, targetPath);
+            Path tempPath = Files.createTempFile(pluginDir, "rollback-", ".jar.tmp");
+            try {
+                Files.copy(backupPath, tempPath, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tempPath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            } catch (Exception copyErr) {
+                Files.deleteIfExists(tempPath);
+                throw copyErr;
+            }
+            if (currentPlugin != null && !currentPlugin.equals(targetPath)) {
+                Files.deleteIfExists(currentPlugin);
+            }
             
-            Files.delete(backupPath);
+            Files.deleteIfExists(backupPath);
             
             log.info("Plugin rolled back: {} to version {}", pluginId, latestBackup.version());
             return new RollbackResult(pluginId, latestBackup.version(), true, null);
@@ -571,6 +577,7 @@ public class PluginDownloader {
         return fileName != null
             && fileName.startsWith("dbear-")
             && fileName.endsWith(".jar")
+            && !fileName.equals("dbear-jdbc.jar")
             && !fileName.startsWith("dbear-jdbc-")
             && !fileName.startsWith("dbear-plugin-api-")
             && !fileName.contains("-sources")

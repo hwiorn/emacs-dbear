@@ -543,7 +543,7 @@ OTHER
   (require 'dbear-core)
   (let* ((drv (or driver (dbear-tabledef--connection-driver)))
          (d (downcase (or drv "")))
-         (add-kw (if (string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" d)
+         (add-kw (if (string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\|oracle\\)" d)
                      "ADD"
                    "ADD COLUMN")))
     (format "ALTER TABLE %s %s %s %s%s%s;"
@@ -603,10 +603,18 @@ OTHER
      (list old (read-string (format "Rename %s to: " old)))))
   (require 'dbear-core)
   (let* ((driver (dbear-tabledef--connection-driver))
-         (sql (format "ALTER TABLE %s RENAME COLUMN %s TO %s;"
-                      (dbear-tabledef--qualified-name nil nil driver)
-                      (dbear-core-quote-identifier old-name driver)
-                      (dbear-core-quote-identifier new-name driver))))
+         (d (downcase (or driver "")))
+         (sql (if (string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" d)
+                  (let* ((obj (if dbear-tabledef--schema-name
+                                  (format "%s.%s.%s" dbear-tabledef--schema-name dbear-tabledef--table-name old-name)
+                                (format "%s.%s" dbear-tabledef--table-name old-name)))
+                         (esc-obj (replace-regexp-in-string "'" "''" obj t t))
+                         (esc-new (replace-regexp-in-string "'" "''" new-name t t)))
+                    (format "EXEC sp_rename '%s', '%s', 'COLUMN';" esc-obj esc-new))
+                (format "ALTER TABLE %s RENAME COLUMN %s TO %s;"
+                        (dbear-tabledef--qualified-name nil nil driver)
+                        (dbear-core-quote-identifier old-name driver)
+                        (dbear-core-quote-identifier new-name driver)))))
     (when (yes-or-no-p (format "Execute: %s ? " sql))
       (require 'dbear-query)
       (dbear-query-execute-sql dbear-tabledef--connection-id sql))))

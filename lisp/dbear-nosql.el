@@ -210,10 +210,9 @@ CALLBACK is called with the list of collections."
    `((connectionId . ,connection-id)
      (database . ,database))
    :callback (lambda (response)
-               (let* ((data (alist-get 'data response))
-                      (raw (or (alist-get 'collections data)
-                               (and (vectorp data) data)
-                               (and (listp data) (not (assq 'type response)) data)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (raw (or (and (listp resp) (alist-get 'collections resp))
+                               resp))
                       (items (if (vectorp raw) (append raw nil) raw))
                       (collections (mapcar #'dbear-nosql--parse-collection items)))
                  (when callback
@@ -255,7 +254,8 @@ CALLBACK is called with the result."
                       (documents (mapcar #'dbear-nosql--parse-document
                                          (if (vectorp raw-docs) (append raw-docs nil) raw-docs)))
                       (total-count (or (alist-get 'totalCount resp) (alist-get 'total_count resp) 0))
-                      (has-more (or (alist-get 'hasMore resp) (alist-get 'has_more resp))))
+                      (has-more (or (eq (alist-get 'hasMore resp) t)
+                                    (eq (alist-get 'has_more resp) t))))
                  (when callback
                    (funcall callback documents total-count has-more))))
    :error-callback (lambda (err)

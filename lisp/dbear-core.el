@@ -593,7 +593,13 @@ SSH-ARGS is (PROGRAM . ARGS) from `dbear-remote-get-process-args'."
       (setq dbear-core--process proc)
       (dbear-core--reset-state)
       (setq dbear-core--stopping nil)
-      (setq dbear-core--restart-count 0)
+      ;; Only reset restart counter once the process stays alive for 5 seconds
+      (let ((started-proc proc))
+        (run-at-time 5 nil
+                     (lambda ()
+                       (when (and (eq dbear-core--process started-proc)
+                                  (process-live-p started-proc))
+                         (setq dbear-core--restart-count 0)))))
       (message "DBear core started (pid: %d)" (process-id proc))
       (run-hooks 'dbear-core--started-hook)
       proc)))
@@ -1327,14 +1333,23 @@ VERSION if specified downloads that specific version, otherwise latest."
 
 (defun dbear-core--clear-client-connections ()
   "Clear cached active SQL/NoSQL connections in Emacs after a bridge restart."
-  (when (boundp 'dbear-connect--active-connections)
-    (setq dbear-connect--active-connections nil))
-  (when (boundp 'dbear-nosql--active-connections)
-    (if (hash-table-p dbear-nosql--active-connections)
-        (clrhash dbear-nosql--active-connections)
-      (setq dbear-nosql--active-connections nil)))
-  (when (fboundp 'dbear-query--reset-all-tx-state)
-    (ignore-errors (dbear-query--reset-all-tx-state)))
+  (when (and (boundp 'dbear-connect--active-connections)
+             (hash-table-p dbear-connect--active-connections))
+    (clrhash dbear-connect--active-connections))
+  (when (and (boundp 'dbear-nosql--connections)
+             (hash-table-p dbear-nosql--connections))
+    (clrhash dbear-nosql--connections))
+  (when (and (boundp 'dbear-query--conn-tx-state)
+             (hash-table-p dbear-query--conn-tx-state))
+    (clrhash dbear-query--conn-tx-state)
+    (dolist (buf (buffer-list))
+      (when (buffer-live-p buf)
+        (with-current-buffer buf
+          (when (derived-mode-p 'dbear-query-mode)
+            (setq dbear-query--autocommit t
+                  dbear-query--in-transaction nil
+                  dbear-query--tx-pending nil
+                  dbear-query--tx-uncertain nil))))))
   (when (fboundp 'dbear-home--load-data)
     (ignore-errors (dbear-home--load-data))))
 

@@ -361,10 +361,12 @@ Rejects multi-line input and parses quoted arguments properly."
                    (setq all-keys (nconc all-keys (if (vectorp keys) (append keys nil) keys)))
                    (if (and has-more
                             next-cursor
-                            (not (equal next-cursor "0"))
-                            (< page max-pages)
-                            (< (length all-keys) 5000))
-                       (scan-page next-cursor (1+ page))
+                            (not (equal next-cursor "0")))
+                       (if (and (< page max-pages) (< (length all-keys) 5000))
+                           (scan-page next-cursor (1+ page))
+                         (dbear-nosql-result-show-keys all-keys)
+                         (message "DBear: KEYS truncated at %d keys (more keys exist on server)"
+                                  (length all-keys)))
                      (dbear-nosql-result-show-keys all-keys))))))
            (scan-page "0" 1))))
       ("TTL"
@@ -381,7 +383,7 @@ Rejects multi-line input and parses quoted arguments properly."
        (dbear-nosql-kv-expire conn-id (car args)
         (string-to-number (cadr args))
         (lambda (success)
-          (message (if success "OK" "Key not found")))))
+          (message (if (eq success t) "OK" "Key not found")))))
       ("TYPE"
        (dbear-nosql-kv-type conn-id (car args)
         (lambda (type) (message "Type: %s" type))))
@@ -391,8 +393,10 @@ Rejects multi-line input and parses quoted arguments properly."
           (let* ((data (alist-get 'data res))
                  (val (if (listp data) (alist-get 'result data) data)))
             (message "EXISTS: %s"
-                     (if (or (eq val t) (and (numberp val) (> val 0)))
-                         "1 (exists)" "0 (not found)"))))))
+                     (cond
+                      ((and (numberp val) (> val 0)) (format "%d (exists)" val))
+                      ((eq val t) "1 (exists)")
+                      (t "0 (not found)")))))))
       ("RENAME"
        (dbear-nosql-query--kv-raw conn-id "RENAME" args
         (lambda (_res) (message "OK"))))
@@ -403,8 +407,14 @@ Rejects multi-line input and parses quoted arguments properly."
       ("MGET"
        (dbear-nosql-query--kv-raw conn-id "MGET" args
         (lambda (res)
-          (dbear-nosql-result-show-value (string-join args ", ")
-                                         (alist-get 'values (alist-get 'data res))))))
+          (let* ((raw (alist-get 'values (alist-get 'data res)))
+                 (vals (if (vectorp raw) (append raw nil) raw))
+                 (formatted
+                  (mapconcat (lambda (pair)
+                               (format "%s = %s" (car pair) (or (cdr pair) "(nil)")))
+                             (cl-mapcar #'cons args vals)
+                             "\n")))
+            (dbear-nosql-result-show-value (string-join args ", ") formatted)))))
       ((or "PERSIST" "DBSIZE" "INFO"
            "HGET" "HSET" "HGETALL" "HDEL" "HKEYS" "HLEN"
            "LPUSH" "RPUSH" "LRANGE" "LPOP" "RPOP" "LLEN"

@@ -107,6 +107,7 @@ pub enum Request {
         #[serde(default = "default_cancel_queued")]
         cancel_queued: bool,
     },
+    #[serde(rename = "close_cursor")]
     CloseCursor {
         connection_id: String,
         cursor_id: String,
@@ -1516,7 +1517,15 @@ async fn process_request(
                         Err(_) => {
                             // query_future is dropped here so queued/unsent queries are never sent;
                             // send priority cancel_query for queries already executing in JDBC.
-                            let _ = bridge.cancel_query(&connection_id).await;
+                            if let Err(cancel_err) = bridge.cancel_query(&connection_id).await {
+                                tracing::warn!(
+                                    "Priority cancel_query failed after timeout on {}: {}; retrying once",
+                                    connection_id,
+                                    cancel_err
+                                );
+                                tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
+                                let _ = bridge.cancel_query(&connection_id).await;
+                            }
                             return Response::Error {
                                 id: None,
                                 code: "QUERY_TIMEOUT".to_string(),
@@ -1814,21 +1823,40 @@ async fn process_request(
             connection_id,
             cursor_id,
         } => {
-            let bridge = {
+            let (bridge, lock) = {
                 let mut state_guard = state.write().await;
                 if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
                     if conn_state.cursor_id.as_deref() == Some(cursor_id.as_str()) {
                         conn_state.cursor_id = None;
                     }
                 }
-                state_guard.bridge.clone()
+                (
+                    state_guard.bridge.clone(),
+                    state_guard.connection_locks.get(&connection_id).cloned(),
+                )
             };
             if let Some(bridge) = bridge {
-                let _ = bridge.close_cursor(&connection_id, &cursor_id).await;
-            }
-            Response::Success {
-                id: None,
-                data: serde_json::json!({ "closed": true }),
+                let _guard = match lock {
+                    Some(l) => Some(l.lock_owned().await),
+                    None => None,
+                };
+                match bridge.close_cursor(&connection_id, &cursor_id).await {
+                    Ok(_) => Response::Success {
+                        id: None,
+                        data: serde_json::json!({ "closed": true }),
+                    },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "CLOSE_CURSOR_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
             }
         }
 
@@ -2529,6 +2557,10 @@ async fn process_request(
                                     "description": p.description,
                                     "download_url": p.download_url,
                                     "file_size": p.file_size,
+                                    "installed_version": p.installed_version,
+                                    "latest_version": p.latest_version,
+                                    "has_update": p.has_update.unwrap_or(false),
+                                    "installed_path": p.installed_path,
                                 })
                             })
                             .collect();

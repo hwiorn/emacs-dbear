@@ -469,7 +469,12 @@ SOURCE-TABLE is the table name if viewing table data."
                          (cl-incf dbear-result--buffer-counter))))))
     (with-current-buffer buf
       (dbear-result--release-open-cursors)
-      (let ((inhibit-read-only t))
+      (when (and (boundp 'dbear-result--refresh-timer)
+                 (timerp dbear-result--refresh-timer))
+        (cancel-timer dbear-result--refresh-timer)
+        (setq dbear-result--refresh-timer nil))
+      (let ((inhibit-read-only t)
+            (prev-gen (or dbear-result--generation 0)))
         (erase-buffer)
         (dbear-result-mode)
         (add-hook 'kill-buffer-hook #'dbear-result--release-open-cursors nil t)
@@ -481,7 +486,7 @@ SOURCE-TABLE is the table name if viewing table data."
         (setq dbear-result--sql sql)
         (setq dbear-result--connection-id connection-id)
         (setq dbear-result--cursor-id cursor-id)
-        (setq dbear-result--generation (1+ dbear-result--generation))
+        (setq dbear-result--generation (1+ prev-gen))
         (setq dbear-result--current-page 0)
         (setq dbear-result--has-more (eq has-more t))
         (setq dbear-result--total-available total-available)
@@ -1633,13 +1638,46 @@ current view or all original rows."
          (not (string-match-p "\\b\\(?:INSERT\\|UPDATE\\|DELETE\\|MERGE\\|CREATE\\|DROP\\|ALTER\\|TRUNCATE\\)\\b" cleaned)))))
 
 (defun dbear-result-refresh ()
-  "Re-execute the query and refresh results (read-only queries only)."
+  "Re-execute the query and refresh results in place (read-only queries only)."
   (interactive)
   (when (and dbear-result--connection-id dbear-result--sql)
     (unless (dbear-result--read-only-sql-p dbear-result--sql)
       (user-error "Refusing to refresh non-read-only SQL (could repeat write/DDL side effects)"))
-    (require 'dbear-query)
-    (dbear-query-execute-sql dbear-result--connection-id dbear-result--sql)))
+    (require 'dbear-core)
+    (let ((buf (current-buffer))
+          (conn-id dbear-result--connection-id)
+          (sql dbear-result--sql)
+          (src-buf dbear-result--source-buffer)
+          (src-tbl dbear-result--source-table)
+          (title (buffer-name))
+          (expected-gen dbear-result--generation))
+      (message "Refreshing results...")
+      (dbear-core-query
+       conn-id sql
+       :callback
+       (lambda (response)
+         (when (buffer-live-p buf)
+           (with-current-buffer buf
+             (when (eql dbear-result--generation expected-gen)
+               (let* ((data (alist-get 'data response))
+                      (qr (or (alist-get 'query_result data) data))
+                      (cols (alist-get 'columns qr))
+                      (rows (alist-get 'rows qr))
+                      (cid (alist-get 'cursor_id qr))
+                      (hm (eq (alist-get 'has_more qr) t)))
+                 (dbear-result-display
+                  cols rows
+                  :title title
+                  :sql sql
+                  :connection-id conn-id
+                  :cursor-id cid
+                  :has-more hm
+                  :target-buffer buf
+                  :source-buffer src-buf
+                  :source-table src-tbl))))))
+       :error-callback
+       (lambda (err)
+         (message "Refresh failed: %s" err))))))
 
 ;;; Copy-As Commands (DBeaver/DataGrip style)
 

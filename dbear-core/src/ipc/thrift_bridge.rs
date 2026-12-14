@@ -95,6 +95,7 @@ impl ThriftBridgeManager {
             if !existing.is_running() {
                 tracing::warn!("Java bridge process exited unexpectedly; respawning...");
                 *bridge_guard = None;
+                self.socket_pool.lock().await.clear();
                 if self.socket_path.exists() {
                     let _ = std::fs::remove_file(&self.socket_path);
                 }

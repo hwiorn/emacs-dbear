@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       on_main: ${{ steps.check.outputs.on_main }}
+      sha: ${{ steps.check.outputs.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,6 +38,7 @@ jobs:
               exit 1
             fi
           fi
+          echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
           if git merge-base --is-ancestor HEAD "origin/main"; then
             echo "on_main=true" >> $GITHUB_OUTPUT
           else
@@ -53,7 +55,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.tag && format('refs/tags/{0}', github.event.inputs.tag) || github.ref }}
+          ref: ${{ needs.verify-tag.outputs.sha }}
         
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -115,7 +117,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.tag && format('refs/tags/{0}', github.event.inputs.tag) || github.ref }}
+          ref: ${{ needs.verify-tag.outputs.sha }}
         
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -144,7 +146,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.tag && format('refs/tags/{0}', github.event.inputs.tag) || github.ref }}
+          ref: ${{ needs.verify-tag.outputs.sha }}
         
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -184,7 +186,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.tag && format('refs/tags/{0}', github.event.inputs.tag) || github.ref }}
+          ref: ${{ needs.verify-tag.outputs.sha }}
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Run Rust Core unit tests
@@ -199,7 +201,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.tag && format('refs/tags/{0}', github.event.inputs.tag) || github.ref }}
+          ref: ${{ needs.verify-tag.outputs.sha }}
       - name: Set up Emacs
         uses: purcell/setup-emacs@master
         with:

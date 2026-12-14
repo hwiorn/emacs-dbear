@@ -357,8 +357,8 @@ public class DriverRegistry {
         return drivers.get(id);
     }
 
-    public Collection<DriverDescriptor> list() {
-        return drivers.values();
+    public synchronized Collection<DriverDescriptor> list() {
+        return new ArrayList<>(drivers.values());
     }
 
     public void loadDriverDefinitions(String path) {

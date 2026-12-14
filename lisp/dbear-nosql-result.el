@@ -423,26 +423,34 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
                (length dbear-nosql-result--documents)
                filename))))
 
+(defvar-local dbear-nosql-result--loading nil
+  "Non-nil while a load-more document fetch is in flight.")
+
 (defun dbear-nosql-result-load-more ()
   "Load more documents."
   (interactive)
-  (if (not dbear-nosql-result--has-more)
-      (message "No more documents to load")
-    (when (and dbear-nosql-result--connection-id
-               dbear-nosql-result--database
-               dbear-nosql-result--collection)
-      (let ((skip (length dbear-nosql-result--documents))
-            (result-buf (current-buffer))
-            (expected-gen dbear-nosql-result--generation))
-        (dbear-nosql-find
-         dbear-nosql-result--connection-id
+  (cond
+   ((not dbear-nosql-result--has-more)
+    (message "No more documents to load"))
+   (dbear-nosql-result--loading
+    (message "Already loading more documents..."))
+   ((and dbear-nosql-result--connection-id
          dbear-nosql-result--database
-         dbear-nosql-result--collection
-         dbear-nosql-result--current-filter nil skip 100
-         (lambda (docs total has-more)
-           (when (buffer-live-p result-buf)
-             (with-current-buffer result-buf
-               (when (= dbear-nosql-result--generation expected-gen)
+         dbear-nosql-result--collection)
+    (let ((skip (length dbear-nosql-result--documents))
+          (result-buf (current-buffer))
+          (expected-gen dbear-nosql-result--generation))
+      (setq dbear-nosql-result--loading t)
+      (dbear-nosql-find
+       dbear-nosql-result--connection-id
+       dbear-nosql-result--database
+       dbear-nosql-result--collection
+       dbear-nosql-result--current-filter nil skip 100
+       (lambda (docs total has-more)
+         (when (buffer-live-p result-buf)
+           (with-current-buffer result-buf
+             (setq dbear-nosql-result--loading nil)
+             (when (= dbear-nosql-result--generation expected-gen)
                  (setq dbear-nosql-result--documents
                        (append dbear-nosql-result--documents docs))
                  (setq dbear-nosql-result--total-count total)

@@ -1333,8 +1333,10 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
       (let ((result-buf (get-buffer-create (format "*DBear Result: %s*"
                                                    (or conn-id "script")))))
         (with-current-buffer result-buf
+          (dbear-result--release-open-cursors)
           (unless (derived-mode-p 'dbear-result-mode)
             (dbear-result-mode))
+          (add-hook 'kill-buffer-hook #'dbear-result--release-open-cursors nil t)
           (setq dbear-result--resultsets nil
                 dbear-result--active-resultset-index 0
                 dbear-result--connection-id conn-id))
@@ -2034,10 +2036,12 @@ Returns list of (START END TOKEN) in source order."
                       (setq i (1+ i)))
                     (push (list start i (substring sql start i)) hits))
                 (setq i (1+ i))))))
-         ;; Positional ?
+         ;; Positional ? (skip PostgreSQL JSONB operators ?| and ?&)
          ((= ch ??)
-          (push (list i (1+ i) "?") hits)
-          (setq i (1+ i)))
+          (if (and (< (1+ i) len) (memq (aref sql (1+ i)) '(?| ?&)))
+              (setq i (+ i 2))
+            (push (list i (1+ i) "?") hits)
+            (setq i (1+ i))))
          (t (setq i (1+ i))))))
     (nreverse hits)))
 
@@ -2079,10 +2083,14 @@ Each positional `?' is returned as a distinct entry."
     (apply #'concat (nreverse out))))
 
 (defun dbear-query--quote-value (value)
-  "Quote VALUE for SQL insertion."
+  "Quote VALUE for SQL insertion using active dialect escaping rules."
   (if (or (null value) (equal value "NULL"))
       "NULL"
-    (format "'%s'" (replace-regexp-in-string "'" "''" value))))
+    (let ((driver (when (and (bound-and-true-p dbear-query--connection-id)
+                             (fboundp 'dbear-connect-get-active))
+                    (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))))
+      (require 'dbear-result)
+      (format "'%s'" (dbear-result--sql-escape value driver)))))
 
 (defun dbear-query--prompt-params (sql)
   "If SQL contains parameters, prompt user for values and return substituted SQL.
