@@ -469,10 +469,10 @@ SOURCE-TABLE is the table name if viewing table data."
                          (cl-incf dbear-result--buffer-counter))))))
     (with-current-buffer buf
       (dbear-result--release-open-cursors)
-      (when (and (boundp 'dbear-result--refresh-timer)
-                 (timerp dbear-result--refresh-timer))
-        (cancel-timer dbear-result--refresh-timer)
-        (setq dbear-result--refresh-timer nil))
+      (when (and (boundp 'dbear-result--watch-timer)
+                 (timerp dbear-result--watch-timer))
+        (cancel-timer dbear-result--watch-timer)
+        (setq dbear-result--watch-timer nil))
       (let ((inhibit-read-only t)
             (prev-gen (or dbear-result--generation 0)))
         (erase-buffer)
@@ -1643,6 +1643,12 @@ current view or all original rows."
   (when (and dbear-result--connection-id dbear-result--sql)
     (unless (dbear-result--read-only-sql-p dbear-result--sql)
       (user-error "Refusing to refresh non-read-only SQL (could repeat write/DDL side effects)"))
+    (when dbear-result--pending-edits
+      (if (called-interactively-p 'any)
+          (unless (yes-or-no-p "Unsaved cell edits exist. Discard edits and refresh? ")
+            (user-error "Refresh cancelled"))
+        (message "DBear: Skipping auto-refresh while unsaved cell edits exist")
+        (cl-return-from dbear-result-refresh nil)))
     (require 'dbear-core)
     (let ((buf (current-buffer))
           (conn-id dbear-result--connection-id)
@@ -1656,15 +1662,18 @@ current view or all original rows."
        conn-id sql
        :callback
        (lambda (response)
-         (when (buffer-live-p buf)
-           (with-current-buffer buf
-             (when (eql dbear-result--generation expected-gen)
-               (let* ((data (alist-get 'data response))
-                      (qr (or (alist-get 'query_result data) data))
-                      (cols (alist-get 'columns qr))
-                      (rows (alist-get 'rows qr))
-                      (cid (alist-get 'cursor_id qr))
-                      (hm (eq (alist-get 'has_more qr) t)))
+         (let* ((data (alist-get 'data response))
+                (qr (or (alist-get 'query_result data) data))
+                (cols (alist-get 'columns qr))
+                (rows (alist-get 'rows qr))
+                (cid (alist-get 'cursor_id qr))
+                (hm (eq (alist-get 'has_more qr) t))
+                (applied nil))
+           (when (buffer-live-p buf)
+             (with-current-buffer buf
+               (when (and (eql dbear-result--generation expected-gen)
+                          (not dbear-result--pending-edits))
+                 (setq applied t)
                  (dbear-result-display
                   cols rows
                   :title title
@@ -1674,7 +1683,15 @@ current view or all original rows."
                   :has-more hm
                   :target-buffer buf
                   :source-buffer src-buf
-                  :source-table src-tbl))))))
+                  :source-table src-tbl))))
+           (when (and (not applied) hm cid (dbear-core-running-p))
+             (ignore-errors
+               (dbear-core-request "close_cursor"
+                                   `((connection_id . ,conn-id)
+                                     (cursor_id . ,cid))
+                                   :callback #'ignore
+                                   :error-callback #'ignore
+                                   :timeout 5)))))
        :error-callback
        (lambda (err)
          (message "Refresh failed: %s" err))))))

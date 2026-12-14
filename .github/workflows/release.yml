@@ -282,6 +282,19 @@ jobs:
             echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
           fi
           
+      - name: Re-verify tag still points to built SHA
+        run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          EXPECTED_SHA="${{ needs.verify-tag.outputs.sha }}"
+          ACTUAL_SHA=$(git ls-remote "https://github.com/${{ github.repository }}.git" "refs/tags/${TAG}^{}" | awk '{print $1}')
+          if [ -z "$ACTUAL_SHA" ]; then
+            ACTUAL_SHA=$(git ls-remote "https://github.com/${{ github.repository }}.git" "refs/tags/${TAG}" | awk '{print $1}')
+          fi
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "ERROR: Tag ${TAG} moved during release build (expected ${EXPECTED_SHA}, actual ${ACTUAL_SHA})" >&2
+            exit 1
+          fi
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:

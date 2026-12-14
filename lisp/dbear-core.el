@@ -1347,9 +1347,8 @@ VERSION if specified downloads that specific version, otherwise latest."
         (with-current-buffer buf
           (when (derived-mode-p 'dbear-query-mode)
             (setq dbear-query--autocommit t
-                  dbear-query--in-transaction nil
-                  dbear-query--tx-pending nil
-                  dbear-query--tx-uncertain nil))))))
+                  dbear-query--transaction-active nil
+                  dbear-query--autocommit-pending nil))))))
   (when (fboundp 'dbear-home--load-data)
     (ignore-errors (dbear-home--load-data))))
 

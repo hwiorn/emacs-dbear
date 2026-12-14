@@ -941,8 +941,15 @@ public class ThriftRequestHandler {
             if (hostPort.contains("@")) {
                 hostPort = hostPort.substring(hostPort.indexOf("@") + 1);
             }
-            if (hostPort.contains(":")) {
-                return hostPort.substring(0, hostPort.indexOf(":"));
+            if (hostPort.startsWith("[")) {
+                int closeIdx = hostPort.indexOf(']');
+                if (closeIdx > 1) {
+                    return hostPort.substring(1, closeIdx);
+                }
+            }
+            int colonIdx = hostPort.lastIndexOf(':');
+            if (colonIdx > 0) {
+                return hostPort.substring(0, colonIdx);
             }
             if (!hostPort.isEmpty()) {
                 return hostPort;
@@ -965,8 +972,19 @@ public class ThriftRequestHandler {
             if (hostPort.contains("@")) {
                 hostPort = hostPort.substring(hostPort.indexOf("@") + 1);
             }
-            if (hostPort.contains(":")) {
-                String portPart = hostPort.substring(hostPort.indexOf(":") + 1);
+            String portPart = null;
+            if (hostPort.startsWith("[")) {
+                int closeIdx = hostPort.indexOf(']');
+                if (closeIdx > 0 && closeIdx + 1 < hostPort.length() && hostPort.charAt(closeIdx + 1) == ':') {
+                    portPart = hostPort.substring(closeIdx + 2);
+                }
+            } else {
+                int colonIdx = hostPort.lastIndexOf(':');
+                if (colonIdx > 0) {
+                    portPart = hostPort.substring(colonIdx + 1);
+                }
+            }
+            if (portPart != null) {
                 try {
                     return Integer.parseInt(portPart);
                 } catch (NumberFormatException e) {
@@ -978,12 +996,26 @@ public class ThriftRequestHandler {
     }
 
     private String extractDatabaseFromUrl(String url) {
-        if (url.contains("://")) {
+        if (url != null && url.contains("://")) {
             String afterProtocol = url.substring(url.indexOf("://") + 3);
+            if (afterProtocol.contains(";")) {
+                for (String seg : afterProtocol.split(";")) {
+                    int eq = seg.indexOf('=');
+                    if (eq > 0) {
+                        String key = seg.substring(0, eq).trim().toLowerCase();
+                        if (key.equals("databasename") || key.equals("database")) {
+                            return seg.substring(eq + 1).trim();
+                        }
+                    }
+                }
+            }
             if (afterProtocol.contains("/")) {
                 String database = afterProtocol.substring(afterProtocol.indexOf("/") + 1);
                 if (database.contains("?")) {
                     database = database.substring(0, database.indexOf("?"));
+                }
+                if (database.contains(";")) {
+                    database = database.substring(0, database.indexOf(";"));
                 }
                 return database;
             }
@@ -1054,6 +1086,10 @@ public class ThriftRequestHandler {
                 if (p.description() != null) info.setDescription(p.description());
                 if (p.downloadUrl() != null) info.setDownloadUrl(p.downloadUrl());
                 info.setFileSize(p.fileSize());
+                if (p.installedVersion() != null) info.setInstalledVersion(p.installedVersion());
+                if (p.latestVersion() != null) info.setLatestVersion(p.latestVersion());
+                info.setHasUpdate(p.hasUpdate());
+                if (p.installedPath() != null) info.setInstalledPath(p.installedPath());
                 result.add(info);
             }
             return result;

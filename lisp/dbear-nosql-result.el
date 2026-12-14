@@ -449,14 +449,19 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
        (lambda (docs total has-more)
          (when (buffer-live-p result-buf)
            (with-current-buffer result-buf
-             (setq dbear-nosql-result--loading nil)
              (when (= dbear-nosql-result--generation expected-gen)
-                 (setq dbear-nosql-result--documents
-                       (append dbear-nosql-result--documents docs))
-                 (setq dbear-nosql-result--total-count total)
-                 (setq dbear-nosql-result--has-more has-more)
-                 (dbear-nosql-result--render)
-                 (message "Loaded %d more documents" (length docs)))))))))))
+               (setq dbear-nosql-result--loading nil)
+               (setq dbear-nosql-result--documents
+                     (append dbear-nosql-result--documents docs))
+               (setq dbear-nosql-result--total-count total)
+               (setq dbear-nosql-result--has-more has-more)
+               (dbear-nosql-result--render)
+               (message "Loaded %d more documents" (length docs))))))
+       (lambda (_err)
+         (when (buffer-live-p result-buf)
+           (with-current-buffer result-buf
+             (when (= dbear-nosql-result--generation expected-gen)
+               (setq dbear-nosql-result--loading nil))))))))))
 
 (defun dbear-nosql-result--extract-all-keys (docs)
   "Return a deduplicated ordered list of all top-level keys across DOCS.

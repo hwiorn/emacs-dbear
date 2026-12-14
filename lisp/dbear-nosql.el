@@ -229,7 +229,7 @@ CALLBACK is called with the list of collections."
    :size-bytes (alist-get 'sizeBytes data)))
 
 (defun dbear-nosql-find (connection-id database collection
-                                       &optional filter projection skip limit callback)
+                                       &optional filter projection skip limit callback error-callback)
   "Find documents in a collection.
 CONNECTION-ID is the connection identifier.
 DATABASE is the database name.
@@ -259,7 +259,9 @@ CALLBACK is called with the result."
                  (when callback
                    (funcall callback documents total-count has-more))))
    :error-callback (lambda (err)
-                     (message "DBear NoSQL: nosql_document_find failed: %s" err))))
+                     (message "DBear NoSQL: nosql_document_find failed: %s" err)
+                     (when error-callback
+                       (funcall error-callback err)))))
 
 (defun dbear-nosql--parse-document (data)
   "Parse document DATA into a `dbear-nosql-document' struct."

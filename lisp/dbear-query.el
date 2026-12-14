@@ -1131,7 +1131,11 @@ Ignores parameters inside single-quoted string literals and PostgreSQL `::type' 
            (= (aref trimmed (1- (length trimmed))) ?'))
       trimmed)
      (t
-      (format "'%s'" (replace-regexp-in-string "'" "''" trimmed))))))
+      (let ((driver (when (and (bound-and-true-p dbear-query--connection-id)
+                               (fboundp 'dbear-connect-get-active))
+                      (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))))
+        (require 'dbear-result)
+        (format "'%s'" (dbear-result--sql-escape trimmed driver)))))))
 
 (defun dbear-query--substitute-parameters (sql values)
   "Substitute `:name' and `${name}' in SQL using VALUES alist `(NAME . RAW)'.
@@ -1297,20 +1301,31 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
       (dbear-core-request "query"
         `((connection_id . ,conn-id) (sql . ,sql) (timeout_ms . ,timeout-ms))
         :callback (lambda (resp)
-                    (when (buffer-live-p result-buf)
-                      (with-current-buffer result-buf
-                        (let* ((data (or (alist-get 'data resp) resp))
-                               (qr (or (alist-get 'query_result data) data))
-                               (cols (or (alist-get 'columns qr) '()))
-                               (rows (or (alist-get 'rows qr) '()))
-                               (cursor-id (alist-get 'cursor_id qr))
-                               (has-more (eq (alist-get 'has_more qr) t)))
+                    (let* ((data (or (alist-get 'data resp) resp))
+                           (qr (or (alist-get 'query_result data) data))
+                           (cols (or (alist-get 'columns qr) '()))
+                           (rows (or (alist-get 'rows qr) '()))
+                           (cursor-id (alist-get 'cursor_id qr))
+                           (has-more (eq (alist-get 'has_more qr) t)))
+                      (if (not (buffer-live-p result-buf))
+                          (progn
+                            (when (and has-more cursor-id (dbear-core-running-p))
+                              (ignore-errors
+                                (dbear-core-request "close_cursor"
+                                                    `((connection_id . ,conn-id)
+                                                      (cursor_id . ,cursor-id))
+                                                    :callback #'ignore
+                                                    :error-callback #'ignore
+                                                    :timeout 5)))
+                            (dbear-query--end-conn-op conn-id)
+                            (message "Script aborted: result buffer was closed"))
+                        (with-current-buffer result-buf
                           (dbear-result-register-resultset
                            (format "Result %d" (1+ idx))
                            (if (vectorp cols) (append cols nil) cols)
                            (if (vectorp rows) (append rows nil) rows)
-                           cursor-id has-more))))
-                    (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf source-buf))
+                           cursor-id has-more))
+                        (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf source-buf))))
         :error-callback (lambda (err)
                           (dbear-query--end-conn-op conn-id)
                           (message "Script stopped at statement %d: %s" (1+ idx) err)))))))
@@ -2036,12 +2051,18 @@ Returns list of (START END TOKEN) in source order."
                       (setq i (1+ i)))
                     (push (list start i (substring sql start i)) hits))
                 (setq i (1+ i))))))
-         ;; Positional ? (skip PostgreSQL JSONB operators ?| and ?&)
+         ;; Positional ? (skip PostgreSQL JSONB operators ?| and ?& only on PG-family dialects)
          ((= ch ??)
-          (if (and (< (1+ i) len) (memq (aref sql (1+ i)) '(?| ?&)))
-              (setq i (+ i 2))
-            (push (list i (1+ i) "?") hits)
-            (setq i (1+ i))))
+          (let ((drv (downcase (or (when (and (bound-and-true-p dbear-query--connection-id)
+                                              (fboundp 'dbear-connect-get-active))
+                                     (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))
+                                   ""))))
+            (if (and (string-match-p "\\`\\(?:postgresql\\|postgres\\|cockroachdb\\|timescaledb\\|redshift\\|greenplum\\)" drv)
+                     (< (1+ i) len)
+                     (memq (aref sql (1+ i)) '(?| ?&)))
+                (setq i (+ i 2))
+              (push (list i (1+ i) "?") hits)
+              (setq i (1+ i)))))
          (t (setq i (1+ i))))))
     (nreverse hits)))
 

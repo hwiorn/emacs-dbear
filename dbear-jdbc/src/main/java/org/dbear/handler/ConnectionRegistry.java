@@ -303,7 +303,7 @@ public class ConnectionRegistry {
     }
 
     private int extractPortFromUrl(String url, int defaultPort) {
-        Pattern pattern = Pattern.compile("//[^:/]+:(\\d+)");
+        Pattern pattern = Pattern.compile("(?:(?://|@)(?:\\[[^\\]]+\\]|[^:/@;?]+)):(\\d+)");
         Matcher matcher = pattern.matcher(url);
         if (matcher.find()) {
             return Integer.parseInt(matcher.group(1));
@@ -312,7 +312,14 @@ public class ConnectionRegistry {
     }
 
     private String replaceHostPort(String url, String newHost, int newPort) {
-        String result = url.replaceFirst("//[^:/]+(?::\\d+)?", "//" + newHost + ":" + newPort);
+        String result;
+        if (url.contains("//")) {
+            result = url.replaceFirst("//(?:\\[[^\\]]+\\]|[^:/;?]+)(?::\\d+)?", "//" + newHost + ":" + newPort);
+        } else if (url.contains("@")) {
+            result = url.replaceFirst("@(?:\\[[^\\]]+\\]|[^:/;?]+)(?::\\d+)?", "@" + newHost + ":" + newPort);
+        } else {
+            result = url;
+        }
         log.debug("URL rewritten: {} -> {}", url, result);
         return result;
     }

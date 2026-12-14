@@ -166,6 +166,7 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
   "Insert Redis connection form fields."
   (dbear-widget-text-field "Host" "localhost" nil nil 'host)
   (dbear-widget-number-field "Port" 6379 nil nil 'port)
+  (dbear-widget-text-field "Username" "" nil nil 'username)
   (dbear-widget-password-field "Password" nil nil 'password)
   (dbear-widget-blank-line)
   (dbear-widget-button-row

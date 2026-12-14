@@ -605,9 +605,15 @@ OTHER
   (let* ((driver (dbear-tabledef--connection-driver))
          (d (downcase (or driver "")))
          (sql (if (string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" d)
-                  (let* ((obj (if dbear-tabledef--schema-name
-                                  (format "%s.%s.%s" dbear-tabledef--schema-name dbear-tabledef--table-name old-name)
-                                (format "%s.%s" dbear-tabledef--table-name old-name)))
+                  (let* ((q-part (lambda (s) (format "[%s]" (replace-regexp-in-string "]" "]]" s t t))))
+                         (obj (if dbear-tabledef--schema-name
+                                  (format "%s.%s.%s"
+                                          (funcall q-part dbear-tabledef--schema-name)
+                                          (funcall q-part dbear-tabledef--table-name)
+                                          (funcall q-part old-name))
+                                (format "%s.%s"
+                                        (funcall q-part dbear-tabledef--table-name)
+                                        (funcall q-part old-name))))
                          (esc-obj (replace-regexp-in-string "'" "''" obj t t))
                          (esc-new (replace-regexp-in-string "'" "''" new-name t t)))
                     (format "EXEC sp_rename '%s', '%s', 'COLUMN';" esc-obj esc-new))

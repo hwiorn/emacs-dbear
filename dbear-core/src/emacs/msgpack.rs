@@ -1824,12 +1824,7 @@ async fn process_request(
             cursor_id,
         } => {
             let (bridge, lock) = {
-                let mut state_guard = state.write().await;
-                if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
-                    if conn_state.cursor_id.as_deref() == Some(cursor_id.as_str()) {
-                        conn_state.cursor_id = None;
-                    }
-                }
+                let state_guard = state.read().await;
                 (
                     state_guard.bridge.clone(),
                     state_guard.connection_locks.get(&connection_id).cloned(),
@@ -1841,10 +1836,18 @@ async fn process_request(
                     None => None,
                 };
                 match bridge.close_cursor(&connection_id, &cursor_id).await {
-                    Ok(_) => Response::Success {
-                        id: None,
-                        data: serde_json::json!({ "closed": true }),
-                    },
+                    Ok(_) => {
+                        let mut state_guard = state.write().await;
+                        if let Some(conn_state) = state_guard.connections.get_mut(&connection_id) {
+                            if conn_state.cursor_id.as_deref() == Some(cursor_id.as_str()) {
+                                conn_state.cursor_id = None;
+                            }
+                        }
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({ "closed": true }),
+                        }
+                    }
                     Err(e) => Response::Error {
                         id: None,
                         code: "CLOSE_CURSOR_ERROR".to_string(),
@@ -2343,6 +2346,8 @@ async fn process_request(
                 {
                     let mut state_guard = state.write().await;
                     state_guard.connections.clear();
+                    state_guard.connection_locks.clear();
+                    state_guard.connection_cancel_gen.clear();
                     state_guard.completion_cache.clear();
                 }
 
@@ -3966,12 +3971,34 @@ async fn process_request(
                     }
                     "KEYS" => {
                         let pattern = parts.get(1).map(|s| s.as_str()).unwrap_or("*");
-                        match bridge.nosql_kv_scan(&connection_id, "0", Some(pattern), 1000).await {
-                            Ok(res) => Response::Success {
-                                id: None,
-                                data: serde_json::json!({ "keys": res.keys }),
-                            },
-                            Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                        let mut all_keys: Vec<String> = Vec::new();
+                        let mut cursor = "0".to_string();
+                        let mut truncated = false;
+                        for _page in 0..50 {
+                            match bridge.nosql_kv_scan(&connection_id, &cursor, Some(pattern), 1000).await {
+                                Ok(res) => {
+                                    all_keys.extend(res.keys);
+                                    if !res.has_more || res.cursor == "0" || res.cursor.is_empty() {
+                                        break;
+                                    }
+                                    if all_keys.len() >= 5000 {
+                                        truncated = true;
+                                        break;
+                                    }
+                                    cursor = res.cursor;
+                                }
+                                Err(e) => {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "NOSQL_KV_ERROR".to_string(),
+                                        message: e.to_string(),
+                                    };
+                                }
+                            }
+                        }
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({ "keys": all_keys, "truncated": truncated }),
                         }
                     }
                     "PING" => {
@@ -4020,7 +4047,7 @@ async fn process_request(
                                 Ok(kv) => values.push(Some(kv.value)),
                                 Err(e) => {
                                     let msg = e.to_string();
-                                    if msg.contains("KEY_NOT_FOUND") {
+                                    if msg.contains("KEY_NOT_FOUND") || msg.contains("WRONGTYPE") {
                                         values.push(None);
                                     } else {
                                         return Response::Error {
