@@ -80,6 +80,11 @@ float64 underflow or overflow.  Returns nil if VAL is not a finite decimal."
       0
     (+ (length (number-to-string (abs (car dec)))) (cdr dec))))
 
+(defconst dbear-analytics--decimal-max-exact-span 200000
+  "Maximum exponent span for exact bignum decimal alignment.
+Covers PostgreSQL NUMERIC full range (131,072 + 16,383 digits) while guarding
+against pathological OOM exponents.")
+
 (defun dbear-analytics--decimal-add (a b)
   "Add two exact floating-exponent decimals A and B (`(MANT . EXP)')."
   (let ((ma (car a)) (ea (cdr a))
@@ -93,20 +98,20 @@ float64 underflow or overflow.  Returns nil if VAL is not a finite decimal."
       (when (< ea eb)
         (let ((tm ma) (te ea))
           (setq ma mb ea eb mb tm eb te)))
-      (let* ((maga (dbear-analytics--decimal-magnitude (cons ma ea)))
-             (magb (dbear-analytics--decimal-magnitude (cons mb eb)))
-             (mag-diff (- (max maga magb) (min maga magb))))
-        (if (<= mag-diff 2000)
-            (dbear-analytics--normalize-decimal (+ (* ma (expt 10 (- ea eb))) mb) eb)
-          ;; Magnitudes differ by > 2000 orders of magnitude: larger magnitude dominates.
+      (let* ((exp-diff (- ea eb))
+             (maga (dbear-analytics--decimal-magnitude (cons ma ea)))
+             (magb (dbear-analytics--decimal-magnitude (cons mb eb))))
+        (if (<= exp-diff dbear-analytics--decimal-max-exact-span)
+            (dbear-analytics--normalize-decimal (+ (* ma (expt 10 exp-diff)) mb) eb)
+          ;; Exponent span exceeds exact bignum safety cap: larger magnitude dominates.
           (if (>= maga magb) (cons ma ea) (cons mb eb))))))))
 
 (defun dbear-analytics--decimal-sum-list (decs)
   "Sum a non-empty list of exact decimals DECS without order-dependent cancellation.
-Iteratively combines terms whose magnitudes are within 2000 orders of magnitude.
-When cancellation drops an accumulator's magnitude by > 2000 relative to the next
-term, the small remainder is deferred to the next pass instead of being absorbed
-and lost, guaranteeing exact cancellation across arbitrary magnitude gaps."
+First iteratively combines terms whose magnitudes are within 2000 orders of
+magnitude so opposite extreme values cancel cleanly.  Any surviving clusters
+whose total exponent span fits within `dbear-analytics--decimal-max-exact-span'
+are then summed exactly at a common exponent using GMP bignums."
   (let ((terms (cl-remove-if (lambda (d) (= (car d) 0)) decs))
         (merged t))
     (while (and merged (> (length terms) 1))
@@ -132,12 +137,27 @@ and lost, guaranteeing exact cancellation across arbitrary magnitude gaps."
         (unless (= (car cur-acc) 0)
           (push cur-acc next-terms))
         (setq terms next-terms)))
-    (if (null terms)
-        (cons 0 0)
-      (car (sort (copy-sequence terms)
-                 (lambda (a b)
-                   (> (dbear-analytics--decimal-magnitude a)
-                      (dbear-analytics--decimal-magnitude b))))))))
+    (cond
+     ((null terms) (cons 0 0))
+     ((= (length terms) 1) (car terms))
+     (t
+      (let* ((min-exp (apply #'min (mapcar #'cdr terms)))
+             (max-exp (apply #'max (mapcar #'cdr terms))))
+        (if (<= (- max-exp min-exp) dbear-analytics--decimal-max-exact-span)
+            (let ((total 0))
+              (dolist (d terms)
+                (setq total (+ total (* (car d) (expt 10 (- (cdr d) min-exp))))))
+              (dbear-analytics--normalize-decimal total min-exp))
+          (let* ((sorted (sort (copy-sequence terms)
+                               (lambda (a b)
+                                 (> (dbear-analytics--decimal-magnitude a)
+                                    (dbear-analytics--decimal-magnitude b)))))
+                 (acc (car sorted)))
+            (dolist (d (cdr sorted))
+              (when (<= (abs (- (cdr acc) (cdr d)))
+                        dbear-analytics--decimal-max-exact-span)
+                (setq acc (dbear-analytics--decimal-add acc d))))
+            acc)))))))
 
 (defun dbear-analytics--decimal-cmp (a b)
   "Compare two exact floating-exponent decimals A and B; return -1, 0, or 1."
@@ -228,35 +248,57 @@ and lost, guaranteeing exact cancellation across arbitrary magnitude gaps."
      ((>= e 0) (* (float m) (expt 10.0 e)))
      (t (/ (float m) (expt 10.0 (- e)))))))
 
+(defun dbear-analytics--finite-number-p (n)
+  "Return non-nil if N is a number representable as a finite IEEE 754 float."
+  (when (numberp n)
+    (let ((f (float n)))
+      (and (not (isnan f))
+           (/= f 1.0e+INF)
+           (/= f -1.0e+INF)))))
+
 (defun dbear-analytics--to-number (val)
-  "Convert VAL to an exact integer or float if numeric (including scientific notation), otherwise nil."
-  (cond
-   ((integerp val) val)
-   ((numberp val) (float val))
-   ((and (stringp val)
-         (string-match-p "\\`[ \t]*[+-]?[0-9]+[ \t]*\\'" val))
-    (string-to-number (string-trim val)))
-   ((and (stringp val)
-         (string-match-p
-          "\\`[ \t]*[+-]?\\(?:[0-9]+\\(?:\\.[0-9]*\\)?\\|\\.[0-9]+\\)\\(?:[eE][+-]?[0-9]+\\)?[ \t]*\\'"
-          val))
-    (float (string-to-number (string-trim val))))
-   (t nil)))
+  "Convert VAL to a finite integer or float if numeric (including scientific notation), otherwise nil."
+  (let ((num
+         (cond
+          ((integerp val) val)
+          ((numberp val) (float val))
+          ((and (stringp val)
+                (string-match-p "\\`[ \t]*[+-]?[0-9]+[ \t]*\\'" val))
+           (string-to-number (string-trim val)))
+          ((and (stringp val)
+                (string-match-p
+                 "\\`[ \t]*[+-]?\\(?:[0-9]+\\(?:\\.[0-9]*\\)?\\|\\.[0-9]+\\)\\(?:[eE][+-]?[0-9]+\\)?[ \t]*\\'"
+                 val))
+           (float (string-to-number (string-trim val))))
+          (t nil))))
+    (when (dbear-analytics--finite-number-p num)
+      num)))
 
 (defun dbear-analytics--sparkline (values)
   "Render numeric VALUES list as a Unicode sparkline string."
   (let ((nums (delq nil (mapcar #'dbear-analytics--to-number values))))
     (if (null nums)
         ""
-      (let* ((lo (apply #'min nums))
-             (hi (apply #'max nums))
-             (span (- hi lo))
+      (let* ((lo-f (float (apply #'min nums)))
+             (hi-f (float (apply #'max nums)))
+             (span (- hi-f lo-f))
+             (overflow (= span 1.0e+INF))
+             (half-lo (* 0.5 lo-f))
+             (half-span (if overflow (- (* 0.5 hi-f) half-lo) 0.0))
              (max-idx (1- (length dbear-analytics--spark-blocks))))
         (apply #'string
                (mapcar (lambda (n)
-                         (let ((idx (if (<= span 0.0)
-                                        (/ max-idx 2)
-                                      (round (* max-idx (/ (float (- n lo)) (float span)))))))
+                         (let* ((nf (float n))
+                                (idx
+                                 (cond
+                                  (overflow
+                                   (let ((ratio (max 0.0 (min 1.0 (/ (- (* 0.5 nf) half-lo) half-span)))))
+                                     (round (* max-idx ratio))))
+                                  ((<= span 0.0)
+                                   (/ max-idx 2))
+                                  (t
+                                   (let ((ratio (max 0.0 (min 1.0 (/ (- nf lo-f) span)))))
+                                     (round (* max-idx ratio)))))))
                            (aref dbear-analytics--spark-blocks
                                  (max 0 (min max-idx idx)))))
                        nums))))))
@@ -269,13 +311,14 @@ and lost, guaranteeing exact cancellation across arbitrary magnitude gaps."
                          when num collect (cons (format "%s" (or lbl "NULL")) num))))
     (if (null valid)
         "(No numeric data to chart)"
-      (let* ((max-v (max 1e-9 (apply #'max (mapcar (lambda (p) (abs (cdr p))) valid))))
+      (let* ((max-v (max 1e-9 (apply #'max (mapcar (lambda (p) (abs (float (cdr p)))) valid))))
              (lbl-w (min 24 (apply #'max 1 (mapcar (lambda (p) (string-width (car p))) valid)))))
         (mapconcat
          (lambda (pair)
            (let* ((lbl (truncate-string-to-width (car pair) lbl-w nil ?\s))
                   (num (cdr pair))
-                  (bar-len (max 1 (round (* width (/ (float (abs num)) (float max-v)))))))
+                  (ratio (max 0.0 (min 1.0 (/ (abs (float num)) max-v))))
+                  (bar-len (max 1 (round (* width ratio)))))
              (format "%s | %s  %g" lbl (make-string bar-len ?█) num)))
          valid "\n")))))
 

@@ -2468,10 +2468,15 @@ to send the UPDATE statement to the database."
       (when hdr
         (setq header-line-format hdr)
         (force-mode-line-update)))
-    (when (and (derived-mode-p 'dbear-result-mode)
-               (fboundp 'dbear-result--render)
-               dbear-result--columns)
-      (ignore-errors (dbear-result--render)))
+    (when (derived-mode-p 'dbear-result-mode)
+      (if (and dbear-result--columns (fboundp 'dbear-result--render))
+          (ignore-errors (dbear-result--render))
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (insert (propertize (format "%s: no tabular rows returned.\n"
+                                      (or (plist-get rs :label) (format "Result %d" (1+ index))))
+                              'face 'shadow))
+          (goto-char (point-min)))))
     rs))
 
 (defun dbear-result-stage-insert-row (row-alist)

@@ -7,7 +7,9 @@ import io.milvus.v2.common.IndexParam;
 import io.milvus.v2.service.collection.request.*;
 import io.milvus.v2.service.collection.response.*;
 import io.milvus.v2.service.index.request.CreateIndexReq;
+import io.milvus.v2.service.index.request.DescribeIndexReq;
 import io.milvus.v2.service.index.request.DropIndexReq;
+import io.milvus.v2.service.index.response.DescribeIndexResp;
 import io.milvus.v2.service.partition.request.*;
 import io.milvus.v2.service.utility.request.*;
 import io.milvus.v2.service.utility.response.*;
@@ -106,17 +108,25 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 .build();
             
             getClient(conn).createCollection(req);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("CREATE_FAILED", e.getMessage());
         }
     }
     
-    private IndexParam.MetricType toMilvusMetricType(MetricType type) {
+    private IndexParam.MetricType toMilvusMetricType(MetricType type) throws NoSqlException {
+        if (type == null) {
+            throw new NoSqlException("UNSUPPORTED_METRIC", "Metric type must not be null");
+        }
         return switch (type) {
             case L2 -> IndexParam.MetricType.L2;
             case COSINE -> IndexParam.MetricType.COSINE;
             case INNER_PRODUCT -> IndexParam.MetricType.IP;
-            default -> IndexParam.MetricType.L2;
+            default -> throw new NoSqlException(
+                "UNSUPPORTED_METRIC",
+                "Milvus float vector collections do not support metric type: " + type + " (supported: L2, COSINE, INNER_PRODUCT)"
+            );
         };
     }
     
@@ -136,14 +146,46 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 DescribeCollectionReq.builder().collectionName(name).build());
             
             int dimension = 0;
+            String vectorFieldName = "vector";
             for (var field : resp.getCollectionSchema().getFieldSchemaList()) {
                 if (field.getDataType() == DataType.FloatVector) {
                     dimension = field.getDimension();
+                    if (field.getName() != null && !field.getName().isEmpty()) {
+                        vectorFieldName = field.getName();
+                    }
                     break;
                 }
             }
+
+            String metricType = "";
+            String indexType = null;
+            try {
+                DescribeIndexResp indexResp = getClient(conn).describeIndex(
+                    DescribeIndexReq.builder()
+                        .collectionName(name)
+                        .fieldName(vectorFieldName)
+                        .build());
+                DescribeIndexResp.IndexDesc indexDesc = indexResp != null
+                    ? indexResp.getIndexDescByFieldName(vectorFieldName)
+                    : null;
+                if (indexDesc == null && indexResp != null && indexResp.getIndexDescriptions() != null
+                        && !indexResp.getIndexDescriptions().isEmpty()) {
+                    indexDesc = indexResp.getIndexDescriptions().get(0);
+                }
+                if (indexDesc != null) {
+                    if (indexDesc.getMetricType() != null) {
+                        IndexParam.MetricType mt = indexDesc.getMetricType();
+                        metricType = (mt == IndexParam.MetricType.IP) ? "INNER_PRODUCT" : mt.name();
+                    }
+                    if (indexDesc.getIndexType() != null) {
+                        indexType = indexDesc.getIndexType().name();
+                    }
+                }
+            } catch (Exception ignored) {
+                // Collection may not have an index yet; do not fabricate a fake metric/index type.
+            }
             
-            return VectorCollectionInfo.of(name, dimension, "L2", -1, "AUTOINDEX");
+            return VectorCollectionInfo.of(name, dimension, metricType, -1, indexType);
         } catch (Exception e) {
             throw new NoSqlException("DESCRIBE_FAILED", e.getMessage());
         }

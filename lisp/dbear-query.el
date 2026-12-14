@@ -1826,11 +1826,25 @@ Aborts if the buffer/connection batch was aborted, exec-gen changed, or SOURCE-B
               `((connection_id . ,conn-id) (sql . ,sql) (timeout_ms . ,timeout-ms))
               :callback (lambda (resp)
                           (let* ((data (or (alist-get 'data resp) resp))
-                                 (qr (or (alist-get 'query_result data) data))
-                                 (cols (or (alist-get 'columns qr) '()))
-                                 (rows (or (alist-get 'rows qr) '()))
-                                 (cursor-id (alist-get 'cursor_id qr))
-                                 (has-more (eq (alist-get 'has_more qr) t)))
+                                 (qr (alist-get 'query_result data))
+                                 (ur (alist-get 'update_result data))
+                                 (is-update (and ur (not qr)))
+                                 (src (or qr data))
+                                 (cols (if is-update
+                                           '(((name . "status") (type_name . "TEXT"))
+                                             ((name . "affected_rows") (type_name . "INTEGER"))
+                                             ((name . "execution_time_ms") (type_name . "INTEGER")))
+                                         (or (alist-get 'columns src) '())))
+                                 (affected (and is-update (or (alist-get 'affected_rows ur) 0)))
+                                 (exec-ms (and is-update (or (alist-get 'execution_time_ms ur) 0)))
+                                 (rows (if is-update
+                                           (list (list "OK" affected exec-ms))
+                                         (or (alist-get 'rows src) '())))
+                                 (label (if is-update
+                                            (format "Update %d (%d rows)" (1+ idx) affected)
+                                          (format "Result %d" (1+ idx))))
+                                 (cursor-id (and (not is-update) (alist-get 'cursor_id src)))
+                                 (has-more (and (not is-update) (eq (alist-get 'has_more src) t))))
                             (if (not (buffer-live-p result-buf))
                                 (progn
                                   (when (and has-more cursor-id (dbear-core-running-p))
@@ -1846,7 +1860,7 @@ Aborts if the buffer/connection batch was aborted, exec-gen changed, or SOURCE-B
                                   (message "Script aborted: result buffer was closed"))
                               (with-current-buffer result-buf
                                 (dbear-result-register-resultset
-                                 (format "Result %d" (1+ idx))
+                                 label
                                  (if (vectorp cols) (append cols nil) cols)
                                  (if (vectorp rows) (append rows nil) rows)
                                  cursor-id has-more))

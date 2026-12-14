@@ -1032,11 +1032,11 @@ impl SchemaProvider {
     ) -> Vec<LockInfo> {
         let col_indices = self.find_column_indices(columns, &[
             "PID",
-            "LOCKTYPE", "RESOURCE_TYPE", "TRX_STATE",
-            "MODE", "REQUEST_MODE",
-            "GRANTED", "REQUEST_STATUS",
-            "RELATION_NAME", "RELATION",
-            "DATABASE_NAME", "DATABASE", "RESOURCE_DATABASE_ID"
+            "LOCKTYPE", "LOCK_TYPE", "RESOURCE_TYPE", "TRX_STATE",
+            "MODE", "LOCK_MODE", "REQUEST_MODE",
+            "GRANTED", "LOCK_STATUS", "REQUEST_STATUS",
+            "RELATION_NAME", "RELATION", "OBJECT_NAME",
+            "DATABASE_NAME", "DATABASE", "OBJECT_SCHEMA", "RESOURCE_DATABASE_ID"
         ]);
 
         rows.iter()
@@ -1047,18 +1047,23 @@ impl SchemaProvider {
                 Some(LockInfo {
                     pid,
                     lock_type: self.get_cell_opt(row, col_indices.get("LOCKTYPE"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("LOCK_TYPE")))
                         .or_else(|| self.get_cell_opt(row, col_indices.get("RESOURCE_TYPE")))
                         .or_else(|| self.get_cell_opt(row, col_indices.get("TRX_STATE"))),
                     mode: self.get_cell_opt(row, col_indices.get("MODE"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("LOCK_MODE")))
                         .or_else(|| self.get_cell_opt(row, col_indices.get("REQUEST_MODE"))),
                     granted: self.get_cell_opt(row, col_indices.get("GRANTED"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("LOCK_STATUS")))
                         .or_else(|| self.get_cell_opt(row, col_indices.get("REQUEST_STATUS")))
                         .map(|s| matches!(s.trim().to_uppercase().as_str(), "TRUE" | "T" | "1" | "GRANT" | "GRANTED"))
                         .unwrap_or(false),
                     relation_name: self.get_cell_opt(row, col_indices.get("RELATION_NAME"))
-                        .or_else(|| self.get_cell_opt(row, col_indices.get("RELATION"))),
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("RELATION")))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("OBJECT_NAME"))),
                     database: self.get_cell_opt(row, col_indices.get("DATABASE_NAME"))
                         .or_else(|| self.get_cell_opt(row, col_indices.get("DATABASE")))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("OBJECT_SCHEMA")))
                         .or_else(|| self.get_cell_opt(row, col_indices.get("RESOURCE_DATABASE_ID"))),
                 })
             })

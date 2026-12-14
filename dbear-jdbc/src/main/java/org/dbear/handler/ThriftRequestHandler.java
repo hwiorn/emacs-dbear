@@ -110,7 +110,11 @@ public class ThriftRequestHandler {
     public QueryResult handleExecuteQuery(ExecuteQueryRequest request, String executionId) throws SQLException, DBearException {
         String connectionId = request.getConnectionId();
         String sql = request.getSql();
-        int fetchSize = request.getFetchSize() > 0 ? request.getFetchSize() : 1000;
+        int requestedFetchSize = request.getFetchSize();
+        if (requestedFetchSize < 0) {
+            throw createException("INVALID_ARGUMENT", "fetchSize must be positive: " + requestedFetchSize, null);
+        }
+        int fetchSize = requestedFetchSize > 0 ? requestedFetchSize : 1000;
 
         ConnectionContext ctx = connectionRegistry.getContext(connectionId);
         if (ctx == null) {
@@ -281,7 +285,11 @@ public class ThriftRequestHandler {
     public FetchMoreResult handleFetchMore(FetchMoreRequest request) throws SQLException, DBearException {
         String connectionId = request.getConnectionId();
         String cursorId = request.getCursorId();
-        int fetchSize = request.getFetchSize() > 0 ? request.getFetchSize() : 1000;
+        int requestedFetchSize = request.getFetchSize();
+        if (requestedFetchSize < 0) {
+            throw createException("INVALID_ARGUMENT", "fetchSize must be positive: " + requestedFetchSize, null);
+        }
+        int fetchSize = requestedFetchSize > 0 ? requestedFetchSize : 1000;
 
         ConnectionContext ctx = connectionRegistry.getContext(connectionId);
         if (ctx == null) {
@@ -702,7 +710,10 @@ public class ThriftRequestHandler {
         
         PreparedStatement stmt = conn.prepareStatement(sql);
         try {
-            stmt.setString(1, schema);
+            String effectiveSchema = (dbProduct.contains("mysql") || dbProduct.contains("mariadb"))
+                ? ((catalog != null && !catalog.isEmpty()) ? catalog : schema)
+                : schema;
+            stmt.setString(1, effectiveSchema);
             if (table != null) {
                 stmt.setString(2, table);
             }
@@ -900,10 +911,50 @@ public class ThriftRequestHandler {
                 ORDER BY l.pid
                 """;
         } else if (dbProduct.contains("mysql") || dbProduct.contains("mariadb")) {
+            String dataLocksSql = """
+                SELECT COALESCE(t.PROCESSLIST_ID, trx.trx_mysql_thread_id) AS pid,
+                       dl.LOCK_TYPE AS locktype,
+                       dl.LOCK_MODE AS mode,
+                       CASE WHEN dl.LOCK_STATUS = 'GRANTED' THEN 1 ELSE 0 END AS granted,
+                       dl.OBJECT_NAME AS relation_name,
+                       dl.OBJECT_SCHEMA AS database_name
+                FROM performance_schema.data_locks dl
+                LEFT JOIN performance_schema.threads t ON dl.THREAD_ID = t.THREAD_ID
+                LEFT JOIN information_schema.innodb_trx trx ON dl.ENGINE_TRANSACTION_ID = trx.trx_id
+                WHERE COALESCE(t.PROCESSLIST_ID, trx.trx_mysql_thread_id) IS NOT NULL
+                ORDER BY pid
+                """;
+            try {
+                return executeStatementQuery(conn, dataLocksSql);
+            } catch (SQLException ignored) {
+                // Fallback for MySQL 5.7 / MariaDB without performance_schema.data_locks
+            }
+            String innodbLocksSql = """
+                SELECT r.trx_mysql_thread_id AS pid,
+                       l.lock_type AS locktype,
+                       l.lock_mode AS mode,
+                       CASE WHEN w.requesting_trx_id IS NULL THEN 1 ELSE 0 END AS granted,
+                       l.lock_table AS relation_name,
+                       NULL AS database_name
+                FROM information_schema.innodb_locks l
+                JOIN information_schema.innodb_trx r ON l.lock_trx_id = r.trx_id
+                LEFT JOIN information_schema.innodb_lock_waits w ON l.lock_id = w.requested_lock_id
+                ORDER BY r.trx_mysql_thread_id
+                """;
+            try {
+                return executeStatementQuery(conn, innodbLocksSql);
+            } catch (SQLException ignored) {
+                // Final fallback when innodb_locks is unavailable
+            }
             sql = """
-                SELECT r.trx_id, r.trx_mysql_thread_id AS pid, r.trx_state,
-                       r.trx_tables_locked, r.trx_rows_locked, r.trx_query
+                SELECT r.trx_mysql_thread_id AS pid,
+                       'INNODB_TRX' AS locktype,
+                       r.trx_state AS mode,
+                       CASE WHEN UPPER(r.trx_state) = 'LOCK WAIT' THEN 0 ELSE 1 END AS granted,
+                       NULL AS relation_name,
+                       NULL AS database_name
                 FROM information_schema.innodb_trx r
+                WHERE r.trx_tables_locked > 0 OR r.trx_rows_locked > 0 OR UPPER(r.trx_state) = 'LOCK WAIT'
                 ORDER BY r.trx_started
                 """;
         } else if (dbProduct.contains("microsoft") || dbProduct.contains("sql server")) {

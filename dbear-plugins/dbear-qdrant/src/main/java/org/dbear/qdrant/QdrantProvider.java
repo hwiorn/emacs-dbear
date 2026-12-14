@@ -80,14 +80,19 @@ public class QdrantProvider implements QdrantExtendedProvider {
     
     @Override
     public void createCollection(NoSqlConnection conn, String name, int dimension, MetricType metricType) throws NoSqlException {
+        if (metricType == null) {
+            throw new NoSqlException("UNSUPPORTED_METRIC", "Metric type must not be null");
+        }
+        Collections.Distance distance = switch (metricType) {
+            case L2 -> Collections.Distance.Euclid;
+            case COSINE -> Collections.Distance.Cosine;
+            case INNER_PRODUCT -> Collections.Distance.Dot;
+            default -> throw new NoSqlException(
+                "UNSUPPORTED_METRIC",
+                "Qdrant does not support metric type: " + metricType + " (supported: L2, COSINE, INNER_PRODUCT)"
+            );
+        };
         try {
-            Collections.Distance distance = switch (metricType) {
-                case L2 -> Collections.Distance.Euclid;
-                case COSINE -> Collections.Distance.Cosine;
-                case INNER_PRODUCT -> Collections.Distance.Dot;
-                default -> Collections.Distance.Cosine;
-            };
-            
             getClient(conn).createCollectionAsync(name,
                 Collections.VectorParams.newBuilder()
                     .setSize(dimension)

@@ -148,7 +148,7 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
 (defun dbear-nosql-connect-form--insert-mongodb-fields ()
   "Insert MongoDB connection form fields."
   (dbear-widget-text-field "Host" "localhost" nil nil 'host)
-  (dbear-widget-number-field "Port" 27017 nil nil 'port)
+  (dbear-widget-number-field "Port" 27017 1 65535 'port)
   (dbear-widget-text-field "Database" "" nil nil 'database)
   (dbear-widget-text-field "User" "" nil nil 'user)
   (dbear-widget-password-field "Password" nil nil 'password)
@@ -167,7 +167,7 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
 (defun dbear-nosql-connect-form--insert-redis-fields ()
   "Insert Redis connection form fields."
   (dbear-widget-text-field "Host" "localhost" nil nil 'host)
-  (dbear-widget-number-field "Port" 6379 nil nil 'port)
+  (dbear-widget-number-field "Port" 6379 1 65535 'port)
   (dbear-widget-text-field "Username" "" nil nil 'user)
   (dbear-widget-password-field "Password" nil nil 'password)
   (dbear-widget-text-field "TLS (true/false)" "" nil nil 'ssl)
@@ -186,7 +186,7 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
 (defun dbear-nosql-connect-form--insert-neo4j-fields ()
   "Insert Neo4j connection form fields."
   (dbear-widget-text-field "Host" "localhost" nil nil 'host)
-  (dbear-widget-number-field "Port" 7687 nil nil 'port)
+  (dbear-widget-number-field "Port" 7687 1 65535 'port)
   (dbear-widget-text-field "User" "neo4j" nil nil 'user)
   (dbear-widget-password-field "Password" nil nil 'password)
   (dbear-widget-blank-line)
@@ -204,7 +204,7 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
 (defun dbear-nosql-connect-form--insert-cassandra-fields ()
   "Insert Cassandra/ScyllaDB connection form fields."
   (dbear-widget-text-field "Contact Points" "localhost" nil nil 'host)
-  (dbear-widget-number-field "Port" 9042 nil nil 'port)
+  (dbear-widget-number-field "Port" 9042 1 65535 'port)
   (dbear-widget-text-field "Keyspace" "" nil nil 'keyspace)
   (dbear-widget-text-field "User" "" nil nil 'user)
   (dbear-widget-password-field "Password" nil nil 'password)
@@ -224,7 +224,7 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
 (defun dbear-nosql-connect-form--insert-milvus-fields ()
   "Insert Milvus connection form fields."
   (dbear-widget-text-field "Host" "localhost" nil nil 'host)
-  (dbear-widget-number-field "gRPC Port" 19530 nil nil 'port)
+  (dbear-widget-number-field "gRPC Port" 19530 1 65535 'port)
   (dbear-widget-text-field "Database" "default" nil nil 'database)
   (dbear-widget-text-field "User" "" nil nil 'user)
   (dbear-widget-password-field "Password" nil nil 'password)
@@ -244,8 +244,8 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
 (defun dbear-nosql-connect-form--insert-qdrant-fields ()
   "Insert Qdrant connection form fields."
   (dbear-widget-text-field "Host" "localhost" nil nil 'host)
-  (dbear-widget-number-field "REST Port" 6333 nil nil 'port)
-  (dbear-widget-number-field "gRPC Port" 6334 nil nil 'grpc-port)
+  (dbear-widget-number-field "REST Port" 6333 1 65535 'port)
+  (dbear-widget-number-field "gRPC Port" 6334 1 65535 'grpc-port)
   (dbear-widget-text-field "API Key (optional)" "" nil nil 'api-key)
   (dbear-widget-text-field "Default Collection (optional)" "" nil nil 'collection)
   (dbear-widget-blank-line)
@@ -263,7 +263,7 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
 (defun dbear-nosql-connect-form--insert-arangodb-fields ()
   "Insert ArangoDB connection form fields."
   (dbear-widget-text-field "Host" "localhost" nil nil 'host)
-  (dbear-widget-number-field "Port" 8529 nil nil 'port)
+  (dbear-widget-number-field "Port" 8529 1 65535 'port)
   (dbear-widget-text-field "Database" "_system" nil nil 'database)
   (dbear-widget-text-field "User" "root" nil nil 'user)
   (dbear-widget-password-field "Password" nil nil 'password)
@@ -282,7 +282,7 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
 (defun dbear-nosql-connect-form--insert-couchdb-fields ()
   "Insert CouchDB connection form fields."
   (dbear-widget-text-field "Host" "localhost" nil nil 'host)
-  (dbear-widget-number-field "Port" 5984 nil nil 'port)
+  (dbear-widget-number-field "Port" 5984 1 65535 'port)
   (dbear-widget-text-field "Database" "" nil nil 'database)
   (dbear-widget-text-field "User" "" nil nil 'user)
   (dbear-widget-password-field "Password" nil nil 'password)
@@ -303,7 +303,8 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
   "Insert generic NoSQL connection form fields for DRIVER."
   (let ((defaults (cdr (assoc driver dbear-nosql-connect-form--driver-defaults))))
     (dbear-widget-text-field "Host" (or (alist-get 'host defaults) "localhost") nil nil 'host)
-    (dbear-widget-number-field "Port" (or (alist-get 'port defaults) 0) nil nil 'port)
+    (let ((default-port (or (alist-get 'port defaults) 0)))
+      (dbear-widget-number-field "Port" default-port (if (> default-port 0) 1 0) 65535 'port))
     (when (assq 'organization defaults)
       (dbear-widget-text-field "Organization" (or (alist-get 'organization defaults) "") nil nil 'organization))
     (when (assq 'cluster-name defaults)
@@ -327,14 +328,43 @@ DRIVER is one of \"mongodb\", \"redis\", \"neo4j\"."
 
 ;;; Actions
 
+(defun dbear-nosql-connect-form--parse-port (raw label &optional allow-zero)
+  "Strictly validate RAW port value for LABEL and return integer port.
+Signals `user-error' if RAW is not strictly digits within the valid range."
+  (let* ((min-port (if allow-zero 0 1))
+         (num (cond
+               ((integerp raw) raw)
+               ((stringp raw)
+                (let ((trimmed (string-trim raw)))
+                  (unless (string-match-p "\\`[0-9]+\\'" trimmed)
+                    (user-error "Invalid %s %S: must be an integer (%d-65535)"
+                                label raw min-port))
+                  (string-to-number trimmed)))
+               (t
+                (user-error "Invalid %s %S: must be an integer (%d-65535)"
+                            label raw min-port)))))
+    (unless (and (integerp num) (>= num min-port) (<= num 65535))
+      (user-error "Invalid %s %S: must be between %d and 65535"
+                  label raw min-port))
+    num))
+
 (defun dbear-nosql-connect-form--do-connect ()
   "Connect from the NoSQL widget form."
   (interactive)
+  (when (fboundp 'dbear-widget-form-validate)
+    (let ((errors (dbear-widget-form-validate (current-buffer))))
+      (when errors
+        (user-error "%s" (mapconcat #'identity errors "; ")))))
   (let* ((driver dbear-nosql-connect-form--driver)
+         (defaults (cdr (assoc driver dbear-nosql-connect-form--driver-defaults)))
+         (allow-zero (and (not (member driver '("mongodb" "redis" "neo4j" "cassandra" "milvus" "qdrant" "arangodb" "couchdb")))
+                          (= (or (alist-get 'port defaults) 0) 0)))
          (values (dbear-widget-form-read (current-buffer)))
          (host (or (alist-get 'host values) "localhost"))
-         (port (let ((p (alist-get 'port values)))
-                 (if (stringp p) (string-to-number p) (or p 0))))
+         (port (dbear-nosql-connect-form--parse-port (alist-get 'port values) "port" allow-zero))
+         (_grpc-check (let ((gp (alist-get 'grpc-port values)))
+                        (when (and gp (not (equal gp "")))
+                          (dbear-nosql-connect-form--parse-port gp "gRPC port" nil))))
          (user (let ((u (alist-get 'user values)))
                  (when (and u (not (string-empty-p u))) u)))
          (password (let ((p (alist-get 'password values)))

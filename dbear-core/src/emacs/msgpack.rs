@@ -1836,6 +1836,29 @@ async fn process_request(
                 }
             };
 
+            let validated_fetch_size = match fetch_size {
+                None => 1000i32,
+                Some(0) => {
+                    return Response::Error {
+                        id: None,
+                        code: "INVALID_ARGUMENT".to_string(),
+                        message: "fetch_size must be between 1 and 2147483647".to_string(),
+                    };
+                }
+                Some(n) if n > i32::MAX as u32 => {
+                    return Response::Error {
+                        id: None,
+                        code: "INVALID_ARGUMENT".to_string(),
+                        message: format!(
+                            "fetch_size {} exceeds maximum allowed value {}",
+                            n,
+                            i32::MAX
+                        ),
+                    };
+                }
+                Some(n) => n as i32,
+            };
+
             if let Some(bridge) = bridge {
                 let timeout_value = timeout_ms.or_else(|| {
                     std::env::var("DBEAR_QUERY_TIMEOUT_MS")
@@ -2014,7 +2037,7 @@ async fn process_request(
                         &connection_id,
                         &sql,
                         thrift_params,
-                        fetch_size.unwrap_or(1000) as i32,
+                        validated_fetch_size,
                         Some(rem_ms),
                         exec_id.as_deref(),
                         move || async move {
@@ -2183,7 +2206,7 @@ async fn process_request(
                             &connection_id,
                             &sql,
                             thrift_params,
-                            fetch_size.unwrap_or(1000) as i32,
+                            validated_fetch_size,
                             None,
                             exec_id.as_deref(),
                             move || async move {
@@ -2435,6 +2458,29 @@ async fn process_request(
             cursor_id: requested_cursor_id,
             fetch_size,
         } => {
+            let validated_fetch_size = match fetch_size {
+                None => 1000i32,
+                Some(0) => {
+                    return Response::Error {
+                        id: None,
+                        code: "INVALID_ARGUMENT".to_string(),
+                        message: "fetch_size must be between 1 and 2147483647".to_string(),
+                    };
+                }
+                Some(n) if n > i32::MAX as u32 => {
+                    return Response::Error {
+                        id: None,
+                        code: "INVALID_ARGUMENT".to_string(),
+                        message: format!(
+                            "fetch_size {} exceeds maximum allowed value {}",
+                            n,
+                            i32::MAX
+                        ),
+                    };
+                }
+                Some(n) => n as i32,
+            };
+
             let (bridge, cursor_id, lock) = {
                 let state_guard = state.read().await;
                 let active_cursor = state_guard.connections.get(&connection_id)
@@ -2467,7 +2513,7 @@ async fn process_request(
 
             if let Some(bridge) = bridge {
                 let _guard = lock.lock().await;
-                match bridge.fetch_more(&connection_id, &cursor_id, fetch_size.unwrap_or(1000) as i32).await {
+                match bridge.fetch_more(&connection_id, &cursor_id, validated_fetch_size).await {
                     Ok(result) => {
                         if !result.has_more {
                             let mut state_guard = state.write().await;

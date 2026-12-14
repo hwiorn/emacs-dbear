@@ -1636,11 +1636,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 thriftMatch.setId(match.id());
                 thriftMatch.setScore(match.score());
                 
-                List<Double> vector = new ArrayList<>();
-                for (float v : match.vector()) {
-                    vector.add((double) v);
+                if (match.vector() != null) {
+                    List<Double> vector = new ArrayList<>(match.vector().length);
+                    for (float v : match.vector()) {
+                        vector.add((double) v);
+                    }
+                    thriftMatch.setVector(vector);
                 }
-                thriftMatch.setVector(vector);
                 
                 if (match.metadata() != null) {
                     try {

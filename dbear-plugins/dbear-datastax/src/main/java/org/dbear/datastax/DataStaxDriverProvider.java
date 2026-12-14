@@ -93,13 +93,13 @@ public class DataStaxDriverProvider implements DataStaxProvider {
     @Override
     public void deleteNamespace(NoSqlConnection conn, String namespace) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
-        dc.delete("/v2/schemas/namespaces/" + namespace);
+        dc.delete("/v2/schemas/namespaces/" + encodePathSegment(namespace, "namespace"));
     }
     
     @Override
     public List<DataStaxCollectionInfo> listCollections(NoSqlConnection conn, String namespace) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
-        JsonNode response = dc.get("/v2/namespaces/" + namespace + "/collections");
+        JsonNode response = dc.get("/v2/namespaces/" + encodePathSegment(namespace, "namespace") + "/collections");
         
         List<DataStaxCollectionInfo> collections = new ArrayList<>();
         JsonNode data = response.get("data");
@@ -120,13 +120,13 @@ public class DataStaxDriverProvider implements DataStaxProvider {
         DataStaxConnection dc = getConnection(conn);
         Map<String, Object> body = new HashMap<>();
         body.put("name", collection);
-        dc.post("/v2/namespaces/" + namespace + "/collections", body);
+        dc.post("/v2/namespaces/" + encodePathSegment(namespace, "namespace") + "/collections", body);
     }
     
     @Override
     public void deleteCollection(NoSqlConnection conn, String namespace, String collection) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
-        dc.delete("/v2/namespaces/" + namespace + "/collections/" + collection);
+        dc.delete(collectionPath(namespace, collection));
     }
     
     @Override
@@ -135,8 +135,7 @@ public class DataStaxDriverProvider implements DataStaxProvider {
         DataStaxConnection dc = getConnection(conn);
         
         StringBuilder path = new StringBuilder();
-        path.append("/v2/namespaces/").append(namespace)
-            .append("/collections/").append(collection);
+        path.append(collectionPath(namespace, collection));
         
         List<String> params = new ArrayList<>();
         if (whereClause != null && !whereClause.isEmpty()) {
@@ -183,15 +182,18 @@ public class DataStaxDriverProvider implements DataStaxProvider {
     public String createDocument(NoSqlConnection conn, String namespace, String collection,
                                 String documentJson) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
+        String urlPath = collectionPath(namespace, collection);
         
         try {
             Object document = dc.getMapper().readValue(documentJson, Object.class);
-            JsonNode response = dc.post("/v2/namespaces/" + namespace + "/collections/" + collection, document);
+            JsonNode response = dc.post(urlPath, document);
             
             if (response.has("documentId")) {
                 return response.get("documentId").asText();
             }
             return null;
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("CREATE_FAILED", e.getMessage());
         }
@@ -201,7 +203,7 @@ public class DataStaxDriverProvider implements DataStaxProvider {
     public String getDocument(NoSqlConnection conn, String namespace, String collection,
                              String documentId) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
-        JsonNode response = dc.get("/v2/namespaces/" + namespace + "/collections/" + collection + "/" + documentId);
+        JsonNode response = dc.get(documentPath(namespace, collection, documentId));
         
         JsonNode data = response.get("data");
         if (data != null) {
@@ -218,10 +220,13 @@ public class DataStaxDriverProvider implements DataStaxProvider {
     public void updateDocument(NoSqlConnection conn, String namespace, String collection,
                               String documentId, String documentJson) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
+        String urlPath = documentPath(namespace, collection, documentId);
         
         try {
             Object document = dc.getMapper().readValue(documentJson, Object.class);
-            dc.put("/v2/namespaces/" + namespace + "/collections/" + collection + "/" + documentId, document);
+            dc.put(urlPath, document);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("UPDATE_FAILED", e.getMessage());
         }
@@ -231,10 +236,13 @@ public class DataStaxDriverProvider implements DataStaxProvider {
     public void patchDocument(NoSqlConnection conn, String namespace, String collection,
                              String documentId, String patchJson) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
+        String urlPath = documentPath(namespace, collection, documentId);
         
         try {
             Object patch = dc.getMapper().readValue(patchJson, Object.class);
-            dc.patch("/v2/namespaces/" + namespace + "/collections/" + collection + "/" + documentId, patch);
+            dc.patch(urlPath, patch);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("PATCH_FAILED", e.getMessage());
         }
@@ -244,14 +252,14 @@ public class DataStaxDriverProvider implements DataStaxProvider {
     public void deleteDocument(NoSqlConnection conn, String namespace, String collection,
                               String documentId) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
-        dc.delete("/v2/namespaces/" + namespace + "/collections/" + collection + "/" + documentId);
+        dc.delete(documentPath(namespace, collection, documentId));
     }
     
     @Override
     public String getDocumentPath(NoSqlConnection conn, String namespace, String collection,
                                  String documentId, String path) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
-        JsonNode response = dc.get("/v2/namespaces/" + namespace + "/collections/" + collection + "/" + documentId + "/" + path);
+        JsonNode response = dc.get(documentPath(namespace, collection, documentId) + "/" + encodeDocumentSubPath(path));
         
         JsonNode data = response.get("data");
         if (data != null) {
@@ -268,10 +276,13 @@ public class DataStaxDriverProvider implements DataStaxProvider {
     public void updateDocumentPath(NoSqlConnection conn, String namespace, String collection,
                                   String documentId, String path, String valueJson) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
+        String urlPath = documentPath(namespace, collection, documentId) + "/" + encodeDocumentSubPath(path);
         
         try {
             Object value = dc.getMapper().readValue(valueJson, Object.class);
-            dc.put("/v2/namespaces/" + namespace + "/collections/" + collection + "/" + documentId + "/" + path, value);
+            dc.put(urlPath, value);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("UPDATE_PATH_FAILED", e.getMessage());
         }
@@ -281,13 +292,13 @@ public class DataStaxDriverProvider implements DataStaxProvider {
     public void deleteDocumentPath(NoSqlConnection conn, String namespace, String collection,
                                   String documentId, String path) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
-        dc.delete("/v2/namespaces/" + namespace + "/collections/" + collection + "/" + documentId + "/" + path);
+        dc.delete(documentPath(namespace, collection, documentId) + "/" + encodeDocumentSubPath(path));
     }
     
     @Override
     public String getJsonSchema(NoSqlConnection conn, String namespace, String collection) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
-        JsonNode response = dc.get("/v2/namespaces/" + namespace + "/collections/" + collection + "/json-schema");
+        JsonNode response = dc.get(collectionPath(namespace, collection) + "/json-schema");
         
         JsonNode schema = response.get("schema");
         if (schema != null) {
@@ -304,15 +315,60 @@ public class DataStaxDriverProvider implements DataStaxProvider {
     public void setJsonSchema(NoSqlConnection conn, String namespace, String collection,
                              String schemaJson) throws NoSqlException {
         DataStaxConnection dc = getConnection(conn);
+        String urlPath = collectionPath(namespace, collection) + "/json-schema";
         
         try {
             Object schema = dc.getMapper().readValue(schemaJson, Object.class);
             Map<String, Object> body = new HashMap<>();
             body.put("schema", schema);
-            dc.put("/v2/namespaces/" + namespace + "/collections/" + collection + "/json-schema", body);
+            dc.put(urlPath, body);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("SET_SCHEMA_FAILED", e.getMessage());
         }
+    }
+
+    static String encodePathSegment(String segment, String label) throws NoSqlException {
+        if (segment == null || segment.isEmpty()) {
+            throw new NoSqlException("INVALID_ARGUMENT", label + " must not be empty");
+        }
+        if (".".equals(segment)) {
+            return "%2E";
+        }
+        if ("..".equals(segment)) {
+            return "%2E%2E";
+        }
+        return java.net.URLEncoder.encode(segment, java.nio.charset.StandardCharsets.UTF_8)
+            .replace("+", "%20");
+    }
+
+    static String encodeDocumentSubPath(String path) throws NoSqlException {
+        if (path == null || path.isEmpty()) {
+            throw new NoSqlException("INVALID_ARGUMENT", "path must not be empty");
+        }
+        String trimmed = path.startsWith("/") ? path.substring(1) : path;
+        if (trimmed.isEmpty()) {
+            throw new NoSqlException("INVALID_ARGUMENT", "path must not be empty");
+        }
+        String[] parts = trimmed.split("/", -1);
+        StringBuilder encoded = new StringBuilder();
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) {
+                encoded.append('/');
+            }
+            encoded.append(encodePathSegment(parts[i], "path segment"));
+        }
+        return encoded.toString();
+    }
+
+    static String collectionPath(String namespace, String collection) throws NoSqlException {
+        return "/v2/namespaces/" + encodePathSegment(namespace, "namespace")
+            + "/collections/" + encodePathSegment(collection, "collection");
+    }
+
+    static String documentPath(String namespace, String collection, String documentId) throws NoSqlException {
+        return collectionPath(namespace, collection) + "/" + encodePathSegment(documentId, "documentId");
     }
     
     @SuppressWarnings("unchecked")
