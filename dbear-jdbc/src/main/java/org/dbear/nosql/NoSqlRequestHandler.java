@@ -436,7 +436,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                         hasMore = true;
                         break;
                     }
-                    if (nextPageState == null || pageDocs.isEmpty()) {
+                    if (nextPageState == null || nextPageState.isEmpty() || nextPageState.equals(pageState)) {
                         hasMore = false;
                         break;
                     }

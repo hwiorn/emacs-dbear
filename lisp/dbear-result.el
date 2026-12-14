@@ -2421,18 +2421,39 @@ Used for heuristic table-name extraction so `FROM' inside comments/strings is ig
     (apply #'string (nreverse out))))
 
 (defun dbear-result--table-name ()
-  "Heuristically extract the table name from the current SQL query.
-Returns `dbear-result--source-table' if set, otherwise parses the top-level
+  "Heuristically extract the single physical table name from the current SQL query.
+Returns `dbear-result--source-table' if set.  Otherwise parses the top-level
 SELECT's FROM clause (ignoring comments, string literals, CTE bodies, and
-parenthesized subqueries)."
+parenthesized subqueries), returning nil if the FROM target matches a CTE name
+or if the query involves JOIN / set operations / multiple tables."
   (or dbear-result--source-table
       (when dbear-result--sql
         (let* ((case-fold-search t)
                (cleaned (dbear-result--strip-parenthesized-groups
                          (dbear-result--strip-sql-comments-and-strings dbear-result--sql))))
-          (when (string-match "\\bFROM\\s-+\\(\"?[A-Za-z_][A-Za-z0-9_\"$.]*\\)"
-                              cleaned)
-            (match-string 1 cleaned))))))
+          (unless (string-match-p "\\b\\(?:JOIN\\|UNION\\|INTERSECT\\|EXCEPT\\)\\b" cleaned)
+            (let ((cte-names nil)
+                  (search-from cleaned))
+              ;; Collect CTE names from top-level WITH [RECURSIVE] clause
+              (when (string-match "\\`[ \t\r\n]*WITH\\b\\(?:[ \t\r\n]+RECURSIVE\\b\\)?" cleaned)
+                (let* ((with-start (match-end 0))
+                       (with-end (string-match "\\bSELECT\\b" cleaned with-start)))
+                  (when with-end
+                    (let ((with-header (substring cleaned with-start with-end))
+                          (pos 0))
+                      (while (string-match "\\(\"?[A-Za-z_][A-Za-z0-9_$\"]*\\)[ \t\r\n]+AS\\b"
+                                           with-header pos)
+                        (push (downcase (replace-regexp-in-string "\"" "" (match-string 1 with-header)))
+                              cte-names)
+                        (setq pos (match-end 0))))
+                    (setq search-from (substring cleaned with-end)))))
+              (when (string-match "\\bFROM\\s-+\\(\"?[A-Za-z_][A-Za-z0-9_\"$.]*\\)\\([ \t\r\n]*,\\)?"
+                                  search-from)
+                (let* ((candidate (match-string 1 search-from))
+                       (has-comma (match-string 2 search-from))
+                       (norm (downcase (replace-regexp-in-string "\"" "" candidate))))
+                  (unless (or has-comma (member norm cte-names))
+                    candidate)))))))))
 
 (defun dbear-result--sql-escape (str &optional driver)
   "Escape STR for SQL string literals using DRIVER dialect rules.
@@ -2812,13 +2833,16 @@ instead of failing with `operator does not exist'."
                                "TIME WITHOUT TIME ZONE" "TIME WITH TIME ZONE"
                                "NUMERIC" "DECIMAL" "JSON" "JSONB" "INET" "CIDR" "MACADDR")))
       (cons (format "CAST(? AS %s)" base-type) str-val))
+     ;; PostgreSQL BIT / VARBIT / BIT VARYING -> explicit bit/varbit cast
+     ((and is-pg (member base-type '("BIT" "VARBIT" "BIT VARYING")))
+      (cons (format "CAST(? AS %s)" (if (string= base-type "BIT") "bit" "varbit")) str-val))
      ;; PostgreSQL user-defined ENUM / domain / custom types (including spaces/quoted identifiers
      ;; like "order status" or app."order status") -> explicit CAST(? AS "type").
      ((and is-pg
            (not (string-empty-p base-type))
            (not (member base-type '("TEXT" "VARCHAR" "CHARACTER VARYING" "CHAR"
                                     "CHARACTER" "BPCHAR" "NAME" "CITEXT"
-                                    "BYTEA" "UNKNOWN" "VOID" "BIT" "VARBIT")))
+                                    "BYTEA" "UNKNOWN" "VOID")))
            (not (string-match-p "[;()'\n\r]\\|--\\|/\\*" orig-type)))
       (let* ((is-arr (string-suffix-p "[]" orig-type))
              (core (if is-arr (substring orig-type 0 -2) orig-type))
