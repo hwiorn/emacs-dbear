@@ -3291,8 +3291,21 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
     (when (dbear-query--conn-op-busy-p conn-id)
       (user-error "Another operation is already running on connection %s" conn-id))
     (require 'dbear-safety)
-    (dolist (stmt (dbear-query--split-statements sql))
-      (dbear-safety-check-execution conn-id stmt))
+    (require 'dbear-result)
+    (let ((stmts (dbear-query--split-statements sql)))
+      (unless stmts
+        (user-error "No SQL statements to benchmark"))
+      (dolist (stmt stmts)
+        (let ((kind (dbear-safety-classify-sql stmt)))
+          (unless (eq kind 'read)
+            (user-error "Refusing to benchmark non-read-only SQL (%s): repeated execution would mutate data"
+                        kind)))
+        (let ((bad-fn (dlet ((dbear-result--connection-id conn-id))
+                        (dbear-result--watch-unsafe-call stmt))))
+          (when bad-fn
+            (user-error "Refusing to benchmark SQL invoking non-allowlisted function `%s' (could mutate state)"
+                        bad-fn)))
+        (dbear-safety-check-execution conn-id stmt)))
     (dbear-query--begin-conn-op conn-id)
     (let ((samples nil)
           (run-next nil))

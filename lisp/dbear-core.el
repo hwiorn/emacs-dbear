@@ -168,9 +168,48 @@ If nil, searches in the project's references/dbeaver/plugins directory."
    (t (error "Integer out of range: %d" n))))
 
 (defun dbear-core--msgpack-encode-float (f)
-  "Encode float F as 64-bit double."
-  (let ((bytes (bindat-pack '((f f64)) `((f . ,f)))))
-    (concat (unibyte-string #xcb) (nreverse bytes))))
+  "Encode float F as IEEE 754 binary64 big-endian MessagePack float64 (0xcb + 8 bytes)."
+  (let* ((val (float f))
+         (sign (if (or (< val 0.0)
+                       (and (= val 0.0) (< (copysign 1.0 val) 0.0)))
+                   1 0))
+         (bits
+          (cond
+           ((isnan val)
+            #x7ff8000000000000)
+           ((= (abs val) 1.0e+INF)
+            (logior (ash sign 63) #x7ff0000000000000))
+           ((= val 0.0)
+            (ash sign 63))
+           (t
+            (let* ((abs-val (abs val))
+                   (fr (frexp abs-val))
+                   (sig (car fr))
+                   (exp (cdr fr))
+                   (biased (+ exp 1022)))
+              (if (<= biased 0)
+                  ;; Subnormal number
+                  (let ((mant (round (ldexp abs-val 1074))))
+                    (logior (ash sign 63) (logand mant #xfffffffffffff)))
+                (let ((mant (round (* (- (* sig 2.0) 1.0) (float (ash 1 52))))))
+                  (when (>= mant (ash 1 52))
+                    (setq mant 0
+                          biased (1+ biased)))
+                  (if (>= biased #x7ff)
+                      (logior (ash sign 63) #x7ff0000000000000)
+                    (logior (ash sign 63)
+                            (ash biased 52)
+                            (logand mant #xfffffffffffff))))))))))
+    (unibyte-string
+     #xcb
+     (logand (ash bits -56) #xff)
+     (logand (ash bits -48) #xff)
+     (logand (ash bits -40) #xff)
+     (logand (ash bits -32) #xff)
+     (logand (ash bits -24) #xff)
+     (logand (ash bits -16) #xff)
+     (logand (ash bits -8) #xff)
+     (logand bits #xff))))
 
 (defun dbear-core--msgpack-encode-string (s)
   "Encode string S."

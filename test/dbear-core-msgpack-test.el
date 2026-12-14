@@ -44,6 +44,19 @@
   "Test `dbear-core--try-resync' returns nil when no valid frame exists."
   (should (null (dbear-core--try-resync (unibyte-string 0 0 0 0 1 2)))))
 
+(ert-deftest dbear-core-msgpack-encode-float-ieee754 ()
+  "Test `dbear-core--msgpack-encode-float' produces exact IEEE 754 binary64 bytes."
+  (should (equal (dbear-core--msgpack-encode 1.5)
+                 (unibyte-string #xcb #x3f #xf8 0 0 0 0 0 0)))
+  (should (equal (dbear-core--msgpack-encode -2.25)
+                 (unibyte-string #xcb #xc0 #x02 0 0 0 0 0 0)))
+  (should (equal (dbear-core--msgpack-encode 0.0)
+                 (unibyte-string #xcb 0 0 0 0 0 0 0 0)))
+  (should (equal (dbear-core--msgpack-encode -0.0)
+                 (unibyte-string #xcb #x80 0 0 0 0 0 0 0)))
+  (should (equal (dbear-core--msgpack-encode 3.141592653589793)
+                 (unibyte-string #xcb #x40 #x09 #x21 #xfb #x54 #x44 #x2d #x18))))
+
 (ert-deftest dbear-core-quote-identifier-escapes-quotes ()
   "Test `dbear-core-quote-identifier' safely escapes embedded double quotes."
   (should (equal (dbear-core-quote-identifier "users") "\"users\""))
