@@ -86,11 +86,88 @@
 ;;; SQL Classification
 
 (defun dbear-safety--strip-comments-and-strings (sql)
-  "Remove SQL comments and single-quoted string contents for safe classification."
-  (let ((s (replace-regexp-in-string "--[^\n]*" " " (or sql ""))))
-    (setq s (replace-regexp-in-string "/\\*\\(.\\|\n\\)*?\\*/" " " s))
-    (setq s (replace-regexp-in-string "'\\(?:''\\|[^']\\)*'" "''" s))
-    (string-trim s)))
+  "Remove SQL comments, string literals, and quoted identifiers for safe classification.
+Replaces quoted identifiers (\"...\", `...`, [...]) with `_IDENT_' so column
+names like \"where\" or \"drop\" are never mistaken for SQL keywords."
+  (let* ((s (or sql ""))
+         (len (length s))
+         (i 0)
+         (out nil))
+    (while (< i len)
+      (let ((ch (aref s i)))
+        (cond
+         ;; Line comment -- ...
+         ((and (= ch ?-) (< (1+ i) len) (= (aref s (1+ i)) ?-))
+          (setq i (+ i 2))
+          (while (and (< i len) (/= (aref s i) ?\n))
+            (setq i (1+ i)))
+          (push ?\s out))
+         ;; Block comment /* ... */
+         ((and (= ch ?/) (< (1+ i) len) (= (aref s (1+ i)) ?*))
+          (setq i (+ i 2))
+          (let ((closed nil))
+            (while (and (< (1+ i) len) (not closed))
+              (if (and (= (aref s i) ?*) (= (aref s (1+ i)) ?/))
+                  (setq i (+ i 2) closed t)
+                (setq i (1+ i))))
+            (unless closed (setq i len)))
+          (push ?\s out))
+         ;; Single-quoted string literal '...' (also handles E'...')
+         ((= ch ?')
+          (let ((done nil))
+            (setq i (1+ i))
+            (while (and (< i len) (not done))
+              (cond
+               ((= (aref s i) ?\\)
+                (setq i (min len (+ i 2))))
+               ((= (aref s i) ?')
+                (if (and (< (1+ i) len) (= (aref s (1+ i)) ?'))
+                    (setq i (+ i 2))
+                  (setq i (1+ i) done t)))
+               (t (setq i (1+ i))))))
+          (dolist (c (string-to-list " '' ")) (push c out)))
+         ;; Quoted identifiers: "...", `...`, [...]
+         ((memq ch '(?\" ?` ?\[))
+          (let ((end-ch (if (= ch ?\[) ?\] ch))
+                (done nil))
+            (setq i (1+ i))
+            (while (and (< i len) (not done))
+              (if (= (aref s i) end-ch)
+                  (if (and (< (1+ i) len) (= (aref s (1+ i)) end-ch))
+                      (setq i (+ i 2))
+                    (setq i (1+ i) done t))
+                (setq i (1+ i)))))
+          (dolist (c (string-to-list " _IDENT_ ")) (push c out)))
+         (t
+          (push ch out)
+          (setq i (1+ i))))))
+    (string-trim (apply #'string (nreverse out)))))
+
+(defconst dbear-safety--readonly-pragmas
+  '("TABLE_INFO" "TABLE_XINFO" "TABLE_LIST" "INDEX_LIST" "INDEX_INFO" "INDEX_XINFO"
+    "FOREIGN_KEY_LIST" "DATABASE_LIST" "COLLATION_LIST" "MODULE_LIST" "FUNCTION_LIST"
+    "PRAGMA_LIST" "COMPILE_OPTIONS" "INTEGRITY_CHECK" "QUICK_CHECK" "FOREIGN_KEY_CHECK"
+    "USER_VERSION" "APPLICATION_ID" "SCHEMA_VERSION" "DATA_VERSION" "ENCODING"
+    "PAGE_SIZE" "PAGE_COUNT" "FREELIST_COUNT" "JOURNAL_MODE" "SYNCHRONOUS"
+    "FOREIGN_KEYS" "AUTO_VACUUM" "CACHE_SIZE" "TEMP_STORE" "LOCKING_MODE"
+    "BUSY_TIMEOUT" "MAX_PAGE_COUNT" "MMAP_SIZE" "SECURE_DELETE" "RECURSIVE_TRIGGERS")
+  "Allowlist of SQLite PRAGMAs that are read-only when called without assignment.")
+
+(defun dbear-safety--readonly-pragma-p (clean)
+  "Return non-nil if CLEAN is a strictly read-only PRAGMA query (no assignment or mutation)."
+  (let ((case-fold-search nil))
+    (and (string-match-p "\\`PRAGMA\\b" clean)
+         (not (string-match-p "=" clean))
+         (cond
+          ;; PRAGMA [schema.]name (no parentheses, no assignment) -> read-only if allowlisted
+          ((string-match "\\`PRAGMA[ \t\n]+\\(?:[A-Z0-9_]+\\.\\)?\\([A-Z0-9_]+\\)[ \t\n;]*\\'" clean)
+           (member (match-string 1 clean) dbear-safety--readonly-pragmas))
+          ;; PRAGMA [schema.]name(arg) -> read-only ONLY for introspection table/index/check pragmas
+          ((string-match "\\`PRAGMA[ \t\n]+\\(?:[A-Z0-9_]+\\.\\)?\\([A-Z0-9_]+\\)[ \t\n]*(" clean)
+           (member (match-string 1 clean)
+                   '("TABLE_INFO" "TABLE_XINFO" "INDEX_LIST" "INDEX_INFO" "INDEX_XINFO"
+                     "FOREIGN_KEY_LIST" "INTEGRITY_CHECK" "QUICK_CHECK" "FOREIGN_KEY_CHECK")))
+          (t nil)))))
 
 (defun dbear-safety--severity (kind)
   "Return numeric severity rank for SQL risk category KIND."
@@ -187,8 +264,10 @@ Returns one of:
        ((string-match-p "\\b\\(INSERT\\|UPDATE\\|DELETE\\|MERGE\\|REPLACE\\)\\b" clean) 'dml-write)
        ((string-match-p "\\b\\(CREATE\\|ALTER\\|GRANT\\|REVOKE\\)\\b" clean) 'ddl-other)
        (t 'read)))
-     ((string-match-p "\\`\\(SELECT\\|SHOW\\|DESCRIBE\\|DESC\\|PRAGMA\\|VALUES\\)\\b" clean)
+     ((string-match-p "\\`\\(SELECT\\|SHOW\\|DESCRIBE\\|DESC\\|VALUES\\)\\b" clean)
       'read)
+     ((string-match-p "\\`PRAGMA\\b" clean)
+      (if (dbear-safety--readonly-pragma-p clean) 'read 'ddl-other))
      ((string-match-p "\\`WITH\\b" clean)
       (let* ((parts (dbear-safety--split-with-parts clean))
              (cte-bodies (car parts))

@@ -799,7 +799,9 @@ in the Operation column encode tree depth (2 spaces per level)."
       (pop-to-buffer buf))))
 
 (defun dbear-explain-refresh ()
-  "Re-run EXPLAIN and refresh the display."
+  "Re-run EXPLAIN and refresh the display.
+Blocks refreshing EXPLAIN ANALYZE on non-read-only SQL and enforces
+`dbear-safety-check-execution' before re-executing."
   (interactive)
   (unless (and dbear-explain--connection-id dbear-explain--sql)
     (user-error "No connection or SQL available for refresh"))
@@ -809,6 +811,12 @@ in the Operation column encode tree depth (2 spaces per level)."
         (conn-id dbear-explain--connection-id)
         (driver dbear-explain--driver)
         (buf (current-buffer)))
+    (require 'dbear-safety)
+    (when (and (let ((case-fold-search t))
+                 (string-match-p "\\`\\s-*EXPLAIN\\b[^;]*\\bANALYZE\\b" explain-sql))
+               (not (eq (dbear-safety-classify-sql explain-sql) 'read)))
+      (user-error "Refusing to refresh EXPLAIN ANALYZE on non-read-only SQL (could repeat data mutations)"))
+    (dbear-safety-check-execution conn-id explain-sql)
     (message "Re-running EXPLAIN...")
     (require 'dbear-session)
     (dbear-session-execute
