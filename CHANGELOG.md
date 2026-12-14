@@ -2,6 +2,12 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.2.8] - 2026-12-14
+
+### Fixed
+- **`nosql_kv_execute` Split `args` Support (`msgpack.rs`)**: Accepted optional `args: Vec<String>` alongside `command` so both `"GET foo"` and `command="GET", args=["foo"]` execute cleanly.
+- **In-Flight Batch Submission Guard (`dbear-result.el`)**: Added `dbear-result--submitting` lock in `dbear-result-submit-changes` to prevent duplicate `INSERT`/`UPDATE`/`DELETE` execution on rapid `C-c C-c`.
+
 ## [0.2.7] - 2026-12-14
 
 ### Fixed

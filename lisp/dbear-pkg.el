@@ -1,4 +1,4 @@
-(define-package "dbear" "0.2.7"
+(define-package "dbear" "0.2.8"
   "Modern Database Manager for Emacs (SQL, NoSQL, ERD, LSP, IDE Workspace)"
   '((emacs "29.1")
     (magit-section "3.3.0")

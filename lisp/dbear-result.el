@@ -1863,9 +1863,14 @@ to send the UPDATE statement to the database."
   (setq dbear-result--edit-mode (not dbear-result--edit-mode))
   (message "Edit mode %s" (if dbear-result--edit-mode "ON" "OFF")))
 
+(defvar-local dbear-result--submitting nil
+  "Non-nil while `dbear-result-submit-changes' has an in-flight batch submission.")
+
 (defun dbear-result-submit-changes ()
   "Submit all pending edits (UPDATE, INSERT, DELETE) as SQL statements."
   (interactive)
+  (when dbear-result--submitting
+    (user-error "Submission already in progress"))
   (unless (or dbear-result--pending-edits
               dbear-result--pending-inserts
               dbear-result--pending-deletes)
@@ -1935,6 +1940,7 @@ to send the UPDATE statement to the database."
         (when (yes-or-no-p (format "Execute %d statement(s)?\n%s\n"
                                    (length ordered-entries) full-sql))
           (require 'dbear-core)
+          (setq dbear-result--submitting t)
           (let ((result-buf (current-buffer)))
             (cl-labels
                 ((remove-entry (kind items)
@@ -1954,6 +1960,7 @@ to send the UPDATE statement to the database."
                    (if (null remaining)
                        (when (buffer-live-p result-buf)
                          (with-current-buffer result-buf
+                           (setq dbear-result--submitting nil)
                            (unless dbear-result--pending-edits
                              (dbear-result--clear-edit-overlays))
                            (message "All %d changes submitted successfully" (length ordered-entries))
@@ -1970,6 +1977,9 @@ to send the UPDATE statement to the database."
                                     (remove-entry kind items)
                                     (run-next (cdr remaining) (1+ idx)))
                         :error-callback (lambda (err)
+                                          (when (buffer-live-p result-buf)
+                                            (with-current-buffer result-buf
+                                              (setq dbear-result--submitting nil)))
                                           (message "Failed at statement %d/%d (%d succeeded & cleared): %s"
                                                    idx (length ordered-entries) (1- idx) err)))))))
               (run-next ordered-entries 1))))))))

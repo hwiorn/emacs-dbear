@@ -21,7 +21,7 @@ public class PluginHotReloadTest {
     @BeforeAll
     static void setup() throws IOException {
         Path targetDir = Paths.get(BUILT_PLUGINS_DIR, "dbear-plugin-generic/target");
-        Path genericPlugin = targetDir.resolve("dbear-plugin-generic-0.2.7.jar");
+        Path genericPlugin = targetDir.resolve("dbear-plugin-generic-0.2.8.jar");
         if (Files.isDirectory(targetDir)) {
             try (var stream = Files.list(targetDir)) {
                 genericPlugin = stream

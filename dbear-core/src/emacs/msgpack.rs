@@ -437,6 +437,8 @@ pub enum Request {
         #[serde(rename = "connectionId")]
         connection_id: String,
         command: String,
+        #[serde(default)]
+        args: Option<Vec<String>>,
     },
     #[serde(rename = "nosql_mongo_infer_detailed_schema")]
     NoSqlMongoInferDetailedSchema {
@@ -583,7 +585,7 @@ pub async fn run_message_loop() -> Result<()> {
         }
 
         let jar_path = std::env::var("DBEAR_JDBC_JAR")
-            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.2.7.jar".to_string());
+            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.2.8.jar".to_string());
         let driver_path = std::env::var("DBEAR_DRIVER_PATH")
             .unwrap_or_else(|_| "drivers/".to_string());
         let dbeaver_plugins_path = std::env::var("DBEAR_DBEAVER_PLUGINS").ok();
@@ -3628,13 +3630,17 @@ async fn process_request(
         Request::NoSqlKvExecute {
             connection_id,
             command,
+            args,
         } => {
             let bridge = {
                 let state_guard = state.read().await;
                 state_guard.bridge.clone()
             };
             if let Some(bridge) = bridge {
-                let parts: Vec<&str> = command.split_whitespace().collect();
+                let mut parts: Vec<String> = command.split_whitespace().map(|s| s.to_string()).collect();
+                if let Some(extra) = args {
+                    parts.extend(extra);
+                }
                 if parts.is_empty() {
                     return Response::Error {
                         id: None,
@@ -3643,42 +3649,42 @@ async fn process_request(
                     };
                 }
                 match parts[0].to_uppercase().as_str() {
-                    "GET" if parts.len() >= 2 => match bridge.nosql_kv_get(&connection_id, parts[1]).await {
+                    "GET" if parts.len() >= 2 => match bridge.nosql_kv_get(&connection_id, &parts[1]).await {
                         Ok(val) => Response::Success { id: None, data: serde_json::json!({ "value": val.value }) },
                         Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                     },
                     "SET" if parts.len() >= 3 => {
                         let val = parts[2..].join(" ");
-                        match bridge.nosql_kv_set(&connection_id, parts[1], &val, None).await {
+                        match bridge.nosql_kv_set(&connection_id, &parts[1], &val, None).await {
                             Ok(_) => Response::Success { id: None, data: serde_json::json!({ "result": "OK" }) },
                             Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                         }
                     }
                     "DEL" if parts.len() >= 2 => {
-                        let keys: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
+                        let keys: Vec<String> = parts[1..].to_vec();
                         match bridge.nosql_kv_delete(&connection_id, keys).await {
                             Ok(n) => Response::Success { id: None, data: serde_json::json!({ "deleted": n.deleted_count }) },
                             Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                         }
                     }
-                    "TTL" if parts.len() >= 2 => match bridge.nosql_kv_ttl(&connection_id, parts[1]).await {
+                    "TTL" if parts.len() >= 2 => match bridge.nosql_kv_ttl(&connection_id, &parts[1]).await {
                         Ok(t) => Response::Success { id: None, data: serde_json::json!({ "ttl": t }) },
                         Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                     },
-                    "TYPE" if parts.len() >= 2 => match bridge.nosql_kv_type(&connection_id, parts[1]).await {
+                    "TYPE" if parts.len() >= 2 => match bridge.nosql_kv_type(&connection_id, &parts[1]).await {
                         Ok(t) => Response::Success { id: None, data: serde_json::json!({ "type": t }) },
                         Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                     },
                     "EXPIRE" if parts.len() >= 3 => match parts[2].parse::<i64>() {
-                        Ok(secs) => match bridge.nosql_kv_expire(&connection_id, parts[1], secs).await {
+                        Ok(secs) => match bridge.nosql_kv_expire(&connection_id, &parts[1], secs).await {
                             Ok(ok) => Response::Success { id: None, data: serde_json::json!({ "result": ok }) },
                             Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                         },
                         Err(_) => Response::Error { id: None, code: "INVALID_COMMAND".to_string(), message: "EXPIRE requires integer seconds".to_string() },
                     },
                     "SCAN" => {
-                        let cursor = parts.get(1).copied().unwrap_or("0");
-                        let pattern = parts.get(2).copied().unwrap_or("*");
+                        let cursor = parts.get(1).map(|s| s.as_str()).unwrap_or("0");
+                        let pattern = parts.get(2).map(|s| s.as_str()).unwrap_or("*");
                         match bridge.nosql_kv_scan(&connection_id, cursor, Some(pattern), 100).await {
                             Ok(res) => Response::Success {
                                 id: None,
