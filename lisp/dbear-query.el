@@ -1329,9 +1329,14 @@ ACCUM is an alist tracking multi-result state across the chain."
                  ;; Process this statement's result
                  (let* ((data (alist-get 'data response))
                         (query-result (or (alist-get 'query_result data) data))
+                        (update-result (alist-get 'update_result data))
                         (columns (alist-get 'columns query-result))
                         (rows (alist-get 'rows query-result))
-                        (row-count (or (alist-get 'row_count query-result)
+                        (cursor-id (alist-get 'cursor_id query-result))
+                        (affected-rows (or (and update-result (alist-get 'affected_rows update-result))
+                                           (alist-get 'affected_rows data)))
+                        (row-count (or affected-rows
+                                       (alist-get 'row_count query-result)
                                        (and rows (length rows))
                                        0))
                         (has-more (alist-get 'has_more query-result)))
@@ -1361,6 +1366,7 @@ ACCUM is an alist tracking multi-result state across the chain."
                                 :target-buffer target
                                 :sql sql
                                 :connection-id conn-id
+                                :cursor-id cursor-id
                                 :has-more has-more
                                 :source-buffer query-buf)))
                          (setf (alist-get 'last-result-buf accum) result-buf)

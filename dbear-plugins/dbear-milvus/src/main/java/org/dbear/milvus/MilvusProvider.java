@@ -163,12 +163,14 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 row.add("vector", vecArray);
                 if (metadata != null && i < metadata.size() && metadata.get(i) != null) {
                     for (Map.Entry<String, Object> entry : metadata.get(i).entrySet()) {
+                        String key = entry.getKey();
+                        if ("id".equals(key) || "vector".equals(key)) continue;
                         if (entry.getValue() instanceof Number num) {
-                            row.addProperty(entry.getKey(), num);
+                            row.addProperty(key, num);
                         } else if (entry.getValue() instanceof Boolean b) {
-                            row.addProperty(entry.getKey(), b);
+                            row.addProperty(key, b);
                         } else if (entry.getValue() != null) {
-                            row.addProperty(entry.getKey(), entry.getValue().toString());
+                            row.addProperty(key, entry.getValue().toString());
                         }
                     }
                 }
@@ -194,12 +196,14 @@ public class MilvusProvider implements MilvusExtendedProvider {
             row.add("vector", vecArray);
             if (metadata != null) {
                 for (Map.Entry<String, Object> entry : metadata.entrySet()) {
+                    String key = entry.getKey();
+                    if ("id".equals(key) || "vector".equals(key)) continue;
                     if (entry.getValue() instanceof Number num) {
-                        row.addProperty(entry.getKey(), num);
+                        row.addProperty(key, num);
                     } else if (entry.getValue() instanceof Boolean b) {
-                        row.addProperty(entry.getKey(), b);
+                        row.addProperty(key, b);
                     } else if (entry.getValue() != null) {
-                        row.addProperty(entry.getKey(), entry.getValue().toString());
+                        row.addProperty(key, entry.getValue().toString());
                     }
                 }
             }
@@ -243,7 +247,7 @@ public class MilvusProvider implements MilvusExtendedProvider {
             for (List<SearchResp.SearchResult> results : resp.getSearchResults()) {
                 for (SearchResp.SearchResult result : results) {
                     Map<String, Object> entity = result.getEntity();
-                    Map<String, Object> meta = entity != null ? new HashMap<>(entity) : Map.of();
+                    Map<String, Object> meta = entity != null ? new HashMap<>(entity) : new HashMap<>();
                     meta.remove("vector");
                     matches.add(VectorSearchResult.VectorMatch.of(
                         result.getId().toString(),

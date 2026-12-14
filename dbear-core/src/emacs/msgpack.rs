@@ -209,7 +209,7 @@ pub enum Request {
         url: String,
         user: Option<String>,
         password: Option<String>,
-        properties: Option<Vec<(String, String)>>,
+        properties: Option<std::collections::BTreeMap<String, String>>,
     },
     #[serde(rename = "nosql_disconnect")]
     NoSqlDisconnect {
@@ -517,7 +517,7 @@ pub async fn run_message_loop() -> Result<()> {
         }
 
         let jar_path = std::env::var("DBEAR_JDBC_JAR")
-            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.2.2.jar".to_string());
+            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.2.3.jar".to_string());
         let driver_path = std::env::var("DBEAR_DRIVER_PATH")
             .unwrap_or_else(|_| "drivers/".to_string());
         let dbeaver_plugins_path = std::env::var("DBEAR_DBEAVER_PLUGINS").ok();
@@ -1181,13 +1181,13 @@ async fn process_request(
                     &id,
                     driver.as_deref(),
                     name.as_deref(),
-                    Some(host.as_deref()),
-                    Some(port.map(|p| p as u16)),
+                    host.as_deref().map(Some),
+                    port.map(|p| Some(p as u16)),
                     database.as_deref(),
-                    Some(user.as_deref()),
-                    Some(password.as_deref()),
+                    user.as_deref().map(Some),
+                    password.as_deref().map(Some),
                     save_password,
-                    Some(properties.as_ref()),
+                    properties.as_ref().map(Some),
                 ) {
                     Ok(()) => Response::Success {
                         id: None,

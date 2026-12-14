@@ -20,7 +20,19 @@ public class PluginHotReloadTest {
 
     @BeforeAll
     static void setup() throws IOException {
-        Path genericPlugin = Paths.get(BUILT_PLUGINS_DIR, "dbear-plugin-generic/target/dbear-plugin-generic-0.1.0-SNAPSHOT.jar");
+        Path targetDir = Paths.get(BUILT_PLUGINS_DIR, "dbear-plugin-generic/target");
+        Path genericPlugin = targetDir.resolve("dbear-plugin-generic-0.2.3.jar");
+        if (Files.isDirectory(targetDir)) {
+            try (var stream = Files.list(targetDir)) {
+                genericPlugin = stream
+                    .filter(p -> {
+                        String n = p.getFileName().toString();
+                        return n.startsWith("dbear-plugin-generic-") && n.endsWith(".jar") && !n.contains("sources");
+                    })
+                    .findFirst()
+                    .orElse(genericPlugin);
+            }
+        }
         if (Files.exists(genericPlugin)) {
             Files.copy(genericPlugin, tempPluginDir.resolve(genericPlugin.getFileName()));
             System.out.println("Copied: " + genericPlugin.getFileName());

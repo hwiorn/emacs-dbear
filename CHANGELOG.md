@@ -2,6 +2,17 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.2.3] - 2026-12-14
+
+### Fixed
+- **JDBC Test Plugin JAR Resolution (`PluginHotReloadTest.java`)**: Replaced hardcoded `0.1.0-SNAPSHOT` JAR path with dynamic version-agnostic lookup in `dbear-plugin-generic/target/`.
+- **Milvus Reserved Keys & Immutable Map Crash (`MilvusProvider.java`)**: Protected `"id"` and `"vector"` from being overwritten by user metadata on insert/upsert, and used mutable `new HashMap<>()` when `result.getEntity()` is null so `meta.remove("vector")` never throws `UnsupportedOperationException`.
+- **NoSQL KV & Document Envelope Unwrapping & Array Encoding (`dbear-nosql.el`, `msgpack.rs`)**: Unwrapped `{type, data}` envelopes in `kv-get`, `kv-delete`, `kv-scan`, `kv-ttl`, `find`, `insert`, and `update` (fixing KV value overwrite with empty string), encoded `documents`/`keys` as msgpack arrays (`vconcat`), and aligned `NoSqlConnect.properties` to `BTreeMap<String, String>`.
+- **Multi-SELECT Cursor Isolation & Multi-DML Affected Rows (`dbear-query.el`)**: Forwarded `:cursor-id` for every multi-statement SELECT result buffer and read `update_result.affected_rows` for multi-statement DML counts.
+- **Result Buffer `dbear-result--filtered-rows` & Edit Preview/Undo (`dbear-result.el`)**: Declared buffer-local `dbear-result--filtered-rows` (eliminating 6 `void-variable` errors) and unified `dbear-result--build-pending-edit-sql` / `dbear-result-undo-edit` with the 5-element PK-snapshot edit tuple.
+- **Partial Connection Update Preservation (`msgpack.rs`)**: Changed `update_connection` optional field forwarding from `Some(opt)` to `opt.map(Some)` so omitted fields are preserved instead of wiped.
+- **Manual Release Tag Verification (`release.yml`)**: Checked out `ref: ${{ github.event.inputs.tag || github.ref }}` in `verify-tag` and validated `HEAD` ancestry against `origin/main`.
+
 ## [0.2.2] - 2026-12-14
 
 ### Fixed

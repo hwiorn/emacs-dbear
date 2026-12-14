@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.dbear</groupId>
         <artifactId>dbear-plugins</artifactId>
-        <version>0.2.2</version>
+        <version>0.2.3</version>
     </parent>
     <artifactId>dbear-plugin-yashandb</artifactId>
     <packaging>jar</packaging>

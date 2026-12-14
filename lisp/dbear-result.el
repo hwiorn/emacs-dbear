@@ -2055,6 +2055,9 @@ to send the UPDATE statement to the database."
         (concat header "\n" sep "\n")
       (concat header "\n" sep "\n" body "\n"))))
 
+(defvar-local dbear-result--filtered-rows nil
+  "Filtered view of rows when a filter is active, or nil to use `dbear-result--rows'.")
+
 (defun dbear-result-copy-as-markdown ()
   "Copy current result table as a GitHub-flavored Markdown table."
   (interactive)
@@ -2360,25 +2363,37 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
 
 (defun dbear-result--build-pending-edit-sql (table pk-cols pending-edits rows columns)
   "Build previewable UPDATE SQL list from PENDING-EDITS on TABLE.
-PENDING-EDITS is a list of `((ROW-IDX . COL-IDX) . NEW-VAL)' entries."
+Supports both `(ROW-IDX COL-NAME OLD-VAL NEW-VAL &optional PK-SNAPSHOT)' and
+legacy `((ROW-IDX . COL-IDX) . NEW-VAL)' entries."
   (require 'dbear-tools)
   (let ((qtable (dbear-tools--quote-ident table))
         (stmts nil))
     (dolist (edit pending-edits)
-      (let* ((row-idx (caar edit))
-             (col-idx (cdar edit))
-             (new-val (cdr edit))
-             (col-name (or (alist-get 'name (nth col-idx columns)) (format "col_%d" col-idx)))
+      (let* ((legacy-p (consp (car edit)))
+             (row-idx (if legacy-p (caar edit) (nth 0 edit)))
+             (col-name (if legacy-p
+                           (let ((col-idx (cdar edit)))
+                             (or (alist-get 'name (nth col-idx columns))
+                                 (format "col_%d" col-idx)))
+                         (nth 1 edit)))
+             (new-val (if legacy-p (cdr edit) (nth 3 edit)))
+             (pk-snap (unless legacy-p (nth 4 edit)))
              (row (nth row-idx rows))
              (where-parts
-              (mapcar (lambda (pk)
-                        (let* ((pk-idx (cl-position pk columns
-                                                    :test (lambda (k c) (equal k (alist-get 'name c)))))
-                               (pk-val (and pk-idx (dbear-result--row-value row pk-idx))))
-                          (format "%s = %s"
-                                  (dbear-tools--quote-ident pk)
-                                  (dbear-tools--sql-literal pk-val))))
-                      pk-cols)))
+              (if pk-snap
+                  (mapcar (lambda (pkv)
+                            (format "%s = %s"
+                                    (dbear-tools--quote-ident (car pkv))
+                                    (dbear-tools--sql-literal (cdr pkv))))
+                          pk-snap)
+                (mapcar (lambda (pk)
+                          (let* ((pk-idx (cl-position pk columns
+                                                      :test (lambda (k c) (equal k (alist-get 'name c)))))
+                                 (pk-val (and pk-idx (dbear-result--row-value row pk-idx))))
+                            (format "%s = %s"
+                                    (dbear-tools--quote-ident pk)
+                                    (dbear-tools--sql-literal pk-val))))
+                        pk-cols))))
         (push (format "UPDATE %s SET %s = %s WHERE %s;"
                       qtable
                       (dbear-tools--quote-ident col-name)
@@ -2412,10 +2427,13 @@ PENDING-EDITS is a list of `((ROW-IDX . COL-IDX) . NEW-VAL)' entries."
   (interactive)
   (unless dbear-result--pending-edits
     (user-error "No pending edits to undo"))
-  (let ((removed (pop dbear-result--pending-edits)))
+  (let* ((removed (pop dbear-result--pending-edits))
+         (legacy-p (consp (car removed)))
+         (row-num (1+ (if legacy-p (caar removed) (or (nth 0 removed) 0))))
+         (col-label (if legacy-p (format "col %d" (1+ (cdar removed))) (format "%s" (nth 1 removed)))))
     (dbear-result--render)
-    (message "Undid pending edit at row %d col %d (%d remaining)"
-             (1+ (caar removed)) (1+ (cdar removed))
+    (message "Undid pending edit at row %d (%s) (%d remaining)"
+             row-num col-label
              (length dbear-result--pending-edits))))
 
 (provide 'dbear-result)

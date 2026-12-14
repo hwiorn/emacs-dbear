@@ -192,8 +192,10 @@ CALLBACK is called with the list of database names."
    "nosql_list_databases"
    `((connectionId . ,connection-id))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (ttl-val (if (numberp resp) resp (or (alist-get 'ttl resp) -1))))
+                 (when callback
+                   (funcall callback ttl-val))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: nosql_list_databases failed: %s" err))))
 
@@ -242,10 +244,12 @@ CALLBACK is called with the result."
      (skip . ,(or skip 0))
      (limit . ,(or limit dbear-nosql-default-limit)))
    :callback (lambda (response)
-               (let ((documents (mapcar #'dbear-nosql--parse-document
-                                        (alist-get 'documents response)))
-                     (total-count (alist-get 'totalCount response))
-                     (has-more (alist-get 'hasMore response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (raw-docs (alist-get 'documents resp))
+                      (documents (mapcar #'dbear-nosql--parse-document
+                                         (if (vectorp raw-docs) (append raw-docs nil) raw-docs)))
+                      (total-count (or (alist-get 'totalCount resp) (alist-get 'total_count resp) 0))
+                      (has-more (or (alist-get 'hasMore resp) (alist-get 'has_more resp))))
                  (when callback
                    (funcall callback documents total-count has-more))))
    :error-callback (lambda (err)
@@ -269,10 +273,11 @@ CALLBACK is called with the insert result."
    `((connectionId . ,connection-id)
      (database . ,database)
      (collection . ,collection)
-     (documents . ,(if (listp documents) documents (list documents))))
+     (documents . ,(vconcat (if (listp documents) documents (list documents)))))
    :callback (lambda (response)
-               (let ((inserted-count (alist-get 'insertedCount response))
-                     (inserted-ids (alist-get 'insertedIds response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (inserted-count (or (alist-get 'insertedCount resp) (alist-get 'inserted_count resp) 0))
+                      (inserted-ids (or (alist-get 'insertedIds resp) (alist-get 'inserted_ids resp))))
                  (message "Inserted %d document(s)" inserted-count)
                  (when callback
                    (funcall callback inserted-count inserted-ids))))
@@ -298,8 +303,9 @@ CALLBACK is called with the update result."
      (update . ,update)
      (multi . ,(if multi t :false)))
    :callback (lambda (response)
-               (let ((matched-count (alist-get 'matchedCount response))
-                     (modified-count (alist-get 'modifiedCount response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (matched-count (or (alist-get 'matchedCount resp) (alist-get 'matched_count resp) 0))
+                      (modified-count (or (alist-get 'modifiedCount resp) (alist-get 'modified_count resp) 0)))
                  (message "Updated %d of %d document(s)" modified-count matched-count)
                  (when callback
                    (funcall callback matched-count modified-count))))
@@ -371,7 +377,8 @@ CALLBACK is called with the value."
    `((connectionId . ,connection-id)
      (key . ,key))
    :callback (lambda (response)
-               (let ((value (alist-get 'value response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (value (alist-get 'value resp)))
                  (when callback
                    (funcall callback value))))
    :error-callback (lambda (err)
@@ -405,9 +412,12 @@ CALLBACK is called with the number of deleted keys."
   (dbear-core-request
    "nosql_kv_delete"
    `((connectionId . ,connection-id)
-     (keys . ,(if (listp keys) keys (list keys))))
+     (keys . ,(vconcat (if (listp keys) keys (list keys)))))
    :callback (lambda (response)
-               (let ((deleted-count response))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (deleted-count (if (numberp resp) resp
+                                       (or (alist-get 'deleted resp)
+                                           (alist-get 'deletedCount resp) 0))))
                  (message "Deleted %d key(s)" deleted-count)
                  (when callback
                    (funcall callback deleted-count))))
@@ -428,9 +438,11 @@ CALLBACK is called with keys, next cursor, and has-more flag."
      (count . ,(or count 100))
      (cursor . ,(or cursor "0")))
    :callback (lambda (response)
-               (let ((keys (alist-get 'keys response))
-                     (next-cursor (alist-get 'cursor response))
-                     (has-more (alist-get 'hasMore response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (raw-keys (alist-get 'keys resp))
+                      (keys (if (vectorp raw-keys) (append raw-keys nil) raw-keys))
+                      (next-cursor (alist-get 'cursor resp))
+                      (has-more (or (alist-get 'hasMore resp) (alist-get 'has_more resp))))
                  (when callback
                    (funcall callback keys next-cursor has-more))))
    :error-callback (lambda (err)
@@ -446,8 +458,10 @@ CALLBACK is called with the TTL in seconds (-1 if no TTL, -2 if missing)."
    `((connectionId . ,connection-id)
      (key . ,key))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (ttl-val (if (numberp resp) resp (or (alist-get 'ttl resp) -1))))
+                 (when callback
+                   (funcall callback ttl-val))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: nosql_kv_ttl failed: %s" err))))
 
@@ -463,8 +477,10 @@ CALLBACK is called with t on success."
      (key . ,key)
      (seconds . ,seconds))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (ttl-val (if (numberp resp) resp (or (alist-get 'ttl resp) -1))))
+                 (when callback
+                   (funcall callback ttl-val))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: nosql_kv_expire failed: %s" err))))
 
@@ -478,8 +494,10 @@ CALLBACK is called with the type string."
    `((connectionId . ,connection-id)
      (key . ,key))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (ttl-val (if (numberp resp) resp (or (alist-get 'ttl resp) -1))))
+                 (when callback
+                   (funcall callback ttl-val))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: nosql_kv_type failed: %s" err))))
 
@@ -534,8 +552,10 @@ CALLBACK is called with the list of labels."
    "nosql_graph_list_labels"
    `((connectionId . ,connection-id))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (ttl-val (if (numberp resp) resp (or (alist-get 'ttl resp) -1))))
+                 (when callback
+                   (funcall callback ttl-val))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: nosql_graph_list_labels failed: %s" err))))
 
@@ -547,8 +567,10 @@ CALLBACK is called with the list of types."
    "nosql_graph_list_relationship_types"
    `((connectionId . ,connection-id))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (ttl-val (if (numberp resp) resp (or (alist-get 'ttl resp) -1))))
+                 (when callback
+                   (funcall callback ttl-val))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: nosql_graph_list_relationship_types failed: %s" err))))
 
@@ -560,8 +582,10 @@ CALLBACK is called with the list of property keys."
    "nosql_graph_list_property_keys"
    `((connectionId . ,connection-id))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (ttl-val (if (numberp resp) resp (or (alist-get 'ttl resp) -1))))
+                 (when callback
+                   (funcall callback ttl-val))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: nosql_graph_list_property_keys failed: %s" err))))
 
@@ -718,8 +742,10 @@ CALLBACK is called with the count."
    `((connectionId . ,connection-id)
      (label . ,(or label "")))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (ttl-val (if (numberp resp) resp (or (alist-get 'ttl resp) -1))))
+                 (when callback
+                   (funcall callback ttl-val))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: nosql_graph_count_nodes failed: %s" err))))
 
@@ -733,8 +759,10 @@ CALLBACK is called with the count."
    `((connectionId . ,connection-id)
      (type . ,(or type "")))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback response)))
+               (let* ((resp (dbear-nosql--unwrap response))
+                      (ttl-val (if (numberp resp) resp (or (alist-get 'ttl resp) -1))))
+                 (when callback
+                   (funcall callback ttl-val))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: nosql_graph_count_relationships failed: %s" err))))
 

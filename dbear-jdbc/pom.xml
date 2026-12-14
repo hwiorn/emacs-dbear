@@ -6,7 +6,7 @@
 
     <groupId>org.dbear</groupId>
     <artifactId>dbear-jdbc</artifactId>
-    <version>0.2.2</version>
+    <version>0.2.3</version>
     <packaging>jar</packaging>
 
     <name>DBear JDBC Bridge</name>
