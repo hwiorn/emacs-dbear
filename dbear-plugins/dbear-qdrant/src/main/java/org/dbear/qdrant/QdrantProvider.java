@@ -663,6 +663,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
             throw new NoSqlException("INVALID_FILTER", "Empty range condition for field '" + field + "'");
         }
         Points.Range.Builder rangeBuilder = Points.Range.newBuilder();
+        Set<String> seenOps = new HashSet<>();
         for (Map.Entry<String, Object> entry : rangeMap.entrySet()) {
             if (!(entry.getValue() instanceof Number num)) {
                 throw new NoSqlException("INVALID_FILTER",
@@ -680,13 +681,23 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 throw new NoSqlException("INVALID_FILTER",
                     "Range bound for field '" + field + "' must be a finite number");
             }
-            switch (entry.getKey()) {
-                case "gt", "$gt" -> rangeBuilder.setGt(val);
-                case "gte", "$gte" -> rangeBuilder.setGte(val);
-                case "lt", "$lt" -> rangeBuilder.setLt(val);
-                case "lte", "$lte" -> rangeBuilder.setLte(val);
+            String canonicalOp = switch (entry.getKey()) {
+                case "gt", "$gt" -> "gt";
+                case "gte", "$gte" -> "gte";
+                case "lt", "$lt" -> "lt";
+                case "lte", "$lte" -> "lte";
                 default -> throw new NoSqlException("INVALID_FILTER",
                     "Unsupported range operator '" + entry.getKey() + "' for field '" + field + "'");
+            };
+            if (!seenOps.add(canonicalOp)) {
+                throw new NoSqlException("INVALID_FILTER",
+                    "Duplicate range operator '" + canonicalOp + "' for field '" + field + "'");
+            }
+            switch (canonicalOp) {
+                case "gt" -> rangeBuilder.setGt(val);
+                case "gte" -> rangeBuilder.setGte(val);
+                case "lt" -> rangeBuilder.setLt(val);
+                case "lte" -> rangeBuilder.setLte(val);
             }
         }
         return Points.Condition.newBuilder()

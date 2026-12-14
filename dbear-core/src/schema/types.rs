@@ -28,6 +28,7 @@ pub struct TableInfo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TableType {
     Table,
+    PartitionedTable,
     View,
     MaterializedView,
     SystemTable,
@@ -40,6 +41,7 @@ impl TableType {
     pub fn from_str(s: &str) -> Self {
         match s.to_uppercase().as_str() {
             "TABLE" | "BASE TABLE" => TableType::Table,
+            "PARTITIONED TABLE" => TableType::PartitionedTable,
             "VIEW" => TableType::View,
             "MATERIALIZED VIEW" => TableType::MaterializedView,
             "SYSTEM TABLE" | "SYSTEM VIEW" => TableType::SystemTable,

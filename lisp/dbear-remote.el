@@ -408,8 +408,12 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
     (message "Creating remote directories on %s..." host)
     (let ((mkdir-cmd (format "mkdir -p %s/bin %s/lib %s/plugins %s/drivers"
                              remote-base remote-base remote-base remote-base)))
-      (apply #'call-process "ssh" nil nil nil
-             (append (cdr (dbear-remote--ssh-command-for-target target mkdir-cmd)))))
+      (with-temp-buffer
+        (let ((rc (apply #'call-process "ssh" nil t nil
+                         (append (cdr (dbear-remote--ssh-command-for-target target mkdir-cmd))))))
+          (unless (and (integerp rc) (zerop rc))
+            (error "Failed to create remote directories on %s (exit %s): %s"
+                   host rc (string-trim (buffer-string)))))))
     ;; Copy files using scp
     (message "Copying dbear binary to %s..." host)
     (dbear-remote--scp-file core-binary target (format "%s/bin/dbear" remote-base))
@@ -417,8 +421,12 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
     (dbear-remote--scp-file jdbc-jar target (format "%s/lib/dbear-jdbc.jar" remote-base))
     ;; Make binary executable
     (let ((chmod-cmd (format "chmod +x %s/bin/dbear" remote-base)))
-      (apply #'call-process "ssh" nil nil nil
-             (append (cdr (dbear-remote--ssh-command-for-target target chmod-cmd)))))
+      (with-temp-buffer
+        (let ((rc (apply #'call-process "ssh" nil t nil
+                         (append (cdr (dbear-remote--ssh-command-for-target target chmod-cmd))))))
+          (unless (and (integerp rc) (zerop rc))
+            (error "Failed to set executable permission on %s/bin/dbear on %s (exit %s): %s"
+                   remote-base host rc (string-trim (buffer-string)))))))
     (message "DBear installed on %s at %s" host remote-base)))
 
 (defun dbear-remote--scp-args (local-path host-or-target remote-path)
@@ -547,8 +555,13 @@ Returns (PROGRAM . ARGS) for local or remote execution."
   :group 'dbear-remote)
 
 (defun dbear-remote--build-hop-ssh-args (target-host &optional jump-hosts port identity-file)
-  "Build SSH argument list to reach TARGET-HOST via optional JUMP-HOSTS chain."
-  (let ((jumps (or jump-hosts dbear-remote-jump-hosts))
+  "Build SSH argument list to reach TARGET-HOST via optional JUMP-HOSTS chain.
+When JUMP-HOSTS is the symbol `none', omit `-J' without falling back to
+`dbear-remote-jump-hosts'."
+  (let ((jumps (cond
+                ((eq jump-hosts 'none) nil)
+                ((null jump-hosts) dbear-remote-jump-hosts)
+                (t jump-hosts)))
         (p (or port dbear-remote-port 22))
         (id (or identity-file dbear-remote-identity-file))
         (args (copy-sequence dbear-remote-ssh-options)))
@@ -603,12 +616,18 @@ Optional PLUGINS is a list of plugin slugs (e.g. `(\"postgresql\" \"mongodb\")')
 Optional JUMP-HOSTS is a list of intermediate bastion hops (`-J')."
   (interactive
    (list (read-string "Final remote server (user@host): " (or dbear-remote-host ""))
-         (let ((j (read-string "SSH jump hops (comma-separated, optional): "
-                               (string-join (or dbear-remote-jump-hosts nil) ","))))
-           (unless (string-empty-p j) (split-string j "," t "[ \t]+")))
+         (let ((j (string-trim
+                   (read-string "SSH jump hops (comma-separated, empty for direct): "
+                                (string-join (or dbear-remote-jump-hosts nil) ",")))))
+           (if (string-empty-p j)
+               'none
+             (split-string j "," t "[ \t]+")))
          (read-string "Release version (latest or v0.1.0): " "latest")))
-  (let* ((effective-jumps (or jump-hosts dbear-remote-jump-hosts))
-         (ssh-args (dbear-remote--build-hop-ssh-args target-host effective-jumps))
+  (let* ((effective-jumps (cond
+                           ((eq jump-hosts 'none) nil)
+                           ((null jump-hosts) dbear-remote-jump-hosts)
+                           (t jump-hosts)))
+         (ssh-args (dbear-remote--build-hop-ssh-args target-host (or effective-jumps 'none)))
          (script (dbear-remote--build-bootstrap-script version))
          (buf (get-buffer-create "*DBear Remote Bootstrap*")))
     (setq dbear-remote-host target-host

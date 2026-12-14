@@ -1499,7 +1499,9 @@ Otherwise, show entity information."
              (full-name (mapconcat #'identity parts "."))
              (sql (if (progn (require 'dbear-browser nil t)
                              (fboundp 'dbear-browser--select-preview-sql))
-                      (dbear-browser--select-preview-sql full-name dbear-erd--connection-id 100)
+                      (dbear-browser--select-preview-sql
+                       full-name dbear-erd--connection-id 100
+                       (or (plist-get data :table-type) "PARTITIONED TABLE"))
                     (format "SELECT * FROM %s LIMIT 100" full-name))))
         (require 'dbear-query)
         (dbear-query-execute-sql dbear-erd--connection-id sql)
