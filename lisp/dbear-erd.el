@@ -1478,17 +1478,25 @@ Otherwise, show entity information."
                               nil t))))
   (if dbear-erd--connection-id
       ;; Connected to database - execute safely quoted query
-      (let* ((quote-fn (if (progn (require 'dbear-core nil t)
+      (let* ((node (dbear-erd-graph-get-node dbear-erd--graph entity-name))
+             (data (and node (dbear-erd-node-data node)))
+             (raw-cat (plist-get data :catalog))
+             (raw-schema (or (plist-get data :schema)
+                             (and (not (plist-member data :table)) dbear-erd--schema-name)))
+             (raw-table (or (plist-get data :table) entity-name))
+             (driver (when (fboundp 'dbear-connect-get-active)
+                       (alist-get 'driver (dbear-connect-get-active dbear-erd--connection-id))))
+             (quote-fn (if (progn (require 'dbear-core nil t)
                                   (fboundp 'dbear-core-quote-identifier))
-                           #'dbear-core-quote-identifier
-                         (lambda (s) (format "\"%s\"" (replace-regexp-in-string "\"" "\"\"" s)))))
-             (quoted-table (funcall quote-fn entity-name))
-             (full-name (if (and dbear-erd--schema-name
-                                 (not (string-empty-p dbear-erd--schema-name)))
-                            (format "%s.%s"
-                                    (funcall quote-fn dbear-erd--schema-name)
-                                    quoted-table)
-                          quoted-table))
+                           (lambda (s) (dbear-core-quote-identifier s driver))
+                         (lambda (s) (format "\"%s\"" (replace-regexp-in-string "\"" "\"\"" s t t)))))
+             (parts (delq nil
+                          (list (when (and raw-cat (not (string-empty-p raw-cat)))
+                                  (funcall quote-fn raw-cat))
+                                (when (and raw-schema (not (string-empty-p raw-schema)))
+                                  (funcall quote-fn raw-schema))
+                                (funcall quote-fn raw-table))))
+             (full-name (mapconcat #'identity parts "."))
              (sql (format "SELECT * FROM %s LIMIT 100" full-name)))
         (require 'dbear-query)
         (dbear-query-execute-sql dbear-erd--connection-id sql)
@@ -2573,6 +2581,9 @@ Returns a plist `(:entities ... :associations ...)' suitable for `dbear-erd-show
                     attrs))))
         (when tbl-name
           (push (list :name entity-id
+                      :catalog tbl-cat
+                      :schema tbl-schema
+                      :table tbl-name
                       :schemaIndex schema-idx
                       :attributes (nreverse attrs))
                 entities))))

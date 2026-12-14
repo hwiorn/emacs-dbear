@@ -194,6 +194,18 @@ public class IgniteProvider implements KeyValueProvider {
         try { return getCache(c, "default").containsKey(k); }
         catch (Exception e) { throw new NoSqlException("EXISTS_FAILED", e.getMessage()); }
     }
+
+    @Override public long exists(NoSqlConnection c, List<String> keys) throws NoSqlException {
+        if (keys == null || keys.isEmpty()) return 0L;
+        try {
+            Map<String, String> found = getCache(c, "default").getAll(new HashSet<>(keys));
+            long count = 0L;
+            for (String k : keys) {
+                if (found.containsKey(k)) count++;
+            }
+            return count;
+        } catch (Exception e) { throw new NoSqlException("EXISTS_FAILED", e.getMessage()); }
+    }
     
     @Override
     public org.dbear.plugin.api.nosql.model.ScanResult scan(NoSqlConnection c, String cursor, String pattern, int count) throws NoSqlException {

@@ -206,31 +206,51 @@ resolved to a concrete tag so Core and JDBC versions never drift."
       resolved)))
 
 (defun dbear-setup--pid-alive-p (pid)
-  "Return non-nil if OS process PID appears to be running."
+  "Return non-nil if OS process PID appears to be running (cross-platform)."
   (when (and (integerp pid) (> pid 0))
-    (if (eq system-type 'windows-nt)
-        t
-      (zerop (call-process "kill" nil nil nil "-0" (number-to-string pid))))))
+    (cond
+     ((fboundp 'list-system-processes)
+      (let ((procs (ignore-errors (list-system-processes))))
+        (if procs
+            (and (memq pid procs) t)
+          (and (not (eq system-type 'windows-nt))
+               (zerop (call-process "kill" nil nil nil "-0" (number-to-string pid)))))))
+     ((eq system-type 'windows-nt) nil)
+     (t (zerop (call-process "kill" nil nil nil "-0" (number-to-string pid)))))))
+
+(defun dbear-setup--read-lock-meta (lock-dir)
+  "Read (PID . OWNER-TOKEN) from LOCK-DIR, or nil if unreadable."
+  (let ((owner-file (expand-file-name "owner" lock-dir)))
+    (when (file-exists-p owner-file)
+      (ignore-errors
+        (with-temp-buffer
+          (insert-file-contents owner-file)
+          (let* ((lines (split-string (string-trim (buffer-string)) "\n" t))
+                 (pid (and (car lines) (string-to-number (car lines))))
+                 (tok (cadr lines)))
+            (cons pid tok)))))))
 
 (defun dbear-setup--acquire-lock (lock-dir)
-  "Acquire exclusive directory LOCK-DIR, recovering stale locks from dead processes."
-  (let ((acquired nil)
+  "Acquire exclusive directory LOCK-DIR and return its unique owner token.
+Uses an atomic reclaim guard and owner-token verification so two concurrent
+processes cannot delete each other's newly acquired lock."
+  (let ((owner-token (format "%d:%s:%d" (emacs-pid) (format-time-string "%s") (random 1000000000)))
+        (reclaim-dir (concat lock-dir ".reclaim"))
+        (acquired nil)
         (attempts 0))
     (while (and (not acquired) (< attempts 2))
       (setq attempts (1+ attempts))
       (condition-case nil
           (progn
             (make-directory lock-dir nil)
-            (let ((pid-file (expand-file-name "pid" lock-dir)))
-              (with-temp-file pid-file
-                (insert (format "%d\n" (emacs-pid)))))
-            (setq acquired t))
+            (let ((owner-file (expand-file-name "owner" lock-dir)))
+              (with-temp-file owner-file
+                (insert (format "%d\n%s\n" (emacs-pid) owner-token))))
+            (setq acquired owner-token))
         (file-already-exists
-         (let* ((pid-file (expand-file-name "pid" lock-dir))
-                (pid (when (file-exists-p pid-file)
-                       (with-temp-buffer
-                         (insert-file-contents pid-file)
-                         (string-to-number (string-trim (buffer-string))))))
+         (let* ((meta (dbear-setup--read-lock-meta lock-dir))
+                (pid (car meta))
+                (tok (cdr meta))
                 (attrs (file-attributes lock-dir))
                 (age (if attrs
                          (float-time (time-subtract (current-time) (file-attribute-modification-time attrs)))
@@ -238,9 +258,27 @@ resolved to a concrete tag so Core and JDBC versions never drift."
                 (stale (or (and (integerp pid) (> pid 0) (not (dbear-setup--pid-alive-p pid)))
                            (and (or (null pid) (<= pid 0)) (> age 60)))))
            (if (and stale (< attempts 2))
-               (ignore-errors (delete-directory lock-dir t))
+               (condition-case nil
+                   (progn
+                     ;; Serialize stale lock reclamation atomically via reclaim-dir.
+                     (make-directory reclaim-dir nil)
+                     (unwind-protect
+                         (let ((cur-meta (dbear-setup--read-lock-meta lock-dir)))
+                           (when (and (equal (car cur-meta) pid)
+                                      (equal (cdr cur-meta) tok))
+                             (ignore-errors (delete-directory lock-dir t))))
+                       (ignore-errors (delete-directory reclaim-dir t))))
+                 (file-already-exists
+                  (user-error "Another DBear setup is already in progress (lock: %s)" lock-dir)))
              (user-error "Another DBear setup is already in progress (lock: %s)" lock-dir))))))
     acquired))
+
+(defun dbear-setup--release-lock (lock-dir owner-token)
+  "Release LOCK-DIR only if it is still owned by OWNER-TOKEN."
+  (when (and owner-token (file-directory-p lock-dir))
+    (let ((meta (dbear-setup--read-lock-meta lock-dir)))
+      (when (equal (cdr meta) owner-token)
+        (ignore-errors (delete-directory lock-dir t))))))
 
 ;;; Public Interactive Commands
 
@@ -357,8 +395,7 @@ With prefix argument FORCE, re-download even if files already exist."
                       (ignore-errors (rename-file bin-bak bin-path t)))))
                 (when (file-directory-p stage-dir)
                   (ignore-errors (delete-directory stage-dir t)))))))
-      (when (and lock-acquired (file-directory-p lock-dir))
-        (ignore-errors (delete-directory lock-dir t))))
+      (dbear-setup--release-lock lock-dir lock-acquired))
     (message "DBear Setup complete: binary=%s, bridge=%s" bin-path jar-path)
     (list :binary bin-path :jdbc-jar jar-path :version ver)))
 

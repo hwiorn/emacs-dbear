@@ -74,6 +74,12 @@
                    '("v")))
     (should (equal (mapcar #'car (dbear-query--detect-params "SELECT '--', ARRAY[:v] FROM t"))
                    '(":v")))
+    (should (equal (dbear-query--extract-parameters "SELECT xs[COALESCE(:idx, 1)], xs[:n] FROM t")
+                   '("idx")))
+    (should (equal (mapcar #'car (dbear-query--detect-params "SELECT xs[COALESCE(:idx, 1)], xs[:n] FROM t"))
+                   '(":idx")))
+    (should (equal (dbear-query--substitute-parameters "SELECT xs[COALESCE(:idx, 1)], xs[:n] FROM t" '(("idx" . "2")))
+                   "SELECT xs[COALESCE(2, 1)], xs[:n] FROM t"))
     (should (= (length (dbear-query--split-statements "SELECT $본문$a;b$본문$; SELECT 2;")) 2))))
 
 (provide 'dbear-query-params-test)
