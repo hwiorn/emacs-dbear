@@ -516,6 +516,7 @@ SOURCE-TABLE is the table name if viewing table data."
         (setq dbear-result--has-more (eq has-more t))
         (setq dbear-result--total-available total-available)
         (setq dbear-result--filter-query nil)
+        (setq dbear-result--cell-filter nil)
         (setq dbear-result--sort-state nil)
         (setq dbear-result--column-width-overrides (make-hash-table :test #'eql))
         (setq dbear-result--selection-start nil)
@@ -815,10 +816,11 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
     (_ "solid")))
 
 (defun dbear-result--rebuild-row-index-cache ()
-  "Rebuild the row index cache from `dbear-result--rows'."
-  (let ((ht (make-hash-table :test 'eq
-                             :size (max 16 (length dbear-result--rows)))))
-    (cl-loop for row in dbear-result--rows
+  "Rebuild the row index cache from the current displayed view rows."
+  (let* ((view-rows (dbear-result--current-view-rows))
+         (ht (make-hash-table :test 'eq
+                              :size (max 16 (length view-rows)))))
+    (cl-loop for row in view-rows
              for i from 0
              do (puthash row i ht))
     (setq dbear-result--row-index-cache ht)))
@@ -910,13 +912,57 @@ sorting is deferred to page level for performance."
   "\\`[ \t]*[+-]?\\(?:[0-9]+\\(?:\\.[0-9]*\\)?\\|\\.[0-9]+\\)\\(?:[eE][+-]?[0-9]+\\)?[ \t]*\\'"
   "Regexp matching finite numeric literals delivered as strings from JDBC.")
 
+(defun dbear-result--parse-decimal (v)
+  "Parse V (number or numeric string) into exact decimal representation (SIGN MAG DIGITS).
+SIGN is -1, 0, or 1; MAG is order of magnitude; DIGITS is normalized significant
+digit string with no leading or trailing zeros.  Returns nil if not numeric."
+  (let ((s (cond
+            ((numberp v) (number-to-string v))
+            ((stringp v) (string-trim v))
+            (t nil))))
+    (when (and s (string-match
+                  "\\`\\([+-]\\)?\\(?:\\([0-9]+\\)\\(?:\\.\\([0-9]*\\)\\)?\\|\\.\\([0-9]+\\)\\)\\(?:[eE]\\([+-]?[0-9]+\\)\\)?\\'"
+                  s))
+      (let* ((sign-str (match-string 1 s))
+             (int-part (or (match-string 2 s) ""))
+             (frac-part (or (match-string 3 s) (match-string 4 s) ""))
+             (exp-str (match-string 5 s))
+             (exp (- (if exp-str (string-to-number exp-str) 0)
+                     (length frac-part)))
+             (raw-digits (concat int-part frac-part))
+             (no-lead (if (string-match "\\`0+" raw-digits)
+                          (substring raw-digits (match-end 0))
+                        raw-digits)))
+        (if (string-empty-p no-lead)
+            (list 0 0 "")
+          (let* ((lead-len (length no-lead))
+                 (no-trail (if (string-match "0+\\'" no-lead)
+                               (substring no-lead 0 (match-beginning 0))
+                             no-lead))
+                 (stripped-zeros (- lead-len (length no-trail)))
+                 (norm-exp (+ exp stripped-zeros))
+                 (mag (+ (length no-trail) norm-exp))
+                 (sign (if (equal sign-str "-") -1 1)))
+            (list sign mag no-trail)))))))
+
+(defun dbear-result--decimal-less-p (a b)
+  "Return non-nil if exact decimal A is strictly less than exact decimal B.
+Preserves full precision for arbitrary-length NUMERIC/DECIMAL/BIGINT strings."
+  (let ((da (dbear-result--parse-decimal a))
+        (db (dbear-result--parse-decimal b)))
+    (when (and da db)
+      (pcase-let ((`(,sa ,ma ,ga) da)
+                  (`(,sb ,mb ,gb) db))
+        (cond
+         ((/= sa sb) (< sa sb))
+         ((= sa 0) nil)
+         ((/= ma mb) (if (> sa 0) (< ma mb) (> ma mb)))
+         ((string= ga gb) nil)
+         (t (if (> sa 0) (string< ga gb) (string< gb ga))))))))
+
 (defun dbear-result--numeric-value (v)
-  "Return numeric value of V if V is a number or numeric string, else nil."
-  (cond
-   ((numberp v) v)
-   ((and (stringp v) (string-match-p dbear-result--numeric-string-regexp v))
-    (string-to-number v))
-   (t nil)))
+  "Return non-nil if V is a number or valid finite decimal string."
+  (dbear-result--parse-decimal v))
 
 (defun dbear-result--column-sort-numeric-p (rows col-idx)
   "Return non-nil if column COL-IDX in ROWS should be sorted numerically."
@@ -1321,7 +1367,8 @@ Detects JSON, XML, and binary data for appropriate rendering."
   "Build TSV string for BOUNDS.
 BOUNDS is (R1 C1 R2 C2). If INCLUDE-HEADER is non-nil, prepend headers."
   (pcase-let ((`(,r1 ,c1 ,r2 ,c2) bounds))
-    (let ((lines '()))
+    (let ((lines '())
+          (view-rows (dbear-result--current-view-rows)))
       (when include-header
         (push (mapconcat (lambda (col-idx)
                            (dbear-result--column-name col-idx))
@@ -1329,7 +1376,7 @@ BOUNDS is (R1 C1 R2 C2). If INCLUDE-HEADER is non-nil, prepend headers."
                          "\t")
               lines))
       (cl-loop for row-idx from r1 to r2 do
-               (let ((row (nth row-idx dbear-result--rows)))
+               (let ((row (nth row-idx view-rows)))
                  (push (mapconcat (lambda (col-idx)
                                     (format "%s" (or (dbear-result--row-value row col-idx) "")))
                                   (number-sequence c1 c2)
@@ -1412,7 +1459,7 @@ When NUMERIC-COL is non-nil, compares numeric strings by numeric value."
      ((and numeric-col
            (dbear-result--numeric-value a)
            (dbear-result--numeric-value b))
-      (< (dbear-result--numeric-value a) (dbear-result--numeric-value b)))
+      (dbear-result--decimal-less-p a b))
      (t (string< (format "%s" a) (format "%s" b))))))
 
 ;;; Filtering
@@ -2406,6 +2453,7 @@ to send the UPDATE statement to the database."
           dbear-result--current-page 0
           dbear-result--page 0
           dbear-result--filter-query nil
+          dbear-result--cell-filter nil
           dbear-result--sort-state nil)
     (when (fboundp 'dbear-result--invalidate-caches)
       (dbear-result--invalidate-caches))

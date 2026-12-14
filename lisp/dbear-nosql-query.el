@@ -297,9 +297,11 @@ quote state (disabled for Cypher where `-->' is a relationship arrow)."
             (setq at-bol (= ch ?\n)
                   i (1+ i))))
          ;; Inside '...', "...", or `...`
+         ;; In Cypher/MongoDB/Redis (allow-dash-comment nil), backslash escapes quotes
+         ;; inside single-quoted strings too (e.g. 'it\'s'); in CQL, '' escapes quotes.
          (quote-ch
           (cond
-           ((and (= ch ?\\) (not (= quote-ch ?')) (< (1+ i) len))
+           ((and (= ch ?\\) (or (not (= quote-ch ?')) (not allow-dash-comment)) (< (1+ i) len))
             (push ch out)
             (push (aref content (1+ i)) out)
             (setq at-bol nil

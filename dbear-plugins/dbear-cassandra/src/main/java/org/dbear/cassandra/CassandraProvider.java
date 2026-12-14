@@ -220,6 +220,42 @@ public class CassandraProvider implements CassandraExtendedProvider {
         return sb.toString();
     }
 
+    private static String escapeJsonString(String s) {
+        StringBuilder sb = new StringBuilder(s.length() + 2);
+        sb.append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\b' -> sb.append("\\b");
+                case '\f' -> sb.append("\\f");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        sb.append('"');
+        return sb.toString();
+    }
+
+    private static String formatNestedValue(Object value) {
+        if (value == null) {
+            return "null";
+        }
+        if (value instanceof String s) {
+            return escapeJsonString(s);
+        }
+        return formatCassandraValue(value);
+    }
+
     private static String formatCassandraValue(Object value) {
         if (value == null) {
             return null;
@@ -239,7 +275,7 @@ public class CassandraProvider implements CassandraExtendedProvider {
             for (Object item : coll) {
                 if (!first) sb.append(", ");
                 first = false;
-                sb.append(formatCassandraValue(item));
+                sb.append(formatNestedValue(item));
             }
             sb.append("]");
             return sb.toString();
@@ -250,9 +286,9 @@ public class CassandraProvider implements CassandraExtendedProvider {
             for (Map.Entry<?, ?> entry : map.entrySet()) {
                 if (!first) sb.append(", ");
                 first = false;
-                sb.append(formatCassandraValue(entry.getKey()))
+                sb.append(formatNestedValue(entry.getKey()))
                   .append(": ")
-                  .append(formatCassandraValue(entry.getValue()));
+                  .append(formatNestedValue(entry.getValue()));
             }
             sb.append("}");
             return sb.toString();
@@ -262,7 +298,7 @@ public class CassandraProvider implements CassandraExtendedProvider {
             int size = tuple.size();
             for (int i = 0; i < size; i++) {
                 if (i > 0) sb.append(", ");
-                sb.append(formatCassandraValue(tuple.getObject(i)));
+                sb.append(formatNestedValue(tuple.getObject(i)));
             }
             sb.append(")");
             return sb.toString();
@@ -274,7 +310,7 @@ public class CassandraProvider implements CassandraExtendedProvider {
                 if (i > 0) sb.append(", ");
                 sb.append(fieldNames.get(i).asInternal())
                   .append(": ")
-                  .append(formatCassandraValue(udt.getObject(i)));
+                  .append(formatNestedValue(udt.getObject(i)));
             }
             sb.append("}");
             return sb.toString();
