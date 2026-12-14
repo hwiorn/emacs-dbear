@@ -1664,10 +1664,10 @@ to send the UPDATE statement to the database."
     (unless row-idx (user-error "No row at point"))
     (unless col-name (user-error "Not on a data column"))
     (let* ((old-value (dbear-result--cell-value row-idx col-name))
-           (pk-snapshot (when dbear-result--primary-keys
-                          (mapcar (lambda (pk)
-                                    (cons pk (dbear-result--cell-value row-idx pk)))
-                                  dbear-result--primary-keys)))
+           (row-snapshot (mapcar (lambda (col)
+                                   (let ((cname (if (stringp col) col (alist-get 'name col))))
+                                     (cons cname (dbear-result--cell-value row-idx cname))))
+                                 dbear-result--columns))
            (new-value (read-string
                        (format "Edit %s [%s]: " col-name
                                (if old-value
@@ -1675,7 +1675,7 @@ to send the UPDATE statement to the database."
                                  "NULL"))
                        (when old-value (format "%s" old-value)))))
       (unless (equal (format "%s" old-value) new-value)
-        (push (list row-idx col-name old-value new-value pk-snapshot) dbear-result--pending-edits)
+        (push (list row-idx col-name old-value new-value row-snapshot) dbear-result--pending-edits)
         (dbear-result--mark-cell-edited row-idx col-name)
         (message "Edit recorded: %s.%s = '%s' (C-c C-c to submit, C-c C-k to discard)"
                  (or (dbear-result--table-name) "?") col-name new-value)))))
@@ -1880,7 +1880,12 @@ to send the UPDATE statement to the database."
     (let ((edits-by-row (make-hash-table :test 'equal))
           (sql-list nil))
       (dolist (edit dbear-result--pending-edits)
-        (let ((group-key (or (nth 4 edit) (car edit))))
+        (let* ((snap (nth 4 edit))
+               (group-key (if (and snap pks)
+                              (mapcar (lambda (pk)
+                                        (cons pk (alist-get pk snap nil nil #'equal)))
+                                      pks)
+                            (car edit))))
           (push edit (gethash group-key edits-by-row))))
       (maphash
        (lambda (group-key edits)
@@ -1900,62 +1905,74 @@ to send the UPDATE statement to the database."
                                                  (dbear-result--sql-escape
                                                   (format "%s" (cdr pkv)))))
                                        pk-values)))
-           (push (format "UPDATE %s SET %s WHERE %s"
-                         table
-                         (string-join set-clauses ", ")
-                         (string-join where-clauses " AND "))
+           (push (list 'edit edits
+                       (format "UPDATE %s SET %s WHERE %s"
+                               table
+                               (string-join set-clauses ", ")
+                               (string-join where-clauses " AND ")))
                  sql-list)))
        edits-by-row)
       (dolist (ins (reverse dbear-result--pending-inserts))
-        (push (format "INSERT INTO %s (%s) VALUES (%s)"
-                      table
-                      (mapconcat #'car ins ", ")
-                      (mapconcat (lambda (kv)
-                                   (format "'%s'" (dbear-result--sql-escape (format "%s" (cdr kv)))))
-                                 ins ", "))
+        (push (list 'insert (list ins)
+                    (format "INSERT INTO %s (%s) VALUES (%s)"
+                            table
+                            (mapconcat #'car ins ", ")
+                            (mapconcat (lambda (kv)
+                                         (format "'%s'" (dbear-result--sql-escape (format "%s" (cdr kv)))))
+                                       ins ", ")))
               sql-list))
       (dolist (del (reverse dbear-result--pending-deletes))
-        (push (format "DELETE FROM %s WHERE %s"
-                      table
-                      (mapconcat (lambda (kv)
-                                   (format "%s = '%s'" (car kv)
-                                           (dbear-result--sql-escape (format "%s" (cdr kv)))))
-                                 del " AND "))
+        (push (list 'delete (list del)
+                    (format "DELETE FROM %s WHERE %s"
+                            table
+                            (mapconcat (lambda (kv)
+                                         (format "%s = '%s'" (car kv)
+                                                 (dbear-result--sql-escape (format "%s" (cdr kv)))))
+                                       del " AND ")))
               sql-list))
-      (let* ((ordered-stmts (nreverse sql-list))
-             (submitted-edits (copy-sequence dbear-result--pending-edits))
-             (submitted-inserts (copy-sequence dbear-result--pending-inserts))
-             (submitted-deletes (copy-sequence dbear-result--pending-deletes))
-             (full-sql (string-join ordered-stmts ";\n")))
+      (let* ((ordered-entries (nreverse sql-list))
+             (full-sql (mapconcat (lambda (e) (nth 2 e)) ordered-entries ";\n")))
         (when (yes-or-no-p (format "Execute %d statement(s)?\n%s\n"
-                                   (length ordered-stmts) full-sql))
+                                   (length ordered-entries) full-sql))
           (require 'dbear-core)
           (let ((result-buf (current-buffer)))
             (cl-labels
-                ((run-next (remaining idx)
+                ((remove-entry (kind items)
+                   (when (buffer-live-p result-buf)
+                     (with-current-buffer result-buf
+                       (pcase kind
+                         ('edit (dolist (it items)
+                                  (setq dbear-result--pending-edits
+                                        (delq it dbear-result--pending-edits))))
+                         ('insert (dolist (it items)
+                                    (setq dbear-result--pending-inserts
+                                          (delq it dbear-result--pending-inserts))))
+                         ('delete (dolist (it items)
+                                    (setq dbear-result--pending-deletes
+                                          (delq it dbear-result--pending-deletes))))))))
+                 (run-next (remaining idx)
                    (if (null remaining)
                        (when (buffer-live-p result-buf)
                          (with-current-buffer result-buf
-                           (setq dbear-result--pending-edits
-                                 (cl-set-difference dbear-result--pending-edits submitted-edits :test #'equal)
-                                 dbear-result--pending-inserts
-                                 (cl-set-difference dbear-result--pending-inserts submitted-inserts :test #'equal)
-                                 dbear-result--pending-deletes
-                                 (cl-set-difference dbear-result--pending-deletes submitted-deletes :test #'equal))
                            (unless dbear-result--pending-edits
                              (dbear-result--clear-edit-overlays))
-                           (message "All %d changes submitted successfully" (length ordered-stmts))
+                           (message "All %d changes submitted successfully" (length ordered-entries))
                            (dbear-result-refresh)))
-                     (dbear-core-request
-                      "query"
-                      `((connection_id . ,conn-id)
-                        (sql . ,(car remaining)))
-                      :callback (lambda (_response)
-                                  (run-next (cdr remaining) (1+ idx)))
-                      :error-callback (lambda (err)
-                                        (message "Failed at statement %d/%d (%d succeeded): %s"
-                                                 idx (length ordered-stmts) (1- idx) err))))))
-              (run-next ordered-stmts 1))))))))
+                     (let* ((entry (car remaining))
+                            (kind (nth 0 entry))
+                            (items (nth 1 entry))
+                            (stmt-sql (nth 2 entry)))
+                       (dbear-core-request
+                        "query"
+                        `((connection_id . ,conn-id)
+                          (sql . ,stmt-sql))
+                        :callback (lambda (_response)
+                                    (remove-entry kind items)
+                                    (run-next (cdr remaining) (1+ idx)))
+                        :error-callback (lambda (err)
+                                          (message "Failed at statement %d/%d (%d succeeded & cleared): %s"
+                                                   idx (length ordered-entries) (1- idx) err)))))))
+              (run-next ordered-entries 1))))))))
 
 (defun dbear-result-discard-changes ()
   "Discard all pending UPDATE, INSERT, and DELETE edits."

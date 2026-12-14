@@ -321,7 +321,9 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             MongoClient client = ((MongoDbConnection) conn).getClient();
             MongoCollection<Document> coll = client.getDatabase(database).getCollection(collection);
             
-            List<Document> pipeline = Document.parse(pipelineJson).getList("pipeline", Document.class);
+            String trimmed = pipelineJson != null ? pipelineJson.trim() : "[]";
+            String wrapped = trimmed.startsWith("[") ? "{\"pipeline\":" + trimmed + "}" : trimmed;
+            List<Document> pipeline = Document.parse(wrapped).getList("pipeline", Document.class);
             
             List<org.dbear.plugin.api.nosql.model.Document> documents = new ArrayList<>();
             for (Document doc : coll.aggregate(pipeline)) {

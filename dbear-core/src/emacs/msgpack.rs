@@ -444,7 +444,7 @@ pub enum Request {
         connection_id: String,
         database: String,
         collection: String,
-        #[serde(default)]
+        #[serde(default, rename = "sampleSize", alias = "sample_size")]
         sample_size: Option<i32>,
     },
 
@@ -583,7 +583,7 @@ pub async fn run_message_loop() -> Result<()> {
         }
 
         let jar_path = std::env::var("DBEAR_JDBC_JAR")
-            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.2.6.jar".to_string());
+            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.2.7.jar".to_string());
         let driver_path = std::env::var("DBEAR_DRIVER_PATH")
             .unwrap_or_else(|_| "drivers/".to_string());
         let dbeaver_plugins_path = std::env::var("DBEAR_DBEAVER_PLUGINS").ok();
@@ -3629,11 +3629,80 @@ async fn process_request(
             connection_id,
             command,
         } => {
-            tracing::warn!("nosql_kv_execute not supported yet for {}: {}", connection_id, command);
-            Response::Error {
-                id: None,
-                code: "NOT_IMPLEMENTED".to_string(),
-                message: "Raw KV command passthrough (nosql_kv_execute) is not supported by this backend; use GET/SET/DEL/SCAN/TTL/EXPIRE/TYPE".to_string(),
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                let parts: Vec<&str> = command.split_whitespace().collect();
+                if parts.is_empty() {
+                    return Response::Error {
+                        id: None,
+                        code: "INVALID_COMMAND".to_string(),
+                        message: "Empty KV command".to_string(),
+                    };
+                }
+                match parts[0].to_uppercase().as_str() {
+                    "GET" if parts.len() >= 2 => match bridge.nosql_kv_get(&connection_id, parts[1]).await {
+                        Ok(val) => Response::Success { id: None, data: serde_json::json!({ "value": val.value }) },
+                        Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                    },
+                    "SET" if parts.len() >= 3 => {
+                        let val = parts[2..].join(" ");
+                        match bridge.nosql_kv_set(&connection_id, parts[1], &val, None).await {
+                            Ok(_) => Response::Success { id: None, data: serde_json::json!({ "result": "OK" }) },
+                            Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                        }
+                    }
+                    "DEL" if parts.len() >= 2 => {
+                        let keys: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
+                        match bridge.nosql_kv_delete(&connection_id, keys).await {
+                            Ok(n) => Response::Success { id: None, data: serde_json::json!({ "deleted": n.deleted_count }) },
+                            Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                        }
+                    }
+                    "TTL" if parts.len() >= 2 => match bridge.nosql_kv_ttl(&connection_id, parts[1]).await {
+                        Ok(t) => Response::Success { id: None, data: serde_json::json!({ "ttl": t }) },
+                        Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                    },
+                    "TYPE" if parts.len() >= 2 => match bridge.nosql_kv_type(&connection_id, parts[1]).await {
+                        Ok(t) => Response::Success { id: None, data: serde_json::json!({ "type": t }) },
+                        Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                    },
+                    "EXPIRE" if parts.len() >= 3 => match parts[2].parse::<i64>() {
+                        Ok(secs) => match bridge.nosql_kv_expire(&connection_id, parts[1], secs).await {
+                            Ok(ok) => Response::Success { id: None, data: serde_json::json!({ "result": ok }) },
+                            Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                        },
+                        Err(_) => Response::Error { id: None, code: "INVALID_COMMAND".to_string(), message: "EXPIRE requires integer seconds".to_string() },
+                    },
+                    "SCAN" => {
+                        let cursor = parts.get(1).copied().unwrap_or("0");
+                        let pattern = parts.get(2).copied().unwrap_or("*");
+                        match bridge.nosql_kv_scan(&connection_id, cursor, Some(pattern), 100).await {
+                            Ok(res) => Response::Success {
+                                id: None,
+                                data: serde_json::json!({
+                                    "keys": res.keys,
+                                    "cursor": res.cursor,
+                                    "hasMore": res.has_more,
+                                }),
+                            },
+                            Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                        }
+                    }
+                    other => Response::Error {
+                        id: None,
+                        code: "UNSUPPORTED_KV_COMMAND".to_string(),
+                        message: format!("Unsupported KV command '{}'; supported: GET, SET, DEL, TTL, TYPE, EXPIRE, SCAN", other),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
             }
         }
 
@@ -3641,27 +3710,47 @@ async fn process_request(
             connection_id,
             database,
             collection,
-            sample_size: _,
+            sample_size,
         } => {
             let bridge = {
                 let state_guard = state.read().await;
                 state_guard.bridge.clone()
             };
             if let Some(bridge) = bridge {
-                match bridge.nosql_document_find(&connection_id, &database, &collection, Some("{}"), None, 0, 50).await {
+                let limit = sample_size.unwrap_or(100).clamp(1, 500);
+                match bridge.nosql_document_find(&connection_id, &database, &collection, Some("{}"), None, 0, limit).await {
                     Ok(res) => {
-                        let mut fields = std::collections::BTreeSet::new();
+                        let mut field_map: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+                            std::collections::BTreeMap::new();
                         for doc in &res.documents {
                             if let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(&doc.json) {
-                                for k in map.keys() {
-                                    fields.insert(k.clone());
+                                for (k, v) in map {
+                                    let nested = field_map.entry(k).or_default();
+                                    if let serde_json::Value::Object(sub) = v {
+                                        for sk in sub.keys() {
+                                            nested.insert(sk.clone());
+                                        }
+                                    }
                                 }
                             }
                         }
+                        let fields: Vec<serde_json::Value> = field_map
+                            .into_iter()
+                            .map(|(path, subs)| {
+                                let nested_fields: Vec<serde_json::Value> = subs
+                                    .into_iter()
+                                    .map(|sp| serde_json::json!({ "path": sp }))
+                                    .collect();
+                                serde_json::json!({
+                                    "path": path,
+                                    "nestedFields": nested_fields,
+                                })
+                            })
+                            .collect();
                         Response::Success {
                             id: None,
                             data: serde_json::json!({
-                                "fields": fields.into_iter().collect::<Vec<_>>(),
+                                "fields": fields,
                                 "sampled": res.documents.len(),
                             }),
                         }

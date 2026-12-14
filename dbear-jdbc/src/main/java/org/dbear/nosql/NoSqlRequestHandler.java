@@ -838,6 +838,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         
         try {
             List<String> pipeline = request.getPipeline();
+            String pipelineJson = "{\"pipeline\":[" + String.join(",", pipeline) + "]}";
+            try {
+                org.dbear.plugin.api.nosql.model.DocumentResult docRes = provider.aggregateJson(
+                    connection, request.getDatabase(), request.getCollection(), pipelineJson);
+                List<Object> parsedDocs = new ArrayList<>();
+                for (org.dbear.plugin.api.nosql.model.Document d : docRes.documents()) {
+                    parsedDocs.add(objectMapper.readValue(d.json(), Object.class));
+                }
+                return objectMapper.writeValueAsString(parsedDocs);
+            } catch (NoSqlException nse) {
+                if (!"UNSUPPORTED".equals(nse.getErrorCode())) {
+                    throw nse;
+                }
+            }
             List<Map<String, Object>> pipelineStages = new ArrayList<>();
             for (String stage : pipeline) {
                 pipelineStages.add(objectMapper.readValue(stage, Map.class));

@@ -2,6 +2,15 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.2.7] - 2026-12-14
+
+### Fixed
+- **Full-Row Snapshot for Edit-Before-PK-Load (`dbear-result.el`)**: Snapshotted the entire row at cell-edit time so sorting before async PK metadata arrives can never update the wrong row.
+- **Per-Statement `delq` Cleanup on Batch Submit (`dbear-result.el`)**: Removed each succeeded statement's exact object references via `delq` immediately on callback, preventing both concurrent-edit deletion and re-execution of already-succeeded statements after partial failure.
+- **MongoDB Aggregation Routing (`NoSqlRequestHandler.java`, `MongoDbProvider.java`)**: Routed `documentAggregate` through `provider.aggregateJson(...)` (accepting both raw JSON arrays `[...]` and `{"pipeline":[...]}`), with fallback to `aggregate(...)`.
+- **MongoDB Schema Inference & Autocompletion Contract (`msgpack.rs`, `dbear-nosql-completion.el`)**: Honored `sampleSize` (clamped 1..500), emitted `{"path", "nestedFields"}` schema objects, and unwrapped `{type, data}` envelopes in completion.
+- **KV Command Execution Routing (`msgpack.rs`)**: Implemented `nosql_kv_execute` command parsing/routing for `GET`, `SET`, `DEL`, `TTL`, `TYPE`, `EXPIRE`, and `SCAN`.
+
 ## [0.2.6] - 2026-12-14
 
 ### Added & Fixed

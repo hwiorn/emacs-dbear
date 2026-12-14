@@ -57,22 +57,29 @@ Call CALLBACK with the schema info."
      (collection . ,collection)
      (sampleSize . 100))
    :callback (lambda (response)
-               (when callback
-                 (funcall callback response)))
+               (let ((payload (if (and (listp response) (assq 'data response))
+                                  (alist-get 'data response)
+                                response)))
+                 (when callback
+                   (funcall callback payload))))
    :error-callback (lambda (err)
                      (message "DBear NoSQL: schema fetch failed: %s" err))))
 
 (defun dbear-nosql-completion--get-field-paths (schema-info)
   "Extract field paths from SCHEMA-INFO."
-  (let ((fields (alist-get 'fields schema-info))
-        (paths '()))
+  (let* ((raw-fields (alist-get 'fields schema-info))
+         (fields (if (vectorp raw-fields) (append raw-fields nil) raw-fields))
+         (paths '()))
     (dolist (field fields)
-      (let ((path (alist-get 'path field))
-            (nested (alist-get 'nestedFields field)))
-        (push path paths)
-        (when nested
+      (let* ((path (if (stringp field) field (alist-get 'path field)))
+             (raw-nested (and (listp field) (alist-get 'nestedFields field)))
+             (nested (if (vectorp raw-nested) (append raw-nested nil) raw-nested)))
+        (when path
+          (push path paths)
           (dolist (nf nested)
-            (push (concat path "." (alist-get 'path nf)) paths)))))
+            (let ((npath (if (stringp nf) nf (alist-get 'path nf))))
+              (when npath
+                (push (concat path "." npath) paths)))))))
     (nreverse paths)))
 
 (defun dbear-nosql-completion--in-string-p ()
