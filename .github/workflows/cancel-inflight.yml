@@ -34,7 +34,7 @@ jobs:
 
       - name: Run cancel inflight test
         env:
-          DBEAR_JDBC_JAR: ${{ github.workspace }}/dbear-jdbc/target/dbear-jdbc-0.2.5.jar
+          DBEAR_JDBC_JAR: ${{ github.workspace }}/dbear-jdbc/target/dbear-jdbc-0.2.6.jar
           DBEAR_DRIVER_PATH: ${{ github.workspace }}/drivers
           DBEAR_TEST_JDBC_URL: ${{ inputs.jdbc_url }}
           DBEAR_TEST_DRIVER: ${{ inputs.driver }}

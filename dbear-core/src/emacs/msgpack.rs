@@ -432,6 +432,21 @@ pub enum Request {
         #[serde(rename = "relType")]
         rel_type: Option<String>,
     },
+    #[serde(rename = "nosql_kv_execute")]
+    NoSqlKvExecute {
+        #[serde(rename = "connectionId")]
+        connection_id: String,
+        command: String,
+    },
+    #[serde(rename = "nosql_mongo_infer_detailed_schema")]
+    NoSqlMongoInferDetailedSchema {
+        #[serde(rename = "connectionId")]
+        connection_id: String,
+        database: String,
+        collection: String,
+        #[serde(default)]
+        sample_size: Option<i32>,
+    },
 
     // Vector
     #[serde(rename = "nosql_vector_list_collections")]
@@ -568,7 +583,7 @@ pub async fn run_message_loop() -> Result<()> {
         }
 
         let jar_path = std::env::var("DBEAR_JDBC_JAR")
-            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.2.5.jar".to_string());
+            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.2.6.jar".to_string());
         let driver_path = std::env::var("DBEAR_DRIVER_PATH")
             .unwrap_or_else(|_| "drivers/".to_string());
         let dbeaver_plugins_path = std::env::var("DBEAR_DBEAVER_PLUGINS").ok();
@@ -3598,6 +3613,62 @@ async fn process_request(
                     Err(e) => Response::Error {
                         id: None,
                         code: "NOSQL_GRAPH_COUNT_RELS_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::NoSqlKvExecute {
+            connection_id,
+            command,
+        } => {
+            tracing::warn!("nosql_kv_execute not supported yet for {}: {}", connection_id, command);
+            Response::Error {
+                id: None,
+                code: "NOT_IMPLEMENTED".to_string(),
+                message: "Raw KV command passthrough (nosql_kv_execute) is not supported by this backend; use GET/SET/DEL/SCAN/TTL/EXPIRE/TYPE".to_string(),
+            }
+        }
+
+        Request::NoSqlMongoInferDetailedSchema {
+            connection_id,
+            database,
+            collection,
+            sample_size: _,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.nosql_document_find(&connection_id, &database, &collection, Some("{}"), None, 0, 50).await {
+                    Ok(res) => {
+                        let mut fields = std::collections::BTreeSet::new();
+                        for doc in &res.documents {
+                            if let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(&doc.json) {
+                                for k in map.keys() {
+                                    fields.insert(k.clone());
+                                }
+                            }
+                        }
+                        Response::Success {
+                            id: None,
+                            data: serde_json::json!({
+                                "fields": fields.into_iter().collect::<Vec<_>>(),
+                                "sampled": res.documents.len(),
+                            }),
+                        }
+                    }
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "NOSQL_SCHEMA_INFER_ERROR".to_string(),
                         message: e.to_string(),
                     },
                 }

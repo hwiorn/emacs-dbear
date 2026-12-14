@@ -47,7 +47,7 @@ def main():
 
     rust_binary = os.path.join(project_dir, "dbear-core/target/release/dbear")
     jar_path = os.path.join(
-        project_dir, "dbear-jdbc/target/dbear-jdbc-0.2.5.jar"
+        project_dir, "dbear-jdbc/target/dbear-jdbc-0.2.6.jar"
     )
     driver_path = os.path.join(project_dir, "drivers")
 

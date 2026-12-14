@@ -2,6 +2,13 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.2.6] - 2026-12-14
+
+### Added & Fixed
+- **MongoDB Detailed Schema Inference (`msgpack.rs`)**: Implemented `nosql_mongo_infer_detailed_schema` by sampling up to 50 documents and extracting unique field names for NoSQL autocompletion.
+- **Structured `nosql_kv_execute` Response (`msgpack.rs`)**: Handled `nosql_kv_execute` with a clean `NOT_IMPLEMENTED` error instead of raw MessagePack `PARSE_ERROR`.
+- **Concurrent-Safe Batch Edit Cleanup (`dbear-result.el`)**: Removed only the exact submitted snapshot entries via `cl-set-difference` on completion so edits added during async submission are never lost.
+
 ## [0.2.5] - 2026-12-14
 
 ### Added & Fixed

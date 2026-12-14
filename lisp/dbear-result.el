@@ -1923,6 +1923,9 @@ to send the UPDATE statement to the database."
                                  del " AND "))
               sql-list))
       (let* ((ordered-stmts (nreverse sql-list))
+             (submitted-edits (copy-sequence dbear-result--pending-edits))
+             (submitted-inserts (copy-sequence dbear-result--pending-inserts))
+             (submitted-deletes (copy-sequence dbear-result--pending-deletes))
              (full-sql (string-join ordered-stmts ";\n")))
         (when (yes-or-no-p (format "Execute %d statement(s)?\n%s\n"
                                    (length ordered-stmts) full-sql))
@@ -1933,10 +1936,14 @@ to send the UPDATE statement to the database."
                    (if (null remaining)
                        (when (buffer-live-p result-buf)
                          (with-current-buffer result-buf
-                           (setq dbear-result--pending-edits nil
-                                 dbear-result--pending-inserts nil
-                                 dbear-result--pending-deletes nil)
-                           (dbear-result--clear-edit-overlays)
+                           (setq dbear-result--pending-edits
+                                 (cl-set-difference dbear-result--pending-edits submitted-edits :test #'equal)
+                                 dbear-result--pending-inserts
+                                 (cl-set-difference dbear-result--pending-inserts submitted-inserts :test #'equal)
+                                 dbear-result--pending-deletes
+                                 (cl-set-difference dbear-result--pending-deletes submitted-deletes :test #'equal))
+                           (unless dbear-result--pending-edits
+                             (dbear-result--clear-edit-overlays))
                            (message "All %d changes submitted successfully" (length ordered-stmts))
                            (dbear-result-refresh)))
                      (dbear-core-request
@@ -1946,8 +1953,8 @@ to send the UPDATE statement to the database."
                       :callback (lambda (_response)
                                   (run-next (cdr remaining) (1+ idx)))
                       :error-callback (lambda (err)
-                                        (message "Failed at statement %d/%d: %s"
-                                                 idx (length ordered-stmts) err))))))
+                                        (message "Failed at statement %d/%d (%d succeeded): %s"
+                                                 idx (length ordered-stmts) (1- idx) err))))))
               (run-next ordered-stmts 1))))))))
 
 (defun dbear-result-discard-changes ()

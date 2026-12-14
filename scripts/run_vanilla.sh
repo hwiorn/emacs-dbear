@@ -102,7 +102,7 @@ else
 fi
 
 # Check for Java JAR
-JAVA_JAR="$PROJECT_ROOT/dbear-jdbc/target/dbear-jdbc-0.2.5.jar"
+JAVA_JAR="$PROJECT_ROOT/dbear-jdbc/target/dbear-jdbc-0.2.6.jar"
 if [ -f "$JAVA_JAR" ]; then
 	echo -e "${GREEN}✓ Java JAR found: $JAVA_JAR${NC}"
 else

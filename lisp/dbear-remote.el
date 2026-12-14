@@ -320,7 +320,7 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
                          (locate-dominating-file default-directory "AGENTS.md")
                          (error "Cannot find DBear project directory")))
          (core-binary (expand-file-name "dbear-core/target/release/dbear-core" source-dir))
-         (jdbc-jar (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.5.jar" source-dir))
+         (jdbc-jar (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.2.6.jar" source-dir))
          (remote-base dbear-remote-dbear-path))
     ;; Verify local files exist
     (unless (file-exists-p core-binary)
