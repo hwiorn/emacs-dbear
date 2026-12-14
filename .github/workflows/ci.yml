@@ -134,8 +134,8 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Install dbear-plugin-api (with parent POM)
-        run: cd dbear-plugins && mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests
+      - name: Install dbear-plugin-api and dbear-plugin-generic (with parent POM)
+        run: cd dbear-plugins && mvn -B -ntp -pl dbear-plugin-api,dbear-plugin-generic -am install -DskipTests
 
       - name: Build and test dbear-jdbc
         run: cd dbear-jdbc && mvn -B -ntp test

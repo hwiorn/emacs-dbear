@@ -103,12 +103,31 @@ public class ConnectionContext implements AutoCloseable {
         this.currentCursorId = null;
     }
     
-    public void addStatement(Statement stmt) {
+    public synchronized void addStatement(Statement stmt) {
         activeStatements.add(stmt);
     }
     
-    public void removeStatement(Statement stmt) {
+    public synchronized void removeStatement(Statement stmt) {
         activeStatements.remove(stmt);
+    }
+
+    public synchronized boolean cancelActiveStatements() throws SQLException {
+        boolean cancelledAny = false;
+        SQLException firstError = null;
+        for (Statement stmt : new ArrayList<>(activeStatements)) {
+            if (stmt != null && !stmt.isClosed()) {
+                try {
+                    stmt.cancel();
+                    cancelledAny = true;
+                } catch (SQLException e) {
+                    if (firstError == null) firstError = e;
+                }
+            }
+        }
+        if (firstError != null && !cancelledAny) {
+            throw firstError;
+        }
+        return cancelledAny;
     }
     
     public int activeStatementCount() {

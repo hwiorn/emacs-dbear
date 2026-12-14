@@ -234,15 +234,20 @@ public class ThriftRequestHandler {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId, null);
         }
 
+        boolean cancelled = ctx.cancelActiveStatements();
         ResultSet rs = ctx.currentResultSet();
         if (rs != null) {
             Statement stmt = rs.getStatement();
             if (stmt != null) {
                 stmt.cancel();
+                cancelled = true;
             }
         }
         ctx.clearResultSet();
         ctx.markIdle();
+        if (!cancelled) {
+            log.debug("No active statement to cancel for connection: {}", connectionId);
+        }
     }
 
     public void handleBeginTransaction(BeginTransactionRequest request) throws SQLException, DBearException {

@@ -142,15 +142,15 @@ jobs:
           distribution: 'temurin'
           cache: maven
           
-      - name: Build Plugin API (with parent POM)
+      - name: Build Plugin API & Generic Plugin (with parent POM)
         run: |
           cd dbear-plugins
-          mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests
+          mvn -B -ntp -pl dbear-plugin-api,dbear-plugin-generic -am install -DskipTests
           
-      - name: Build JDBC Bridge
+      - name: Build & Test JDBC Bridge
         run: |
           cd dbear-jdbc
-          mvn -B -ntp clean package -DskipTests
+          mvn -B -ntp clean package
           JAR=$(find target -maxdepth 1 -name "dbear-jdbc-*.jar" ! -name "original-*" | head -n 1)
           cp "$JAR" target/dbear-jdbc.jar
           

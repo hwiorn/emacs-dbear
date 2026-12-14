@@ -2,6 +2,14 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.2.4] - 2026-12-14
+
+### Fixed
+- **CI & Release Generic Plugin Build & Java Tests (`.github/workflows/ci.yml`, `.github/workflows/release.yml`)**: Built `dbear-plugin-generic` alongside `dbear-plugin-api` before running `dbear-jdbc` tests so `PluginHotReloadTest` always locates the plugin JAR, and enabled Java tests during release builds.
+- **NoSQL Callbacks Restoration (`dbear-nosql.el`)**: Restored clean `dbear-nosql--unwrap` handling for `list-databases`, `kv-expire`, `kv-type`, `graph-list-*`, `graph-count-*`, and `nosql_document_delete`.
+- **MongoDB Non-ObjectId Insert (`MongoDbProvider.java`)**: Used `doc.get("_id")` instead of `doc.getObjectId("_id")` in `insertOne`/`insertMany` to prevent `ClassCastException` on string/numeric `_id`s.
+- **In-Flight JDBC Query Cancellation (`ConnectionContext.java`, `ThriftRequestHandler.java`)**: Added thread-safe `cancelActiveStatements()` so cancelling a running query cancels in-flight `Statement`s before `ResultSet` creation and propagates driver cancellation errors.
+
 ## [0.2.3] - 2026-12-14
 
 ### Fixed

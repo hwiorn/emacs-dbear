@@ -189,7 +189,8 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
                 coll.insertOne(doc);
             }
             
-            String id = doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "";
+            Object idObj = doc.get("_id");
+            String id = idObj != null ? idObj.toString() : "";
             return InsertResult.of(1, List.of(id));
             
         } catch (Exception e) {
@@ -216,7 +217,10 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
             }
             
             List<String> ids = docs.stream()
-                .map(doc -> doc.getObjectId("_id") != null ? doc.getObjectId("_id").toString() : "")
+                .map(doc -> {
+                    Object idObj = doc.get("_id");
+                    return idObj != null ? idObj.toString() : "";
+                })
                 .collect(Collectors.toList());
             
             return InsertResult.of(docs.size(), ids);

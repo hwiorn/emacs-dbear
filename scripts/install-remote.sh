@@ -159,7 +159,7 @@ CORE_BINARY="$PROJECT_ROOT/dbear-core/target/release/dbear"
 if [ ! -f "$CORE_BINARY" ]; then
     CORE_BINARY="$PROJECT_ROOT/dbear-core/target/release/dbear-core"
 fi
-JDBC_JAR="$PROJECT_ROOT/dbear-jdbc/target/dbear-jdbc-0.2.3.jar"
+JDBC_JAR="$PROJECT_ROOT/dbear-jdbc/target/dbear-jdbc-0.2.4.jar"
 
 if [[ ! -f "$CORE_BINARY" ]]; then
     echo -e "${RED}Error: dbear-core binary not found at $CORE_BINARY${NC}"
