@@ -174,6 +174,37 @@ public class ThriftRequestHandler {
             QueryResult result = new QueryResult();
             result.setConnectionId(connectionId);
 
+            if (!isResultSet) {
+                // Advance past leading update counts (e.g. stored procedures emitting
+                // row counts before a SELECT) to check if a ResultSet follows.
+                int firstUpdateCount = stmt.getUpdateCount();
+                boolean foundRs = false;
+                try {
+                    while (true) {
+                        if (stmt.getMoreResults()) {
+                            foundRs = true;
+                            break;
+                        }
+                        if (stmt.getUpdateCount() == -1) {
+                            break;
+                        }
+                    }
+                } catch (SQLException | AbstractMethodError ignored) {
+                    // Some minimal JDBC drivers (e.g. SQLite) do not support getMoreResults
+                }
+                if (foundRs) {
+                    isResultSet = true;
+                } else {
+                    UpdateResult updateResult = new UpdateResult();
+                    updateResult.setAffectedRows(firstUpdateCount);
+                    updateResult.setGeneratedKeys(new ArrayList<>());
+                    result.setUpdateResult(updateResult);
+
+                    stmt.close();
+                    ctx.removeStatement(stmt);
+                }
+            }
+
             if (isResultSet) {
                 ResultSet rs = stmt.getResultSet();
                 String cursorId = UUID.randomUUID().toString();
@@ -190,21 +221,33 @@ public class ThriftRequestHandler {
                 if (queryResult.isHasMore()) {
                     ctx.setCurrentResultSet(rs, cursorId);
                 } else {
-                    // Release JDBC ResultSet/Statement immediately while keeping the required
-                    // Thrift cursorId field populated for response serialization.
+                    // Check whether additional ResultSets exist (e.g. stored procedures
+                    // returning 2+ SELECTs) instead of silently discarding them.
+                    boolean hasExtraResultSet = false;
+                    try {
+                        while (true) {
+                            if (stmt.getMoreResults()) {
+                                hasExtraResultSet = true;
+                                break;
+                            }
+                            if (stmt.getUpdateCount() == -1) {
+                                break;
+                            }
+                        }
+                    } catch (SQLException | AbstractMethodError ignored) {
+                        // Minimal JDBC drivers may not support getMoreResults
+                    }
                     try { rs.close(); } catch (SQLException ignored) {}
                     try { stmt.close(); } catch (SQLException ignored) {}
+                    if (hasExtraResultSet) {
+                        ctx.markIdle();
+                        throw createException(
+                            "MULTIPLE_RESULT_SETS_UNSUPPORTED",
+                            "Statement returned multiple result sets; single-statement execution only supports one result set per call",
+                            null);
+                    }
                 }
                 result.setQueryResult(queryResult);
-            } else {
-                int updateCount = stmt.getUpdateCount();
-                UpdateResult updateResult = new UpdateResult();
-                updateResult.setAffectedRows(updateCount);
-                updateResult.setGeneratedKeys(new ArrayList<>());
-                result.setUpdateResult(updateResult);
-
-                stmt.close();
-                ctx.removeStatement(stmt);
             }
 
             ctx.markIdle();

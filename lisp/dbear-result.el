@@ -1636,7 +1636,11 @@ current view or all original rows."
           (let ((used (make-hash-table :test 'equal))
                 (out nil))
             (dolist (col cols)
-              (let* ((base (or (if (stringp col) col (alist-get 'name col)) "col"))
+              (let* ((lbl (and (listp col) (alist-get 'label col)))
+                     (base (or (if (stringp col) col
+                                 (or (and (stringp lbl) (not (string-empty-p lbl)) lbl)
+                                     (alist-get 'name col)))
+                               "col"))
                      (key base)
                      (suffix 2))
                 (while (gethash key used)
@@ -2221,9 +2225,10 @@ SEPARATOR defaults to \",\"."
   "Return rows for copy-as commands.
 Uses selection if set, otherwise uses current row."
   (if-let* ((bounds (dbear-result--selection-bounds)))
-      (cl-subseq dbear-result--rows
-                 (car bounds)
-                 (1+ (nth 2 bounds)))
+      (let ((view-rows (dbear-result--current-view-rows)))
+        (cl-subseq view-rows
+                   (car bounds)
+                   (min (length view-rows) (1+ (nth 2 bounds)))))
     (when-let* ((vtable dbear-result--vtable)
                 (row (vtable-current-object)))
       (list row))))
@@ -2276,10 +2281,10 @@ Copies to the kill ring."
       (dbear-result--plain-column-name data-col))))
 
 (defun dbear-result--cell-value (row-idx col-name)
-  "Return the value at ROW-IDX for COL-NAME, or nil."
+  "Return the value at ROW-IDX for COL-NAME in the current displayed view, or nil."
   (let* ((col-idx (cl-position col-name (dbear-result--column-names)
                                :test #'equal))
-         (row (nth row-idx dbear-result--rows)))
+         (row (nth row-idx (dbear-result--current-view-rows))))
     (when (and col-idx row)
       (dbear-result--row-value row col-idx))))
 
@@ -2307,7 +2312,7 @@ Indicates a pending edit; falls back silently if the cell cannot be located."
   (when-let* ((col-idx (cl-position col-name (dbear-result--column-names)
                                     :test #'equal))
               (vtable-col (+ col-idx (dbear-result--row-number-offset)))
-              (row (nth row-idx dbear-result--rows))
+              (row (nth row-idx (dbear-result--current-view-rows)))
               (pos (and row (save-excursion
                               (vtable-goto-object row)
                               (vtable-goto-column vtable-col)
@@ -3099,8 +3104,10 @@ back into original bytes; otherwise encode as raw-text bytes."
 (defun dbear-result--format-markdown (columns rows)
   "Format COLUMNS and ROWS as a GitHub-flavored Markdown table string."
   (let* ((col-names (mapcar (lambda (c)
-                              (or (alist-get 'name c)
-                                  (alist-get 'label c)
+                              (or (and (stringp c) c)
+                                  (let ((lbl (and (listp c) (alist-get 'label c))))
+                                    (and (stringp lbl) (not (string-empty-p lbl)) lbl))
+                                  (and (listp c) (alist-get 'name c))
                                   (format "%s" c)))
                             columns))
          (escape (lambda (s)
@@ -3124,7 +3131,7 @@ back into original bytes; otherwise encode as raw-text bytes."
 (defun dbear-result-copy-as-markdown ()
   "Copy current result table as a GitHub-flavored Markdown table."
   (interactive)
-  (let* ((rows (or dbear-result--filtered-rows dbear-result--rows))
+  (let* ((rows (or dbear-result--filtered-rows (dbear-result--current-view-rows)))
          (md (dbear-result--format-markdown dbear-result--columns rows)))
     (kill-new md)
     (message "Copied %d rows as Markdown table" (length rows))))
@@ -3146,8 +3153,8 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
           (cond
            ((numberp val) (push (float val) nums))
            ((and (stringp val)
-                 (string-match-p "\\`-?[0-9]+\\(\\.[0-9]+\\)?\\'" (string-trim val)))
-            (push (string-to-number (string-trim val)) nums))))))
+                 (string-match-p dbear-result--numeric-string-regexp val))
+            (push (float (string-to-number (string-trim val))) nums))))))
     (let ((base (list :count count
                       :non-null non-null
                       :nulls (- count non-null)

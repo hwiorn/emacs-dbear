@@ -755,17 +755,40 @@ Returns empty string when TTL is unavailable or not set."
         (dbear-nosql-result-show (list doc) 1 nil conn-id db-name coll-name)
       (message "No document payload available for this section"))))
 
+(defun dbear-nosql-browser--quote-cql-ident (name)
+  "Quote CQL identifier NAME with double quotes."
+  (format "\"%s\"" (replace-regexp-in-string "\"" "\"\"" (format "%s" name) t t)))
+
+(defun dbear-nosql-browser--quote-cypher-ident (name)
+  "Quote Cypher label or relationship type NAME with backticks."
+  (format "`%s`" (replace-regexp-in-string "`" "``" (format "%s" name) t t)))
+
 (defun dbear-nosql-browser--view-collection (section)
-  "View documents in collection SECTION."
-  (let ((db-name (oref section database-name))
-        (coll (oref section collection))
-        (conn-id (oref section connection-id)))
-    (dbear-nosql-find
-     conn-id db-name (dbear-nosql-collection-name coll)
-     nil nil 0 dbear-nosql-default-limit
-     (lambda (docs total has-more)
-       (dbear-nosql-result-show docs total has-more
-                                conn-id db-name (dbear-nosql-collection-name coll))))))
+  "View documents or rows in collection/table SECTION."
+  (let* ((db-name (oref section database-name))
+         (coll (oref section collection))
+         (coll-name (dbear-nosql-collection-name coll))
+         (conn-id (oref section connection-id))
+         (conn (and conn-id (boundp 'dbear-nosql--connections)
+                    (gethash conn-id dbear-nosql--connections)))
+         (category (and conn (fboundp 'dbear-nosql-connection-category)
+                        (dbear-nosql-connection-category conn))))
+    (if (equal category "WIDE_COLUMN")
+        (let ((cql (format "SELECT * FROM %s.%s LIMIT %d"
+                           (dbear-nosql-browser--quote-cql-ident db-name)
+                           (dbear-nosql-browser--quote-cql-ident coll-name)
+                           dbear-nosql-default-limit)))
+          (dbear-nosql-wide-column-query
+           conn-id cql
+           (lambda (data)
+             (let ((result (dbear-nosql--parse-graph-result data)))
+               (dbear-nosql-result-show-graph result conn-id)))))
+      (dbear-nosql-find
+       conn-id db-name coll-name
+       nil nil 0 dbear-nosql-default-limit
+       (lambda (docs total has-more)
+         (dbear-nosql-result-show docs total has-more
+                                  conn-id db-name coll-name))))))
 
 (defun dbear-nosql-browser--view-key (section)
   "View value of key in SECTION."
@@ -781,7 +804,8 @@ Returns empty string when TTL is unavailable or not set."
   (let* ((label (oref section label))
          (conn-id (oref section connection-id))
          (query (format "MATCH (n:%s) RETURN n LIMIT %d"
-                        label dbear-nosql-default-limit)))
+                        (dbear-nosql-browser--quote-cypher-ident label)
+                        dbear-nosql-default-limit)))
     (dbear-nosql-graph-query
      conn-id query nil
      (lambda (result)
@@ -794,7 +818,8 @@ Returns empty string when TTL is unavailable or not set."
   (let* ((reltype (oref section reltype))
          (conn-id (oref section connection-id))
          (query (format "MATCH ()-[r:%s]->() RETURN r LIMIT %d"
-                        reltype dbear-nosql-default-limit)))
+                        (dbear-nosql-browser--quote-cypher-ident reltype)
+                        dbear-nosql-default-limit)))
     (dbear-nosql-graph-query
      conn-id query nil
      (lambda (result)

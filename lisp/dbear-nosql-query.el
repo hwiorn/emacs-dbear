@@ -298,19 +298,23 @@ quote state (disabled for Cypher where `-->' is a relationship arrow)."
                   i (1+ i))))
          ;; Inside '...', "...", or `...`
          ;; In Cypher/MongoDB/Redis (allow-dash-comment nil), backslash escapes quotes
-         ;; inside single-quoted strings too (e.g. 'it\'s'); in CQL, '' escapes quotes.
+         ;; inside both '...' and "...".  In CQL (allow-dash-comment non-nil), quotes
+         ;; are escaped by doubling ('' and "") and backslash is a literal character.
          (quote-ch
           (cond
-           ((and (= ch ?\\) (or (not (= quote-ch ?')) (not allow-dash-comment)) (< (1+ i) len))
+           ((and (not allow-dash-comment) (= ch ?\\) (< (1+ i) len))
             (push ch out)
             (push (aref content (1+ i)) out)
             (setq at-bol nil
                   i (+ i 2)))
            ((= ch quote-ch)
-            (if (and (= quote-ch ?') (< (1+ i) len) (= (aref content (1+ i)) ?'))
+            (if (and allow-dash-comment
+                     (memq quote-ch '(?' ?\"))
+                     (< (1+ i) len)
+                     (= (aref content (1+ i)) quote-ch))
                 (progn
-                  (push ?' out)
-                  (push ?' out)
+                  (push quote-ch out)
+                  (push quote-ch out)
                   (setq at-bol nil
                         i (+ i 2)))
               (push ch out)

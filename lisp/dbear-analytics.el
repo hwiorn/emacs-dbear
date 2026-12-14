@@ -30,11 +30,13 @@
   "Eight Unicode vertical bar blocks for inline sparklines.")
 
 (defun dbear-analytics--to-number (val)
-  "Convert VAL to a float if numeric, otherwise nil."
+  "Convert VAL to a float if numeric (including scientific notation), otherwise nil."
   (cond
    ((numberp val) (float val))
    ((and (stringp val)
-         (string-match-p "\\`-?[0-9]+\\(\\.[0-9]+\\)?\\'" (string-trim val)))
+         (string-match-p
+          "\\`[ \t]*[+-]?\\(?:[0-9]+\\(?:\\.[0-9]*\\)?\\|\\.[0-9]+\\)\\(?:[eE][+-]?[0-9]+\\)?[ \t]*\\'"
+          val))
     (float (string-to-number (string-trim val))))
    (t nil)))
 
@@ -83,7 +85,10 @@ Returns list of plists `(:key K :count N :sum S :avg A :min LO :max HI)'."
         (order nil))
     (dolist (row rows)
       (let* ((vals (if (vectorp row) (append row nil) row))
-             (k (or (nth group-col vals) "NULL"))
+             (raw-k (nth group-col vals))
+             (k (if (or (null raw-k) (eq raw-k :null))
+                    :dbear-null
+                  raw-k))
              (v (and value-col (dbear-analytics--to-number (nth value-col vals)))))
         (unless (gethash k groups)
           (push k order)
@@ -95,15 +100,16 @@ Returns list of plists `(:key K :count N :sum S :avg A :min LO :max HI)'."
     (mapcar (lambda (k)
               (let* ((entry (gethash k groups))
                      (cnt (car entry))
-                     (nums (cadr entry)))
+                     (nums (cadr entry))
+                     (display-key (if (eq k :dbear-null) "<NULL>" k)))
                 (if nums
                     (let ((s (apply #'+ nums)))
-                      (list :key k :count cnt
+                      (list :key display-key :count cnt
                             :sum s
                             :avg (/ s (float (length nums)))
                             :min (apply #'min nums)
                             :max (apply #'max nums)))
-                  (list :key k :count cnt))))
+                  (list :key display-key :count cnt))))
             (nreverse order))))
 
 ;;; 3. JSON / JSONB Pretty Viewer
