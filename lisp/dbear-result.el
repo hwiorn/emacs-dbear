@@ -1794,14 +1794,16 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
     (nreverse tokens)))
 
 (defun dbear-result--watch-unsafe-call (sql)
-  "Return the first disallowed function call name in SQL, or nil if watch-safe."
+  "Return the first disallowed function call or sequence increment in SQL, or nil if watch-safe."
   (let ((tokens (dbear-result--tokenize-sql-for-watch sql))
         (prev2 nil)
         (prev1 nil)
         (unsafe nil))
     (dolist (tok tokens)
       (unless unsafe
-        (when (eq (car tok) 'lparen)
+        (cond
+         ;; Function call: ident(...) or quoted(...) or schema.ident(...)
+         ((eq (car tok) 'lparen)
           (cond
            ((eq (car prev1) 'quoted)
             (setq unsafe (cdr prev1)))
@@ -1809,7 +1811,20 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
             (if (eq (car prev2) 'dot)
                 (setq unsafe (concat "." (cdr prev1)))
               (unless (member (upcase (cdr prev1)) dbear-result--watch-safe-functions)
-                (setq unsafe (cdr prev1))))))))
+                (setq unsafe (cdr prev1)))))))
+         ;; Oracle / Postgres / DB2 parentheseless sequence increment: seq.NEXTVAL
+         ((and (eq (car prev1) 'dot)
+               (memq (car tok) '(ident quoted))
+               (string= (upcase (cdr tok)) "NEXTVAL"))
+          (setq unsafe ".NEXTVAL"))
+         ;; ANSI SQL / MSSQL / DB2 / H2 sequence increment: NEXT VALUE FOR seq
+         ((and (eq (car prev2) 'ident)
+               (string= (upcase (cdr prev2)) "NEXT")
+               (eq (car prev1) 'ident)
+               (string= (upcase (cdr prev1)) "VALUE")
+               (eq (car tok) 'ident)
+               (string= (upcase (cdr tok)) "FOR"))
+          (setq unsafe "NEXT VALUE FOR"))))
       (setq prev2 prev1
             prev1 tok))
     unsafe))
@@ -2116,6 +2131,8 @@ Indicates a pending edit; falls back silently if the cell cannot be located."
 The edit is recorded as a pending change; use `dbear-result-submit-changes'
 to send the UPDATE statement to the database."
   (interactive)
+  (when dbear-result--submitting
+    (user-error "Cannot edit cells while submission is in progress"))
   (let* ((row-idx (dbear-result--current-row-index))
          (col-name (dbear-result--current-column-name)))
     (unless row-idx (user-error "No row at point"))
@@ -2131,6 +2148,8 @@ to send the UPDATE statement to the database."
                                    (truncate-string-to-width (format "%s" old-value) 30)
                                  "NULL"))
                        (when old-value (format "%s" old-value)))))
+      (when dbear-result--submitting
+        (user-error "Cannot edit cells while submission is in progress"))
       (let* ((pks dbear-result--primary-keys)
              (pk-key (when pks
                        (mapcar (lambda (pk) (cons pk (alist-get pk row-snapshot nil nil #'equal))) pks)))
@@ -3082,6 +3101,8 @@ legacy `((ROW-IDX . COL-IDX) . NEW-VAL)' entries."
 (defun dbear-result-undo-edit ()
   "Undo the most recent pending inline cell edit."
   (interactive)
+  (when dbear-result--submitting
+    (user-error "Cannot undo edits while submission is in progress"))
   (unless dbear-result--pending-edits
     (user-error "No pending edits to undo"))
   (let* ((removed (pop dbear-result--pending-edits))

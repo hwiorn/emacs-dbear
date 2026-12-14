@@ -113,6 +113,31 @@ DBear will attempt to run on that remote host."
 
 ;;; Host Detection
 
+(defun dbear-remote--parse-tramp-hop-jumps (hop)
+  "Convert a TRAMP HOP string (e.g. \"ssh:bastion|\") into SSH -J jump specs.
+Signals a `user-error' if HOP contains a non-SSH or unconvertible hop."
+  (when (and (stringp hop) (not (string-empty-p hop)))
+    (let ((segments (split-string hop "|" t))
+          (jumps nil))
+      (dolist (seg segments)
+        (if (string-match
+             "\\`\\([^:]+\\):\\(?:\\([^@#]+\\)@\\)?\\([^#:]+\\)\\(?:#\\([0-9]+\\)\\)?\\'"
+             seg)
+            (let ((method (downcase (match-string 1 seg)))
+                  (user (match-string 2 seg))
+                  (host (match-string 3 seg))
+                  (port (match-string 4 seg)))
+              (unless (member method '("ssh" "sshx" "scp" "scpx" "rsync"))
+                (user-error "Unsupported TRAMP hop `%s' for SSH ProxyJump; configure `dbear-remote-jump-hosts' explicitly"
+                            seg))
+              (push (concat (if user (concat user "@") "")
+                            host
+                            (if port (concat ":" port) ""))
+                    jumps))
+          (user-error "Cannot convert TRAMP hop `%s' to SSH ProxyJump; configure `dbear-remote-jump-hosts' explicitly"
+                      seg)))
+      (nreverse jumps))))
+
 (defun dbear-remote-detect-target ()
   "Detect canonical remote execution target plist from current context.
 Returns nil for local execution, or a plist:
@@ -139,11 +164,13 @@ Returns nil for local execution, or a plist:
                    (string-to-number raw-port))
                   (t (or dbear-remote-port 22))))
            (hop (tramp-file-name-hop vec))
+           (hop-jumps (dbear-remote--parse-tramp-hop-jumps hop))
+           (all-jumps (append hop-jumps dbear-remote-jump-hosts))
            (host-str (if user (format "%s@%s" user host) host)))
       (list :host host-str
             :port port
             :hop hop
-            :jumps dbear-remote-jump-hosts
+            :jumps all-jumps
             :identity dbear-remote-identity-file
             :options dbear-remote-ssh-options)))
    ;; Local execution
@@ -165,13 +192,14 @@ Returns host string or nil for local execution."
 
 ;;; SSH Command Building
 
-(defun dbear-remote--ssh-command (host command &optional port)
-  "Build SSH command to run COMMAND on HOST using optional PORT."
+(defun dbear-remote--ssh-command (host command &optional port jumps)
+  "Build SSH command to run COMMAND on HOST using optional PORT and JUMPS."
   (let ((args (list "ssh"))
-        (effective-port (or port dbear-remote-port 22)))
-    ;; Add ProxyJump hops if configured
-    (when (and dbear-remote-jump-hosts (> (length dbear-remote-jump-hosts) 0))
-      (setq args (append args (list "-J" (string-join dbear-remote-jump-hosts ",")))))
+        (effective-port (or port dbear-remote-port 22))
+        (effective-jumps (or jumps dbear-remote-jump-hosts)))
+    ;; Add ProxyJump hops if configured or derived from TRAMP
+    (when (and effective-jumps (> (length effective-jumps) 0))
+      (setq args (append args (list "-J" (string-join effective-jumps ",")))))
     ;; Add port if non-standard
     (unless (= effective-port 22)
       (setq args (append args (list "-p" (number-to-string effective-port)))))
@@ -470,8 +498,9 @@ Returns (PROGRAM . ARGS) for local or remote execution."
     (if target
         (let* ((host (plist-get target :host))
                (port (plist-get target :port))
+               (jumps (plist-get target :jumps))
                (remote-cmd (dbear-remote--build-remote-command))
-               (ssh-args (dbear-remote--ssh-command host remote-cmd port)))
+               (ssh-args (dbear-remote--ssh-command host remote-cmd port jumps)))
           (cons (car ssh-args) (cdr ssh-args)))
       ;; Local execution - return nil to use default behavior
       nil)))
