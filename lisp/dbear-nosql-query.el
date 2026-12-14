@@ -269,10 +269,12 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
       (dbear-nosql-query--add-to-history query)
       (dbear-nosql-query--dispatch query))))
 
-(defun dbear-nosql-query--strip-comment-lines (content)
+(defun dbear-nosql-query--strip-comment-lines (content &optional allow-dash-comment)
   "Remove full-line `//' comments from CONTENT without altering string literals.
 Preserves `//' lines inside `$$...$$', single-quoted, double-quoted, and
-backtick-quoted multi-line strings."
+backtick-quoted multi-line strings.  When ALLOW-DASH-COMMENT is non-nil (CQL),
+also recognizes `--' line comments so apostrophes inside them do not toggle
+quote state (disabled for Cypher where `-->' is a relationship arrow)."
   (let ((len (length content))
         (i 0)
         (at-bol t)
@@ -326,9 +328,9 @@ backtick-quoted multi-line strings."
             (push ?\n out)
             (setq i (1+ i)
                   at-bol t)))
-         ;; Outside any string: -- line comment or inline // comment -> copy verbatim
+         ;; Outside any string: -- line comment (CQL only) or inline // comment -> copy verbatim
          ;; so apostrophes/quotes inside comments never corrupt string tracking.
-         ((or (and (= ch ?-) (< (1+ i) len) (= (aref content (1+ i)) ?-))
+         ((or (and allow-dash-comment (= ch ?-) (< (1+ i) len) (= (aref content (1+ i)) ?-))
               (and (not at-bol) (= ch ?/) (< (1+ i) len) (= (aref content (1+ i)) ?/)))
           (while (and (< i len) (not (= (aref content i) ?\n)))
             (push (aref content i) out)
@@ -378,7 +380,8 @@ backtick-quoted multi-line strings."
 (defun dbear-nosql-query--get-query ()
   "Get the query from the buffer, excluding top-level `//' comment lines."
   (dbear-nosql-query--strip-comment-lines
-   (buffer-substring-no-properties (point-min) (point-max))))
+   (buffer-substring-no-properties (point-min) (point-max))
+   (equal dbear-nosql-query--category "WIDE_COLUMN")))
 
 (defun dbear-nosql-query--execute-document-query (query)
   "Execute document QUERY (MongoDB-style)."

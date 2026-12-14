@@ -211,6 +211,15 @@ public class CassandraProvider implements CassandraExtendedProvider {
         }
     }
     
+    private static String bytesToHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(2 + bytes.length * 2);
+        sb.append("0x");
+        for (byte b : bytes) {
+            sb.append(String.format("%02x", b & 0xff));
+        }
+        return sb.toString();
+    }
+
     private static String formatCassandraValue(Object value) {
         if (value == null) {
             return null;
@@ -219,19 +228,55 @@ public class CassandraProvider implements CassandraExtendedProvider {
             java.nio.ByteBuffer slice = bb.slice();
             byte[] bytes = new byte[slice.remaining()];
             slice.get(bytes);
-            StringBuilder sb = new StringBuilder(2 + bytes.length * 2);
-            sb.append("0x");
-            for (byte b : bytes) {
-                sb.append(String.format("%02x", b & 0xff));
-            }
-            return sb.toString();
+            return bytesToHex(bytes);
         }
         if (value instanceof byte[] bytes) {
-            StringBuilder sb = new StringBuilder(2 + bytes.length * 2);
-            sb.append("0x");
-            for (byte b : bytes) {
-                sb.append(String.format("%02x", b & 0xff));
+            return bytesToHex(bytes);
+        }
+        if (value instanceof java.util.Collection<?> coll) {
+            StringBuilder sb = new StringBuilder("[");
+            boolean first = true;
+            for (Object item : coll) {
+                if (!first) sb.append(", ");
+                first = false;
+                sb.append(formatCassandraValue(item));
             }
+            sb.append("]");
+            return sb.toString();
+        }
+        if (value instanceof Map<?, ?> map) {
+            StringBuilder sb = new StringBuilder("{");
+            boolean first = true;
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (!first) sb.append(", ");
+                first = false;
+                sb.append(formatCassandraValue(entry.getKey()))
+                  .append(": ")
+                  .append(formatCassandraValue(entry.getValue()));
+            }
+            sb.append("}");
+            return sb.toString();
+        }
+        if (value instanceof com.datastax.oss.driver.api.core.data.TupleValue tuple) {
+            StringBuilder sb = new StringBuilder("(");
+            int size = tuple.size();
+            for (int i = 0; i < size; i++) {
+                if (i > 0) sb.append(", ");
+                sb.append(formatCassandraValue(tuple.getObject(i)));
+            }
+            sb.append(")");
+            return sb.toString();
+        }
+        if (value instanceof com.datastax.oss.driver.api.core.data.UdtValue udt) {
+            StringBuilder sb = new StringBuilder("{");
+            var fieldNames = udt.getType().getFieldNames();
+            for (int i = 0; i < fieldNames.size(); i++) {
+                if (i > 0) sb.append(", ");
+                sb.append(fieldNames.get(i).asInternal())
+                  .append(": ")
+                  .append(formatCassandraValue(udt.getObject(i)));
+            }
+            sb.append("}");
             return sb.toString();
         }
         return value.toString();
@@ -610,16 +655,25 @@ public class CassandraProvider implements CassandraExtendedProvider {
             rs.getColumnDefinitions().forEach(columns::add);
             List<String> columnKeys = buildUniqueColumnKeys(columns);
             
-            int count = 0;
-            for (Row row : rs) {
-                if (count >= pageSize) break;
+            // Read ONLY rows already buffered in the current page so we never
+            // trigger an automatic fetch of the next page before capturing pagingState.
+            int available = rs.getAvailableWithoutFetching();
+            int toRead = Math.min(available, pageSize);
+            for (int count = 0; count < toRead; count++) {
+                Row row = rs.one();
+                if (row == null) break;
                 rows.add(convertRow(row, columnKeys));
-                count++;
             }
             
             ByteBuffer nextState = rs.getExecutionInfo().getPagingState();
-            String nextPagingState = nextState != null ? Base64.getEncoder().encodeToString(nextState.array()) : null;
-            boolean hasMore = nextState != null && !rs.isFullyFetched();
+            String nextPagingState = null;
+            if (nextState != null) {
+                ByteBuffer slice = nextState.slice();
+                byte[] stateBytes = new byte[slice.remaining()];
+                slice.get(stateBytes);
+                nextPagingState = Base64.getEncoder().encodeToString(stateBytes);
+            }
+            boolean hasMore = nextPagingState != null && !nextPagingState.isEmpty();
             
             return new PagedResult(rows, nextPagingState, hasMore);
         } catch (Exception e) {

@@ -849,6 +849,18 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
   "Get value from ROW at IDX for both list/vector rows."
   (if (vectorp row) (aref row idx) (nth idx row)))
 
+(defvar-local dbear-result--cell-filter nil
+  "Exact cell filter as (COL-IDX . VALUE), or nil.")
+
+(defun dbear-result--cell-value-equal-p (a b)
+  "Return non-nil if cell values A and B are equal, distinguishing NULL from strings."
+  (let ((a-null (or (null a) (eq a :null)))
+        (b-null (or (null b) (eq b :null))))
+    (cond
+     ((and a-null b-null) t)
+     ((or a-null b-null) nil)
+     (t (equal (format "%s" a) (format "%s" b))))))
+
 (defun dbear-result--row-matches-filter-p (row query)
   "Return non-nil if ROW matches QUERY." 
   (let ((q (downcase query)))
@@ -863,7 +875,18 @@ For large datasets (above `dbear-result-large-dataset-threshold'),
 sorting is deferred to page level for performance."
   (let ((rows (copy-sequence (or dbear-result--all-rows '())))
         (is-large nil))
-    ;; Apply filter
+    ;; Apply exact cell filter (column-scoped)
+    (when dbear-result--cell-filter
+      (let ((col-idx (car dbear-result--cell-filter))
+            (target (cdr dbear-result--cell-filter)))
+        (setq rows
+              (cl-remove-if-not
+               (lambda (row)
+                 (dbear-result--cell-value-equal-p
+                  (dbear-result--row-value row col-idx)
+                  target))
+               rows))))
+    ;; Apply free-text substring filter
     (when (and dbear-result--filter-query
                (> (length dbear-result--filter-query) 0))
       (setq rows
@@ -883,17 +906,51 @@ sorting is deferred to page level for performance."
       (when (> dbear-result--current-page max-page)
         (setq dbear-result--current-page max-page)))))
 
+(defconst dbear-result--numeric-string-regexp
+  "\\`[ \t]*[+-]?\\(?:[0-9]+\\(?:\\.[0-9]*\\)?\\|\\.[0-9]+\\)\\(?:[eE][+-]?[0-9]+\\)?[ \t]*\\'"
+  "Regexp matching finite numeric literals delivered as strings from JDBC.")
+
+(defun dbear-result--numeric-value (v)
+  "Return numeric value of V if V is a number or numeric string, else nil."
+  (cond
+   ((numberp v) v)
+   ((and (stringp v) (string-match-p dbear-result--numeric-string-regexp v))
+    (string-to-number v))
+   (t nil)))
+
+(defun dbear-result--column-sort-numeric-p (rows col-idx)
+  "Return non-nil if column COL-IDX in ROWS should be sorted numerically."
+  (let* ((col (nth col-idx dbear-result--columns))
+         (type-name (when (listp col) (alist-get 'type col)))
+         (type-numeric (and (stringp type-name)
+                            (string-match-p
+                             "\\b\\(INT\\|INTEGER\\|BIGINT\\|SMALLINT\\|TINYINT\\|NUMERIC\\|DECIMAL\\|FLOAT\\|DOUBLE\\|REAL\\|NUMBER\\|SERIAL\\|MONEY\\)\\b"
+                             (upcase type-name))))
+         (saw-non-null nil)
+         (all-numeric t))
+    (if type-numeric
+        t
+      (cl-loop for row in rows
+               while all-numeric
+               do (let ((v (dbear-result--row-value row col-idx)))
+                    (unless (or (null v) (eq v :null))
+                      (setq saw-non-null t)
+                      (unless (dbear-result--numeric-value v)
+                        (setq all-numeric nil)))))
+      (and saw-non-null all-numeric))))
+
 (defun dbear-result--sort-rows (rows)
   "Sort ROWS by current sort state."
   (let ((col-idx (car dbear-result--sort-state))
-        (ascending (eq (cdr dbear-result--sort-state) 'ascend)))
+        (ascending (eq (cdr dbear-result--sort-state) 'ascend))
+        (numeric-col (dbear-result--column-sort-numeric-p rows (car dbear-result--sort-state))))
     (sort rows
           (lambda (a b)
             (let ((va (dbear-result--row-value a col-idx))
                   (vb (dbear-result--row-value b col-idx)))
               (if ascending
-                  (dbear-result--compare va vb)
-                (dbear-result--compare vb va)))))))
+                  (dbear-result--compare va vb numeric-col)
+                (dbear-result--compare vb va numeric-col)))))))
 
 (defun dbear-result--render (&optional title)
   "Render the result table with optional TITLE."
@@ -1342,14 +1399,21 @@ Cycle order: ascending -> descending -> none."
   (dbear-result--render)
   (message "Sort cleared"))
 
-(defun dbear-result--compare (a b)
-  "Compare values A and B for sorting."
-  (cond
-   ((and (null a) (null b)) nil)
-   ((null a) t)
-   ((null b) nil)
-   ((and (numberp a) (numberp b)) (< a b))
-   (t (string< (format "%s" a) (format "%s" b)))))
+(defun dbear-result--compare (a b &optional numeric-col)
+  "Compare values A and B for sorting.
+When NUMERIC-COL is non-nil, compares numeric strings by numeric value."
+  (let ((a-null (or (null a) (eq a :null)))
+        (b-null (or (null b) (eq b :null))))
+    (cond
+     ((and a-null b-null) nil)
+     (a-null t)
+     (b-null nil)
+     ((and (numberp a) (numberp b)) (< a b))
+     ((and numeric-col
+           (dbear-result--numeric-value a)
+           (dbear-result--numeric-value b))
+      (< (dbear-result--numeric-value a) (dbear-result--numeric-value b)))
+     (t (string< (format "%s" a) (format "%s" b))))))
 
 ;;; Filtering
 
@@ -1358,6 +1422,7 @@ Cycle order: ascending -> descending -> none."
 Empty QUERY clears the filter."
   (interactive (list (read-string "Filter rows (empty=clear): "
                                   dbear-result--filter-query)))
+  (setq dbear-result--cell-filter nil)
   (setq dbear-result--filter-query
         (let ((trimmed (replace-regexp-in-string "\\`[ \t\n\r]+\\|[ \t\n\r]+\\'" "" query)))
           (unless (= (length trimmed) 0) trimmed)))
@@ -1372,6 +1437,7 @@ Empty QUERY clears the filter."
   "Clear local row filter."
   (interactive)
   (setq dbear-result--filter-query nil)
+  (setq dbear-result--cell-filter nil)
   (setq dbear-result--current-page 0)
   (dbear-result--apply-view)
   (dbear-result--render)
@@ -1397,13 +1463,30 @@ Empty QUERY clears the filter."
 
 ;;; Export
 
+(defun dbear-result--current-view-rows ()
+  "Return rows matching the current view, including page-scoped sort on large datasets."
+  (let* ((rows dbear-result--rows)
+         (total (length rows))
+         (is-large (> total dbear-result-large-dataset-threshold)))
+    (if (and is-large dbear-result--sort-state (> total 0))
+        (let ((page-size (max 1 dbear-result-page-size))
+              (start 0)
+              (chunks nil))
+          (while (< start total)
+            (let* ((end (min (+ start page-size) total))
+                   (slice (cl-subseq rows start end)))
+              (push (dbear-result--sort-rows (copy-sequence slice)) chunks))
+            (setq start (+ start page-size)))
+          (apply #'nconc (nreverse chunks)))
+      rows)))
+
 (defun dbear-result--export-rows ()
   "Return the rows to export, respecting filter/sort state.
 When a filter or sort is active, ask the user which rows to export."
   (when dbear-result--has-more
     (message "Note: exporting %d loaded rows (more rows remain unloaded on server)"
              (length dbear-result--all-rows)))
-  (if (or dbear-result--filter-query dbear-result--sort-state)
+  (if (or dbear-result--filter-query dbear-result--cell-filter dbear-result--sort-state)
       (let* ((all-label (if dbear-result--has-more
                             "All loaded rows (original, partial)"
                           "All rows (original)"))
@@ -1412,7 +1495,7 @@ When a filter or sort is active, ask the user which rows to export."
                       (list "Current view (filtered/sorted)" all-label)
                       nil t)))
         (if (string-prefix-p "Current" choice)
-            dbear-result--rows
+            (dbear-result--current-view-rows)
           dbear-result--all-rows))
     dbear-result--rows))
 
@@ -3052,16 +3135,24 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
                  (plist-get st :nulls) (plist-get st :distinct))))))
 
 (defun dbear-result-filter-by-cell ()
-  "Filter the result grid by the exact value of the cell at point."
+  "Filter the result grid by the exact value of the cell at point (column-scoped)."
   (interactive)
   (unless (dbear-result--cell-selected-p)
     (user-error "No cell selected"))
-  (let ((val (format "%s" (or (dbear-result--get-current-cell) ""))))
-    (setq dbear-result--filter-query val)
+  (let* ((pos (dbear-result--current-position))
+         (col-idx (and pos (cdr pos)))
+         (val (dbear-result--get-current-cell))
+         (col-name (or (and col-idx (dbear-result--column-name col-idx))
+                       (format "col#%s" col-idx)))
+         (disp (if (or (null val) (eq val :null)) "NULL" (format "%s" val))))
+    (unless col-idx
+      (user-error "Move cursor to a data column first"))
+    (setq dbear-result--filter-query nil)
+    (setq dbear-result--cell-filter (cons col-idx val))
     (setq dbear-result--current-page 0)
     (dbear-result--apply-view)
     (dbear-result--render)
-    (message "Filtered by cell value: %s" val)))
+    (message "Filtered %s = %s" col-name disp)))
 
 ;;; FK Follow, Live Watch Mode, and PII Masking
 
