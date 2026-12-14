@@ -798,24 +798,61 @@ in the Operation column encode tree depth (2 spaces per level)."
         (special-mode))
       (pop-to-buffer buf))))
 
+(defun dbear-explain--strip-explain-prefix (sql)
+  "Strip leading EXPLAIN [options] [ANALYZE] ... prefix from SQL to inspect inner query."
+  (let ((s (string-trim (or sql "")))
+        (case-fold-search t))
+    (when (string-match "\\`EXPLAIN\\b\\s-*" s)
+      (setq s (substring s (match-end 0)))
+      ;; Optional parenthesized option list: EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ...
+      (when (string-prefix-p "(" s)
+        (let ((depth 0)
+              (i 0)
+              (len (length s)))
+          (while (< i len)
+            (let ((ch (aref s i)))
+              (cond
+               ((= ch ?\() (setq depth (1+ depth)))
+               ((= ch ?\))
+                (setq depth (1- depth))
+                (when (<= depth 0)
+                  (setq s (string-trim-left (substring s (1+ i)))
+                        i len)))))
+            (setq i (1+ i)))))
+      ;; Optional keyword flags: ANALYZE, VERBOSE, QUERY PLAN, FORMAT JSON/TEXT/XML/YAML, etc.
+      (while (string-match
+              "\\`\\(?:ANALYZE\\|ANALYSE\\|VERBOSE\\|QUERY\\s-+PLAN\\|EXTENDED\\|PARTITIONS\\|FORMAT\\s-*=?\\s-*[A-Za-z0-9_]+\\)\\b\\s-*"
+              s)
+        (setq s (substring s (match-end 0)))))
+    s))
+
 (defun dbear-explain-refresh ()
   "Re-run EXPLAIN and refresh the display.
-Blocks refreshing EXPLAIN ANALYZE on non-read-only SQL and enforces
-`dbear-safety-check-execution' before re-executing."
+Blocks refreshing EXPLAIN ANALYZE on non-read-only or state-mutating SQL and
+enforces `dbear-safety-check-execution' before re-executing."
   (interactive)
   (unless (and dbear-explain--connection-id dbear-explain--sql)
     (user-error "No connection or SQL available for refresh"))
-  (let ((explain-sql (if (string-match-p "^\\s-*EXPLAIN" dbear-explain--sql)
-                         dbear-explain--sql
-                       (format "EXPLAIN %s" dbear-explain--sql)))
-        (conn-id dbear-explain--connection-id)
-        (driver dbear-explain--driver)
-        (buf (current-buffer)))
+  (let* ((explain-sql (if (let ((case-fold-search t))
+                            (string-match-p "\\`\\s-*EXPLAIN\\b" dbear-explain--sql))
+                          dbear-explain--sql
+                        (format "EXPLAIN %s" dbear-explain--sql)))
+         (conn-id dbear-explain--connection-id)
+         (driver dbear-explain--driver)
+         (buf (current-buffer)))
     (require 'dbear-safety)
-    (when (and (let ((case-fold-search t))
-                 (string-match-p "\\`\\s-*EXPLAIN\\b[^;]*\\bANALYZE\\b" explain-sql))
-               (not (eq (dbear-safety-classify-sql explain-sql) 'read)))
-      (user-error "Refusing to refresh EXPLAIN ANALYZE on non-read-only SQL (could repeat data mutations)"))
+    (when (let ((case-fold-search t))
+            (string-match-p "\\`\\s-*EXPLAIN\\b[^;]*\\bANALY[SZ]E\\b" explain-sql))
+      (let ((inner-sql (dbear-explain--strip-explain-prefix explain-sql)))
+        (unless (and (eq (dbear-safety-classify-sql explain-sql) 'read)
+                     (eq (dbear-safety-classify-sql inner-sql) 'read))
+          (user-error "Refusing to refresh EXPLAIN ANALYZE on non-read-only SQL (could repeat data mutations)"))
+        (require 'dbear-result)
+        (let ((bad-fn (dlet ((dbear-result--connection-id conn-id))
+                        (dbear-result--watch-unsafe-call inner-sql))))
+          (when bad-fn
+            (user-error "Refusing to refresh EXPLAIN ANALYZE: invokes non-allowlisted function `%s' (could mutate state)"
+                        bad-fn)))))
     (dbear-safety-check-execution conn-id explain-sql)
     (message "Re-running EXPLAIN...")
     (require 'dbear-session)
@@ -823,16 +860,22 @@ Blocks refreshing EXPLAIN ANALYZE on non-read-only SQL and enforces
      conn-id explain-sql
      :buffer buf
      :callback (lambda (response)
-                 (let ((columns (alist-get 'columns response))
-                       (rows (alist-get 'rows response)))
+                 (let* ((data (alist-get 'data response))
+                        (qr (or (alist-get 'query_result data) data response))
+                        (columns (alist-get 'columns qr))
+                        (rows (alist-get 'rows qr)))
                    (when (buffer-live-p buf)
                      (with-current-buffer buf
-                       (setq dbear-explain--raw-output
-                             (list :columns columns :rows rows))
-                       (setq dbear-explain--plan-tree
-                             (dbear-explain--parse-output columns rows driver))
-                       (dbear-explain--render)
-                       (message "EXPLAIN refreshed")))))
+                       (if (null rows)
+                           (message "EXPLAIN refresh returned no plan rows; keeping previous plan")
+                         (let ((parsed (dbear-explain--parse-output columns rows driver)))
+                           (if (null parsed)
+                               (message "Failed to parse refreshed EXPLAIN plan; keeping previous plan")
+                             (setq dbear-explain--raw-output
+                                   (list :columns columns :rows rows))
+                             (setq dbear-explain--plan-tree parsed)
+                             (dbear-explain--render)
+                             (message "EXPLAIN refreshed"))))))))
      :error-callback (lambda (err)
                        (dbear-error-handle err "EXPLAIN refresh")))))
 
