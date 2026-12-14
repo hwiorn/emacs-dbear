@@ -578,25 +578,40 @@ impl SchemaProvider {
         table: &str,
     ) -> Vec<ConstraintInfo> {
         let col_indices = self.find_column_indices(columns, &[
-            "FK_NAME", "FKCOLUMN_NAME", "PKTABLE_NAME", "PKCOLUMN_NAME", "KEY_SEQ", "FKTABLE_SCHEM", "FKTABLE_NAME"
+            "FK_NAME", "FKCOLUMN_NAME", "PKTABLE_NAME", "PKCOLUMN_NAME", "KEY_SEQ",
+            "FKTABLE_CAT", "FKTABLE_SCHEM", "FKTABLE_NAME", "PKTABLE_CAT", "PKTABLE_SCHEM"
         ]);
 
-        let mut existing_names: std::collections::HashSet<String> = rows
+        let mut existing_names: std::collections::HashSet<(Option<String>, Option<String>, String, String)> = rows
             .iter()
-            .filter_map(|row| self.get_cell_opt(row, col_indices.get("FK_NAME")))
-            .filter(|n| !n.is_empty())
+            .filter_map(|row| {
+                let name = self.get_cell_opt(row, col_indices.get("FK_NAME"))
+                    .filter(|n| !n.is_empty())?;
+                let fk_cat = self.get_cell_opt(row, col_indices.get("FKTABLE_CAT"));
+                let fk_schema = self.get_cell_opt(row, col_indices.get("FKTABLE_SCHEM"));
+                let fk_table = self.get_cell_opt(row, col_indices.get("FKTABLE_NAME"))
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or_else(|| table.to_string());
+                Some((fk_cat, fk_schema, fk_table, name))
+            })
             .collect();
 
-        let mut fk_map: HashMap<(bool, String, String), (ConstraintInfo, Vec<(u32, String, String)>)> = HashMap::new();
+        type FkGroupKey = (bool, Option<String>, Option<String>, String, String);
+        let mut fk_map: HashMap<FkGroupKey, (ConstraintInfo, Vec<(u32, String, String)>)> = HashMap::new();
         let mut unnamed_counter: usize = 0;
-        let mut current_unnamed: Option<(String, String, Option<String>, u32)> = None;
+        type UnnamedState = (String, Option<String>, Option<String>, String, Option<String>, Option<String>, Option<String>, u32);
+        let mut current_unnamed: Option<UnnamedState> = None;
 
         for row in rows {
+            let fk_cat = self.get_cell_opt(row, col_indices.get("FKTABLE_CAT"));
+            let schema = self.get_cell_opt(row, col_indices.get("FKTABLE_SCHEM"));
             let fk_table = self.get_cell_opt(row, col_indices.get("FKTABLE_NAME"))
                 .filter(|t| !t.is_empty())
                 .unwrap_or_else(|| table.to_string());
             let fk_column = self.get_cell_opt(row, col_indices.get("FKCOLUMN_NAME"))
                 .unwrap_or_default();
+            let pk_cat = self.get_cell_opt(row, col_indices.get("PKTABLE_CAT"));
+            let pk_schema = self.get_cell_opt(row, col_indices.get("PKTABLE_SCHEM"));
             let pk_table = self.get_cell_opt(row, col_indices.get("PKTABLE_NAME"));
             let pk_column = self.get_cell_opt(row, col_indices.get("PKCOLUMN_NAME"))
                 .unwrap_or_default();
@@ -612,32 +627,61 @@ impl SchemaProvider {
                 }
                 None => {
                     let can_continue = match &current_unnamed {
-                        Some((_, cur_fk_table, cur_pk, last_seq)) => {
-                            key_seq > *last_seq && fk_table == *cur_fk_table && pk_table == *cur_pk
+                        Some((_, cur_fk_cat, cur_fk_schem, cur_fk_table, cur_pk_cat, cur_pk_schem, cur_pk, last_seq)) => {
+                            key_seq > *last_seq
+                                && fk_cat == *cur_fk_cat
+                                && schema == *cur_fk_schem
+                                && fk_table == *cur_fk_table
+                                && pk_cat == *cur_pk_cat
+                                && pk_schema == *cur_pk_schem
+                                && pk_table == *cur_pk
                         }
                         None => false,
                     };
                     if can_continue {
-                        let (cur_name, cur_fk_table, cur_pk, _) = current_unnamed.take().unwrap();
-                        current_unnamed = Some((cur_name.clone(), cur_fk_table, cur_pk, key_seq));
+                        let (cur_name, cur_fk_cat, cur_fk_schem, cur_fk_table, cur_pk_cat, cur_pk_schem, cur_pk, _) =
+                            current_unnamed.take().unwrap();
+                        current_unnamed = Some((
+                            cur_name.clone(),
+                            cur_fk_cat,
+                            cur_fk_schem,
+                            cur_fk_table,
+                            cur_pk_cat,
+                            cur_pk_schem,
+                            cur_pk,
+                            key_seq,
+                        ));
                         (false, cur_name)
                     } else {
                         let base = pk_table.as_deref().unwrap_or("ref");
                         let name = loop {
                             unnamed_counter += 1;
                             let candidate = format!("fk_{}_{}", base, unnamed_counter);
-                            if existing_names.insert(candidate.clone()) {
+                            if existing_names.insert((fk_cat.clone(), schema.clone(), fk_table.clone(), candidate.clone())) {
                                 break candidate;
                             }
                         };
-                        current_unnamed = Some((name.clone(), fk_table.clone(), pk_table.clone(), key_seq));
+                        current_unnamed = Some((
+                            name.clone(),
+                            fk_cat.clone(),
+                            schema.clone(),
+                            fk_table.clone(),
+                            pk_cat.clone(),
+                            pk_schema.clone(),
+                            pk_table.clone(),
+                            key_seq,
+                        ));
                         (false, name)
                     }
                 }
             };
-            let schema = self.get_cell_opt(row, col_indices.get("FKTABLE_SCHEM"));
 
-            fk_map.entry((is_named, fk_table.clone(), fk_name.clone()))
+            let qualified_ref_table = match (&pk_schema, &pk_table) {
+                (Some(ps), Some(pt)) if !ps.is_empty() => Some(format!("{}.{}", ps, pt)),
+                (_, pt) => pt.clone(),
+            };
+
+            fk_map.entry((is_named, fk_cat, schema.clone(), fk_table.clone(), fk_name.clone()))
                 .and_modify(|(_, cols)| {
                     cols.push((key_seq, fk_column.clone(), pk_column.clone()));
                 })
@@ -648,7 +692,7 @@ impl SchemaProvider {
                         schema,
                         constraint_type: ConstraintType::ForeignKey,
                         columns: Vec::new(),
-                        ref_table: pk_table,
+                        ref_table: qualified_ref_table,
                         ref_columns: Vec::new(),
                         check_clause: None,
                     },

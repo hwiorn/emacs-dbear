@@ -67,6 +67,11 @@ public class IgniteProvider implements KeyValueProvider {
             ipFinder.setAddresses(Arrays.asList(discoveryAddr.split(",")));
             discoverySpi.setIpFinder(ipFinder);
 
+            if ((user != null && !user.isBlank()) || (password != null && !password.isBlank())) {
+                throw new NoSqlException("AUTH_UNSUPPORTED",
+                    "Apache Ignite thick-client mode does not support username/password authentication without a security plugin");
+            }
+
             IgniteConfiguration cfg = new IgniteConfiguration();
             cfg.setIgniteInstanceName("dbear-client-" + UUID.randomUUID().toString().substring(0, 8));
             cfg.setClientMode(true);
@@ -75,6 +80,8 @@ public class IgniteProvider implements KeyValueProvider {
             
             Ignite ignite = Ignition.start(cfg);
             return new IgniteConnection(UUID.randomUUID().toString(), getDriverId(), ignite, discoveryAddr);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to Ignite: " + e.getMessage());
         }

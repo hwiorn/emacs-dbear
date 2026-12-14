@@ -21,9 +21,42 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
     private final Map<String, NoSqlConnection> connections = new ConcurrentHashMap<>();
     private final Map<String, NoSqlDriverProvider> connectionProviders = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> mongoTxSessions = new ConcurrentHashMap<>();
+    private final Object[] idStripes = new Object[64];
     
     public NoSqlRequestHandler(NoSqlProviderRegistry providerRegistry) {
         this.providerRegistry = providerRegistry;
+        for (int i = 0; i < idStripes.length; i++) {
+            idStripes[i] = new Object();
+        }
+    }
+
+    private Object lockFor(String id) {
+        int idx = id == null ? 0 : (id.hashCode() & 0x7fffffff) % idStripes.length;
+        return idStripes[idx];
+    }
+
+    private void cleanupConnectionLocked(String connectionId) {
+        NoSqlConnection oldConn = connections.remove(connectionId);
+        NoSqlDriverProvider oldProvider = connectionProviders.remove(connectionId);
+        Set<String> activeTxSessions = mongoTxSessions.remove(connectionId);
+        if (activeTxSessions != null && oldConn != null
+                && oldProvider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider) {
+            for (String sessionId : activeTxSessions) {
+                try {
+                    mongoProvider.abortTransaction(oldConn, sessionId);
+                } catch (Exception e) {
+                    log.warn("Error cleaning up MongoDB transaction session {} on disconnect: {}",
+                        sessionId, e.getMessage());
+                }
+            }
+        }
+        if (oldConn != null) {
+            try {
+                oldConn.close();
+            } catch (Exception e) {
+                log.warn("Error closing NoSQL connection: {}", connectionId, e);
+            }
+        }
     }
     
     @Override
@@ -42,65 +75,51 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             throw createException("UNKNOWN_DRIVER", "Unknown NoSQL driver: " + driverId);
         }
         
-        try {
-            NoSqlConnection connection = provider.connect(url, user, password, properties);
-            connections.put(connectionId, connection);
-            connectionProviders.put(connectionId, provider);
-            
-            String parsedHost = "localhost";
-            int parsedPort = provider.getDefaultPort();
+        synchronized (lockFor(connectionId)) {
+            if (connections.containsKey(connectionId)) {
+                cleanupConnectionLocked(connectionId);
+            }
             try {
-                java.net.URI parsedUri = new java.net.URI(url);
-                if (parsedUri.getHost() != null && !parsedUri.getHost().isBlank()) {
-                    parsedHost = parsedUri.getHost();
-                }
-                if (parsedUri.getPort() > 0) {
-                    parsedPort = parsedUri.getPort();
-                }
-            } catch (Exception ignored) {}
-            NoSqlConnectionInfo info = new NoSqlConnectionInfo();
-            info.setConnectionId(connectionId);
-            info.setDriver(driverId);
-            info.setCategory(convertCategory(provider.getCategory()));
-            info.setHost(parsedHost);
-            info.setPort(parsedPort);
-            info.setState("CONNECTED");
-            info.setConnectedAt(System.currentTimeMillis());
-            info.setLastUsedAt(System.currentTimeMillis());
-            
-            log.info("Connected to NoSQL database: {} ({})", driverId, connectionId);
-            return info;
-            
-        } catch (NoSqlException e) {
-            throw createException(e.getErrorCode(), e.getMessage());
+                NoSqlConnection connection = provider.connect(url, user, password, properties);
+                connections.put(connectionId, connection);
+                connectionProviders.put(connectionId, provider);
+                
+                String parsedHost = "localhost";
+                int parsedPort = provider.getDefaultPort();
+                try {
+                    java.net.URI parsedUri = new java.net.URI(url);
+                    if (parsedUri.getHost() != null && !parsedUri.getHost().isBlank()) {
+                        parsedHost = parsedUri.getHost();
+                    }
+                    if (parsedUri.getPort() > 0) {
+                        parsedPort = parsedUri.getPort();
+                    }
+                } catch (Exception ignored) {}
+                NoSqlConnectionInfo info = new NoSqlConnectionInfo();
+                info.setConnectionId(connectionId);
+                info.setDriver(driverId);
+                info.setCategory(convertCategory(provider.getCategory()));
+                info.setHost(parsedHost);
+                info.setPort(parsedPort);
+                info.setState("CONNECTED");
+                info.setConnectedAt(System.currentTimeMillis());
+                info.setLastUsedAt(System.currentTimeMillis());
+                
+                log.info("Connected to NoSQL database: {} ({})", driverId, connectionId);
+                return info;
+                
+            } catch (NoSqlException e) {
+                throw createException(e.getErrorCode(), e.getMessage());
+            }
         }
     }
     
     @Override
     public void disconnect(DisconnectRequest request) throws DBearException, TException {
         String connectionId = request.getConnectionId();
-        NoSqlConnection connection = connections.remove(connectionId);
-        NoSqlDriverProvider provider = connectionProviders.remove(connectionId);
-        Set<String> activeTxSessions = mongoTxSessions.remove(connectionId);
-        if (activeTxSessions != null && connection != null
-                && provider instanceof org.dbear.plugin.api.nosql.mongodb.MongoDbExtendedProvider mongoProvider) {
-            for (String sessionId : activeTxSessions) {
-                try {
-                    mongoProvider.abortTransaction(connection, sessionId);
-                } catch (Exception e) {
-                    log.warn("Error cleaning up MongoDB transaction session {} on disconnect: {}",
-                        sessionId, e.getMessage());
-                }
-            }
-        }
-        
-        if (connection != null) {
-            try {
-                connection.close();
-                log.info("Disconnected from NoSQL database: {}", connectionId);
-            } catch (Exception e) {
-                log.warn("Error closing NoSQL connection: {}", connectionId, e);
-            }
+        synchronized (lockFor(connectionId)) {
+            cleanupConnectionLocked(connectionId);
+            log.info("Disconnected from NoSQL database: {}", connectionId);
         }
     }
     
@@ -502,11 +521,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 keyType = provider.type(connection, request.getKey());
             } catch (Exception ignored) {
             }
-            long ttl = -1L;
-            try {
-                ttl = provider.ttl(connection, request.getKey());
-            } catch (Exception ignored) {
-            }
+            long ttl = provider.ttl(connection, request.getKey());
             org.dbear.thrift.KeyValue kv = new org.dbear.thrift.KeyValue();
             kv.setKey(request.getKey());
             kv.setValue(value);

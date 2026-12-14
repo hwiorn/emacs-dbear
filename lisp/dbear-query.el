@@ -632,6 +632,7 @@ If NEW-BUFFER is non-nil, always create a new buffer."
 (defun dbear-query--start-progress ()
   "Start the query progress indicator.
 Shows elapsed time in the echo area every second."
+  (dbear-query--stop-progress)
   (setq dbear-query--start-time (float-time))
   (let ((buf (current-buffer)))
     (setq dbear-query--progress-timer
@@ -948,18 +949,25 @@ comment only when followed by whitespace, a control character, or end-of-input."
         nil))
      (t nil))))
 
+(defun dbear-query--ident-char-p (ch)
+  "Return non-nil if CH can appear inside an unquoted SQL identifier.
+Supports ASCII letters, digits, `_', `$', and non-ASCII Unicode letters/digits."
+  (or (and (>= ch ?a) (<= ch ?z))
+      (and (>= ch ?A) (<= ch ?Z))
+      (and (>= ch ?0) (<= ch ?9))
+      (= ch ?_)
+      (= ch ?$)
+      (and (> ch 127)
+           (let ((syn (char-syntax ch)))
+             (or (= syn ?w) (= syn ?_))))))
+
 (defun dbear-query--dollar-quote-tag-at (sql i)
   "Return PostgreSQL dollar-quote opening tag at index I in SQL, or nil.
-Rejects `$' embedded inside an identifier (e.g. `foo$tag$bar')."
+Rejects `$' embedded inside an identifier (e.g. `foo$tag$bar' or `가격$tag$')."
   (when (and (< i (length sql))
              (= (aref sql i) ?$)
              (or (= i 0)
-                 (let ((prev (aref sql (1- i))))
-                   (not (or (and (>= prev ?a) (<= prev ?z))
-                            (and (>= prev ?A) (<= prev ?Z))
-                            (and (>= prev ?0) (<= prev ?9))
-                            (= prev ?_)
-                            (= prev ?$))))))
+                 (not (dbear-query--ident-char-p (aref sql (1- i))))))
     (save-match-data
       (let ((case-fold-search nil))
         (when (string-match "\\`\\(\\$[A-Za-z_][A-Za-z0-9_]*\\$\\|\\$\\$\\)" (substring sql i))
@@ -1632,6 +1640,8 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
 (defun dbear-query-execute-script ()
   "Split current buffer into SQL statements and execute sequentially into result tabs."
   (interactive)
+  (when dbear-query--executing
+    (user-error "A query or script is already executing in this buffer — cancel (C-c C-g) first"))
   (let ((conn-id dbear-query--connection-id)
         (source-buf (current-buffer)))
     (dbear-query--ensure-tx-ready conn-id)
@@ -1716,6 +1726,8 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
 (defun dbear-query-execute-sql (conn-id sql)
   "Execute SQL on connection CONN-ID and display results.
 Supports multi-statement execution via semicolon splitting."
+  (when dbear-query--executing
+    (user-error "A query or script is already executing in this buffer — cancel (C-c C-g) first"))
   (dbear-query--ensure-tx-ready conn-id)
   (when (dbear-query--conn-op-busy-p conn-id)
     (user-error "Another operation is already running on connection %s" conn-id))
@@ -2417,9 +2429,13 @@ Returns list of (START END TOKEN) in source order."
          ;; PostgreSQL :: cast
          ((and (= ch ?:) (< (1+ i) len) (= (aref sql (1+ i)) ?:))
           (setq i (+ i 2)))
-         ;; Named :param
+         ;; Named :param (skip PostgreSQL array slices like xs[1:n] and identifier-preceded colons)
          ((and (= ch ?:)
                (< (1+ i) len)
+               (or (= i 0)
+                   (let ((prev (aref sql (1- i))))
+                     (and (not (= prev ?:))
+                          (not (dbear-query--ident-char-p prev)))))
                (let ((c2 (aref sql (1+ i))))
                  (or (and (>= c2 ?a) (<= c2 ?z))
                      (and (>= c2 ?A) (<= c2 ?Z))
@@ -2441,16 +2457,11 @@ Returns list of (START END TOKEN) in source order."
                 ;; Matched opening $tag$ — skip until closing $tag$
                 (let ((close-pos (string-search tag sql (+ i (length tag)))))
                   (setq i (if close-pos (+ close-pos (length tag)) len)))
-              ;; Otherwise check positional $1..$N (reject identifier-embedded foo$1)
+              ;; Otherwise check positional $1..$N (reject identifier-embedded foo$1 / 가격$1)
               (if (and (< (1+ i) len)
                        (>= (aref sql (1+ i)) ?0) (<= (aref sql (1+ i)) ?9)
                        (or (= i 0)
-                           (let ((prev (aref sql (1- i))))
-                             (not (or (and (>= prev ?a) (<= prev ?z))
-                                      (and (>= prev ?A) (<= prev ?Z))
-                                      (and (>= prev ?0) (<= prev ?9))
-                                      (= prev ?_)
-                                      (= prev ?$))))))
+                           (not (dbear-query--ident-char-p (aref sql (1- i))))))
                   (let ((start i))
                     (setq i (1+ i))
                     (while (and (< i len) (>= (aref sql i) ?0) (<= (aref sql i) ?9))

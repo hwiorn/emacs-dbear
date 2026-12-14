@@ -49,7 +49,11 @@
     (should (equal (mapcar #'car (dbear-query--detect-params "SELECT foo$1, $1 FROM t"))
                    '("$1")))
     (should (equal (dbear-query--substitute-params "SELECT foo$1, $1 FROM t" '(("$1" . "42")))
-                   "SELECT foo$1, '42' FROM t"))))
+                   "SELECT foo$1, '42' FROM t"))
+    (should (equal (mapcar #'car (dbear-query--detect-params "SELECT 가격$1, $1 FROM t"))
+                   '("$1")))
+    (should (equal (mapcar #'car (dbear-query--detect-params "SELECT xs[1:n], :real_param FROM t"))
+                   '(":real_param")))))
 
 (provide 'dbear-query-params-test)
 ;;; dbear-query-params-test.el ends here

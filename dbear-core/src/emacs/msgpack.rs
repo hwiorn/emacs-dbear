@@ -2131,15 +2131,17 @@ async fn process_request(
 
         Request::CancelQuery {
             connection_id,
-            cancel_queued: _,
+            cancel_queued,
         } => {
             let bridge = {
                 let mut state_guard = state.write().await;
-                let entry = state_guard
-                    .connection_cancel_gen
-                    .entry(connection_id.clone())
-                    .or_insert(0);
-                *entry = entry.wrapping_add(1);
+                if cancel_queued {
+                    let entry = state_guard
+                        .connection_cancel_gen
+                        .entry(connection_id.clone())
+                        .or_insert(0);
+                    *entry = entry.wrapping_add(1);
+                }
                 state_guard.bridge.clone()
             };
 

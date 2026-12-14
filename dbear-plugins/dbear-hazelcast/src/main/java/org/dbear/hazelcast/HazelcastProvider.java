@@ -45,11 +45,22 @@ public class HazelcastProvider implements KeyValueProvider {
                 int slash = cleaned.indexOf('/');
                 if (slash >= 0) cleaned = cleaned.substring(0, slash);
                 int colon = cleaned.lastIndexOf(':');
-                if (colon > 0) {
-                    host = cleaned.substring(0, colon);
-                    try { port = Integer.parseInt(cleaned.substring(colon + 1)); } catch (Exception ignored) {}
+                if (colon >= 0) {
+                    host = cleaned.substring(0, colon).trim();
+                    String portStr = cleaned.substring(colon + 1).trim();
+                    if (host.isEmpty()) {
+                        throw new NoSqlException("INVALID_URL", "Missing host in Hazelcast URL: " + url);
+                    }
+                    try {
+                        port = Integer.parseInt(portStr);
+                    } catch (NumberFormatException nfe) {
+                        throw new NoSqlException("INVALID_URL", "Invalid port in Hazelcast URL: " + portStr);
+                    }
+                    if (port < 1 || port > 65535) {
+                        throw new NoSqlException("INVALID_URL", "Hazelcast port out of range (1-65535): " + port);
+                    }
                 } else if (!cleaned.isEmpty()) {
-                    host = cleaned;
+                    host = cleaned.trim();
                 }
             }
 
@@ -57,9 +68,17 @@ public class HazelcastProvider implements KeyValueProvider {
             if (properties != null && properties.get("clusterName") != null && !properties.get("clusterName").isBlank()) {
                 clientConfig.setClusterName(properties.get("clusterName"));
             }
+            if ((user != null && !user.isBlank()) || (password != null && !password.isBlank())) {
+                clientConfig.getSecurityConfig().setUsernamePasswordIdentityConfig(
+                    user != null ? user : "",
+                    password != null ? password : ""
+                );
+            }
             clientConfig.getNetworkConfig().addAddress(host + ":" + port);
             HazelcastInstance client = com.hazelcast.client.HazelcastClient.newHazelcastClient(clientConfig);
             return new HazelcastConnection(UUID.randomUUID().toString(), getDriverId(), client);
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to Hazelcast: " + e.getMessage());
         }

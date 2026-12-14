@@ -321,6 +321,13 @@ public class ConnectionContext implements AutoCloseable {
         if (firstError != null && attemptedStmtCancel && !cancelledAnyStmt && !interceptedBeforeExec) {
             throw firstError;
         }
+        // Verify that any execution already in EXECUTING state has actually terminated;
+        // if it is still running after cancel retries, fail so the caller isolates the connection.
+        for (ExecutionToken t : tokensSnapshot) {
+            if (t.execState() == ExecutionToken.ExecState.EXECUTING) {
+                throw new SQLException("Query is still executing after cancel() retries", "57014");
+            }
+        }
         return cancelledAnyStmt || interceptedBeforeExec;
     }
     
