@@ -365,8 +365,7 @@ impl LanguageServer for DbearLanguageServer {
             return Ok(None);
         }
 
-        let line_count = text.lines().count() as u32;
-        let last_line_len = text.lines().last().map(|l| l.len()).unwrap_or(0) as u32;
+        let end_pos = doc.offset_to_position(text.len());
 
         Ok(Some(vec![TextEdit {
             range: Range {
@@ -374,10 +373,7 @@ impl LanguageServer for DbearLanguageServer {
                     line: 0,
                     character: 0,
                 },
-                end: Position {
-                    line: line_count,
-                    character: last_line_len,
-                },
+                end: end_pos,
             },
             new_text: formatted,
         }]))

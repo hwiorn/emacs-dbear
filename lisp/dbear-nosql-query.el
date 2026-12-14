@@ -481,7 +481,15 @@ Rejects multi-line input and parses quoted arguments properly."
                    `((connectionId . ,dbear-nosql-query--connection-id))
                    :sync t)))
     (when (and response (equal (alist-get 'type response) "success"))
-      (alist-get 'databases (alist-get 'data response)))))
+      (let* ((data (alist-get 'data response))
+             (raw (cond
+                   ((vectorp data) (append data nil))
+                   ((and (listp data) (alist-get 'databases data))
+                    (let ((dbs (alist-get 'databases data)))
+                      (if (vectorp dbs) (append dbs nil) dbs)))
+                   ((listp data) data)
+                   (t nil))))
+        (mapcar (lambda (d) (if (stringp d) d (format "%s" d))) raw)))))
 
 (defun dbear-nosql-query--get-collections ()
   "Get list of collections synchronously."
@@ -492,8 +500,20 @@ Rejects multi-line input and parses quoted arguments properly."
                        (database . ,dbear-nosql-query--database))
                      :sync t)))
       (when (and response (equal (alist-get 'type response) "success"))
-        (mapcar (lambda (c) (or (alist-get 'name c) c))
-                (alist-get 'collections (alist-get 'data response)))))))
+        (let* ((data (alist-get 'data response))
+               (raw (cond
+                     ((vectorp data) (append data nil))
+                     ((and (listp data) (alist-get 'collections data))
+                      (let ((cols (alist-get 'collections data)))
+                        (if (vectorp cols) (append cols nil) cols)))
+                     ((listp data) data)
+                     (t nil))))
+          (mapcar (lambda (c)
+                    (cond
+                     ((stringp c) c)
+                     ((listp c) (or (alist-get 'name c) (format "%s" c)))
+                     (t (format "%s" c))))
+                  raw))))))
 
 ;;; Query Formatting
 

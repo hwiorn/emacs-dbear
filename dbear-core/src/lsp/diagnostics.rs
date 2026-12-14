@@ -145,7 +145,7 @@ impl DiagnosticsProvider {
                             diagnostics.push(Self::create_warning(
                                 line,
                                 col,
-                                table_name.len() as u32,
+                                table_name.encode_utf16().count() as u32,
                                 format!("Table '{}' not found in schema", table_name),
                             ));
                         }
@@ -227,7 +227,7 @@ impl DiagnosticsProvider {
                 diagnostics.push(Self::create_warning(
                     line,
                     col,
-                    table_name.len() as u32,
+                    table_name.encode_utf16().count() as u32,
                     format!("Table '{}' not found in schema", table_name),
                 ));
             }
@@ -252,7 +252,7 @@ impl DiagnosticsProvider {
                         diagnostics.push(Self::create_warning(
                             line,
                             col,
-                            table_ref.len() as u32,
+                            table_ref.encode_utf16().count() as u32,
                             format!("Table or alias '{}' not found in FROM clause", table_ref),
                         ));
                     }
@@ -286,7 +286,7 @@ impl DiagnosticsProvider {
                             diagnostics.push(Self::create_warning(
                                 line,
                                 col,
-                                column_name.len() as u32,
+                                column_name.encode_utf16().count() as u32,
                                 format!(
                                     "Column '{}' not found in table '{}'",
                                     column_name, table.name
@@ -372,26 +372,26 @@ impl DiagnosticsProvider {
         if identifier.is_empty() {
             return None;
         }
-        let id_upper = identifier.to_uppercase();
+        let id_upper = identifier.to_ascii_uppercase();
         for (line_num, line) in text.lines().enumerate() {
-            let line_upper = line.to_uppercase();
+            let line_upper = line.to_ascii_uppercase();
             for (byte_pos, _) in line_upper.match_indices(&id_upper) {
                 let before_ok = byte_pos == 0
-                    || !line_upper[..byte_pos]
+                    || !line[..byte_pos]
                         .chars()
                         .next_back()
                         .unwrap_or(' ')
                         .is_alphanumeric();
                 let after_byte = byte_pos + id_upper.len();
-                let after_ok = after_byte >= line_upper.len()
-                    || !line_upper[after_byte..]
+                let after_ok = after_byte >= line.len()
+                    || !line[after_byte..]
                         .chars()
                         .next()
                         .unwrap_or(' ')
                         .is_alphanumeric();
 
                 if before_ok && after_ok {
-                    let utf16_col = line_upper[..byte_pos].encode_utf16().count() as u32;
+                    let utf16_col = line[..byte_pos].encode_utf16().count() as u32;
                     return Some((line_num as u32, utf16_col));
                 }
             }
@@ -848,6 +848,8 @@ mod tests {
             Some(&schema),
         );
         assert!(kr_diags.iter().any(|d| d.message.contains("가")));
+        let kr_diag = kr_diags.iter().find(|d| d.message.contains("가")).unwrap();
+        assert_eq!(kr_diag.range.end.character - kr_diag.range.start.character, 1);
     }
 
     #[test]

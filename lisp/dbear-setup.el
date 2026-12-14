@@ -242,69 +242,59 @@ resolved to a concrete tag so Core and JDBC versions never drift."
         (and (or (null pid) (<= pid 0)) (> age 60)))))
 
 (defun dbear-setup--acquire-lock (lock-dir)
-  "Acquire exclusive directory LOCK-DIR and return its unique owner token.
-Uses an atomic reclaim guard (which itself has owner metadata and stale recovery)
-so neither concurrent setups nor crashes mid-reclaim can wedge installation."
-  (let ((owner-token (format "%d:%s:%d" (emacs-pid) (format-time-string "%s") (random 1000000000)))
-        (reclaim-dir (concat lock-dir ".reclaim"))
-        (acquired nil)
-        (attempts 0))
-    (while (and (not acquired) (< attempts 2))
-      (setq attempts (1+ attempts))
+  "Acquire an exclusive setup lock at LOCK-DIR and return a lock handle.
+Uses kernel `flock' (process-lifetime OS lock with automatic cleanup on crash)
+when available; otherwise uses an atomic directory lock without racy reclamation."
+  (if (and (not (eq system-type 'windows-nt)) (executable-find "flock"))
+      (let* ((lock-file (concat lock-dir ".flock"))
+             (buf (generate-new-buffer " *dbear-setup-lock*"))
+             (proc (start-process
+                    "dbear-setup-lock" buf
+                    "flock" "-n" lock-file
+                    "sh" "-c" "echo READY; read _"))
+             (deadline (+ (float-time) 5.0))
+             (ready nil))
+        (set-process-query-on-exit-flag proc nil)
+        (while (and (process-live-p proc) (not ready) (< (float-time) deadline))
+          (accept-process-output proc 0.05)
+          (with-current-buffer buf
+            (when (string-match-p "READY" (buffer-string))
+              (setq ready t))))
+        (if ready
+            (list :kind 'flock :proc proc :buf buf :file lock-file)
+          (when (process-live-p proc) (ignore-errors (delete-process proc)))
+          (when (buffer-live-p buf) (kill-buffer buf))
+          (user-error "Another DBear setup is already in progress (lock: %s)" lock-file)))
+    ;; Fallback when `flock' is unavailable (e.g. Windows): atomic directory creation
+    (let ((owner-token (format "%d:%s:%d" (emacs-pid) (format-time-string "%s") (random 1000000000))))
       (condition-case nil
           (progn
             (make-directory lock-dir nil)
-            (let ((owner-file (expand-file-name "owner" lock-dir)))
-              (with-temp-file owner-file
-                (insert (format "%d\n%s\n" (emacs-pid) owner-token))))
-            (setq acquired owner-token))
+            (with-temp-file (expand-file-name "owner" lock-dir)
+              (insert (format "%d\n%s\n" (emacs-pid) owner-token)))
+            (list :kind 'dir :dir lock-dir :token owner-token))
         (file-already-exists
-         (let* ((meta (dbear-setup--read-lock-meta lock-dir))
-                (pid (car meta))
-                (tok (cdr meta))
-                (attrs (file-attributes lock-dir))
-                (inode (and attrs (file-attribute-inode-number attrs)))
-                (mtime (and attrs (file-attribute-modification-time attrs))))
-           (if (and (dbear-setup--lock-stale-p lock-dir) (< attempts 2))
-               (let ((reclaim-acquired nil)
-                     (reclaim-attempts 0))
-                 (while (and (not reclaim-acquired) (< reclaim-attempts 2))
-                   (setq reclaim-attempts (1+ reclaim-attempts))
-                   (condition-case nil
-                       (progn
-                         (make-directory reclaim-dir nil)
-                         (with-temp-file (expand-file-name "owner" reclaim-dir)
-                           (insert (format "%d\n%s\n" (emacs-pid) owner-token)))
-                         (setq reclaim-acquired t))
-                     (file-already-exists
-                      (if (and (dbear-setup--lock-stale-p reclaim-dir) (< reclaim-attempts 2))
-                          (ignore-errors (delete-directory reclaim-dir t))
-                        (user-error "Another DBear setup is already in progress (lock: %s)" lock-dir)))))
-                 (when reclaim-acquired
-                   (unwind-protect
-                       (let* ((cur-meta (dbear-setup--read-lock-meta lock-dir))
-                              (cur-attrs (file-attributes lock-dir))
-                              (cur-inode (and cur-attrs (file-attribute-inode-number cur-attrs)))
-                              (cur-mtime (and cur-attrs (file-attribute-modification-time cur-attrs))))
-                         ;; Re-verify BOTH stale status AND directory identity (inode+mtime+owner)
-                         ;; so two ownerless locks can never be confused.
-                         (when (and cur-attrs
-                                    (dbear-setup--lock-stale-p lock-dir)
-                                    (equal cur-inode inode)
-                                    (equal cur-mtime mtime)
-                                    (equal (car cur-meta) pid)
-                                    (equal (cdr cur-meta) tok))
-                           (ignore-errors (delete-directory lock-dir t))))
-                     (dbear-setup--release-lock reclaim-dir owner-token))))
-             (user-error "Another DBear setup is already in progress (lock: %s)" lock-dir))))))
-    acquired))
+         (user-error "Another DBear setup is already in progress (lock: %s); remove it manually if stale" lock-dir))))))
 
-(defun dbear-setup--release-lock (lock-dir owner-token)
-  "Release LOCK-DIR only if it is still owned by OWNER-TOKEN."
-  (when (and owner-token (file-directory-p lock-dir))
-    (let ((meta (dbear-setup--read-lock-meta lock-dir)))
-      (when (equal (cdr meta) owner-token)
-        (ignore-errors (delete-directory lock-dir t))))))
+(defun dbear-setup--release-lock (lock-dir lock-handle)
+  "Release LOCK-HANDLE acquired by `dbear-setup--acquire-lock'."
+  (when lock-handle
+    (pcase (plist-get lock-handle :kind)
+      ('flock
+       (let ((proc (plist-get lock-handle :proc))
+             (buf (plist-get lock-handle :buf)))
+         (when (and proc (process-live-p proc))
+           (ignore-errors (process-send-eof proc))
+           (ignore-errors (delete-process proc)))
+         (when (and buf (buffer-live-p buf))
+           (kill-buffer buf))))
+      ('dir
+       (let ((dir (or (plist-get lock-handle :dir) lock-dir))
+             (tok (plist-get lock-handle :token)))
+         (when (and tok (file-directory-p dir))
+           (let ((meta (dbear-setup--read-lock-meta dir)))
+             (when (equal (cdr meta) tok)
+               (ignore-errors (delete-directory dir t))))))))))
 
 ;;; Public Interactive Commands
 

@@ -398,7 +398,7 @@ impl CompletionProvider {
     }
 
     pub fn find_tables_in_query(text: &str) -> Vec<String> {
-        let upper = text.to_uppercase();
+        let upper = text.to_ascii_uppercase();
         let mut tables = Vec::new();
 
         let patterns = ["FROM ", "JOIN ", "UPDATE ", "INTO "];
@@ -644,6 +644,10 @@ mod tests {
         );
         assert!(tables.contains(&"users".to_string()));
         assert!(tables.contains(&"orders".to_string()));
+
+        // Unicode char whose uppercasing changes UTF-8 byte length ('ȿ' 2B -> 'Ȿ' 3B)
+        let uni = CompletionProvider::find_tables_in_query("SELECT 'ȿ' FROM 가");
+        assert_eq!(uni, vec!["가".to_string()]);
     }
 
     #[test]

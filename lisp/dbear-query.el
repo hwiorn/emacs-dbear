@@ -1068,7 +1068,7 @@ the last significant token kind before TARGET-IDX: `array', `open-or-comma', or 
          ((memq ch '(?\[ ?, ?\())
           (setq last-tok (if (= ch ?\[) 'lbracket 'open-or-comma) i (1+ i)))
          ;; Operators (distinct from comment-closing '/' because comments were skipped above)
-         ((memq ch '(?+ ?- ?* ?/ ?% ?= ?< ?> ?| ?& ?^ ?~ ?!))
+         ((memq ch '(?+ ?- ?* ?/ ?% ?= ?< ?> ?| ?& ?^ ?~ ?! ?:))
           (setq last-tok 'operator i (1+ i)))
          ;; Identifier / keyword
          ((dbear-query--ident-start-char-p ch)
@@ -1100,7 +1100,9 @@ corrupt token detection, and handles nested multi-dimensional constructors."
 (defun dbear-query--pg-slice-colon-p (sql i bracket-stack paren-depth)
   "Return non-nil if `:' at index I in SQL is a PostgreSQL array slice separator.
 Uses forward lexical scanning (`dbear-query--last-token-before') so intervening
-block/line comments like `xs[1 /* lower */ :n]' are ignored properly."
+block/line comments like `xs[1 /* lower */ :n]' are ignored properly, and treats
+only the first slice separator colon per subscript frame as a slice delimiter
+(so `xs[1: :hi]' binds `:hi')."
   (when (and bracket-stack
              (caar bracket-stack)
              (= paren-depth (cdar bracket-stack)))
@@ -1926,7 +1928,10 @@ Supports multi-statement execution via semicolon splitting."
   (when (dbear-query--conn-op-busy-p conn-id)
     (user-error "Another operation is already running on connection %s" conn-id))
   (require 'dbear-safety)
-  (let ((query-buf (current-buffer))
+  ;; Dynamically bind `dbear-query--connection-id' so SQL dialect helpers
+  ;; (e.g. MSSQL [bracket] identifiers) use CONN-ID even when invoked from ERD/browser buffers.
+  (let ((dbear-query--connection-id conn-id)
+        (query-buf (current-buffer))
         (start-time (float-time)))
     (when (dbear-query--dot-command-p sql)
       (let* ((info (dbear-connect-get-active conn-id))

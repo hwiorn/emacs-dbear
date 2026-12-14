@@ -434,8 +434,14 @@ the local build tree."
                          (if (eq system-type 'windows-nt)
                              "bin/dbear.exe"
                            "bin/dbear")
-                         install-dir)))
-        (when (file-executable-p installed) installed))
+                         install-dir))
+             (jar-file (expand-file-name "lib/dbear-jdbc.jar" install-dir))
+             (ver-file (expand-file-name "lib/.installed-version" install-dir)))
+        (when (file-executable-p installed)
+          (if (and (file-exists-p jar-file) (file-exists-p ver-file))
+              installed
+            (user-error "Incomplete DBear installation in %s (missing dbear-jdbc.jar or .installed-version); run M-x dbear-setup to repair"
+                        install-dir))))
       (executable-find "dbear")
       (let* ((lib (locate-library "dbear-core"))
              (pkg-dir (file-name-directory (or lib load-file-name ".")))

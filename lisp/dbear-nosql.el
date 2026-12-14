@@ -560,7 +560,7 @@ CALLBACK is called with the result."
      :records (mapcar (lambda (r)
                         (if (stringp r)
                             (let ((json-object-type 'alist)
-                                  (json-array-type 'list)
+                                  (json-array-type 'vector)
                                   (json-key-type 'string))
                               (json-read-from-string r))
                           r))

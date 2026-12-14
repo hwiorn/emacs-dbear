@@ -137,13 +137,13 @@ Calls CALLBACK with list of tables with columns when done."
                                     (cons 'name (alist-get 'name col))
                                     (cons 'data_type (or (alist-get 'type col)
                                                          (alist-get 'data_type col)))
-                                    (cons 'nullable (alist-get 'nullable col))
-                                    (cons 'is_primary_key (and (or (alist-get 'primary_key col)
-                                                                   (alist-get 'is_primary_key col))
-                                                               t))
-                                    (cons 'is_foreign_key (and (or (alist-get 'foreign_key col)
-                                                                   (alist-get 'is_foreign_key col))
-                                                               t))
+                                    (cons 'nullable (if (eq (alist-get 'nullable col) t) t :false))
+                                    (cons 'is_primary_key (if (or (eq (alist-get 'primary_key col) t)
+                                                                  (eq (alist-get 'is_primary_key col) t))
+                                                              t :false))
+                                    (cons 'is_foreign_key (if (or (eq (alist-get 'foreign_key col) t)
+                                                                  (eq (alist-get 'is_foreign_key col) t))
+                                                              t :false))
                                     (cons 'comment (alist-get 'comment col))))
                                  (if (vectorp structured-cols)
                                      (append structured-cols nil)
@@ -173,10 +173,11 @@ Calls CALLBACK with list of tables with columns when done."
 (defvar-local dbear-lsp--sync-gen 0
   "Monotonic generation counter for schema sync requests in this buffer.")
 
-(defun dbear-lsp--send-set-schema (uri tables &optional driver-id)
+(defun dbear-lsp--send-set-schema (uri tables &optional driver-id on-success)
   "Send schema information to LSP server via custom dbear/setSchema method.
-URI is the document URI, TABLES is a list of table info, and optional
-DRIVER-ID sets the SQL dialect for URI."
+URI is the document URI, TABLES is a list of table info, optional DRIVER-ID
+sets the SQL dialect for URI, and optional ON-SUCCESS runs only after the
+server acknowledges the request."
   (let ((payload (append (list :uri uri :tables (vconcat tables))
                          (when (and driver-id (not (string-empty-p driver-id)))
                            (list :driver_id driver-id)))))
@@ -188,6 +189,7 @@ DRIVER-ID sets the SQL dialect for URI."
        :dbear/setSchema
        payload
        :success-fn (lambda (_result)
+                     (when on-success (funcall on-success))
                      (message "Schema synced to LSP server"))
        :error-fn (lambda (error)
                    (message "Failed to sync schema: %s" error))))
@@ -198,6 +200,7 @@ DRIVER-ID sets the SQL dialect for URI."
        "dbear/setSchema"
        payload
        (lambda (_result)
+         (when on-success (funcall on-success))
          (message "Schema synced to LSP server"))
        :error-handler (lambda (error)
                         (message "Failed to sync schema: %s" error))
@@ -252,10 +255,16 @@ the server's normalized `Url' keys."
                      ;; Refresh schema-aware font-lock in query buffers
                      (when (fboundp 'dbear-query--update-schema-font-lock)
                        (dbear-query--update-schema-font-lock))
-                     (dbear-lsp--send-set-schema uri tables driver-id)
-                     (setq dbear-lsp--schema-synced t)
-                     (message "Schema synced successfully")))))))
-        (message "No active connection for this buffer")))))
+                     (dbear-lsp--send-set-schema
+                      uri tables driver-id
+                      (lambda ()
+                        (when (buffer-live-p buf)
+                          (with-current-buffer buf
+                            (when (and (= dbear-lsp--sync-gen gen)
+                                       (equal dbear-query--connection-id conn-id))
+                              (setq dbear-lsp--schema-synced t))))))
+                     (message "Schema sync sent (%d tables)" (length tables)))))))
+        (message "No active connection for this buffer"))))))
 
 ;;; Eglot Integration
 
