@@ -237,13 +237,7 @@ public class CassandraProvider implements CassandraExtendedProvider {
         return value.toString();
     }
 
-    private List<Map<String, Object>> convertResultSet(ResultSet rs) {
-        List<Map<String, Object>> results = new ArrayList<>();
-        List<ColumnDefinition> columns = new ArrayList<>();
-        rs.getColumnDefinitions().forEach(columns::add);
-
-        // Precompute deterministic unique column names by index so duplicate aliases
-        // (e.g. SELECT first_name AS name, last_name AS name) are never silently lost.
+    private static List<String> buildUniqueColumnKeys(List<ColumnDefinition> columns) {
         List<String> columnKeys = new ArrayList<>(columns.size());
         Set<String> usedKeys = new HashSet<>();
         for (ColumnDefinition col : columns) {
@@ -255,14 +249,29 @@ public class CassandraProvider implements CassandraExtendedProvider {
             }
             columnKeys.add(key);
         }
+        return columnKeys;
+    }
+
+    private static Map<String, Object> convertRow(Row row, List<String> columnKeys) {
+        Map<String, Object> rowMap = new LinkedHashMap<>();
+        for (int i = 0; i < columnKeys.size(); i++) {
+            Object value = row.getObject(i);
+            rowMap.put(columnKeys.get(i), formatCassandraValue(value));
+        }
+        return rowMap;
+    }
+
+    private List<Map<String, Object>> convertResultSet(ResultSet rs) {
+        List<Map<String, Object>> results = new ArrayList<>();
+        List<ColumnDefinition> columns = new ArrayList<>();
+        rs.getColumnDefinitions().forEach(columns::add);
+
+        // Precompute deterministic unique column names by index so duplicate aliases
+        // (e.g. SELECT first_name AS name, last_name AS name) are never silently lost.
+        List<String> columnKeys = buildUniqueColumnKeys(columns);
 
         for (Row row : rs) {
-            Map<String, Object> rowMap = new LinkedHashMap<>();
-            for (int i = 0; i < columns.size(); i++) {
-                Object value = row.getObject(i);
-                rowMap.put(columnKeys.get(i), formatCassandraValue(value));
-            }
-            results.add(rowMap);
+            results.add(convertRow(row, columnKeys));
         }
         return results;
     }
@@ -599,17 +608,12 @@ public class CassandraProvider implements CassandraExtendedProvider {
             List<Map<String, Object>> rows = new ArrayList<>();
             List<ColumnDefinition> columns = new ArrayList<>();
             rs.getColumnDefinitions().forEach(columns::add);
+            List<String> columnKeys = buildUniqueColumnKeys(columns);
             
             int count = 0;
             for (Row row : rs) {
                 if (count >= pageSize) break;
-                Map<String, Object> rowMap = new LinkedHashMap<>();
-                for (ColumnDefinition col : columns) {
-                    String name = col.getName().asInternal();
-                    Object value = row.getObject(name);
-                    rowMap.put(name, value != null ? value.toString() : null);
-                }
-                rows.add(rowMap);
+                rows.add(convertRow(row, columnKeys));
                 count++;
             }
             

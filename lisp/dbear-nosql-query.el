@@ -317,7 +317,7 @@ backtick-quoted multi-line strings."
             (push ch out)
             (setq at-bol (= ch ?\n)
                   i (1+ i)))))
-         ;; Outside any string: full-line // comment at beginning of line
+         ;; Outside any string: full-line // comment at beginning of line -> strip
          ((and at-bol (= ch ?/) (< (1+ i) len) (= (aref content (1+ i)) ?/))
           (while (and (< i len) (not (= (aref content i) ?\n)))
             (setq i (1+ i)))
@@ -326,6 +326,36 @@ backtick-quoted multi-line strings."
             (push ?\n out)
             (setq i (1+ i)
                   at-bol t)))
+         ;; Outside any string: -- line comment or inline // comment -> copy verbatim
+         ;; so apostrophes/quotes inside comments never corrupt string tracking.
+         ((or (and (= ch ?-) (< (1+ i) len) (= (aref content (1+ i)) ?-))
+              (and (not at-bol) (= ch ?/) (< (1+ i) len) (= (aref content (1+ i)) ?/)))
+          (while (and (< i len) (not (= (aref content i) ?\n)))
+            (push (aref content i) out)
+            (setq i (1+ i)))
+          (when (and (< i len) (= (aref content i) ?\n))
+            (push ?\n out)
+            (setq i (1+ i)
+                  at-bol t)))
+         ;; Outside any string: /* ... */ block comment -> copy verbatim
+         ((and (= ch ?/) (< (1+ i) len) (= (aref content (1+ i)) ?*))
+          (push ?/ out)
+          (push ?* out)
+          (setq i (+ i 2)
+                at-bol nil)
+          (let ((closed nil))
+            (while (and (< i len) (not closed))
+              (if (and (= (aref content i) ?*) (< (1+ i) len) (= (aref content (1+ i)) ?/))
+                  (progn
+                    (push ?* out)
+                    (push ?/ out)
+                    (setq i (+ i 2)
+                          at-bol nil
+                          closed t))
+                (let ((c2 (aref content i)))
+                  (push c2 out)
+                  (setq at-bol (= c2 ?\n)
+                        i (1+ i)))))))
          ;; Start of $$...$$
          ((and (= ch ?$) (< (1+ i) len) (= (aref content (1+ i)) ?$))
           (push ?$ out)

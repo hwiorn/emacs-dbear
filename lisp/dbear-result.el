@@ -1502,6 +1502,19 @@ current view or all original rows."
   (let* ((cols dbear-result--columns)
          (rows (dbear-result--export-rows))
          (file (read-file-name "Export to JSON: " nil nil nil "results.json"))
+         (unique-cols
+          (let ((used (make-hash-table :test 'equal))
+                (out nil))
+            (dolist (col cols)
+              (let* ((base (or (if (stringp col) col (alist-get 'name col)) "col"))
+                     (key base)
+                     (suffix 2))
+                (while (gethash key used)
+                  (setq key (format "%s_%d" base suffix)
+                        suffix (1+ suffix)))
+                (puthash key t used)
+                (push key out)))
+            (nreverse out)))
          (row-count (length rows))
          (is-large (> row-count dbear-result-large-dataset-threshold))
          (progress-reporter (when is-large
@@ -1513,14 +1526,12 @@ current view or all original rows."
                for first = t then nil
                do (progn
                     (unless first (insert ",\n"))
-                    ;; Build row as alist and use json-encode for correct output
+                    ;; Build row as alist with disambiguated keys so duplicate column
+                    ;; aliases never silently overwrite earlier columns in JSON parsers.
                     (let ((row-alist nil))
-                      (cl-loop for col in (reverse cols)
+                      (cl-loop for col-key in (reverse unique-cols)
                                for val in (reverse row)
-                               do (push (cons (if (stringp col) col
-                                                (alist-get 'name col))
-                                              val)
-                                        row-alist))
+                               do (push (cons col-key val) row-alist))
                       (insert "  " (json-encode row-alist)))
                     (when (and progress-reporter (zerop (mod i 1000)))
                       (progress-reporter-update progress-reporter i))))
@@ -2998,7 +3009,7 @@ and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'.
     (dolist (row rows)
       (cl-incf count)
       (let ((val (dbear-result--row-value row col-idx)))
-        (unless (or (null val) (eq val :null) (equal val "NULL"))
+        (unless (or (null val) (eq val :null))
           (cl-incf non-null)
           (puthash val t seen)
           (cond
