@@ -2417,17 +2417,29 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 dst.put(key, childDst);
             }
         } else if (val instanceof List<?> srcList) {
-            List<Object> projList = new ArrayList<>();
-            for (Object item : srcList) {
+            Object existing = dst.get(key);
+            List<Object> projList = (existing instanceof List<?>)
+                ? (List<Object>) existing
+                : new ArrayList<>(srcList.size());
+            while (projList.size() < srcList.size()) {
+                projList.add(new LinkedHashMap<String, Object>());
+            }
+            boolean anyMatch = false;
+            for (int i = 0; i < srcList.size(); i++) {
+                Object item = srcList.get(i);
                 if (item instanceof Map<?, ?> itemMap) {
-                    Map<String, Object> itemDst = new LinkedHashMap<>();
+                    Object curElem = projList.get(i);
+                    Map<String, Object> itemDst = (curElem instanceof Map<?, ?>)
+                        ? (Map<String, Object>) curElem
+                        : new LinkedHashMap<>();
                     applyNestedInclude(itemMap, itemDst, parts, idx + 1);
+                    projList.set(i, itemDst);
                     if (!itemDst.isEmpty()) {
-                        projList.add(itemDst);
+                        anyMatch = true;
                     }
                 }
             }
-            if (!projList.isEmpty()) {
+            if (anyMatch || existing instanceof List<?>) {
                 dst.put(key, projList);
             }
         }

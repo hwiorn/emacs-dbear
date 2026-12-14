@@ -2354,15 +2354,61 @@ Copies to the kill ring."
     (when (and col-idx row)
       (dbear-result--row-value row col-idx))))
 
+(defun dbear-result--strip-sql-comments-and-strings (sql)
+  "Replace SQL comments (`-- ...', `/* ... */') and string literals with spaces.
+Used for heuristic table-name extraction so `FROM' inside comments/strings is ignored."
+  (let ((len (length sql))
+        (i 0)
+        (out nil)
+        (in-sq nil)
+        (in-line-comment nil)
+        (block-depth 0))
+    (while (< i len)
+      (let ((ch (aref sql i))
+            (next (and (< (1+ i) len) (aref sql (1+ i)))))
+        (cond
+         (in-line-comment
+          (if (= ch ?\n)
+              (progn (setq in-line-comment nil) (push ?\n out))
+            (push ?\s out))
+          (setq i (1+ i)))
+         ((> block-depth 0)
+          (cond
+           ((and (= ch ?/) (eql next ?*))
+            (setq block-depth (1+ block-depth) i (+ i 2))
+            (push ?\s out))
+           ((and (= ch ?*) (eql next ?/))
+            (setq block-depth (1- block-depth) i (+ i 2))
+            (push ?\s out))
+           (t (push ?\s out) (setq i (1+ i)))))
+         (in-sq
+          (cond
+           ((and (= ch ?') (eql next ?'))
+            (push ?\s out) (setq i (+ i 2)))
+           ((= ch ?')
+            (setq in-sq nil i (1+ i)) (push ?\s out))
+           (t (push ?\s out) (setq i (1+ i)))))
+         ((and (= ch ?-) (eql next ?-))
+          (setq in-line-comment t i (+ i 2)) (push ?\s out))
+         ((and (= ch ?/) (eql next ?*))
+          (setq block-depth 1 i (+ i 2)) (push ?\s out))
+         ((= ch ?')
+          (setq in-sq t i (1+ i)) (push ?\s out))
+         (t
+          (push ch out) (setq i (1+ i))))))
+    (apply #'string (nreverse out))))
+
 (defun dbear-result--table-name ()
   "Heuristically extract the table name from the current SQL query.
-Returns `dbear-result--source-table' if set, otherwise parses the SQL."
+Returns `dbear-result--source-table' if set, otherwise parses the SQL after
+stripping comments and string literals."
   (or dbear-result--source-table
       (when dbear-result--sql
-        (let ((case-fold-search t))
+        (let ((case-fold-search t)
+              (cleaned (dbear-result--strip-sql-comments-and-strings dbear-result--sql)))
           (when (string-match "\\bFROM\\s-+\\(\"?[A-Za-z_][A-Za-z0-9_\"$.]*\\)"
-                              dbear-result--sql)
-            (match-string 1 dbear-result--sql))))))
+                              cleaned)
+            (match-string 1 cleaned))))))
 
 (defun dbear-result--sql-escape (str &optional driver)
   "Escape STR for SQL string literals using DRIVER dialect rules.
@@ -2685,9 +2731,10 @@ instead of failing with `operator does not exist'."
                                  (and (listp c)
                                       (equal (alist-get 'name c) col-name)))
                                dbear-result--columns))
-         (raw-type (upcase (string-trim (or (alist-get 'type col-info)
-                                            (alist-get 'type_name col-info)
-                                            ""))))
+         (orig-type (string-trim (or (alist-get 'type col-info)
+                                     (alist-get 'type_name col-info)
+                                     "")))
+         (raw-type (upcase orig-type))
          (base-type (replace-regexp-in-string "(.*)\\'" "" raw-type))
          (str-val (if (stringp val) val (format "%s" val))))
     (cond
@@ -2741,6 +2788,27 @@ instead of failing with `operator does not exist'."
                                "TIME WITHOUT TIME ZONE" "TIME WITH TIME ZONE"
                                "NUMERIC" "DECIMAL" "JSON" "JSONB" "INET" "CIDR" "MACADDR")))
       (cons (format "CAST(? AS %s)" base-type) str-val))
+     ;; PostgreSQL user-defined ENUM / domain / custom types -> explicit CAST(? AS "type")
+     ;; so JDBC setString() does not fail with "expression is of type character varying".
+     ((and is-pg
+           (not (string-empty-p base-type))
+           (not (member base-type '("TEXT" "VARCHAR" "CHARACTER VARYING" "CHAR"
+                                    "CHARACTER" "BPCHAR" "NAME" "CITEXT"
+                                    "BYTEA" "UNKNOWN" "VOID" "BIT" "VARBIT")))
+           (string-match-p "\\`[A-Za-z_][A-Za-z0-9_$.\"]*\\(?:\\[\\]\\)?\\'" orig-type))
+      (let* ((is-arr (string-suffix-p "[]" orig-type))
+             (core (if is-arr (substring orig-type 0 -2) orig-type))
+             (parts (split-string core "\\."))
+             (quoted (mapconcat
+                      (lambda (p)
+                        (let ((unq (if (and (>= (length p) 2)
+                                            (string-prefix-p "\"" p)
+                                            (string-suffix-p "\"" p))
+                                       (substring p 1 -1)
+                                     p)))
+                          (format "\"%s\"" (replace-regexp-in-string "\"" "\"\"" unq t t))))
+                      parts ".")))
+        (cons (format "CAST(? AS %s%s)" quoted (if is-arr "[]" "")) str-val)))
      (t
       (cons "?" str-val)))))
 
