@@ -1358,13 +1358,14 @@ VERSION if specified downloads that specific version, otherwise latest."
 
 (defun dbear-core-quote-identifier (name &optional driver)
   "Quote SQL identifier NAME to prevent injection, using DRIVER dialect rules.
-Uses backticks for MySQL/MariaDB/StarRocks/TiDB/ClickHouse/BigQuery,
-brackets for SQL Server/MSSQL, and double-quotes for ANSI SQL dialects."
+Normalizes plugin driver IDs (e.g. mysql5, mysql8, mysql_ndb, mssql_jdbc_*)
+and applies backticks for MySQL-family, brackets for SQL Server, and
+double-quotes for ANSI SQL dialects."
   (let ((d (downcase (or driver ""))))
     (cond
-     ((member d '("mysql" "mariadb" "starrocks" "tidb" "clickhouse" "bigquery" "hive" "spark"))
+     ((string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|bigquery\\|hive\\|spark\\|polardb\\|oceanbase_mysql\\)" d)
       (concat "`" (replace-regexp-in-string "`" "``" name) "`"))
-     ((member d '("mssql" "sqlserver" "sybase" "sap_ase"))
+     ((string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" d)
       (concat "[" (replace-regexp-in-string "\\]" "]]" name) "]"))
      (t
       (concat "\"" (replace-regexp-in-string "\"" "\"\"" name) "\"")))))

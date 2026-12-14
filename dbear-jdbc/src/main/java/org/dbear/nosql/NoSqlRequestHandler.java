@@ -257,10 +257,13 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                     whereClause, limit, null);
                 List<org.dbear.thrift.Document> docs = new ArrayList<>();
                 if (dsRes != null && dsRes.documents() != null) {
-                    for (var entry : dsRes.documents().entrySet()) {
+                    for (Map<String, Object> docMap : dsRes.documents()) {
                         org.dbear.thrift.Document d = new org.dbear.thrift.Document();
-                        d.setId(entry.getKey());
-                        d.setJson(entry.getValue());
+                        Object idObj = docMap.get("_id");
+                        d.setId(idObj != null ? idObj.toString() : "");
+                        Object body = docMap.containsKey("_document") ? docMap.get("_document") : docMap;
+                        String json = (body instanceof String s) ? s : objectMapper.writeValueAsString(body);
+                        d.setJson(json);
                         docs.add(d);
                     }
                 }
@@ -271,6 +274,8 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 return out;
             } catch (NoSqlException e) {
                 throw createException(e.getErrorCode(), e.getMessage());
+            } catch (Exception e) {
+                throw createException("DATASTAX_ERROR", e.getMessage());
             }
         }
         DocumentProvider provider = getDocumentProvider(request.getConnectionId());

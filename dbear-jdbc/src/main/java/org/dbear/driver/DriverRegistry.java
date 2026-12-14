@@ -415,6 +415,15 @@ public class DriverRegistry {
         this.driverPath = Paths.get(path);
     }
 
+    private List<Path> allDriverSearchPaths() {
+        List<Path> paths = new ArrayList<>();
+        if (driverPath != null) {
+            paths.add(driverPath);
+        }
+        paths.addAll(extraDriverPaths);
+        return paths;
+    }
+
     public boolean isDriverAvailable(String driverId) {
         if (loadedDrivers.containsKey(driverId)) {
             return true;
@@ -425,15 +434,23 @@ public class DriverRegistry {
             return false;
         }
         
-        if (driverPath == null) {
+        List<Path> searchPaths = allDriverSearchPaths();
+        if (searchPaths.isEmpty()) {
             return false;
         }
         
-        try (var stream = Files.list(driverPath)) {
-            return stream.anyMatch(p -> p.toString().endsWith(".jar") && matchesDriver(p, driverId));
-        } catch (IOException e) {
-            return false;
+        for (Path dir : searchPaths) {
+            if (!Files.isDirectory(dir)) {
+                continue;
+            }
+            try (var stream = Files.list(dir)) {
+                if (stream.anyMatch(p -> p.toString().endsWith(".jar") && matchesDriver(p, driverId))) {
+                    return true;
+                }
+            } catch (IOException ignored) {
+            }
         }
+        return false;
     }
 
     public Driver loadDriver(String driverId) throws Exception {
@@ -505,11 +522,7 @@ public class DriverRegistry {
     }
 
     private ClassLoader findOrCreateClassLoader(String driverId, DriverDescriptor desc) throws Exception {
-        List<Path> searchPaths = new ArrayList<>();
-        if (driverPath != null) {
-            searchPaths.add(driverPath);
-        }
-        searchPaths.addAll(extraDriverPaths);
+        List<Path> searchPaths = allDriverSearchPaths();
         if (searchPaths.isEmpty()) {
             return getClass().getClassLoader();
         }

@@ -503,16 +503,22 @@ SOURCE-TABLE is the table name if viewing table data."
             (dbear-result--unquote-ident (match-string 2 table-name)))
     (cons nil (dbear-result--unquote-ident table-name))))
 
+(defun dbear-result--active-driver ()
+  "Return the driver ID string for the current result buffer's connection, or nil."
+  (when (and dbear-result--connection-id (fboundp 'dbear-connect-get-active))
+    (alist-get 'driver (dbear-connect-get-active dbear-result--connection-id))))
+
 (defun dbear-result--quote-ident (ident)
   "Quote SQL identifier IDENT when it contains uppercase, spaces, or special chars.
-Uses case-sensitive matching (`case-fold-search' nil) so mixed/upper-case
-identifiers are always quoted."
+Uses case-sensitive matching (`case-fold-search' nil) and the active connection's
+dialect quoting rules (`dbear-core-quote-identifier')."
   (let ((case-fold-search nil))
     (cond
      ((or (null ident) (string-empty-p ident) (equal ident "<table>")) ident)
      ((string-match-p "\\`[\"`\\[]" ident) ident)
      ((string-match-p "\\`[a-z_][a-z0-9_]*\\'" ident) ident)
-     (t (format "\"%s\"" (replace-regexp-in-string "\"" "\"\"" ident))))))
+     (t (require 'dbear-core)
+        (dbear-core-quote-identifier ident (dbear-result--active-driver))))))
 
 (defun dbear-result--quote-table-name (table)
   "Quote each dot-separated component of TABLE consistently for DML."
