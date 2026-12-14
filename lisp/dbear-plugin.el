@@ -105,24 +105,23 @@
           (when (file-directory-p target-dir)
             (dolist (jar (directory-files target-dir t "\\.jar$"))
               (let ((name (file-name-nondirectory jar)))
-                (when (and (string-prefix-p "dbear-" name)
-                           (not (string-match-p "-sources\\|-javadoc\\|-tests" name)))
+                (when (dbear-plugin--is-plugin-jar-p name)
                   (let* ((plugin-id (dbear-plugin--extract-id-from-filename name))
-                         (version (dbear-plugin--extract-version-from-filename name)))
-                    (push `((plugin_id . ,plugin-id)
-                            (name . ,(dbear-plugin--format-name plugin-id))
-                            (version . ,version)
-                            (installed . nil)
-                            (local_build . t)
-                            (local_path . ,jar)
-                            (file_size . ,(file-attribute-size (file-attributes jar))))
-                          plugins)))))))))
+                         (version (or (dbear-plugin--extract-version-from-filename name) "local")))
+                    (when plugin-id
+                      (push `((plugin_id . ,plugin-id)
+                              (name . ,(dbear-plugin--format-name plugin-id))
+                              (version . ,version)
+                              (installed . nil)
+                              (local_build . t)
+                              (local_path . ,jar)
+                              (file_size . ,(file-attribute-size (file-attributes jar))))
+                            plugins))))))))))
     (nreverse plugins)))
 
 (defun dbear-plugin--extract-id-from-filename (filename)
-  "Extract plugin ID from FILENAME like dbear-plugin-foo-0.1.0.jar."
-  (when (string-match "^dbear-\\(?:plugin-\\)?\\([a-z0-9_-]+\\)-[0-9]" filename)
-    (match-string 1 filename)))
+  "Extract plugin ID from FILENAME using the unified `dbear-plugin--extract-jar-id'."
+  (dbear-plugin--extract-jar-id filename))
 
 (defun dbear-plugin--extract-version-from-filename (filename)
   "Extract version from FILENAME."

@@ -2372,6 +2372,20 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         return val != null && !"0".equals(val.toString()) && !"false".equalsIgnoreCase(val.toString());
     }
 
+    private static List<Object> deepCopyList(List<?> src) {
+        List<Object> listCopy = new ArrayList<>(src.size());
+        for (Object item : src) {
+            if (item instanceof Map<?, ?> m) {
+                listCopy.add(deepCopyMap(m));
+            } else if (item instanceof List<?> subList) {
+                listCopy.add(deepCopyList(subList));
+            } else {
+                listCopy.add(item);
+            }
+        }
+        return listCopy;
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> deepCopyMap(Map<?, ?> src) {
         Map<String, Object> copy = new LinkedHashMap<>();
@@ -2381,16 +2395,45 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             if (v instanceof Map<?, ?> sub) {
                 copy.put(k, deepCopyMap(sub));
             } else if (v instanceof List<?> list) {
-                List<Object> listCopy = new ArrayList<>(list.size());
-                for (Object item : list) {
-                    listCopy.add(item instanceof Map<?, ?> m ? deepCopyMap(m) : item);
-                }
-                copy.put(k, listCopy);
+                copy.put(k, deepCopyList(list));
             } else {
                 copy.put(k, v);
             }
         }
         return copy;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static boolean applyNestedIncludeList(List<?> srcList, List<Object> projList, String[] parts, int idx) {
+        while (projList.size() < srcList.size()) {
+            projList.add(null);
+        }
+        boolean anyMatch = false;
+        for (int i = 0; i < srcList.size(); i++) {
+            Object item = srcList.get(i);
+            Object curElem = projList.get(i);
+            if (item instanceof Map<?, ?> itemMap) {
+                Map<String, Object> itemDst = (curElem instanceof Map<?, ?>)
+                    ? (Map<String, Object>) curElem
+                    : new LinkedHashMap<>();
+                applyNestedInclude(itemMap, itemDst, parts, idx);
+                projList.set(i, itemDst);
+                if (!itemDst.isEmpty()) {
+                    anyMatch = true;
+                }
+            } else if (item instanceof List<?> nestedList) {
+                List<Object> nestedDst = (curElem instanceof List<?>)
+                    ? (List<Object>) curElem
+                    : new ArrayList<>(nestedList.size());
+                if (applyNestedIncludeList(nestedList, nestedDst, parts, idx)) {
+                    projList.set(i, nestedDst);
+                    anyMatch = true;
+                } else if (curElem == null) {
+                    projList.set(i, nestedDst);
+                }
+            }
+        }
+        return anyMatch;
     }
 
     @SuppressWarnings("unchecked")
@@ -2421,26 +2464,19 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             List<Object> projList = (existing instanceof List<?>)
                 ? (List<Object>) existing
                 : new ArrayList<>(srcList.size());
-            while (projList.size() < srcList.size()) {
-                projList.add(new LinkedHashMap<String, Object>());
-            }
-            boolean anyMatch = false;
-            for (int i = 0; i < srcList.size(); i++) {
-                Object item = srcList.get(i);
-                if (item instanceof Map<?, ?> itemMap) {
-                    Object curElem = projList.get(i);
-                    Map<String, Object> itemDst = (curElem instanceof Map<?, ?>)
-                        ? (Map<String, Object>) curElem
-                        : new LinkedHashMap<>();
-                    applyNestedInclude(itemMap, itemDst, parts, idx + 1);
-                    projList.set(i, itemDst);
-                    if (!itemDst.isEmpty()) {
-                        anyMatch = true;
-                    }
-                }
-            }
-            if (anyMatch || existing instanceof List<?>) {
+            if (applyNestedIncludeList(srcList, projList, parts, idx + 1) || existing instanceof List<?>) {
                 dst.put(key, projList);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void applyNestedExcludeList(List<?> list, String[] parts, int idx) {
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> itemMap) {
+                applyNestedExclude((Map<String, Object>) itemMap, parts, idx);
+            } else if (item instanceof List<?> nestedList) {
+                applyNestedExcludeList(nestedList, parts, idx);
             }
         }
     }
@@ -2462,11 +2498,7 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         if (val instanceof Map<?, ?> childMap) {
             applyNestedExclude((Map<String, Object>) childMap, parts, idx + 1);
         } else if (val instanceof List<?> list) {
-            for (Object item : list) {
-                if (item instanceof Map<?, ?> itemMap) {
-                    applyNestedExclude((Map<String, Object>) itemMap, parts, idx + 1);
-                }
-            }
+            applyNestedExcludeList(list, parts, idx + 1);
         }
     }
 

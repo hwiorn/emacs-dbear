@@ -2398,14 +2398,38 @@ Used for heuristic table-name extraction so `FROM' inside comments/strings is ig
           (push ch out) (setq i (1+ i))))))
     (apply #'string (nreverse out))))
 
+(defun dbear-result--strip-parenthesized-groups (sql)
+  "Replace parenthesized subqueries/CTE bodies (`(...)') with spaces on cleaned SQL."
+  (let ((len (length sql))
+        (i 0)
+        (depth 0)
+        (out nil))
+    (while (< i len)
+      (let ((ch (aref sql i)))
+        (cond
+         ((= ch ?\()
+          (setq depth (1+ depth))
+          (push ?\s out))
+         ((= ch ?\))
+          (setq depth (max 0 (1- depth)))
+          (push ?\s out))
+         ((> depth 0)
+          (push ?\s out))
+         (t
+          (push ch out))))
+      (setq i (1+ i)))
+    (apply #'string (nreverse out))))
+
 (defun dbear-result--table-name ()
   "Heuristically extract the table name from the current SQL query.
-Returns `dbear-result--source-table' if set, otherwise parses the SQL after
-stripping comments and string literals."
+Returns `dbear-result--source-table' if set, otherwise parses the top-level
+SELECT's FROM clause (ignoring comments, string literals, CTE bodies, and
+parenthesized subqueries)."
   (or dbear-result--source-table
       (when dbear-result--sql
-        (let ((case-fold-search t)
-              (cleaned (dbear-result--strip-sql-comments-and-strings dbear-result--sql)))
+        (let* ((case-fold-search t)
+               (cleaned (dbear-result--strip-parenthesized-groups
+                         (dbear-result--strip-sql-comments-and-strings dbear-result--sql))))
           (when (string-match "\\bFROM\\s-+\\(\"?[A-Za-z_][A-Za-z0-9_\"$.]*\\)"
                               cleaned)
             (match-string 1 cleaned))))))
@@ -2788,24 +2812,41 @@ instead of failing with `operator does not exist'."
                                "TIME WITHOUT TIME ZONE" "TIME WITH TIME ZONE"
                                "NUMERIC" "DECIMAL" "JSON" "JSONB" "INET" "CIDR" "MACADDR")))
       (cons (format "CAST(? AS %s)" base-type) str-val))
-     ;; PostgreSQL user-defined ENUM / domain / custom types -> explicit CAST(? AS "type")
-     ;; so JDBC setString() does not fail with "expression is of type character varying".
+     ;; PostgreSQL user-defined ENUM / domain / custom types (including spaces/quoted identifiers
+     ;; like "order status" or app."order status") -> explicit CAST(? AS "type").
      ((and is-pg
            (not (string-empty-p base-type))
            (not (member base-type '("TEXT" "VARCHAR" "CHARACTER VARYING" "CHAR"
                                     "CHARACTER" "BPCHAR" "NAME" "CITEXT"
                                     "BYTEA" "UNKNOWN" "VOID" "BIT" "VARBIT")))
-           (string-match-p "\\`[A-Za-z_][A-Za-z0-9_$.\"]*\\(?:\\[\\]\\)?\\'" orig-type))
+           (not (string-match-p "[;()'\n\r]\\|--\\|/\\*" orig-type)))
       (let* ((is-arr (string-suffix-p "[]" orig-type))
              (core (if is-arr (substring orig-type 0 -2) orig-type))
-             (parts (split-string core "\\."))
+             ;; Split on dots outside double quotes
+             (parts (let ((res nil) (cur nil) (in-q nil) (i 0) (n (length core)))
+                      (while (< i n)
+                        (let ((ch (aref core i)))
+                          (cond
+                           ((and (= ch ?\") in-q (< (1+ i) n) (= (aref core (1+ i)) ?\"))
+                            (push ?\" cur) (push ?\" cur) (setq i (+ i 2)))
+                           ((= ch ?\")
+                            (setq in-q (not in-q)) (push ch cur) (setq i (1+ i)))
+                           ((and (= ch ?.) (not in-q))
+                            (push (apply #'string (nreverse cur)) res)
+                            (setq cur nil i (1+ i)))
+                           (t
+                            (push ch cur) (setq i (1+ i))))))
+                      (push (apply #'string (nreverse cur)) res)
+                      (nreverse res)))
              (quoted (mapconcat
                       (lambda (p)
-                        (let ((unq (if (and (>= (length p) 2)
-                                            (string-prefix-p "\"" p)
-                                            (string-suffix-p "\"" p))
-                                       (substring p 1 -1)
-                                     p)))
+                        (let* ((trimmed (string-trim p))
+                               (unq (if (and (>= (length trimmed) 2)
+                                             (string-prefix-p "\"" trimmed)
+                                             (string-suffix-p "\"" trimmed))
+                                        (replace-regexp-in-string
+                                         "\"\"" "\"" (substring trimmed 1 -1) t t)
+                                      trimmed)))
                           (format "\"%s\"" (replace-regexp-in-string "\"" "\"\"" unq t t))))
                       parts ".")))
         (cons (format "CAST(? AS %s%s)" quoted (if is-arr "[]" "")) str-val)))
