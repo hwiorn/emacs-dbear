@@ -36,19 +36,26 @@
                    "sqlite" '((database . "~/dbear-test.db")) "~/dbear-test.sql"))
         (restore-cmd (dbear-backup--build-restore-command
                       "org.sqlite.JDBC" '((database . "~/dbear-test.db")) "~/dbear-test.sql")))
-    (should (equal (nth 1 dump-cmd) (expand-file-name "~/dbear-test.db")))
+    (should (equal (nth 1 dump-cmd) "-readonly"))
+    (should (equal (nth 2 dump-cmd) (expand-file-name "~/dbear-test.db")))
     (should (equal (nth 1 restore-cmd) (expand-file-name "~/dbear-test.db")))
     (should (string-match-p (regexp-quote (expand-file-name "~/dbear-test.sql"))
-                            (nth 2 dump-cmd)))
+                            (nth 3 dump-cmd)))
     (should (equal (dbear-backup--sqlite-uri-to-path "file:/data/app.db?mode=rw")
                    "/data/app.db"))
     (should (equal (dbear-backup--sqlite-uri-to-path "file:///data/my%20app.db?cache=shared")
                    "/data/my app.db"))
+    (let ((default-directory "/data/"))
+      (should (equal (dbear-backup--sqlite-uri-to-path "file:~/app.db")
+                     "/data/~/app.db")))
     (should-error
      (dbear-backup--build-dump-command "sqlite" '((database . ":memory:")) "/tmp/mem.sql")
      :type 'user-error)
     (should-error
      (dbear-backup--build-restore-command "sqlite" '((database . "file::memory:?cache=shared")) "/tmp/mem.sql")
+     :type 'user-error)
+    (should-error
+     (dbear-backup--build-dump-command "sqlite" '((database . "file:memdb?mode=mem%6fry")) "/tmp/mem.sql")
      :type 'user-error)))
 
 (provide 'dbear-backup-test)

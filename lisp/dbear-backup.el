@@ -22,23 +22,42 @@
 (require 'url-util)
 
 (defun dbear-backup--sqlite-memory-p (db)
-  "Return non-nil if SQLite DB refers to an in-memory database."
-  (let ((s (downcase (string-trim (or db "")))))
+  "Return non-nil if SQLite DB refers to an in-memory database.
+Percent-decodes `file:' URI path and query parameters before checking so
+encoded forms like `file:memdb?mode=mem%6fry' are detected."
+  (let* ((raw (string-trim (or db "")))
+         (s (downcase raw)))
     (or (string-empty-p s)
         (string= s ":memory:")
-        (string-prefix-p "file::memory:" s)
         (and (string-prefix-p "file:" s)
-             (string-match-p "[?&]mode=memory\\(?:&\\|#\\|\\'\\)" s)))))
+             (let* ((rest (substring raw 5))
+                    (no-frag (car (split-string rest "#")))
+                    (qpos (string-match-p "\\?" no-frag))
+                    (raw-path (if qpos (substring no-frag 0 qpos) no-frag))
+                    (raw-query (if qpos (substring no-frag (1+ qpos)) ""))
+                    (decoded-path (downcase (url-unhex-string raw-path)))
+                    (mode-memory nil))
+               (dolist (pair (split-string raw-query "&" t))
+                 (let* ((eqpos (string-match-p "=" pair))
+                        (k (downcase (url-unhex-string (if eqpos (substring pair 0 eqpos) pair))))
+                        (v (downcase (url-unhex-string (if eqpos (substring pair (1+ eqpos)) "")))))
+                   (when (and (string= k "mode") (string= v "memory"))
+                     (setq mode-memory t))))
+               (or (string= decoded-path ":memory:")
+                   (string-empty-p decoded-path)
+                   mode-memory))))))
 
 (defun dbear-backup--sqlite-uri-to-path (db)
   "Extract the underlying local filesystem path from SQLite DB or `file:' URI.
-Returns nil for in-memory or empty SQLite targets."
+Returns nil for in-memory or empty SQLite targets.
+Does not perform shell tilde expansion on `file:' URI paths because SQLite
+treats `file:~/app.db' as relative to the current directory, not `$HOME'."
   (when (and (stringp db) (not (dbear-backup--sqlite-memory-p db)))
     (let ((case-fold-search t))
       (if (string-match "\\`file:" db)
           (let* ((rest (substring db (match-end 0)))
-                 (no-frag (car (split-string rest "#" t)))
-                 (raw-path (car (split-string (or no-frag "") "\\?" t)))
+                 (no-frag (car (split-string rest "#")))
+                 (raw-path (car (split-string (or no-frag "") "\\?")))
                  (path (cond
                         ((string-match "\\`//localhost\\(/.*\\)\\'" raw-path)
                          (match-string 1 raw-path))
@@ -47,7 +66,13 @@ Returns nil for in-memory or empty SQLite targets."
                         (t raw-path)))
                  (decoded (url-unhex-string (or path ""))))
             (unless (string-empty-p decoded)
-              (expand-file-name decoded)))
+              (cond
+               ((string-prefix-p "~" decoded)
+                (expand-file-name (concat "./" decoded) default-directory))
+               ((file-name-absolute-p decoded)
+                (expand-file-name decoded))
+               (t
+                (expand-file-name decoded default-directory)))))
         (expand-file-name db)))))
 
 (defun dbear-backup--normalize-sqlite-path (db)
@@ -97,6 +122,7 @@ Rejects in-memory databases and expands leading `~' for local file paths."
                   db)))
      ((string-match-p "sqlite" d)
       (list "sqlite3"
+            "-readonly"
             (dbear-backup--normalize-sqlite-path db)
             (format ".output %s" (dbear-backup--sqlite-quote-path (expand-file-name output-file)))
             ".dump"))
@@ -167,19 +193,21 @@ Rejects in-memory databases and expands leading `~' for local file paths."
                    (port . ,(unless (string-empty-p port) port))
                    (database . ,database)
                    (user . ,user))))
-    ;; Guard against truncating the source SQLite database by dumping into the same file/link
-    ;; (also resolves SQLite `file:' URIs such as `file:/data/app.db?mode=rw').
+    ;; Guard against missing SQLite source files (which would otherwise create an
+    ;; empty DB/dump) and against truncating the source DB by dumping into the
+    ;; same file/link (also resolves SQLite `file:' URIs such as `file:/data/app.db?mode=rw').
     (when (and (string-match-p "sqlite" (downcase (or driver "")))
                (stringp database)
                (not (string-empty-p database)))
       (let ((src-path (dbear-backup--sqlite-uri-to-path database)))
-        (when (and src-path
-                   (or (and (file-exists-p src-path)
-                            (file-exists-p expanded-output)
-                            (file-equal-p src-path expanded-output))
-                       (equal (file-truename src-path) (file-truename expanded-output))))
-          (user-error "Backup output file cannot be the same as the source SQLite database: %s"
-                      expanded-output))))
+        (when src-path
+          (unless (and (file-exists-p src-path) (not (file-directory-p src-path)))
+            (user-error "Source SQLite database file does not exist: %s" src-path))
+          (when (or (and (file-exists-p expanded-output)
+                         (file-equal-p src-path expanded-output))
+                    (equal (file-truename src-path) (file-truename expanded-output)))
+            (user-error "Backup output file cannot be the same as the source SQLite database: %s"
+                        expanded-output)))))
     (let* ((cmd (dbear-backup--build-dump-command driver params expanded-output))
            (prog (car cmd)))
     (unless (executable-find prog)

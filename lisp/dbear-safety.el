@@ -126,9 +126,9 @@ names like \"where\" or \"drop\" are never mistaken for SQL keywords."
                   (setq i (1+ i) done t)))
                (t (setq i (1+ i))))))
           (dolist (c (string-to-list " '' ")) (push c out)))
-         ;; Quoted identifiers: "...", `...`, [...]
-         ((memq ch '(?\" ?` ?\[))
-          (let ((end-ch (if (= ch ?\[) ?\] ch))
+         ;; Quoted identifiers: "...", `...`
+         ((memq ch '(?\" ?`))
+          (let ((end-ch ch)
                 (done nil))
             (setq i (1+ i))
             (while (and (< i len) (not done))
@@ -138,6 +138,33 @@ names like \"where\" or \"drop\" are never mistaken for SQL keywords."
                     (setq i (1+ i) done t))
                 (setq i (1+ i)))))
           (dolist (c (string-to-list " _IDENT_ ")) (push c out)))
+         ;; Bracketed tokens: [...] can be either SQL Server quoted identifiers
+         ;; (e.g. [DROP], [order id]) or PostgreSQL array constructors/subscripts
+         ;; (e.g. ARRAY[nextval('s')], arr[nextval('s')]). Only collapse to _IDENT_
+         ;; when not preceded by ARRAY and when the interior has no expression tokens.
+         ((= ch ?\[)
+          (let* ((prefix (upcase (string-trim-right (apply #'string (nreverse (copy-sequence out))))))
+                 (after-array (string-match-p "\\bARRAY\\'" prefix))
+                 (j (1+ i))
+                 (has-expr nil)
+                 (closed nil))
+            (while (and (< j len) (not closed))
+              (let ((c2 (aref s j)))
+                (cond
+                 ((= c2 ?\])
+                  (if (and (< (1+ j) len) (= (aref s (1+ j)) ?\]))
+                      (setq j (+ j 2))
+                    (setq closed t)))
+                 ((memq c2 '(?\( ?\) ?, ?\; ?' ?. ?\[))
+                  (setq has-expr t
+                        j (1+ j)))
+                 (t (setq j (1+ j))))))
+            (if (or after-array has-expr (not closed))
+                (progn
+                  (push ch out)
+                  (setq i (1+ i)))
+              (setq i (1+ j))
+              (dolist (c (string-to-list " _IDENT_ ")) (push c out)))))
          (t
           (push ch out)
           (setq i (1+ i))))))
@@ -237,8 +264,12 @@ as top-level DML/DDL statements."
           "\\|LO_PUT\\|LO_TRUNCATE\\|LO_TRUNCATE64\\|LO_WRITE"
           "\\|PG_FILE_WRITE\\|PG_FILE_RENAME\\|PG_FILE_UNLINK"
           "\\|GET_LOCK\\|RELEASE_LOCK\\|RELEASE_ALL_LOCKS"
-          "\\)\\b[ \t\n\r]*(")
-  "Regexp matching known state-mutating database function calls in uppercased SQL.")
+          "\\|GEN_ID"
+          "\\)\\b[ \t\n\r]*("
+          "\\|\\.[ \t\n\r]*NEXTVAL\\b"
+          "\\|\\bNEXT[ \t\n\r]+VALUE[ \t\n\r]+FOR\\b"
+          "\\|\\bNEXTVAL[ \t\n\r]+FOR\\b")
+  "Regexp matching known state-mutating database function calls and sequence increments in uppercased SQL.")
 
 (defun dbear-safety--explain-analyze-inner-sql (clean)
   "If uppercased stripped CLEAN is an EXPLAIN ANALYZE statement, return its inner SQL.
