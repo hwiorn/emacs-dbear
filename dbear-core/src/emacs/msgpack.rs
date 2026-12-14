@@ -398,7 +398,7 @@ pub enum Request {
         connection_id: String,
         database: String,
         collection: String,
-        pipeline: serde_json::Value,
+        pipeline: QueryParamValue,
     },
     #[serde(rename = "nosql_list_indexes")]
     NoSqlListIndexes {
@@ -963,6 +963,49 @@ impl QueryParamValue {
                     map.insert(k.clone(), v.to_json_value(param_index)?);
                 }
                 Ok(serde_json::Value::Object(map))
+            }
+        }
+    }
+
+    /// Serialize to a JSON string while preserving exact map key insertion order
+    /// (critical for MongoDB compound `$sort` stages like `{"z": 1, "a": 1}`).
+    pub fn to_ordered_json_string(&self) -> std::result::Result<String, String> {
+        match self {
+            QueryParamValue::Null => Ok("null".to_string()),
+            QueryParamValue::Bool(b) => Ok(if *b { "true" } else { "false" }.to_string()),
+            QueryParamValue::Int(i) => Ok(i.to_string()),
+            QueryParamValue::UInt(u) => Ok(u.to_string()),
+            QueryParamValue::Float(f) => {
+                if f.is_finite() {
+                    serde_json::to_string(f).map_err(|e| e.to_string())
+                } else {
+                    Err(format!("Non-finite float ({}) is not valid JSON", f))
+                }
+            }
+            QueryParamValue::String(s) => serde_json::to_string(s).map_err(|e| e.to_string()),
+            QueryParamValue::Array(items) => {
+                let mut out = String::from("[");
+                for (idx, item) in items.iter().enumerate() {
+                    if idx > 0 {
+                        out.push(',');
+                    }
+                    out.push_str(&item.to_ordered_json_string()?);
+                }
+                out.push(']');
+                Ok(out)
+            }
+            QueryParamValue::Map(entries) => {
+                let mut out = String::from("{");
+                for (idx, (k, v)) in entries.iter().enumerate() {
+                    if idx > 0 {
+                        out.push(',');
+                    }
+                    out.push_str(&serde_json::to_string(k).map_err(|e| e.to_string())?);
+                    out.push(':');
+                    out.push_str(&v.to_ordered_json_string()?);
+                }
+                out.push('}');
+                Ok(out)
             }
         }
     }
@@ -4477,8 +4520,23 @@ async fn process_request(
                     None
                 }
                 let stages: Vec<String> = match pipeline {
-                    serde_json::Value::Array(arr) => arr.into_iter().map(|v| v.to_string()).collect(),
-                    serde_json::Value::String(s) => {
+                    QueryParamValue::Array(arr) => {
+                        let mut out = Vec::with_capacity(arr.len());
+                        for v in arr {
+                            match v.to_ordered_json_string() {
+                                Ok(s) => out.push(s),
+                                Err(msg) => {
+                                    return Response::Error {
+                                        id: None,
+                                        code: "INVALID_PIPELINE".to_string(),
+                                        message: msg,
+                                    };
+                                }
+                            }
+                        }
+                        out
+                    }
+                    QueryParamValue::String(s) => {
                         if let Some(raw_stages) = split_json_array_raw(&s) {
                             raw_stages
                         } else if s.trim_start().starts_with('[') {
@@ -4491,7 +4549,16 @@ async fn process_request(
                             vec![s]
                         }
                     }
-                    other => vec![other.to_string()],
+                    other => match other.to_ordered_json_string() {
+                        Ok(s) => vec![s],
+                        Err(msg) => {
+                            return Response::Error {
+                                id: None,
+                                code: "INVALID_PIPELINE".to_string(),
+                                message: msg,
+                            };
+                        }
+                    },
                 };
                 match bridge.nosql_document_aggregate(&connection_id, &database, &collection, stages).await {
                     Ok(res) => {

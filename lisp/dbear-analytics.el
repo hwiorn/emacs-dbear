@@ -46,7 +46,7 @@ Returns nil if VAL is not a finite decimal with |exponent| <= 100."
              (frac-p (or (match-string 3 s) (match-string 4 s) ""))
              (exp-str (match-string 5 s))
              (exp (if exp-str (string-to-number exp-str) 0)))
-        (when (<= (abs exp) 100)
+        (when (<= (abs exp) 400)
           (let* ((raw-digits (concat int-p frac-p))
                  (mant (string-to-number (if (string-empty-p raw-digits) "0" raw-digits)))
                  (signed-mant (if neg (- mant) mant))

@@ -3139,55 +3139,80 @@ back into original bytes; otherwise encode as raw-text bytes."
 (defun dbear-result--column-stats (rows col-idx)
   "Compute summary statistics for COL-IDX across ROWS.
 Returns a plist with `:count', `:non-null', `:nulls', `:distinct',
-and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'."
+and when numeric values exist: `:numeric-count', `:min', `:max', `:sum', `:avg'
+plus exact decimal strings `:min-str', `:max-str', `:sum-str', `:avg-str'."
+  (require 'dbear-analytics)
   (let ((count 0)
         (non-null 0)
         (seen (make-hash-table :test 'equal))
-        (nums nil))
+        (decs nil)
+        (flts nil))
     (dolist (row rows)
       (cl-incf count)
       (let ((val (dbear-result--row-value row col-idx)))
         (unless (or (null val) (eq val :null))
           (cl-incf non-null)
           (puthash val t seen)
-          (cond
-           ((integerp val) (push val nums))
-           ((numberp val) (push (float val) nums))
-           ((and (stringp val)
-                 (string-match-p "\\`[ \t]*[+-]?[0-9]+[ \t]*\\'" val))
-            (push (string-to-number (string-trim val)) nums))
-           ((and (stringp val)
-                 (string-match-p dbear-result--numeric-string-regexp val))
-            (push (float (string-to-number (string-trim val))) nums))))))
+          (let ((dec (dbear-analytics--parse-exact-decimal val)))
+            (cond
+             (dec (push dec decs))
+             ((numberp val) (push (float val) flts))
+             ((and (stringp val)
+                   (string-match-p dbear-result--numeric-string-regexp val))
+              (push (float (string-to-number (string-trim val))) flts)))))))
     (let ((base (list :count count
                       :non-null non-null
                       :nulls (- count non-null)
                       :distinct (hash-table-count seen))))
-      (if nums
-          (let* ((sum (apply #'+ nums))
-                 (min-v (apply #'min nums))
-                 (max-v (apply #'max nums))
-                 (avg (/ (float sum) (length nums))))
-            (append base (list :numeric-count (length nums)
-                               :min min-v :max max-v :sum sum :avg avg)))
-        base))))
+      (cond
+       ((and decs (null flts))
+        (let ((sum-dec (car decs))
+              (min-dec (car decs))
+              (max-dec (car decs)))
+          (dolist (d (cdr decs))
+            (setq sum-dec (dbear-analytics--decimal-add sum-dec d))
+            (when (< (dbear-analytics--decimal-cmp d min-dec) 0)
+              (setq min-dec d))
+            (when (> (dbear-analytics--decimal-cmp d max-dec) 0)
+              (setq max-dec d)))
+          (let ((s (dbear-analytics--decimal-to-number sum-dec)))
+            (append base (list :numeric-count (length decs)
+                               :min (dbear-analytics--decimal-to-number min-dec)
+                               :min-str (dbear-analytics--decimal-to-string min-dec)
+                               :max (dbear-analytics--decimal-to-number max-dec)
+                               :max-str (dbear-analytics--decimal-to-string max-dec)
+                               :sum s
+                               :sum-str (dbear-analytics--decimal-to-string sum-dec)
+                               :avg (/ (float s) (float (length decs)))
+                               :avg-str (dbear-analytics--decimal-avg-string sum-dec (length decs)))))))
+       ((or decs flts)
+        (let* ((nums (append (mapcar #'dbear-analytics--decimal-to-number decs) flts))
+               (sum (apply #'+ nums))
+               (min-v (apply #'min nums))
+               (max-v (apply #'max nums))
+               (avg (/ (float sum) (length nums))))
+          (append base (list :numeric-count (length nums)
+                             :min min-v :max max-v :sum sum :avg avg))))
+       (t base)))))
 
 (defun dbear-result-column-stats ()
   "Display DBeaver Calc-style summary statistics for the column at point."
   (interactive)
   (let* ((pos (dbear-result--current-position))
          (col-idx (and pos (cdr pos)))
-         (rows (or dbear-result--filtered-rows dbear-result--rows)))
+         (rows (or dbear-result--filtered-rows (dbear-result--current-view-rows))))
     (unless col-idx
       (user-error "Move cursor to a data column first"))
     (let* ((col-name (or (dbear-result--column-name col-idx) (format "col#%d" col-idx)))
            (st (dbear-result--column-stats rows col-idx)))
       (if (plist-get st :numeric-count)
-          (message "Calc [%s]: count=%d non-null=%d distinct=%d | min=%g max=%g sum=%g avg=%.4g"
+          (message "Calc [%s]: count=%d non-null=%d distinct=%d | min=%s max=%s sum=%s avg=%s"
                    col-name
                    (plist-get st :count) (plist-get st :non-null) (plist-get st :distinct)
-                   (plist-get st :min) (plist-get st :max)
-                   (plist-get st :sum) (plist-get st :avg))
+                   (or (plist-get st :min-str) (format "%g" (plist-get st :min)))
+                   (or (plist-get st :max-str) (format "%g" (plist-get st :max)))
+                   (or (plist-get st :sum-str) (format "%g" (plist-get st :sum)))
+                   (or (plist-get st :avg-str) (format "%.4g" (plist-get st :avg))))
         (message "Calc [%s]: count=%d non-null=%d nulls=%d distinct=%d"
                  col-name
                  (plist-get st :count) (plist-get st :non-null)
