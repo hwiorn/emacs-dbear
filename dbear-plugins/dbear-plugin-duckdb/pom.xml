@@ -56,7 +56,7 @@
                             <Plugin-Id>duckdb</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.duckdb.DuckDBPlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.duckdb.DuckdbPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

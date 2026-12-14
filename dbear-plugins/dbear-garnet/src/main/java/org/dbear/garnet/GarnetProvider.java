@@ -19,9 +19,10 @@ public class GarnetProvider extends RedisCompatibleProvider {
             URI uri = new URI(url.replace("garnet://", "redis://"));
             JedisPoolConfig cfg = new JedisPoolConfig();
             cfg.setMaxTotal(10); cfg.setMaxIdle(5); cfg.setMinIdle(1);
-            JedisPool pool = (password != null && !password.isEmpty()) 
-                ? new JedisPool(cfg, uri.getHost(), uri.getPort(), 2000, password)
-                : new JedisPool(cfg, uri.getHost(), uri.getPort(), 2000);
+            int db = parseRedisDatabase(uri);
+            int resolvedPort = uri.getPort() > 0 ? uri.getPort() : getDefaultPort();
+            String pwd = (password != null && !password.isEmpty()) ? password : null;
+            JedisPool pool = new JedisPool(cfg, uri.getHost(), resolvedPort, 2000, pwd, db);
             try (Jedis j = pool.getResource()) { j.ping(); }
             return new GarnetConnection(UUID.randomUUID().toString(), getDriverId(), pool);
         } catch (Exception e) { throw new NoSqlException("CONNECTION_FAILED", e.getMessage()); }
@@ -109,4 +110,29 @@ public class GarnetProvider extends RedisCompatibleProvider {
         try (Jedis j = ((GarnetConnection)c).getPool().getResource()) { return j.sadd(k, m); }
         catch (Exception e) { throw new NoSqlException("SADD_FAILED", e.getMessage()); }
     }
+
+    private static int parseRedisDatabase(URI uri) throws NoSqlException {
+        String path = uri.getPath();
+        if (path == null || path.isEmpty() || "/".equals(path)) {
+            return 0;
+        }
+        String raw = path.startsWith("/") ? path.substring(1) : path;
+        int slash = raw.indexOf('/');
+        if (slash >= 0) {
+            raw = raw.substring(0, slash);
+        }
+        if (raw.isEmpty()) {
+            return 0;
+        }
+        try {
+            int db = Integer.parseInt(raw);
+            if (db < 0) {
+                throw new NoSqlException("INVALID_URL", "Redis database index must be non-negative: " + raw);
+            }
+            return db;
+        } catch (NumberFormatException e) {
+            throw new NoSqlException("INVALID_URL", "Invalid Redis database index in URL: " + raw);
+        }
+    }
+
 }

@@ -886,13 +886,38 @@ passing an empty schema."
 
 (declare-function dbear-core-query "dbear-core")
 
+(defun dbear-tools--binary-type-p (col-type)
+  "Return non-nil if COL-TYPE represents a binary/BLOB SQL column."
+  (and (stringp col-type)
+       (let ((case-fold-search t))
+         (string-match-p "BLOB\\|BYTEA\\|BINARY\\|RAW\\|IMAGE" col-type))))
+
+(defun dbear-tools--sql-literal-for-col (val col-type)
+  "Format VAL as an SQL literal, emitting hex binary literal X'...' for BLOB columns."
+  (if (and (dbear-tools--binary-type-p col-type)
+           (stringp val)
+           (string-match "\\`0x\\([0-9a-fA-F]*\\)\\'" val)
+           (zerop (% (length (match-string 1 val)) 2)))
+      (format "X'%s'" (match-string 1 val))
+    (dbear-tools--sql-literal val)))
+
 (defun dbear-tools--build-transfer-sql (target-table columns rows)
-  "Build transactional batch INSERT SQL transferring ROWS to TARGET-TABLE."
-  (let* ((headers (mapcar (lambda (c) (or (alist-get 'name c) (format "%s" c)))
-                          (if (vectorp columns) (append columns nil) columns)))
+  "Build transactional batch INSERT SQL transferring ROWS to TARGET-TABLE.
+Preserves binary/BLOB columns as SQL hex literals X'...' instead of text strings."
+  (let* ((col-list (if (vectorp columns) (append columns nil) columns))
+         (headers (mapcar (lambda (c) (or (alist-get 'name c) (format "%s" c))) col-list))
+         (col-types (mapcar (lambda (c) (when (listp c) (or (alist-get 'type c) (alist-get 'type_name c)))) col-list))
+         (col-str (mapconcat #'dbear-tools--quote-ident headers ", "))
+         (tbl-str (dbear-tools--quote-ident target-table))
          (row-list (mapcar (lambda (r) (if (vectorp r) (append r nil) r))
                            (if (vectorp rows) (append rows nil) rows)))
-         (stmts (dbear-tools--build-insert-statements target-table headers row-list)))
+         (stmts (mapcar (lambda (row)
+                          (let ((vals (cl-loop for v in row
+                                               for ct in col-types
+                                               collect (dbear-tools--sql-literal-for-col v ct))))
+                            (format "INSERT INTO %s (%s) VALUES (%s);"
+                                    tbl-str col-str (mapconcat #'identity vals ", "))))
+                        row-list)))
     (concat "BEGIN;\n"
             (if stmts (concat (mapconcat #'identity stmts "\n") "\n") "")
             "COMMIT;\n")))

@@ -56,7 +56,7 @@
                             <Plugin-Id>google_spanner</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.google_spanner.GoogleCloudSpannerPlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.spanner.SpannerPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

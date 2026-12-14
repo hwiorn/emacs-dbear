@@ -56,7 +56,7 @@
                             <Plugin-Id>open-distro-elasticsearch</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.open-distro-elasticsearch.OpenDistroElasticsearchPlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.opendistroelasticsearch.OpenDistroElasticsearchPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

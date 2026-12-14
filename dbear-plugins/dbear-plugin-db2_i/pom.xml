@@ -56,7 +56,7 @@
                             <Plugin-Id>db2_i</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.db2_i.Db2forIBMidatasourcePlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.db2.DB2Plugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

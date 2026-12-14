@@ -57,7 +57,7 @@
                             <Plugin-Id>bigquery</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.bigquery.GoogleBigQueryPlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.bigquery.BigqueryPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

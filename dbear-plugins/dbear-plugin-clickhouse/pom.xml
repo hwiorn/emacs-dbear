@@ -56,7 +56,7 @@
                             <Plugin-Id>clickhouse</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.clickhouse.ClickHousePlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.clickhouse.ClickhousePlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

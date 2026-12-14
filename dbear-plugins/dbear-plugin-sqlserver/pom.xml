@@ -56,7 +56,7 @@
                             <Plugin-Id>sqlserver</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.sqlserver.MSSQLServerPlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.sqlserver.SqlserverPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

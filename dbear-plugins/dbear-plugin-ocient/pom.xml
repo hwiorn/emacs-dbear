@@ -56,7 +56,7 @@
                             <Plugin-Id>ocient</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.ocient.OcientDBPlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.ocient.OcientPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

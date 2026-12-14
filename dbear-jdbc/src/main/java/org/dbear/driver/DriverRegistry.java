@@ -22,6 +22,67 @@ public class DriverRegistry {
         registerBuiltinDrivers();
     }
 
+    /**
+     * Synchronize SQL drivers provided by PF4J DatabasePlugin and DriverProvider extensions
+     * into this registry. Safe to invoke on startup and after plugin hot-reloads.
+     */
+    public synchronized void loadPluginDrivers() {
+        try {
+            org.pf4j.PluginManager pm = org.dbear.plugin.PluginManagerFactory.getInstance();
+            if (pm == null) {
+                return;
+            }
+            int added = 0;
+            for (org.dbear.plugin.DatabasePlugin plugin : pm.getExtensions(org.dbear.plugin.DatabasePlugin.class)) {
+                org.dbear.plugin.DriverProvider dp = plugin.getDriverProvider();
+                if (dp == null || dp.getDriverId() == null || dp.getDriverId().isEmpty()) {
+                    continue;
+                }
+                List<String> coords = dp.getMavenArtifacts() != null
+                    ? dp.getMavenArtifacts().stream().map(org.dbear.plugin.MavenArtifact::toCoordinate).toList()
+                    : List.of();
+                String id = dp.getDriverId();
+                String name = (plugin.getName() != null && !plugin.getName().isEmpty()) ? plugin.getName() : id;
+                if (!drivers.containsKey(id)) {
+                    register(DriverDescriptor.create(
+                        id,
+                        name,
+                        dp.getDriverClass() != null ? dp.getDriverClass() : "",
+                        dp.getSampleUrl() != null ? dp.getSampleUrl() : "",
+                        dp.getDefaultPort(),
+                        coords
+                    ));
+                    added++;
+                }
+            }
+            for (org.dbear.plugin.DriverProvider dp : pm.getExtensions(org.dbear.plugin.DriverProvider.class)) {
+                if (dp == null || dp.getDriverId() == null || dp.getDriverId().isEmpty()) {
+                    continue;
+                }
+                String id = dp.getDriverId();
+                if (!drivers.containsKey(id)) {
+                    List<String> coords = dp.getMavenArtifacts() != null
+                        ? dp.getMavenArtifacts().stream().map(org.dbear.plugin.MavenArtifact::toCoordinate).toList()
+                        : List.of();
+                    register(DriverDescriptor.create(
+                        id,
+                        id,
+                        dp.getDriverClass() != null ? dp.getDriverClass() : "",
+                        dp.getSampleUrl() != null ? dp.getSampleUrl() : "",
+                        dp.getDefaultPort(),
+                        coords
+                    ));
+                    added++;
+                }
+            }
+            if (added > 0) {
+                log.info("Registered {} SQL driver(s) from PF4J plugins", added);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to synchronize PF4J SQL drivers: {}", e.getMessage());
+        }
+    }
+
     private void registerBuiltinDrivers() {
         register(DriverDescriptor.create(
             "postgresql",

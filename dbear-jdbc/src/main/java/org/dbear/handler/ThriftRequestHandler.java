@@ -246,15 +246,6 @@ public class ThriftRequestHandler {
         }
 
         boolean cancelled = ctx.cancelActiveStatements();
-        ResultSet rs = ctx.currentResultSet();
-        if (rs != null) {
-            Statement stmt = rs.getStatement();
-            if (stmt != null) {
-                stmt.cancel();
-                cancelled = true;
-            }
-        }
-        ctx.clearResultSet();
         ctx.markIdle();
         if (!cancelled) {
             throw createException("NO_ACTIVE_QUERY", "No active query to cancel for connection: " + connectionId, null);

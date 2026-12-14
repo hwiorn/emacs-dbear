@@ -40,6 +40,8 @@ public class Main {
 
         DriverRegistry driverRegistry = new DriverRegistry();
         driverRegistry.loadDriverDefinitions(driverPath);
+        driverRegistry.loadPluginDrivers();
+        PluginManagerFactory.addReloadListener(driverRegistry::loadPluginDrivers);
         
         if (dbeaverPluginsPath != null) {
             driverRegistry.loadDBeaverPlugins(dbeaverPluginsPath);

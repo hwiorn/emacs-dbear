@@ -37,12 +37,10 @@ public class KeyDbProvider extends RedisCompatibleProvider {
             poolConfig.setMaxIdle(5);
             poolConfig.setMinIdle(1);
             
-            JedisPool pool;
-            if (password != null && !password.isEmpty()) {
-                pool = new JedisPool(poolConfig, uri.getHost(), uri.getPort(), 2000, password);
-            } else {
-                pool = new JedisPool(poolConfig, uri.getHost(), uri.getPort(), 2000);
-            }
+            int db = parseRedisDatabase(uri);
+            int port = uri.getPort() > 0 ? uri.getPort() : getDefaultPort();
+            String pwd = (password != null && !password.isEmpty()) ? password : null;
+            JedisPool pool = new JedisPool(poolConfig, uri.getHost(), port, 2000, pwd, db);
             
             try (Jedis jedis = pool.getResource()) {
                 jedis.ping();
@@ -244,4 +242,29 @@ public class KeyDbProvider extends RedisCompatibleProvider {
             throw new NoSqlException("SADD_FAILED", e.getMessage());
         }
     }
+
+    private static int parseRedisDatabase(URI uri) throws NoSqlException {
+        String path = uri.getPath();
+        if (path == null || path.isEmpty() || "/".equals(path)) {
+            return 0;
+        }
+        String raw = path.startsWith("/") ? path.substring(1) : path;
+        int slash = raw.indexOf('/');
+        if (slash >= 0) {
+            raw = raw.substring(0, slash);
+        }
+        if (raw.isEmpty()) {
+            return 0;
+        }
+        try {
+            int db = Integer.parseInt(raw);
+            if (db < 0) {
+                throw new NoSqlException("INVALID_URL", "Redis database index must be non-negative: " + raw);
+            }
+            return db;
+        } catch (NumberFormatException e) {
+            throw new NoSqlException("INVALID_URL", "Invalid Redis database index in URL: " + raw);
+        }
+    }
+
 }

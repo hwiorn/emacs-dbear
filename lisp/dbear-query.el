@@ -704,11 +704,24 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
 (defvar dbear-query--conn-busy-ops (make-hash-table :test #'equal)
   "Count of active batch/script/edit operations per connection ID.")
 
+(defvar dbear-query--conn-batch-aborted (make-hash-table :test #'equal)
+  "Non-nil when active script/edit batches on a connection must abort immediately.")
+
 (defun dbear-query--begin-conn-op (conn-id)
-  "Increment active batch operation count for CONN-ID."
+  "Increment active batch operation count for CONN-ID and clear abort flag."
   (when conn-id
+    (remhash conn-id dbear-query--conn-batch-aborted)
     (puthash conn-id (1+ (gethash conn-id dbear-query--conn-busy-ops 0))
              dbear-query--conn-busy-ops)))
+
+(defun dbear-query--abort-conn-ops (conn-id)
+  "Mark active batches on CONN-ID as aborted so no further DML steps execute."
+  (when conn-id
+    (puthash conn-id t dbear-query--conn-batch-aborted)))
+
+(defun dbear-query--conn-op-aborted-p (conn-id)
+  "Return non-nil if batches on CONN-ID have been aborted."
+  (and conn-id (gethash conn-id dbear-query--conn-batch-aborted)))
 
 (defun dbear-query--end-conn-op (conn-id)
   "Decrement active batch operation count for CONN-ID."
@@ -746,6 +759,7 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
                                    (equal dbear-query--connection-id conn-id)))))
                      (buffer-list))))
       (unless other-tab-exists
+        (dbear-query--abort-conn-ops conn-id)
         (dbear-query--sync-conn-tx-state conn-id :pending t)
         (ignore-errors
           (dbear-core-request "rollback_transaction"
@@ -1232,7 +1246,11 @@ and PostgreSQL `$$' dollar-quoted blocks."
 
 (defun dbear-query--run-script-step (conn-id stmts idx result-buf)
   "Sequentially execute STMTS starting at IDX on CONN-ID, collecting into RESULT-BUF."
-  (if (>= idx (length stmts))
+  (cond
+   ((dbear-query--conn-op-aborted-p conn-id)
+    (dbear-query--end-conn-op conn-id)
+    (message "Script aborted before statement %d/%d" (1+ idx) (length stmts)))
+   ((>= idx (length stmts))
       (progn
         (dbear-query--end-conn-op conn-id)
         (when (buffer-live-p result-buf)
@@ -1240,7 +1258,8 @@ and PostgreSQL `$$' dollar-quoted blocks."
             (when (> (length dbear-result--resultsets) 0)
               (dbear-result-switch-resultset 0))
             (display-buffer result-buf))
-          (message "Script complete: %d statement(s) executed" (length stmts))))
+          (message "Script complete: %d statement(s) executed" (length stmts)))))
+   (t
     (let ((sql (nth idx stmts)))
       (dbear-core-request "query"
         `((connection_id . ,conn-id) (sql . ,sql))
@@ -1261,7 +1280,7 @@ and PostgreSQL `$$' dollar-quoted blocks."
                     (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf))
         :error-callback (lambda (err)
                           (dbear-query--end-conn-op conn-id)
-                          (message "Script stopped at statement %d: %s" (1+ idx) err))))))
+                          (message "Script stopped at statement %d: %s" (1+ idx) err)))))))
 
 (defun dbear-query-execute-script ()
   "Split current buffer into SQL statements and execute sequentially into result tabs."
@@ -1772,14 +1791,15 @@ Also detects PostgreSQL dollar-quoted strings ($$...$$, $tag$...$tag$)."
 
 (defun dbear-query--in-dollar-quote-p ()
   "Return non-nil if point is inside a PostgreSQL dollar-quoted string."
-  (save-excursion
-    (let ((pos (point))
-          (count 0))
-      (goto-char (point-min))
-      (while (re-search-forward "\\$\\([A-Za-z_]*\\)\\$" pos t)
-        (cl-incf count))
-      ;; Odd count means we're inside an unclosed dollar-quote
-      (cl-oddp count))))
+  (save-match-data
+    (save-excursion
+      (let ((pos (point))
+            (count 0))
+        (goto-char (point-min))
+        (while (re-search-forward "\\$\\([A-Za-z_]*\\)\\$" pos t)
+          (cl-incf count))
+        ;; Odd count means we're inside an unclosed dollar-quote
+        (cl-oddp count)))))
 
 (defun dbear-query--format-sql (sql)
   "Basic SQL formatting for SQL string.
@@ -1893,24 +1913,25 @@ Returns list of (START END TOKEN) in source order."
          ;; Single-quoted string literal
          ((= ch ?')
           (setq i (1+ i))
-          (while (< i len)
-            (if (= (aref sql i) ?')
-                (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?'))
-                    (setq i (+ i 2))
-                  (setq i (1+ i))
-                  (setq len len) ; exit via break below
-                  (cl-return))
-              (setq i (1+ i)))))
+          (let ((done nil))
+            (while (and (< i len) (not done))
+              (if (= (aref sql i) ?')
+                  (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?'))
+                      (setq i (+ i 2))
+                    (setq i (1+ i)
+                          done t))
+                (setq i (1+ i))))))
          ;; Double-quoted identifier
          ((= ch ?\")
           (setq i (1+ i))
-          (while (< i len)
-            (if (= (aref sql i) ?\")
-                (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?\"))
-                    (setq i (+ i 2))
-                  (setq i (1+ i))
-                  (cl-return))
-              (setq i (1+ i)))))
+          (let ((done nil))
+            (while (and (< i len) (not done))
+              (if (= (aref sql i) ?\")
+                  (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?\"))
+                      (setq i (+ i 2))
+                    (setq i (1+ i)
+                          done t))
+                (setq i (1+ i))))))
          ;; Line comment --
          ((and (= ch ?-) (< (1+ i) len) (= (aref sql (1+ i)) ?-))
           (setq i (+ i 2))

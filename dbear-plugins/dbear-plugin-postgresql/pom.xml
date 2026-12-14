@@ -56,7 +56,7 @@
                             <Plugin-Id>postgresql</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.postgresql.PostgreSQLPlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.postgresql.PostgresqlPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

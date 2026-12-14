@@ -1348,12 +1348,31 @@ async fn process_request(
             };
 
             if let Some(bridge) = bridge {
-                let _guard = lock.lock().await;
                 let timeout_value = timeout_ms.or_else(|| {
                     std::env::var("DBEAR_QUERY_TIMEOUT_MS")
                         .ok()
                         .and_then(|value| value.parse::<u64>().ok())
                 });
+                let deadline = timeout_value
+                    .map(|ms| tokio::time::Instant::now() + std::time::Duration::from_millis(ms));
+
+                let _guard = if let Some(dl) = deadline {
+                    match tokio::time::timeout_at(dl, lock.lock()).await {
+                        Ok(g) => g,
+                        Err(_) => {
+                            return Response::Error {
+                                id: None,
+                                code: "QUERY_TIMEOUT".to_string(),
+                                message: format!(
+                                    "Query timed out after {}ms while waiting for connection lock",
+                                    timeout_value.unwrap_or(0)
+                                ),
+                            };
+                        }
+                    }
+                } else {
+                    lock.lock().await
+                };
 
                 let query_start = std::time::Instant::now();
 
@@ -1421,15 +1440,24 @@ async fn process_request(
                     }
                 };
 
-                let result = if let Some(ms) = timeout_value {
+                let result = if let Some(dl) = deadline {
+                    let remaining = dl.saturating_duration_since(tokio::time::Instant::now());
+                    if remaining.is_zero() {
+                        return Response::Error {
+                            id: None,
+                            code: "QUERY_TIMEOUT".to_string(),
+                            message: format!("Query timed out after {}ms", timeout_value.unwrap_or(0)),
+                        };
+                    }
+                    let rem_ms = remaining.as_millis().max(1) as i64;
                     let query_future = bridge.execute_query(
                         &connection_id,
                         &sql,
                         thrift_params,
                         fetch_size.unwrap_or(1000) as i32,
-                        Some(ms as i64),
+                        Some(rem_ms),
                     );
-                    match tokio::time::timeout(std::time::Duration::from_millis(ms), query_future).await {
+                    match tokio::time::timeout(remaining, query_future).await {
                         Ok(res) => res,
                         Err(_) => {
                             // query_future is dropped here so queued/unsent queries are never sent;
@@ -1438,7 +1466,7 @@ async fn process_request(
                             return Response::Error {
                                 id: None,
                                 code: "QUERY_TIMEOUT".to_string(),
-                                message: format!("Query timed out after {}ms", ms),
+                                message: format!("Query timed out after {}ms", timeout_value.unwrap_or(0)),
                             };
                         }
                     }

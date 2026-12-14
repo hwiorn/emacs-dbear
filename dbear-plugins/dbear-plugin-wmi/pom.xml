@@ -57,7 +57,7 @@
                             <Plugin-Id>wmi</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.wmi.WMIPlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.wmi.WmiPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

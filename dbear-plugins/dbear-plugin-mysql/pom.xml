@@ -56,7 +56,7 @@
                             <Plugin-Id>mysql</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.mysql.MySQLPlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.mysql.MysqlPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

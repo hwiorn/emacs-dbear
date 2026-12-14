@@ -56,7 +56,7 @@
                             <Plugin-Id>db2_zos</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.db2_zos.Db2forz/OSdatasourcePlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.db2zos.DB2zOSPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

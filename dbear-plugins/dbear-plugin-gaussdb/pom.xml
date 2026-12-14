@@ -57,7 +57,7 @@
                             <Plugin-Id>gaussdb</Plugin-Id>
                             <Plugin-Version>${project.version}</Plugin-Version>
                             <Plugin-Provider>DBear</Plugin-Provider>
-                            <Plugin-Class>org.dbear.plugin.gaussdb.GaussDBPlugin</Plugin-Class>
+                            <Plugin-Class>org.dbear.plugin.gaussdb.GaussdbPlugin</Plugin-Class>
                         </manifestEntries>
                     </archive>
                 </configuration>

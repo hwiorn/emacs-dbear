@@ -1313,7 +1313,10 @@ current view or all original rows."
                for i from 0
                do (progn
                     (insert (mapconcat (lambda (v)
-                                         (dbear-result--csv-escape (format "%s" (or v ""))))
+                                         (cond
+                                          ((or (null v) (eq v :null)) "")
+                                          ((and (stringp v) (string-empty-p v)) "\"\"")
+                                          (t (dbear-result--csv-escape (format "%s" v)))))
                                        row ","))
                     (insert "\n")
                     (when (and progress-reporter (zerop (mod i 1000)))
@@ -2043,7 +2046,14 @@ back into original bytes; otherwise encode as raw-text bytes."
                                     (setq dbear-result--pending-deletes
                                           (delq it dbear-result--pending-deletes))))))))
                  (run-next (remaining idx)
-                   (if (null remaining)
+                   (cond
+                    ((dbear-query--conn-op-aborted-p conn-id)
+                     (dbear-query--end-conn-op conn-id)
+                     (when (buffer-live-p result-buf)
+                       (with-current-buffer result-buf
+                         (setq dbear-result--submitting nil)))
+                     (message "Submission aborted before statement %d/%d" idx (length ordered-entries)))
+                    ((null remaining)
                        (progn
                          (dbear-query--end-conn-op conn-id)
                          (when (buffer-live-p result-buf)
@@ -2052,7 +2062,8 @@ back into original bytes; otherwise encode as raw-text bytes."
                              (unless dbear-result--pending-edits
                                (dbear-result--clear-edit-overlays))
                              (message "All %d changes submitted successfully" (length ordered-entries))
-                             (dbear-result-refresh))))
+                             (dbear-result-refresh)))))
+                    (t
                      (let* ((entry (car remaining))
                             (kind (nth 0 entry))
                             (items (nth 1 entry))
@@ -2084,7 +2095,7 @@ back into original bytes; otherwise encode as raw-text bytes."
                                             (with-current-buffer result-buf
                                               (setq dbear-result--submitting nil)))
                                           (message "Failed at statement %d/%d (%d succeeded & cleared): %s"
-                                                   idx (length ordered-entries) (1- idx) err)))))))
+                                                   idx (length ordered-entries) (1- idx) err))))))))
               (run-next ordered-entries 1))))))
 
 (defun dbear-result-discard-changes ()
