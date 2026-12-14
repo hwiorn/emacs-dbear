@@ -1844,8 +1844,8 @@ If no parameters found, return SQL unchanged."
 (defun dbear-query-switch-connection ()
   "Switch this query buffer to a different database connection."
   (interactive)
-  (when dbear-query--transaction-active
-    (user-error "Active transaction on current connection — commit (C-c t c) or rollback (C-c t r) before switching"))
+  (when (or dbear-query--transaction-active dbear-query--autocommit-pending)
+    (user-error "Active or pending transaction on current connection — commit (C-c t c) or rollback (C-c t r) before switching"))
   (let ((connections (dbear-connect-list-active)))
     (if (null connections)
         (user-error "No active connections")
@@ -1948,31 +1948,34 @@ Optional ON-SUCCESS is called after BEGIN succeeds; ON-ERROR is called with ERR 
   (interactive)
   (when dbear-query--transaction-active
     (user-error "Transaction already active"))
-  (let ((buf (current-buffer)))
+  (let ((buf (current-buffer))
+        (req-conn-id dbear-query--connection-id))
     (dbear-session-request "begin_transaction"
-      `((connection_id . ,dbear-query--connection-id))
+      `((connection_id . ,req-conn-id))
       :buffer buf
       :callback (lambda (_)
                   (when (buffer-live-p buf)
                     (with-current-buffer buf
-                      (setq dbear-query--transaction-active t
-                            dbear-query--autocommit-pending nil)
-                      (when (fboundp 'dbear-query--header-line)
-                        (setq header-line-format (dbear-query--header-line))
-                        (force-mode-line-update))))
-                  (if on-success
-                      (funcall on-success)
-                    (message "Transaction started")))
+                      (when (equal dbear-query--connection-id req-conn-id)
+                        (setq dbear-query--transaction-active t
+                              dbear-query--autocommit-pending nil)
+                        (when (fboundp 'dbear-query--header-line)
+                          (setq header-line-format (dbear-query--header-line))
+                          (force-mode-line-update))
+                        (if on-success
+                            (funcall on-success)
+                          (message "Transaction started"))))))
       :error-callback (lambda (err)
                         (when (buffer-live-p buf)
                           (with-current-buffer buf
-                            (setq dbear-query--transaction-active nil
-                                  dbear-query--autocommit-pending nil)
-                            (when (fboundp 'dbear-query--header-line)
-                              (setq header-line-format (dbear-query--header-line))
-                              (force-mode-line-update))))
-                        (when on-error
-                          (funcall on-error err))
+                            (when (equal dbear-query--connection-id req-conn-id)
+                              (setq dbear-query--transaction-active nil
+                                    dbear-query--autocommit-pending nil)
+                              (when (fboundp 'dbear-query--header-line)
+                                (setq header-line-format (dbear-query--header-line))
+                                (force-mode-line-update))
+                              (when on-error
+                                (funcall on-error err)))))
                         (message "BEGIN failed: %s" err)))))
 
 (defun dbear-query-commit ()
@@ -1980,20 +1983,22 @@ Optional ON-SUCCESS is called after BEGIN succeeds; ON-ERROR is called with ERR 
   (interactive)
   (unless dbear-query--transaction-active
     (user-error "No active transaction"))
-  (let ((buf (current-buffer)))
+  (let ((buf (current-buffer))
+        (req-conn-id dbear-query--connection-id))
     (dbear-session-request "commit_transaction"
-      `((connection_id . ,dbear-query--connection-id))
+      `((connection_id . ,req-conn-id))
       :buffer buf
       :callback (lambda (_)
                   (when (buffer-live-p buf)
                     (with-current-buffer buf
-                      (setq dbear-query--transaction-active nil)
-                      (when (fboundp 'dbear-query--header-line)
-                        (setq header-line-format (dbear-query--header-line))
-                        (force-mode-line-update))
-                      (unless dbear-query--autocommit
-                        (setq dbear-query--autocommit-pending t)
-                        (dbear-query-begin-transaction))))
+                      (when (equal dbear-query--connection-id req-conn-id)
+                        (setq dbear-query--transaction-active nil)
+                        (when (fboundp 'dbear-query--header-line)
+                          (setq header-line-format (dbear-query--header-line))
+                          (force-mode-line-update))
+                        (unless dbear-query--autocommit
+                          (setq dbear-query--autocommit-pending t)
+                          (dbear-query-begin-transaction)))))
                   (message "Transaction committed"))
       :error-callback (lambda (err) (message "COMMIT failed: %s" err)))))
 
@@ -2002,20 +2007,22 @@ Optional ON-SUCCESS is called after BEGIN succeeds; ON-ERROR is called with ERR 
   (interactive)
   (unless dbear-query--transaction-active
     (user-error "No active transaction"))
-  (let ((buf (current-buffer)))
+  (let ((buf (current-buffer))
+        (req-conn-id dbear-query--connection-id))
     (dbear-session-request "rollback_transaction"
-      `((connection_id . ,dbear-query--connection-id))
+      `((connection_id . ,req-conn-id))
       :buffer buf
       :callback (lambda (_)
                   (when (buffer-live-p buf)
                     (with-current-buffer buf
-                      (setq dbear-query--transaction-active nil)
-                      (when (fboundp 'dbear-query--header-line)
-                        (setq header-line-format (dbear-query--header-line))
-                        (force-mode-line-update))
-                      (unless dbear-query--autocommit
-                        (setq dbear-query--autocommit-pending t)
-                        (dbear-query-begin-transaction))))
+                      (when (equal dbear-query--connection-id req-conn-id)
+                        (setq dbear-query--transaction-active nil)
+                        (when (fboundp 'dbear-query--header-line)
+                          (setq header-line-format (dbear-query--header-line))
+                          (force-mode-line-update))
+                        (unless dbear-query--autocommit
+                          (setq dbear-query--autocommit-pending t)
+                          (dbear-query-begin-transaction)))))
                   (message "Transaction rolled back"))
       :error-callback (lambda (err) (message "ROLLBACK failed: %s" err)))))
 

@@ -481,12 +481,53 @@ SOURCE-TABLE is the table name if viewing table data."
     (dbear-layout-pop-to-buffer buf 'bottom)
     buf))
 
+(defun dbear-result--unquote-ident (ident)
+  "Strip surrounding SQL quotes from IDENT if present."
+  (if (and (stringp ident) (>= (length ident) 2))
+      (let ((first (aref ident 0))
+            (last (aref ident (1- (length ident)))))
+        (cond
+         ((and (= first ?\") (= last ?\"))
+          (replace-regexp-in-string "\"\"" "\"" (substring ident 1 -1)))
+         ((and (= first ?`) (= last ?`))
+          (replace-regexp-in-string "``" "`" (substring ident 1 -1)))
+         ((and (= first ?\[) (= last ?\]))
+          (substring ident 1 -1))
+         (t ident)))
+    ident))
+
+(defun dbear-result--split-schema-table (table-name)
+  "Split TABLE-NAME into (SCHEMA . TABLE), stripping SQL quotes from each part."
+  (if (and (stringp table-name) (string-match "\\`\\([^.]+\\)\\.\\(.+\\)\\'" table-name))
+      (cons (dbear-result--unquote-ident (match-string 1 table-name))
+            (dbear-result--unquote-ident (match-string 2 table-name)))
+    (cons nil (dbear-result--unquote-ident table-name))))
+
+(defun dbear-result--quote-ident (ident)
+  "Quote SQL identifier IDENT when it contains uppercase, spaces, or special chars.
+Leaves already-quoted identifiers and plain lowercase identifiers intact."
+  (cond
+   ((or (null ident) (string-empty-p ident) (equal ident "<table>")) ident)
+   ((string-match-p "\\`[\"`\\[]" ident) ident)
+   ((string-match-p "\\`[a-z_][a-z0-9_]*\\'" ident) ident)
+   (t (format "\"%s\"" (replace-regexp-in-string "\"" "\"\"" ident)))))
+
+(defun dbear-result--quote-table-name (table)
+  "Quote each dot-separated component of TABLE consistently for DML."
+  (if (or (null table) (equal table "<table>"))
+      table
+    (mapconcat #'dbear-result--quote-ident (split-string table "\\." t) ".")))
+
 (defun dbear-result--fetch-primary-keys (conn-id table-name)
   "Fetch primary keys for TABLE-NAME and set `dbear-result--primary-keys'."
-  (let ((buf (current-buffer)))
+  (let* ((buf (current-buffer))
+         (parts (dbear-result--split-schema-table table-name))
+         (schema (car parts))
+         (tbl (cdr parts)))
     (dbear-core-metadata
      conn-id "primary_keys"
-     :table table-name
+     :schema schema
+     :table tbl
      :callback (lambda (response)
                  (when (buffer-live-p buf)
                    (with-current-buffer buf
@@ -1800,9 +1841,10 @@ to send the UPDATE statement to the database."
 Uses primary-key WHERE clauses for UPDATE statements and refuses unsafe UPDATE
 when primary keys are unavailable.  When ALLOW-PLACEHOLDER-TABLE is non-nil,
 falls back to \"<table>\" if table name cannot be determined."
-  (let ((table (or (dbear-result--table-name)
-                   (when allow-placeholder-table "<table>")))
-        (pks dbear-result--primary-keys))
+  (let* ((raw-table (or (dbear-result--table-name)
+                        (when allow-placeholder-table "<table>")))
+         (table (dbear-result--quote-table-name raw-table))
+         (pks dbear-result--primary-keys))
     (unless table
       (user-error "Cannot determine table name (query results may not be editable)"))
     (when (and dbear-result--pending-edits (not pks))
@@ -1826,12 +1868,12 @@ falls back to \"<table>\" if table name cannot be determined."
                                      pks)))
                 (set-clauses (mapcar (lambda (edit)
                                        (format "%s = '%s'"
-                                               (nth 1 edit)
+                                               (dbear-result--quote-ident (nth 1 edit))
                                                (dbear-result--sql-escape (format "%s" (nth 3 edit)))))
                                      edits))
                 (where-clauses (mapcar (lambda (pkv)
                                          (format "%s = '%s'"
-                                                 (car pkv)
+                                                 (dbear-result--quote-ident (car pkv))
                                                  (dbear-result--sql-escape
                                                   (format "%s" (cdr pkv)))))
                                        pk-values)))
@@ -1846,7 +1888,7 @@ falls back to \"<table>\" if table name cannot be determined."
         (push (list 'insert (list ins)
                     (format "INSERT INTO %s (%s) VALUES (%s)"
                             table
-                            (mapconcat #'car ins ", ")
+                            (mapconcat (lambda (kv) (dbear-result--quote-ident (car kv))) ins ", ")
                             (mapconcat (lambda (kv)
                                          (format "'%s'" (dbear-result--sql-escape (format "%s" (cdr kv)))))
                                        ins ", ")))
@@ -1856,7 +1898,7 @@ falls back to \"<table>\" if table name cannot be determined."
                     (format "DELETE FROM %s WHERE %s"
                             table
                             (mapconcat (lambda (kv)
-                                         (format "%s = '%s'" (car kv)
+                                         (format "%s = '%s'" (dbear-result--quote-ident (car kv))
                                                  (dbear-result--sql-escape (format "%s" (cdr kv)))))
                                        del " AND ")))
               sql-list))

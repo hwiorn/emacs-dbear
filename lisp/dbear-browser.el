@@ -667,6 +667,20 @@ The database connection remains active."
   (interactive)
   (quit-window))
 
+(defun dbear-browser--select-preview-sql (safe-name conn-id &optional limit)
+  "Build dialect-aware SELECT preview SQL for SAFE-NAME on CONN-ID."
+  (let* ((n (or limit 100))
+         (info (and conn-id (fboundp 'dbear-connect-get-active)
+                    (dbear-connect-get-active conn-id)))
+         (driver (downcase (or (alist-get 'driver info) ""))))
+    (cond
+     ((member driver '("mssql" "sqlserver" "sybase" "sap_ase"))
+      (format "SELECT TOP %d * FROM %s" n safe-name))
+     ((member driver '("oracle" "db2" "db2_i" "db2_zos" "derby" "informix"))
+      (format "SELECT * FROM %s FETCH FIRST %d ROWS ONLY" safe-name n))
+     (t
+      (format "SELECT * FROM %s LIMIT %d" safe-name n)))))
+
 (defun dbear-browser-show-data ()
   "Show data for the selected table or view."
   (interactive)
@@ -678,8 +692,8 @@ The database connection remains active."
           (cl-typep entity 'dbear-view))
       (let* ((table-name (dbear-entity-full-name entity))
              (safe-name (dbear-entity-quoted-full-name entity))
-             (sql (format "SELECT * FROM %s LIMIT 100" safe-name))
              (conn-id dbear-browser--connection-id)
+             (sql (dbear-browser--select-preview-sql safe-name conn-id 100))
              (browser-buf (current-buffer)))
         (message "Loading %s..." table-name)
         (dbear-core-query

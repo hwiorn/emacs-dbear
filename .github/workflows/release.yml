@@ -193,10 +193,31 @@ jobs:
         uses: purcell/setup-emacs@master
         with:
           version: '30.1'
+      - name: Cache ELPA packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.emacs.d/elpa
+          key: ${{ runner.os }}-elpa-30.1-${{ hashFiles('lisp/dbear.el') }}
+      - name: Install Emacs dependencies (magit-section, transient)
+        run: |
+          emacs --batch --eval '
+            (progn
+              (require '\''package)
+              (add-to-list '\''package-archives '\''("melpa" . "https://melpa.org/packages/") t)
+              (package-initialize)
+              (unless (and (package-installed-p '\''magit-section)
+                           (package-installed-p '\''transient))
+                (package-refresh-contents)
+                (dolist (pkg '\''(magit-section transient))
+                  (unless (package-installed-p pkg)
+                    (package-install pkg)))))'
       - name: Run ERT suites
         run: |
+          set -e
           for f in test/dbear-test.el test/test-entity-model.el test/dbear-core-request-id-test.el test/dbear-core-msgpack-test.el test/dbear-async-error-test.el test/dbear-connect-transient-test.el test/dbear-lsp-test.el test/dbear-query-params-test.el test/dbear-result-test.el test/dbear-nosql-result-test.el test/dbear-nosql-connect-test.el test/dbear-explain-test.el test/dbear-layout-test.el test/dbear-setup-test.el test/dbear-safety-test.el test/dbear-tools-test.el test/ob-dbear-test.el test/dbear-monitor-test.el test/dbear-backup-test.el test/dbear-bookmarks-test.el test/dbear-history-test.el test/dbear-pro-features-test.el test/dbear-storage-test.el test/dbear-m14-m16-test.el test/dbear-final-parity-test.el test/dbear-deep-gaps-test.el test/dbear-erd-layout-test.el test/dbear-erd-render-test.el test/dbear-erd-test.el; do
-            emacs --batch -L lisp -L test -l "$f" -f ert-run-tests-batch-and-exit
+            emacs --batch \
+              --eval '(progn (require '\''package) (package-initialize))' \
+              -L lisp -L test -l ert -l "$f" -f ert-run-tests-batch-and-exit
           done
 
   release:

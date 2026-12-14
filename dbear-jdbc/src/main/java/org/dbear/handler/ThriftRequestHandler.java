@@ -75,6 +75,7 @@ public class ThriftRequestHandler {
 
     public void handleDisconnect(DisconnectRequest request) throws SQLException, DBearException {
         String connectionId = request.getConnectionId();
+        previousAutoCommit.remove(connectionId);
         connectionRegistry.disconnect(connectionId);
     }
 
@@ -257,6 +258,8 @@ public class ThriftRequestHandler {
         }
     }
 
+    private final java.util.Map<String, Boolean> previousAutoCommit = new java.util.concurrent.ConcurrentHashMap<>();
+
     public void handleBeginTransaction(BeginTransactionRequest request) throws SQLException, DBearException {
         String connectionId = request.getConnectionId();
 
@@ -265,6 +268,7 @@ public class ThriftRequestHandler {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId, null);
         }
 
+        previousAutoCommit.putIfAbsent(connectionId, ctx.connection().getAutoCommit());
         ctx.connection().setAutoCommit(false);
     }
 
@@ -277,7 +281,10 @@ public class ThriftRequestHandler {
         }
 
         ctx.connection().commit();
-        ctx.connection().setAutoCommit(true);
+        Boolean prev = previousAutoCommit.remove(connectionId);
+        if (prev != null) {
+            ctx.connection().setAutoCommit(prev);
+        }
     }
 
     public void handleRollback(RollbackRequest request) throws SQLException, DBearException {
@@ -289,7 +296,10 @@ public class ThriftRequestHandler {
         }
 
         ctx.connection().rollback();
-        ctx.connection().setAutoCommit(true);
+        Boolean prev = previousAutoCommit.remove(connectionId);
+        if (prev != null) {
+            ctx.connection().setAutoCommit(prev);
+        }
     }
 
     public DriverInfo handleCheckDriver(CheckDriverRequest request) throws DBearException {
@@ -753,6 +763,13 @@ public class ThriftRequestHandler {
                     row.add(SQL_NULL_SENTINEL);
                 } else if (value instanceof byte[] bytes) {
                     row.add("0x" + java.util.HexFormat.of().formatHex(bytes));
+                } else if (value instanceof java.sql.Blob blob) {
+                    long len = blob.length();
+                    byte[] bytes = len == 0 ? new byte[0] : blob.getBytes(1, (int) Math.min(len, Integer.MAX_VALUE));
+                    row.add("0x" + java.util.HexFormat.of().formatHex(bytes));
+                } else if (value instanceof java.sql.Clob clob) {
+                    long len = clob.length();
+                    row.add(len == 0 ? "" : clob.getSubString(1, (int) Math.min(len, Integer.MAX_VALUE)));
                 } else {
                     row.add(value.toString());
                 }

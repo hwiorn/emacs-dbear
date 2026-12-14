@@ -140,7 +140,7 @@ public class PluginDownloader {
                 List<ReleaseInfo> releases = fetchReleases();
                 for (ReleaseInfo release : releases) {
                     for (AssetInfo asset : release.assets) {
-                        if (asset.name.startsWith("dbear-plugin-") && asset.name.endsWith(".jar")) {
+                        if (isPluginJarName(asset.name)) {
                             String pluginId = extractPluginId(asset.name);
                             // Keep only the latest (first encountered) version
                             if (!latestVersions.containsKey(pluginId)) {
@@ -158,8 +158,7 @@ public class PluginDownloader {
         // Collect installed plugins
         if (includeInstalled) {
             try (var stream = Files.list(pluginDir)) {
-                stream.filter(p -> p.toString().endsWith(".jar"))
-                      .filter(p -> p.getFileName().toString().startsWith("dbear-plugin-"))
+                stream.filter(p -> isPluginJarName(p.getFileName().toString()))
                       .forEach(p -> {
                           String fileName = p.getFileName().toString();
                           String pluginId = extractPluginId(fileName);
@@ -266,7 +265,7 @@ public class PluginDownloader {
                 }
                 
                 for (AssetInfo asset : release.assets) {
-                    if (asset.name.startsWith("dbear-plugin-" + pluginId) && asset.name.endsWith(".jar")) {
+                    if (isPluginJarName(asset.name) && extractPluginId(asset.name).equals(pluginId)) {
                         targetAsset = asset;
                         targetVersion = release.tagName;
                         break;
@@ -282,15 +281,24 @@ public class PluginDownloader {
             }
             
             Path targetPath = pluginDir.resolve(targetAsset.name);
+            Path stagedPath = pluginDir.resolve(targetAsset.name + ".stage");
+            
+            log.info("Downloading plugin {} from {}", pluginId, targetAsset.downloadUrl);
+            try {
+                downloadFile(targetAsset.downloadUrl, stagedPath);
+            } catch (Exception e) {
+                Files.deleteIfExists(stagedPath);
+                throw e;
+            }
             
             Path existingPlugin = findInstalledPlugin(pluginId);
             if (existingPlugin != null) {
                 backupPlugin(existingPlugin);
+            }
+            Files.move(stagedPath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            if (existingPlugin != null && !existingPlugin.equals(targetPath)) {
                 Files.deleteIfExists(existingPlugin);
             }
-            
-            log.info("Downloading plugin {} from {}", pluginId, targetAsset.downloadUrl);
-            downloadFile(targetAsset.downloadUrl, targetPath);
             
             log.info("Plugin downloaded successfully: {}", targetPath);
             return new DownloadResult(pluginId, targetVersion, true, 
@@ -423,15 +431,21 @@ public class PluginDownloader {
         List<BackupInfo> backups = new ArrayList<>();
         
         try (var stream = Files.list(backupDir)) {
-            stream.filter(p -> p.toString().endsWith(".jar.backup-" + pluginId) || 
-                              (p.getFileName().toString().startsWith("dbear-plugin-") &&
-                               p.getFileName().toString().contains(".backup-")))
-                  .filter(p -> pluginId == null || extractPluginId(p.getFileName().toString()).equals(pluginId))
+            stream.filter(p -> {
+                      String fileName = p.getFileName().toString();
+                      if (!fileName.contains(".backup-")) {
+                          return false;
+                      }
+                      String baseJar = stripBackupSuffix(fileName);
+                      return isPluginJarName(baseJar);
+                  })
+                  .filter(p -> pluginId == null || extractPluginId(stripBackupSuffix(p.getFileName().toString())).equals(pluginId))
                   .forEach(p -> {
                       try {
                           String fileName = p.getFileName().toString();
-                          String extractedPluginId = extractPluginId(fileName);
-                          String version = extractVersion(fileName.replaceFirst("\\.backup-\\d+$", ""));
+                          String baseJar = stripBackupSuffix(fileName);
+                          String extractedPluginId = extractPluginId(baseJar);
+                          String version = extractVersion(baseJar);
                           BasicFileAttributes attrs = Files.readAttributes(p, BasicFileAttributes.class);
                           
                           backups.add(new BackupInfo(
@@ -455,8 +469,8 @@ public class PluginDownloader {
     
     private Path findInstalledPlugin(String pluginId) throws IOException {
         try (var stream = Files.list(pluginDir)) {
-            return stream.filter(p -> p.toString().endsWith(".jar"))
-                         .filter(p -> p.getFileName().toString().startsWith("dbear-plugin-" + pluginId))
+            return stream.filter(p -> isPluginJarName(p.getFileName().toString()))
+                         .filter(p -> extractPluginId(p.getFileName().toString()).equals(pluginId))
                          .findFirst()
                          .orElse(null);
         }
@@ -557,10 +571,30 @@ public class PluginDownloader {
         Files.move(tempPath, targetPath, StandardCopyOption.REPLACE_EXISTING);
     }
     
+    private boolean isPluginJarName(String fileName) {
+        return fileName != null
+            && fileName.startsWith("dbear-")
+            && fileName.endsWith(".jar")
+            && !fileName.startsWith("dbear-jdbc-")
+            && !fileName.startsWith("dbear-plugin-api-")
+            && !fileName.contains("-sources")
+            && !fileName.contains("-javadoc")
+            && !fileName.contains("-tests");
+    }
+
+    private String stripBackupSuffix(String fileName) {
+        return fileName == null ? "" : fileName.replaceFirst("\\.backup-\\d+$", "");
+    }
+
     private String extractPluginId(String fileName) {
-        String name = fileName.replace(".jar", "");
+        String name = stripBackupSuffix(fileName).replace(".jar", "");
         if (name.startsWith("dbear-plugin-")) {
             name = name.substring("dbear-plugin-".length());
+        } else if (name.startsWith("dbear-")) {
+            name = name.substring("dbear-".length());
+        }
+        if (name.endsWith("-SNAPSHOT")) {
+            name = name.substring(0, name.length() - "-SNAPSHOT".length());
         }
         int dashIndex = name.lastIndexOf('-');
         if (dashIndex > 0 && Character.isDigit(name.charAt(dashIndex + 1))) {

@@ -83,16 +83,23 @@
 
 ;;; Local Plugin Discovery
 
+(defconst dbear-plugin--load-dir
+  (when-let* ((f (or load-file-name buffer-file-name)))
+    (file-name-directory f))
+  "Directory from which `dbear-plugin' was loaded.")
+
 (defun dbear-plugin--scan-local-plugins ()
   "Scan for locally built plugins in dbear-plugins directory."
-  (let ((plugins nil)
-        (base-path (or dbear-plugin-local-build-path
-                       (expand-file-name "dbear-plugins"
-                                         (file-name-directory
-                                          (directory-file-name
-                                           (file-name-directory
-                                            (or load-file-name buffer-file-name))))))))
-    (when (file-directory-p base-path)
+  (let* ((plugins nil)
+         (src-dir (or dbear-plugin--load-dir
+                      (when-let* ((f (or load-file-name buffer-file-name)))
+                        (file-name-directory f))))
+         (base-path (or dbear-plugin-local-build-path
+                        (and src-dir
+                             (expand-file-name
+                              "dbear-plugins"
+                              (file-name-directory (directory-file-name src-dir)))))))
+    (when (and base-path (file-directory-p base-path))
       (dolist (dir (directory-files base-path t "^dbear-"))
         (let ((target-dir (expand-file-name "target" dir)))
           (when (file-directory-p target-dir)

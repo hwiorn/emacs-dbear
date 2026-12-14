@@ -55,11 +55,29 @@ public class PooledConnectionContext implements AutoCloseable {
     public static PooledConnectionContext create(String id, String jdbcUrl, String user, String password,
                                                   DriverDescriptor driver, String host, int port,
                                                   String database, PoolConfig poolConfig) {
+        return create(id, jdbcUrl, user, password, driver, host, port, database, poolConfig, null);
+    }
+
+    public static PooledConnectionContext create(String id, String jdbcUrl, String user, String password,
+                                                  DriverDescriptor driver, String host, int port,
+                                                  String database, PoolConfig poolConfig,
+                                                  java.util.Properties jdbcProperties) {
         HikariConfig config = new HikariConfig();
         config.setPoolName("dbear-pool-" + id);
         config.setJdbcUrl(jdbcUrl);
         if (user != null) config.setUsername(user);
         if (password != null) config.setPassword(password);
+
+        if (jdbcProperties != null) {
+            for (String propName : jdbcProperties.stringPropertyNames()) {
+                if (!propName.startsWith("ssh.")
+                        && !propName.startsWith("pool.")
+                        && !"user".equals(propName)
+                        && !"password".equals(propName)) {
+                    config.addDataSourceProperty(propName, jdbcProperties.getProperty(propName));
+                }
+            }
+        }
 
         config.setMinimumIdle(poolConfig.minimumIdle());
         config.setMaximumPoolSize(poolConfig.maximumPoolSize());

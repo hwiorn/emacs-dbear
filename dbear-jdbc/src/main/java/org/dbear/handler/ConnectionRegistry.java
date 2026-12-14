@@ -132,6 +132,7 @@ public class ConnectionRegistry {
             driverRegistry.loadDriver(driverId);
         } catch (Exception e) {
             sshTunnelManager.closeTunnel(id);
+            networkPathManager.closeTunnel(id);
             throw new SQLException("Failed to load driver: " + driverId, e);
         }
 
@@ -141,7 +142,7 @@ public class ConnectionRegistry {
             try {
                 PooledConnectionContext pooledCtx = PooledConnectionContext.create(
                     id, effectiveUrl, user, password, descriptor,
-                    effectiveHost, effectivePort, database, poolConfig
+                    effectiveHost, effectivePort, database, poolConfig, props
                 );
                 pooledCtx.markIdle();
                 Connection primaryConn = pooledCtx.getConnection();
@@ -162,6 +163,7 @@ public class ConnectionRegistry {
                 conn = DriverManager.getConnection(effectiveUrl, props);
             } catch (SQLException e) {
                 sshTunnelManager.closeTunnel(id);
+                networkPathManager.closeTunnel(id);
                 throw e;
             }
 

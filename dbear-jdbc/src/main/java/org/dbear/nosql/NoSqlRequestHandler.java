@@ -664,23 +664,34 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             List<String> ids = request.getIds();
             List<List<Double>> vectors = request.getVectors();
             List<String> metadataList = request.getMetadata();
-            
+
+            if (ids == null || vectors == null || ids.size() != vectors.size()) {
+                throw new NoSqlException("INVALID_BATCH", "Vector ids and vectors must have matching lengths");
+            }
+
+            List<float[]> parsedVectors = new ArrayList<>(ids.size());
+            List<Map<String, Object>> parsedMetas = new ArrayList<>(ids.size());
             for (int i = 0; i < ids.size(); i++) {
-                String id = ids.get(i);
                 List<Double> vectorList = vectors.get(i);
-                
+                if (vectorList == null || vectorList.isEmpty()) {
+                    throw new NoSqlException("INVALID_BATCH", "Vector at index " + i + " is empty");
+                }
                 float[] vector = new float[vectorList.size()];
                 for (int j = 0; j < vectorList.size(); j++) {
                     vector[j] = vectorList.get(j).floatValue();
                 }
-                
+                parsedVectors.add(vector);
+
                 Map<String, Object> metadata = null;
                 if (metadataList != null && i < metadataList.size() && metadataList.get(i) != null) {
-                    metadata = objectMapper.readValue(metadataList.get(i), Map.class);
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> parsed = objectMapper.readValue(metadataList.get(i), Map.class);
+                    metadata = parsed;
                 }
-                
-                provider.insert(connection, request.getCollection(), id, vector, metadata);
+                parsedMetas.add(metadata);
             }
+
+            provider.insertBatch(connection, request.getCollection(), ids, parsedVectors, parsedMetas);
         } catch (NoSqlException e) {
             throw createException(e.getErrorCode(), e.getMessage());
         } catch (Exception e) {

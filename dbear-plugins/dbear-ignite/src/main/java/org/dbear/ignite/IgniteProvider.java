@@ -113,13 +113,16 @@ public class IgniteProvider implements KeyValueProvider {
     
     @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {
         try {
-            IgniteCache<String, String> cache = getCache(c, "default");
-            String v = cache.get(k);
-            if (v != null) {
-                cache.withExpiryPolicy(new CreatedExpiryPolicy(new Duration(TimeUnit.SECONDS, s))).put(k, v);
-                return true;
-            }
-            return false;
+            IgniteCache<String, String> cache = getCache(c, "default")
+                .withExpiryPolicy(new javax.cache.expiry.ModifiedExpiryPolicy(new Duration(TimeUnit.SECONDS, s)));
+            Boolean updated = cache.invoke(k, (entry, args) -> {
+                if (!entry.exists()) {
+                    return Boolean.FALSE;
+                }
+                entry.setValue(entry.getValue());
+                return Boolean.TRUE;
+            });
+            return Boolean.TRUE.equals(updated);
         } catch (Exception e) { throw new NoSqlException("EXPIRE_FAILED", e.getMessage()); }
     }
     

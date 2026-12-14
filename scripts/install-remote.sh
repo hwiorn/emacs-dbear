@@ -203,11 +203,11 @@ echo -e "${YELLOW}Creating remote directories...${NC}"
 ssh $SSH_OPTS "$REMOTE_HOST" "mkdir -p $REMOTE_DBEAR_PATH/{bin,lib,plugins,drivers}"
 echo -e "${GREEN}Directories created${NC}"
 
-# Copy dbear-core binary
-echo -e "${YELLOW}Copying dbear-core binary...${NC}"
-scp $SCP_OPTS "$CORE_BINARY" "$REMOTE_HOST:$REMOTE_DBEAR_PATH/bin/dbear-core"
-ssh $SSH_OPTS "$REMOTE_HOST" "chmod +x $REMOTE_DBEAR_PATH/bin/dbear-core"
-echo -e "${GREEN}dbear-core installed${NC}"
+# Copy dbear binary (and keep bin/dbear-core symlink for legacy callers)
+echo -e "${YELLOW}Copying dbear binary...${NC}"
+scp $SCP_OPTS "$CORE_BINARY" "$REMOTE_HOST:$REMOTE_DBEAR_PATH/bin/dbear"
+ssh $SSH_OPTS "$REMOTE_HOST" "chmod +x $REMOTE_DBEAR_PATH/bin/dbear && ln -sf dbear $REMOTE_DBEAR_PATH/bin/dbear-core"
+echo -e "${GREEN}dbear installed${NC}"
 
 # Copy dbear-jdbc.jar
 echo -e "${YELLOW}Copying dbear-jdbc.jar...${NC}"

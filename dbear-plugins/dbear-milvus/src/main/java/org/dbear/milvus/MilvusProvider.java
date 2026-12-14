@@ -162,16 +162,12 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 for (float v : vectors.get(i)) vecArray.add(v);
                 row.add("vector", vecArray);
                 if (metadata != null && i < metadata.size() && metadata.get(i) != null) {
+                    com.google.gson.Gson gson = new com.google.gson.Gson();
                     for (Map.Entry<String, Object> entry : metadata.get(i).entrySet()) {
                         String key = entry.getKey();
-                        if ("id".equals(key) || "vector".equals(key)) continue;
-                        if (entry.getValue() instanceof Number num) {
-                            row.addProperty(key, num);
-                        } else if (entry.getValue() instanceof Boolean b) {
-                            row.addProperty(key, b);
-                        } else if (entry.getValue() != null) {
-                            row.addProperty(key, entry.getValue().toString());
-                        }
+                        if (key == null || "id".equals(key) || "vector".equals(key)) continue;
+                        Object val = entry.getValue();
+                        row.add(key, val == null ? com.google.gson.JsonNull.INSTANCE : gson.toJsonTree(val));
                     }
                 }
                 data.add(row);
@@ -195,16 +191,12 @@ public class MilvusProvider implements MilvusExtendedProvider {
             for (float v : vector) vecArray.add(v);
             row.add("vector", vecArray);
             if (metadata != null) {
+                com.google.gson.Gson gson = new com.google.gson.Gson();
                 for (Map.Entry<String, Object> entry : metadata.entrySet()) {
                     String key = entry.getKey();
-                    if ("id".equals(key) || "vector".equals(key)) continue;
-                    if (entry.getValue() instanceof Number num) {
-                        row.addProperty(key, num);
-                    } else if (entry.getValue() instanceof Boolean b) {
-                        row.addProperty(key, b);
-                    } else if (entry.getValue() != null) {
-                        row.addProperty(key, entry.getValue().toString());
-                    }
+                    if (key == null || "id".equals(key) || "vector".equals(key)) continue;
+                    Object val = entry.getValue();
+                    row.add(key, val == null ? com.google.gson.JsonNull.INSTANCE : gson.toJsonTree(val));
                 }
             }
             

@@ -440,14 +440,24 @@ public class MongoDbProvider implements MongoDbExtendedProvider {
         try {
             MongoClient client = ((MongoDbConnection) conn).getClient();
             ClientSession session = client.startSession();
-            session.startTransaction();
+            if (activeSessions.putIfAbsent(conn, session) != null) {
+                session.close();
+                throw new NoSqlException("TRANSACTION_ALREADY_ACTIVE",
+                    "A transaction is already active on this connection");
+            }
+            try {
+                session.startTransaction();
+                String sessionId = UUID.randomUUID().toString();
+                sessions.put(sessionId, session);
+                return sessionId;
+            } catch (Exception e) {
+                activeSessions.remove(conn, session);
+                session.close();
+                throw e;
+            }
             
-            String sessionId = UUID.randomUUID().toString();
-            sessions.put(sessionId, session);
-            activeSessions.put(conn, session);
-            
-            return sessionId;
-            
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("TRANSACTION_START_FAILED", e.getMessage());
         }

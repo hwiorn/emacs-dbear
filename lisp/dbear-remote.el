@@ -400,13 +400,19 @@ SOURCE-DIR is the local DBear project directory."
                          (error "Cannot find DBear project directory")))
          (plugins-dir (expand-file-name "dbear-plugins" source-dir))
          (remote-plugins (format "%s/plugins" dbear-remote-dbear-path)))
-    ;; Find all plugin JARs
-    (let ((plugin-jars (directory-files-recursively
-                        plugins-dir
-                        "dbear-plugin-.*\\.jar$"
-                        nil
-                        (lambda (dir)
-                          (string-match-p "/target$" dir)))))
+    ;; Find all plugin JARs across dbear-plugins/*/target/
+    (let ((plugin-jars nil))
+      (when (file-directory-p plugins-dir)
+        (dolist (mod-dir (directory-files plugins-dir t "^dbear-"))
+          (let ((target-dir (expand-file-name "target" mod-dir)))
+            (when (file-directory-p target-dir)
+              (dolist (jar (directory-files target-dir t "\\.jar\\'"))
+                (let ((name (file-name-nondirectory jar)))
+                  (when (and (string-prefix-p "dbear-" name)
+                             (not (string-prefix-p "dbear-plugin-api-" name))
+                             (not (string-match-p "-\\(sources\\|javadoc\\|tests\\)\\.jar\\'" name)))
+                    (push jar plugin-jars))))))))
+      (setq plugin-jars (nreverse plugin-jars))
       (if (null plugin-jars)
           (message "No plugin JARs found. Run: cd dbear-plugins && mvn package -DskipTests")
         (message "Installing %d plugins to %s..." (length plugin-jars) host)

@@ -29,8 +29,18 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Install dbear-plugin-api (with parent POM)
+        run: cd dbear-plugins && mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests
+
       - name: Build Java bridge
-        run: cd dbear-jdbc && mvn -q package -DskipTests
+        run: cd dbear-jdbc && mvn -B -ntp -q package -DskipTests
 
       - name: Run cancel inflight test
         env:
