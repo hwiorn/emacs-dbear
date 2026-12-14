@@ -29,11 +29,20 @@ public class ConnectionRegistry {
     private final NetworkPathManager networkPathManager;
     private final Map<String, ConnectionContext> connections = new ConcurrentHashMap<>();
     private final Map<String, PooledConnectionContext> pooledConnections = new ConcurrentHashMap<>();
+    private final Object[] idStripes = new Object[64];
     
     public ConnectionRegistry(DriverRegistry driverRegistry) {
         this.driverRegistry = driverRegistry;
         this.sshTunnelManager = new SshTunnelManager();
         this.networkPathManager = new NetworkPathManager();
+        for (int i = 0; i < idStripes.length; i++) {
+            idStripes[i] = new Object();
+        }
+    }
+
+    private Object lockFor(String id) {
+        int idx = id == null ? 0 : (id.hashCode() & 0x7fffffff) % idStripes.length;
+        return idStripes[idx];
     }
     
     public DriverRegistry driverRegistry() {
@@ -51,10 +60,6 @@ public class ConnectionRegistry {
     public void connect(String id, String driverId, String host, int port, String database,
                        String user, String password, Map<String, String> properties) throws SQLException {
         
-        if (connections.containsKey(id)) {
-            throw new SQLException("Connection already exists: " + id);
-        }
-        
         DriverDescriptor descriptor = driverRegistry.get(driverId);
         if (descriptor == null) {
             throw new SQLException("Unknown driver: " + driverId);
@@ -66,8 +71,15 @@ public class ConnectionRegistry {
 
     public void connectWithUrl(String id, String driverId, String url, String host, int port, String database,
                                String user, String password, Map<String, String> properties) throws SQLException {
+        synchronized (lockFor(id)) {
+            connectWithUrlLocked(id, driverId, url, host, port, database, user, password, properties);
+        }
+    }
+
+    private void connectWithUrlLocked(String id, String driverId, String url, String host, int port, String database,
+                                      String user, String password, Map<String, String> properties) throws SQLException {
         
-        if (connections.containsKey(id)) {
+        if (connections.containsKey(id) || pooledConnections.containsKey(id)) {
             throw new SQLException("Connection already exists: " + id);
         }
         
@@ -179,29 +191,31 @@ public class ConnectionRegistry {
     }
     
     public void disconnect(String connectionId) throws SQLException {
-        SQLException firstErr = null;
-        ConnectionContext ctx = connections.remove(connectionId);
-        if (ctx != null) {
-            try {
-                ctx.close();
-                log.info("Disconnected: {}", connectionId);
-            } catch (SQLException e) {
-                firstErr = e;
+        synchronized (lockFor(connectionId)) {
+            SQLException firstErr = null;
+            ConnectionContext ctx = connections.remove(connectionId);
+            if (ctx != null) {
+                try {
+                    ctx.close();
+                    log.info("Disconnected: {}", connectionId);
+                } catch (SQLException e) {
+                    firstErr = e;
+                }
             }
-        }
-        PooledConnectionContext pooledCtx = pooledConnections.remove(connectionId);
-        if (pooledCtx != null) {
-            try {
-                pooledCtx.close();
-                log.info("Disconnected (pooled): {}", connectionId);
-            } catch (Exception e) {
-                log.warn("Error closing pooled connection {}: {}", connectionId, e.getMessage());
+            PooledConnectionContext pooledCtx = pooledConnections.remove(connectionId);
+            if (pooledCtx != null) {
+                try {
+                    pooledCtx.close();
+                    log.info("Disconnected (pooled): {}", connectionId);
+                } catch (Exception e) {
+                    log.warn("Error closing pooled connection {}: {}", connectionId, e.getMessage());
+                }
             }
-        }
-        try { networkPathManager.closeTunnel(connectionId); } catch (Exception ignored) {}
-        try { sshTunnelManager.closeTunnel(connectionId); } catch (Exception ignored) {}
-        if (firstErr != null) {
-            throw firstErr;
+            try { networkPathManager.closeTunnel(connectionId); } catch (Exception ignored) {}
+            try { sshTunnelManager.closeTunnel(connectionId); } catch (Exception ignored) {}
+            if (firstErr != null) {
+                throw firstErr;
+            }
         }
     }
     

@@ -151,7 +151,7 @@
     (dbear-result-stage-delete-row '(("id" . "42")))
     (let ((sql (dbear-result-build-pending-sql-string)))
       (should (string-match-p "INSERT INTO .* VALUES ('alice')" sql))
-      (should (string-match-p "DELETE FROM .* WHERE id = '42'" sql))))
+      (should (string-match-p "DELETE FROM .* WHERE \"id\" = '42'" sql))))
   (let ((tmp (make-temp-file "dbear-erd-layout" nil ".json")))
     (unwind-protect
         (with-temp-buffer

@@ -1470,16 +1470,35 @@ async fn process_request(
                     lock.lock().await
                 };
 
-                let current_cancel_gen = {
+                {
                     let state_guard = state.read().await;
-                    *state_guard.connection_cancel_gen.get(&connection_id).unwrap_or(&0)
-                };
-                if current_cancel_gen != cancel_gen_snapshot {
-                    return Response::Error {
-                        id: None,
-                        code: "QUERY_CANCELLED".to_string(),
-                        message: "Queued query was cancelled before execution".to_string(),
-                    };
+                    let still_connected = state_guard.connections.contains_key(&connection_id);
+                    let same_lock = state_guard
+                        .connection_locks
+                        .get(&connection_id)
+                        .map(|l| std::sync::Arc::ptr_eq(l, &lock))
+                        .unwrap_or(false);
+                    if !still_connected || !same_lock {
+                        return Response::Error {
+                            id: None,
+                            code: "NOT_CONNECTED".to_string(),
+                            message: format!(
+                                "Connection '{}' was closed while query was queued",
+                                connection_id
+                            ),
+                        };
+                    }
+                    let current_cancel_gen = *state_guard
+                        .connection_cancel_gen
+                        .get(&connection_id)
+                        .unwrap_or(&0);
+                    if current_cancel_gen != cancel_gen_snapshot {
+                        return Response::Error {
+                            id: None,
+                            code: "QUERY_CANCELLED".to_string(),
+                            message: "Queued query was cancelled before execution".to_string(),
+                        };
+                    }
                 }
 
                 let query_start = std::time::Instant::now();
@@ -1568,33 +1587,121 @@ async fn process_request(
                     match tokio::time::timeout(remaining, query_future).await {
                         Ok(res) => res,
                         Err(_) => {
+                            let is_no_active_query = |err: &anyhow::Error| -> bool {
+                                let msg = err.to_string().to_uppercase();
+                                msg.contains("NO_ACTIVE_QUERY") || msg.contains("NO ACTIVE QUERY")
+                            };
+                            let cancel_timeout = tokio::time::Duration::from_secs(5);
                             // query_future is dropped here so queued/unsent queries are never sent;
-                            // send priority cancel_query for queries already executing in JDBC.
-                            if let Err(cancel_err) = bridge.cancel_query(&connection_id).await {
-                                tracing::warn!(
-                                    "Priority cancel_query failed after timeout on {}: {}; retrying once",
-                                    connection_id,
-                                    cancel_err
-                                );
-                                tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
-                                if let Err(retry_err) = bridge.cancel_query(&connection_id).await {
-                                    tracing::error!(
-                                        "Priority cancel_query retry failed on {}: {}; disconnecting stuck connection",
-                                        connection_id,
-                                        retry_err
+                            // send bounded priority cancel_query for queries already executing in JDBC.
+                            let first_cancel = tokio::time::timeout(
+                                cancel_timeout,
+                                bridge.cancel_query(&connection_id),
+                            )
+                            .await;
+                            let need_retry = match first_cancel {
+                                Ok(Ok(_)) => false,
+                                Ok(Err(ref e)) if is_no_active_query(e) => {
+                                    tracing::debug!(
+                                        "cancel_query after timeout on {} reported NO_ACTIVE_QUERY (unsent or already finished); keeping connection",
+                                        connection_id
                                     );
-                                    let _ = bridge.disconnect(&connection_id).await;
-                                    let mut state_guard = state.write().await;
-                                    state_guard.connections.remove(&connection_id);
-                                    return Response::Error {
-                                        id: None,
-                                        code: "QUERY_TIMEOUT_DISCONNECTED".to_string(),
-                                        message: format!(
-                                            "Query timed out after {}ms and cancel failed ({}); connection closed to prevent overlap",
-                                            timeout_value.unwrap_or(0),
-                                            retry_err
-                                        ),
-                                    };
+                                    false
+                                }
+                                Ok(Err(e)) => {
+                                    tracing::warn!(
+                                        "Priority cancel_query failed after timeout on {}: {}; retrying once",
+                                        connection_id,
+                                        e
+                                    );
+                                    true
+                                }
+                                Err(_) => {
+                                    tracing::warn!(
+                                        "Priority cancel_query timed out after timeout on {}; retrying once",
+                                        connection_id
+                                    );
+                                    true
+                                }
+                            };
+                            if need_retry {
+                                tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
+                                let retry_cancel = tokio::time::timeout(
+                                    cancel_timeout,
+                                    bridge.cancel_query(&connection_id),
+                                )
+                                .await;
+                                let retry_failed_reason: Option<String> = match retry_cancel {
+                                    Ok(Ok(_)) => None,
+                                    Ok(Err(ref e)) if is_no_active_query(e) => {
+                                        tracing::debug!(
+                                            "cancel_query retry on {} reported NO_ACTIVE_QUERY; keeping connection",
+                                            connection_id
+                                        );
+                                        None
+                                    }
+                                    Ok(Err(e)) => Some(e.to_string()),
+                                    Err(_) => Some("cancel_query timed out".to_string()),
+                                };
+                                if let Some(reason) = retry_failed_reason {
+                                    tracing::error!(
+                                        "Priority cancel_query retry failed on {}: {}; isolating and disconnecting stuck connection",
+                                        connection_id,
+                                        reason
+                                    );
+                                    // Bump cancel generation and isolate connection BEFORE disconnect
+                                    // so queued waiters cannot dispatch SQL on this connection.
+                                    {
+                                        let mut state_guard = state.write().await;
+                                        let gen = state_guard
+                                            .connection_cancel_gen
+                                            .entry(connection_id.clone())
+                                            .or_insert(0);
+                                        *gen = gen.wrapping_add(1);
+                                        state_guard.connections.remove(&connection_id);
+                                        state_guard.connection_locks.remove(&connection_id);
+                                    }
+                                    match tokio::time::timeout(
+                                        cancel_timeout,
+                                        bridge.disconnect(&connection_id),
+                                    )
+                                    .await
+                                    {
+                                        Ok(Ok(_)) => {
+                                            return Response::Error {
+                                                id: None,
+                                                code: "QUERY_TIMEOUT_DISCONNECTED".to_string(),
+                                                message: format!(
+                                                    "Query timed out after {}ms and cancel failed ({}); connection closed to prevent overlap",
+                                                    timeout_value.unwrap_or(0),
+                                                    reason
+                                                ),
+                                            };
+                                        }
+                                        Ok(Err(disc_err)) => {
+                                            return Response::Error {
+                                                id: None,
+                                                code: "QUERY_TIMEOUT_DISCONNECT_FAILED".to_string(),
+                                                message: format!(
+                                                    "Query timed out after {}ms, cancel failed ({}), and disconnect failed ({}); connection isolated locally",
+                                                    timeout_value.unwrap_or(0),
+                                                    reason,
+                                                    disc_err
+                                                ),
+                                            };
+                                        }
+                                        Err(_) => {
+                                            return Response::Error {
+                                                id: None,
+                                                code: "QUERY_TIMEOUT_DISCONNECT_FAILED".to_string(),
+                                                message: format!(
+                                                    "Query timed out after {}ms, cancel failed ({}), and disconnect timed out; connection isolated locally",
+                                                    timeout_value.unwrap_or(0),
+                                                    reason
+                                                ),
+                                            };
+                                        }
+                                    }
                                 }
                             }
                             return Response::Error {

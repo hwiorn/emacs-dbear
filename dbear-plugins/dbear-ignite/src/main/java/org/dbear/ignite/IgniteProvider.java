@@ -90,52 +90,35 @@ public class IgniteProvider implements KeyValueProvider {
         catch (Exception e) { throw new NoSqlException("GET_FAILED", e.getMessage()); }
     }
     
-    private static final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Long>> keyExpiries =
-        new java.util.concurrent.ConcurrentHashMap<>();
-
-    private java.util.concurrent.ConcurrentHashMap<String, Long> expiryMapFor(NoSqlConnection c, boolean create) {
-        String scope = ((IgniteConnection) c).getUrl() + ":default";
-        java.util.concurrent.ConcurrentHashMap<String, Long> map = create
-            ? keyExpiries.computeIfAbsent(scope, k -> new java.util.concurrent.ConcurrentHashMap<>())
-            : keyExpiries.get(scope);
-        if (map != null && map.size() > 512) {
-            long now = System.currentTimeMillis();
-            map.entrySet().removeIf(e -> e.getValue() <= now);
-            if (!create && map.isEmpty()) {
-                keyExpiries.remove(scope, map);
-                return null;
-            }
-        }
-        return map;
+    private IgniteCache<String, Long> getTtlMetaCache(NoSqlConnection conn) {
+        return ((IgniteConnection) conn).getIgnite().getOrCreateCache("__dbear_ttl_meta__");
     }
 
     @Override public void set(NoSqlConnection c, String k, String v) throws NoSqlException {
         try {
             getCache(c, "default").put(k, v);
-            var exp = expiryMapFor(c, false);
-            if (exp != null) exp.remove(k);
+            getTtlMetaCache(c).remove(k);
         } catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
     }
     
     @Override public void set(NoSqlConnection c, String k, String v, long ttl) throws NoSqlException {
         try {
             if (ttl <= 0) {
-                var exp = expiryMapFor(c, false);
-                if (exp != null) exp.remove(k);
+                getTtlMetaCache(c).remove(k);
                 getCache(c, "default").remove(k);
                 return;
             }
-            IgniteCache<String, String> cache = getCache(c, "default")
-                .withExpiryPolicy(new javax.cache.expiry.ModifiedExpiryPolicy(new Duration(TimeUnit.SECONDS, ttl)));
-            cache.put(k, v);
-            expiryMapFor(c, true).put(k, System.currentTimeMillis() + ttl * 1000L);
+            javax.cache.expiry.ExpiryPolicy policy =
+                new javax.cache.expiry.ModifiedExpiryPolicy(new Duration(TimeUnit.SECONDS, ttl));
+            long expireAt = System.currentTimeMillis() + ttl * 1000L;
+            getCache(c, "default").withExpiryPolicy(policy).put(k, v);
+            getTtlMetaCache(c).withExpiryPolicy(policy).put(k, expireAt);
         } catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
     }
 
     @Override public boolean delete(NoSqlConnection c, String k) throws NoSqlException {
         try {
-            var exp = expiryMapFor(c, false);
-            if (exp != null) exp.remove(k);
+            getTtlMetaCache(c).remove(k);
             return getCache(c, "default").remove(k);
         } catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
     }
@@ -143,10 +126,10 @@ public class IgniteProvider implements KeyValueProvider {
     @Override public long delete(NoSqlConnection c, List<String> keys) throws NoSqlException {
         try {
             IgniteCache<String, String> cache = getCache(c, "default");
-            var exp = expiryMapFor(c, false);
+            IgniteCache<String, Long> ttlMeta = getTtlMetaCache(c);
             long deleted = 0;
             for (String k : new HashSet<>(keys)) {
-                if (exp != null) exp.remove(k);
+                ttlMeta.remove(k);
                 if (cache.remove(k)) {
                     deleted++;
                 }
@@ -185,35 +168,36 @@ public class IgniteProvider implements KeyValueProvider {
     
     @Override public long ttl(NoSqlConnection c, String k) throws NoSqlException {
         try {
-            if (!getCache(c, "default").containsKey(k)) {
-                var exp = expiryMapFor(c, false);
-                if (exp != null) exp.remove(k);
+            IgniteCache<String, String> cache = getCache(c, "default");
+            IgniteCache<String, Long> ttlMeta = getTtlMetaCache(c);
+            if (!cache.containsKey(k)) {
+                ttlMeta.remove(k);
                 return -2;
             }
-            var exp = expiryMapFor(c, false);
-            Long expAt = exp != null ? exp.get(k) : null;
+            Long expAt = ttlMeta.get(k);
             if (expAt == null) {
                 return -1;
             }
             long remMs = expAt - System.currentTimeMillis();
             if (remMs <= 0) {
                 // Do NOT remove key here — Ignite's ExpiryPolicy owns eviction, and key may have been refreshed.
-                exp.remove(k);
-                return -1;
+                ttlMeta.remove(k);
+                return cache.containsKey(k) ? 0 : -2;
             }
-            return remMs / 1000L;
+            return Math.max(1L, (remMs + 999L) / 1000L);
         } catch (Exception e) { throw new NoSqlException("TTL_FAILED", e.getMessage()); }
     }
     
     @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {
         try {
+            IgniteCache<String, Long> ttlMeta = getTtlMetaCache(c);
             if (s <= 0) {
-                var exp = expiryMapFor(c, false);
-                if (exp != null) exp.remove(k);
+                ttlMeta.remove(k);
                 return getCache(c, "default").remove(k);
             }
-            IgniteCache<String, String> cache = getCache(c, "default")
-                .withExpiryPolicy(new javax.cache.expiry.ModifiedExpiryPolicy(new Duration(TimeUnit.SECONDS, s)));
+            javax.cache.expiry.ExpiryPolicy policy =
+                new javax.cache.expiry.ModifiedExpiryPolicy(new Duration(TimeUnit.SECONDS, s));
+            IgniteCache<String, String> cache = getCache(c, "default").withExpiryPolicy(policy);
             Boolean updated = cache.invoke(k, (entry, args) -> {
                 if (!entry.exists()) {
                     return Boolean.FALSE;
@@ -223,7 +207,7 @@ public class IgniteProvider implements KeyValueProvider {
             });
             boolean ok = Boolean.TRUE.equals(updated);
             if (ok) {
-                expiryMapFor(c, true).put(k, System.currentTimeMillis() + s * 1000L);
+                ttlMeta.withExpiryPolicy(policy).put(k, System.currentTimeMillis() + s * 1000L);
             }
             return ok;
         } catch (Exception e) { throw new NoSqlException("EXPIRE_FAILED", e.getMessage()); }
@@ -261,19 +245,35 @@ public class IgniteProvider implements KeyValueProvider {
                             cls.append('^');
                             j++;
                         }
+                        List<Character> chars = new ArrayList<>();
+                        List<Boolean> escaped = new ArrayList<>();
                         for (; j < close; j++) {
                             char cc = glob.charAt(j);
                             if (cc == '\\' && j + 1 < close) {
-                                char esc = glob.charAt(++j);
-                                if (esc == '\\' || esc == '[' || esc == ']' || esc == '&' || esc == '-' || esc == '^') {
-                                    cls.append('\\');
-                                }
-                                cls.append(esc);
+                                chars.add(glob.charAt(++j));
+                                escaped.add(true);
                             } else {
-                                if (cc == '\\' || cc == '[' || cc == '&') {
+                                chars.add(cc);
+                                escaped.add(false);
+                            }
+                        }
+                        for (int k = 0; k < chars.size(); k++) {
+                            if (k + 2 < chars.size() && chars.get(k + 1) == '-' && !escaped.get(k + 1)) {
+                                char a = chars.get(k);
+                                char b = chars.get(k + 2);
+                                char lo = (char) Math.min(a, b);
+                                char hi = (char) Math.max(a, b);
+                                if (lo == '\\' || lo == '[' || lo == ']' || lo == '&' || lo == '-' || lo == '^') cls.append('\\');
+                                cls.append(lo).append('-');
+                                if (hi == '\\' || hi == '[' || hi == ']' || hi == '&' || hi == '-' || hi == '^') cls.append('\\');
+                                cls.append(hi);
+                                k += 2;
+                            } else {
+                                char cch = chars.get(k);
+                                if (cch == '\\' || cch == '[' || cch == ']' || cch == '&' || cch == '-' || cch == '^') {
                                     cls.append('\\');
                                 }
-                                cls.append(cc);
+                                cls.append(cch);
                             }
                         }
                         if (cls.length() == 0 || (cls.length() == 1 && cls.charAt(0) == '^')) {
@@ -340,20 +340,16 @@ public class IgniteProvider implements KeyValueProvider {
         } catch (Exception e) { throw new NoSqlException("LRANGE_FAILED", e.getMessage()); }
     }
     
-    @Override public synchronized long lpush(NoSqlConnection c, String k, String... values) throws NoSqlException {
+    @Override public long lpush(NoSqlConnection c, String k, String... values) throws NoSqlException {
         try {
-            IgniteCache<Long, String> cache = ((IgniteConnection) c).getIgnite().getOrCreateCache(k + "_list");
-            long minIdx = StreamSupport.stream(cache.spliterator(), false)
-                .mapToLong(javax.cache.Cache.Entry::getKey)
-                .min()
-                .orElse(0L);
-            long count = StreamSupport.stream(cache.spliterator(), false).count();
-            long head = count == 0 ? 0L : minIdx - 1;
+            Ignite ignite = ((IgniteConnection) c).getIgnite();
+            IgniteCache<Long, String> cache = ignite.getOrCreateCache(k + "_list");
+            org.apache.ignite.IgniteAtomicLong headSeq = ignite.atomicLong("dbear:list:head:" + k, 0L, true);
             for (String v : values) {
-                cache.put(head--, v);
-                count++;
+                long idx = headSeq.decrementAndGet();
+                cache.put(idx, v);
             }
-            return count;
+            return cache.size();
         } catch (Exception e) { throw new NoSqlException("LPUSH_FAILED", e.getMessage()); }
     }
     

@@ -179,19 +179,35 @@ public class HazelcastProvider implements KeyValueProvider {
                             cls.append('^');
                             j++;
                         }
+                        List<Character> chars = new ArrayList<>();
+                        List<Boolean> escaped = new ArrayList<>();
                         for (; j < close; j++) {
                             char cc = glob.charAt(j);
                             if (cc == '\\' && j + 1 < close) {
-                                char esc = glob.charAt(++j);
-                                if (esc == '\\' || esc == '[' || esc == ']' || esc == '&' || esc == '-' || esc == '^') {
-                                    cls.append('\\');
-                                }
-                                cls.append(esc);
+                                chars.add(glob.charAt(++j));
+                                escaped.add(true);
                             } else {
-                                if (cc == '\\' || cc == '[' || cc == '&') {
+                                chars.add(cc);
+                                escaped.add(false);
+                            }
+                        }
+                        for (int k = 0; k < chars.size(); k++) {
+                            if (k + 2 < chars.size() && chars.get(k + 1) == '-' && !escaped.get(k + 1)) {
+                                char a = chars.get(k);
+                                char b = chars.get(k + 2);
+                                char lo = (char) Math.min(a, b);
+                                char hi = (char) Math.max(a, b);
+                                if (lo == '\\' || lo == '[' || lo == ']' || lo == '&' || lo == '-' || lo == '^') cls.append('\\');
+                                cls.append(lo).append('-');
+                                if (hi == '\\' || hi == '[' || hi == ']' || hi == '&' || hi == '-' || hi == '^') cls.append('\\');
+                                cls.append(hi);
+                                k += 2;
+                            } else {
+                                char cch = chars.get(k);
+                                if (cch == '\\' || cch == '[' || cch == ']' || cch == '&' || cch == '-' || cch == '^') {
                                     cls.append('\\');
                                 }
-                                cls.append(cc);
+                                cls.append(cch);
                             }
                         }
                         if (cls.length() == 0 || (cls.length() == 1 && cls.charAt(0) == '^')) {

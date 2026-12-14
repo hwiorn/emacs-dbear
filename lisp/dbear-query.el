@@ -888,10 +888,45 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
                            ""))))
     (string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\|sqlite\\|libsql\\)" drv)))
 
+(defun dbear-query--nested-block-comment-dialect-p ()
+  "Return non-nil if the active query buffer supports nested /* /* */ */ block comments."
+  (let ((drv (downcase (or (when (and (bound-and-true-p dbear-query--connection-id)
+                                      (fboundp 'dbear-connect-get-active))
+                             (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))
+                           ""))))
+    (string-match-p
+     "\\`\\(?:postgres\\|pg\\|cockroach\\|timescale\\|redshift\\|greenplum\\|yugabyte\\|duckdb\\|snowflake\\|mssql\\|sqlserver\\|sybase\\|sap_ase\\)"
+     drv)))
+
+(defun dbear-query--mysql-comment-dialect-p ()
+  "Return non-nil if the active query buffer uses MySQL line-comment rules.
+In MySQL-family dialects, `#' starts a line comment and `--' starts a line
+comment only when followed by whitespace, a control character, or end-of-input."
+  (let ((drv (downcase (or (when (and (bound-and-true-p dbear-query--connection-id)
+                                      (fboundp 'dbear-connect-get-active))
+                             (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))
+                           ""))))
+    (string-match-p
+     "\\`\\(?:mysql\\|mariadb\\|tidb\\|starrocks\\|doris\\|oceanbase\\|singlestore\\)"
+     drv)))
+
+(defun dbear-query--line-comment-start-p (sql i len mysql-cmt)
+  "Return prefix length (1 or 2) if a line comment starts at index I in SQL."
+  (let ((ch (aref sql i)))
+    (cond
+     ((and mysql-cmt (= ch ?#)) 1)
+     ((and (= ch ?-) (< (1+ i) len) (= (aref sql (1+ i)) ?-))
+      (if (or (not mysql-cmt)
+              (>= (+ i 2) len)
+              (<= (aref sql (+ i 2)) 32))
+          2
+        nil))
+     (t nil))))
+
 (defun dbear-query--split-statements (sql)
   "Split SQL into individual statements by semicolons.
 Respects single-quoted strings, double-quoted identifiers,
-line comments (--), and block comments (/* */)."
+line comments (-- / #), and block comments (/* */, nested when supported)."
   (let ((statements nil)
         (current (make-string 0 ?x))
         (in-single-quote nil)
@@ -901,8 +936,11 @@ line comments (--), and block comments (/* */)."
         (in-bracket nil)
         (dollar-tag nil)
         (in-line-comment nil)
-        (in-block-comment nil)
+        (block-comment-depth 0)
         (mysql-bs (dbear-query--mysql-backslash-dialect-p))
+        (bracket-id (dbear-query--bracket-ident-dialect-p))
+        (nested-block (dbear-query--nested-block-comment-dialect-p))
+        (mysql-cmt (dbear-query--mysql-comment-dialect-p))
         (i 0)
         (len (length sql)))
     (while (< i len)
@@ -914,13 +952,19 @@ line comments (--), and block comments (/* */)."
           (setq current (concat current (string ch)))
           (when (= ch ?\n)
             (setq in-line-comment nil)))
-         ;; Block comment mode
-         (in-block-comment
-          (setq current (concat current (string ch)))
-          (when (and (= ch ?*) (eql next-ch ?/))
-            (setq current (concat current "/"))
-            (setq in-block-comment nil)
-            (cl-incf i)))
+         ;; Block comment mode (with optional nesting)
+         ((> block-comment-depth 0)
+          (cond
+           ((and nested-block (= ch ?/) (eql next-ch ?*))
+            (setq current (concat current "/*"))
+            (cl-incf block-comment-depth)
+            (cl-incf i))
+           ((and (= ch ?*) (eql next-ch ?/))
+            (setq current (concat current "*/"))
+            (cl-decf block-comment-depth)
+            (cl-incf i))
+           (t
+            (setq current (concat current (string ch))))))
          ;; Dollar-quoted string mode ($tag$...$tag$)
          (dollar-tag
           (let ((tag-len (length dollar-tag)))
@@ -998,7 +1042,7 @@ line comments (--), and block comments (/* */)."
            ((= ch ?`)
             (setq in-backtick t)
             (setq current (concat current (string ch))))
-           ((= ch ?\[)
+           ((and bracket-id (= ch ?\[))
             (setq in-bracket t)
             (setq current (concat current (string ch))))
            ((and (= ch ?$)
@@ -1010,12 +1054,13 @@ line comments (--), and block comments (/* */)."
               (setq dollar-tag tag
                     current (concat current tag)
                     i (+ i (length tag) -1))))
-           ((and (= ch ?-) (eql next-ch ?-))
-            (setq in-line-comment t)
-            (setq current (concat current "--"))
-            (cl-incf i))
+           ((dbear-query--line-comment-start-p sql i len mysql-cmt)
+            (let ((clen (dbear-query--line-comment-start-p sql i len mysql-cmt)))
+              (setq in-line-comment t)
+              (setq current (concat current (substring sql i (+ i clen))))
+              (setq i (+ i clen -1))))
            ((and (= ch ?/) (eql next-ch ?*))
-            (setq in-block-comment t)
+            (setq block-comment-depth 1)
             (setq current (concat current "/*"))
             (cl-incf i))
            ((= ch ?\;)
@@ -1170,10 +1215,12 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
         (in-backtick nil)
         (in-bracket nil)
         (in-line-comment nil)
-        (in-block-comment nil)
+        (block-comment-depth 0)
         (dollar-tag nil)
         (mysql-bs (dbear-query--mysql-backslash-dialect-p))
         (bracket-id (dbear-query--bracket-ident-dialect-p))
+        (nested-block (dbear-query--nested-block-comment-dialect-p))
+        (mysql-cmt (dbear-query--mysql-comment-dialect-p))
         (params nil))
     (while (< i len)
       (let ((ch (aref sql i))
@@ -1182,10 +1229,13 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
          (in-line-comment
           (when (= ch ?\n) (setq in-line-comment nil))
           (setq i (1+ i)))
-         (in-block-comment
-          (if (and (= ch ?*) (eql next ?/))
-              (setq in-block-comment nil i (+ i 2))
-            (setq i (1+ i))))
+         ((> block-comment-depth 0)
+          (cond
+           ((and nested-block (= ch ?/) (eql next ?*))
+            (setq block-comment-depth (1+ block-comment-depth) i (+ i 2)))
+           ((and (= ch ?*) (eql next ?/))
+            (setq block-comment-depth (1- block-comment-depth) i (+ i 2)))
+           (t (setq i (1+ i)))))
          (dollar-tag
           (let ((tlen (length dollar-tag)))
             (if (and (= ch ?$) (<= (+ i tlen) len)
@@ -1227,10 +1277,11 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
           (setq in-backtick t i (1+ i)))
          ((and bracket-id (= ch ?\[))
           (setq in-bracket t i (1+ i)))
-         ((and (= ch ?-) (eql next ?-))
-          (setq in-line-comment t i (+ i 2)))
+         ((dbear-query--line-comment-start-p sql i len mysql-cmt)
+          (let ((clen (dbear-query--line-comment-start-p sql i len mysql-cmt)))
+            (setq in-line-comment t i (+ i clen))))
          ((and (= ch ?/) (eql next ?*))
-          (setq in-block-comment t i (+ i 2)))
+          (setq block-comment-depth 1 i (+ i 2)))
          ((and (= ch ?$)
                (not (eql next ?{))
                (save-match-data
@@ -1301,10 +1352,12 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
         (in-backtick nil)
         (in-bracket nil)
         (in-line-comment nil)
-        (in-block-comment nil)
+        (block-comment-depth 0)
         (dollar-tag nil)
         (mysql-bs (dbear-query--mysql-backslash-dialect-p))
         (bracket-id (dbear-query--bracket-ident-dialect-p))
+        (nested-block (dbear-query--nested-block-comment-dialect-p))
+        (mysql-cmt (dbear-query--mysql-comment-dialect-p))
         (out nil))
     (while (< i len)
       (let ((ch (aref sql i))
@@ -1314,13 +1367,17 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
           (push (char-to-string ch) out)
           (when (= ch ?\n) (setq in-line-comment nil))
           (setq i (1+ i)))
-         (in-block-comment
-          (if (and (= ch ?*) (eql next ?/))
-              (progn
-                (push "*/" out)
-                (setq in-block-comment nil i (+ i 2)))
+         ((> block-comment-depth 0)
+          (cond
+           ((and nested-block (= ch ?/) (eql next ?*))
+            (push "/*" out)
+            (setq block-comment-depth (1+ block-comment-depth) i (+ i 2)))
+           ((and (= ch ?*) (eql next ?/))
+            (push "*/" out)
+            (setq block-comment-depth (1- block-comment-depth) i (+ i 2)))
+           (t
             (push (char-to-string ch) out)
-            (setq i (1+ i))))
+            (setq i (1+ i)))))
          (dollar-tag
           (let ((tlen (length dollar-tag)))
             (if (and (= ch ?$) (<= (+ i tlen) len)
@@ -1407,12 +1464,13 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
           (setq in-bracket t)
           (push "[" out)
           (setq i (1+ i)))
-         ((and (= ch ?-) (eql next ?-))
-          (push "--" out)
-          (setq in-line-comment t i (+ i 2)))
+         ((dbear-query--line-comment-start-p sql i len mysql-cmt)
+          (let ((clen (dbear-query--line-comment-start-p sql i len mysql-cmt)))
+            (push (substring sql i (+ i clen)) out)
+            (setq in-line-comment t i (+ i clen))))
          ((and (= ch ?/) (eql next ?*))
           (push "/*" out)
-          (setq in-block-comment t i (+ i 2)))
+          (setq block-comment-depth 1 i (+ i 2)))
          ((and (= ch ?$)
                (not (eql next ?{))
                (save-match-data
@@ -2278,18 +2336,23 @@ Returns list of (START END TOKEN) in source order."
                     (setq i (1+ i)
                           done t))
                 (setq i (1+ i))))))
-         ;; Line comment --
-         ((and (= ch ?-) (< (1+ i) len) (= (aref sql (1+ i)) ?-))
-          (setq i (+ i 2))
+         ;; Line comment (-- or MySQL #)
+         ((dbear-query--line-comment-start-p sql i len (dbear-query--mysql-comment-dialect-p))
+          (setq i (+ i (dbear-query--line-comment-start-p sql i len (dbear-query--mysql-comment-dialect-p))))
           (while (and (< i len) (/= (aref sql i) ?\n))
             (setq i (1+ i))))
-         ;; Block comment /* ... */
+         ;; Block comment /* ... */ (nested when dialect supports it)
          ((and (= ch ?/) (< (1+ i) len) (= (aref sql (1+ i)) ?*))
-          (setq i (+ i 2))
-          (while (and (< (1+ i) len)
-                      (not (and (= (aref sql i) ?*) (= (aref sql (1+ i)) ?/))))
-            (setq i (1+ i)))
-          (setq i (min len (+ i 2))))
+          (let ((depth 1)
+                (nested (dbear-query--nested-block-comment-dialect-p)))
+            (setq i (+ i 2))
+            (while (and (< i len) (> depth 0))
+              (cond
+               ((and nested (< (1+ i) len) (= (aref sql i) ?/) (= (aref sql (1+ i)) ?*))
+                (setq depth (1+ depth) i (+ i 2)))
+               ((and (< (1+ i) len) (= (aref sql i) ?*) (= (aref sql (1+ i)) ?/))
+                (setq depth (1- depth) i (+ i 2)))
+               (t (setq i (1+ i)))))))
          ;; PostgreSQL :: cast
          ((and (= ch ?:) (< (1+ i) len) (= (aref sql (1+ i)) ?:))
           (setq i (+ i 2)))

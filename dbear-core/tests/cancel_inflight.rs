@@ -59,15 +59,15 @@ async fn cancel_inflight_query() {
     });
 
     sleep(Duration::from_secs(1)).await;
-    bridge
-        .cancel_query(connection_id)
-        .await
-        .expect("cancel_query RPC failed");
-
-    let result = tokio::time::timeout(Duration::from_secs(15), query_task)
-        .await
-        .expect("cancelled query did not terminate within deadline")
-        .expect("join failed");
+    let result = tokio::time::timeout(Duration::from_secs(15), async {
+        bridge
+            .cancel_query(connection_id)
+            .await
+            .expect("cancel_query RPC failed");
+        query_task.await.expect("join failed")
+    })
+    .await
+    .expect("cancel_query and cancelled query did not terminate within deadline");
     let err = result.expect_err("expected cancelled query to return an error");
     let msg = err.to_string().to_lowercase();
     assert!(
@@ -79,5 +79,5 @@ async fn cancel_inflight_query() {
         err
     );
 
-    let _ = bridge.disconnect(connection_id).await;
+    let _ = tokio::time::timeout(Duration::from_secs(10), bridge.disconnect(connection_id)).await;
 }
