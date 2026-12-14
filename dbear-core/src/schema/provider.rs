@@ -581,9 +581,15 @@ impl SchemaProvider {
             "FK_NAME", "FKCOLUMN_NAME", "PKTABLE_NAME", "PKCOLUMN_NAME", "KEY_SEQ", "FKTABLE_SCHEM"
         ]);
 
-        let mut fk_map: HashMap<String, (ConstraintInfo, Vec<(u32, String, String)>)> = HashMap::new();
+        let mut existing_names: std::collections::HashSet<String> = rows
+            .iter()
+            .filter_map(|row| self.get_cell_opt(row, col_indices.get("FK_NAME")))
+            .filter(|n| !n.is_empty())
+            .collect();
+
+        let mut fk_map: HashMap<(bool, String), (ConstraintInfo, Vec<(u32, String, String)>)> = HashMap::new();
         let mut unnamed_counter: usize = 0;
-        let mut current_unnamed_key: Option<String> = None;
+        let mut current_unnamed: Option<(String, Option<String>, u32)> = None;
 
         for row in rows {
             let fk_column = self.get_cell_opt(row, col_indices.get("FKCOLUMN_NAME"))
@@ -594,29 +600,39 @@ impl SchemaProvider {
             let key_seq: u32 = self.get_cell_opt(row, col_indices.get("KEY_SEQ"))
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(1);
-            let fk_name = match self.get_cell_opt(row, col_indices.get("FK_NAME")) {
+            let (is_named, fk_name) = match self.get_cell_opt(row, col_indices.get("FK_NAME"))
+                .filter(|n| !n.is_empty())
+            {
                 Some(n) => {
-                    current_unnamed_key = None;
-                    n
+                    current_unnamed = None;
+                    (true, n)
                 }
                 None => {
-                    if key_seq <= 1 || current_unnamed_key.is_none() {
-                        unnamed_counter += 1;
-                        let name = format!(
-                            "fk_{}_{}",
-                            pk_table.as_deref().unwrap_or("ref"),
-                            unnamed_counter
-                        );
-                        current_unnamed_key = Some(name.clone());
-                        name
+                    let can_continue = match &current_unnamed {
+                        Some((_, cur_pk, last_seq)) => key_seq > *last_seq && pk_table == *cur_pk,
+                        None => false,
+                    };
+                    if can_continue {
+                        let (cur_name, cur_pk, _) = current_unnamed.take().unwrap();
+                        current_unnamed = Some((cur_name.clone(), cur_pk, key_seq));
+                        (false, cur_name)
                     } else {
-                        current_unnamed_key.clone().unwrap()
+                        let base = pk_table.as_deref().unwrap_or("ref");
+                        let name = loop {
+                            unnamed_counter += 1;
+                            let candidate = format!("fk_{}_{}", base, unnamed_counter);
+                            if existing_names.insert(candidate.clone()) {
+                                break candidate;
+                            }
+                        };
+                        current_unnamed = Some((name.clone(), pk_table.clone(), key_seq));
+                        (false, name)
                     }
                 }
             };
             let schema = self.get_cell_opt(row, col_indices.get("FKTABLE_SCHEM"));
 
-            fk_map.entry(fk_name.clone())
+            fk_map.entry((is_named, fk_name.clone()))
                 .and_modify(|(_, cols)| {
                     cols.push((key_seq, fk_column.clone(), pk_column.clone()));
                 })

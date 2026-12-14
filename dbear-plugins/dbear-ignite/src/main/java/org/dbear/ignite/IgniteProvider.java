@@ -333,7 +333,12 @@ public class IgniteProvider implements KeyValueProvider {
     }
     
     @Override public void mset(NoSqlConnection c, Map<String, String> kv) throws NoSqlException {
-        try { getCache(c, "default").putAll(kv); }
+        try {
+            if (kv == null || kv.isEmpty()) return;
+            for (Map.Entry<String, String> entry : kv.entrySet()) {
+                set(c, entry.getKey(), entry.getValue());
+            }
+        } catch (NoSqlException e) { throw e; }
         catch (Exception e) { throw new NoSqlException("MSET_FAILED", e.getMessage()); }
     }
     
@@ -396,7 +401,7 @@ public class IgniteProvider implements KeyValueProvider {
             IgniteCache<String, Boolean> cache = ((IgniteConnection) c).getIgnite().getOrCreateCache(k + "_set");
             long added = 0;
             for (String m : members) {
-                if (!cache.containsKey(m)) { cache.put(m, true); added++; }
+                if (cache.putIfAbsent(m, true)) { added++; }
             }
             return added;
         } catch (Exception e) { throw new NoSqlException("SADD_FAILED", e.getMessage()); }

@@ -25,12 +25,16 @@ public class ConnectionContext implements AutoCloseable {
     
     private volatile Instant lastUsedAt;
     public static final class ExecutionToken {
+        public enum ExecState { PREPARING, REGISTERED, EXECUTING, CANCELLED_BEFORE_EXEC, FINISHED }
         private volatile boolean cancelled = false;
-        private volatile boolean finished = false;
+        private volatile ExecState state = ExecState.PREPARING;
         private volatile Statement statement;
 
         public boolean isCancelled() { return cancelled; }
-        public boolean isFinished() { return finished; }
+        public boolean isFinished() {
+            return state == ExecState.FINISHED || state == ExecState.CANCELLED_BEFORE_EXEC;
+        }
+        public ExecState execState() { return state; }
     }
 
     private final AtomicReference<State> state = new AtomicReference<>(State.CONNECTED);
@@ -181,7 +185,9 @@ public class ConnectionContext implements AutoCloseable {
 
     public synchronized void endQueryExecution(ExecutionToken token) {
         if (token != null) {
-            token.finished = true;
+            if (token.state != ExecutionToken.ExecState.CANCELLED_BEFORE_EXEC) {
+                token.state = ExecutionToken.ExecState.FINISHED;
+            }
             activeExecutions.remove(token);
         }
         if (inFlightQueries > 0) {
@@ -189,6 +195,9 @@ public class ConnectionContext implements AutoCloseable {
         }
         if (inFlightQueries == 0) {
             cancelRequested = false;
+            if (state.get() == State.BUSY) {
+                markIdle();
+            }
         }
     }
 
@@ -198,16 +207,35 @@ public class ConnectionContext implements AutoCloseable {
 
     public synchronized void registerStatementOrThrowCancelled(ExecutionToken token, Statement stmt) throws SQLException {
         if (cancelRequested || (token != null && token.cancelled)) {
+            if (token != null) {
+                token.state = ExecutionToken.ExecState.CANCELLED_BEFORE_EXEC;
+            }
             throw new SQLException("Query was cancelled before execution", "57014");
         }
         if (token != null) {
             token.statement = stmt;
+            token.state = ExecutionToken.ExecState.REGISTERED;
         }
         activeStatements.add(stmt);
     }
 
     public synchronized void registerStatementOrThrowCancelled(Statement stmt) throws SQLException {
         registerStatementOrThrowCancelled(null, stmt);
+    }
+
+    public synchronized void enterExecuteOrThrowCancelled(ExecutionToken token) throws SQLException {
+        if (cancelRequested || (token != null && token.cancelled)) {
+            if (token != null) {
+                token.state = ExecutionToken.ExecState.CANCELLED_BEFORE_EXEC;
+                if (token.statement != null) {
+                    activeStatements.remove(token.statement);
+                }
+            }
+            throw new SQLException("Query was cancelled before execution", "57014");
+        }
+        if (token != null) {
+            token.state = ExecutionToken.ExecState.EXECUTING;
+        }
     }
 
     public synchronized void addStatement(Statement stmt) {
@@ -233,33 +261,44 @@ public class ConnectionContext implements AutoCloseable {
             }
             stmtsToCancel = new ArrayList<>(activeStatements);
         }
-        boolean cancelledAny = false;
+        boolean attemptedStmtCancel = false;
+        boolean cancelledAnyStmt = false;
+        boolean interceptedBeforeExec = false;
         SQLException firstError = null;
+        for (ExecutionToken t : tokensSnapshot) {
+            if (t.execState() == ExecutionToken.ExecState.PREPARING
+                || t.execState() == ExecutionToken.ExecState.REGISTERED
+                || t.execState() == ExecutionToken.ExecState.CANCELLED_BEFORE_EXEC) {
+                interceptedBeforeExec = true;
+            }
+        }
         for (Statement stmt : stmtsToCancel) {
             if (stmt != null && !stmt.isClosed()) {
+                attemptedStmtCancel = true;
                 try {
                     stmt.cancel();
-                    cancelledAny = true;
+                    cancelledAnyStmt = true;
                 } catch (SQLException e) {
                     if (firstError == null) firstError = e;
                 }
             }
         }
-        // Close the microsecond race window between registerStatementOrThrowCancelled() and stmt.execute():
-        // if an execution was registered just before cancel arrived, re-issue cancel() until it finishes.
+        // For executions already in EXECUTING state, retry cancel() briefly in case
+        // cancel arrived right as the JDBC driver entered execute().
         if (!tokensSnapshot.isEmpty()) {
             long[] delaysMs = {15L, 35L, 75L, 125L};
             for (long delay : delaysMs) {
-                boolean anyUnfinished = false;
+                boolean anyStillExecuting = false;
                 for (ExecutionToken t : tokensSnapshot) {
-                    if (!t.finished) {
-                        anyUnfinished = true;
+                    if (t.execState() == ExecutionToken.ExecState.EXECUTING) {
+                        anyStillExecuting = true;
                         Statement s = t.statement;
                         if (s != null) {
                             try {
                                 if (!s.isClosed()) {
+                                    attemptedStmtCancel = true;
                                     s.cancel();
-                                    cancelledAny = true;
+                                    cancelledAnyStmt = true;
                                 }
                             } catch (SQLException e) {
                                 if (firstError == null) firstError = e;
@@ -267,7 +306,7 @@ public class ConnectionContext implements AutoCloseable {
                         }
                     }
                 }
-                if (!anyUnfinished) {
+                if (!anyStillExecuting) {
                     break;
                 }
                 try {
@@ -278,10 +317,11 @@ public class ConnectionContext implements AutoCloseable {
                 }
             }
         }
-        if (firstError != null && !cancelledAny && !hadInFlight) {
+        // If registered statements existed and every cancel() threw an exception, propagate the failure.
+        if (firstError != null && attemptedStmtCancel && !cancelledAnyStmt && !interceptedBeforeExec) {
             throw firstError;
         }
-        return cancelledAny || hadInFlight;
+        return cancelledAnyStmt || interceptedBeforeExec;
     }
     
     public int activeStatementCount() {

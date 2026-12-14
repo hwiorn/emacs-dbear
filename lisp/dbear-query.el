@@ -862,7 +862,9 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
   (message "Cancelling query...")
   (let* ((buf (current-buffer))
          (conn-id dbear-query--connection-id)
-         (cancel-gen (cl-incf dbear-query--exec-gen)))
+         ;; Capture current exec-gen WITHOUT bumping it so that if async cancel
+         ;; fails, the original query's completion callback still clears UI state.
+         (cancel-gen dbear-query--exec-gen))
     ;; Immediately abort any queued multi-statement chain before the async cancel returns.
     (when conn-id
       (dbear-query--abort-conn-ops conn-id))
@@ -1552,17 +1554,28 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
             (setf (alist-get p dbear-query--param-values nil nil #'equal) val)))
         (dbear-query--substitute-parameters sql values)))))
 
-(defun dbear-query--run-script-step (conn-id stmts idx result-buf &optional source-buf)
+(defun dbear-query--finish-script-ui (source-buf exec-gen)
+  "Clear executing UI state on SOURCE-BUF if its generation still matches EXEC-GEN."
+  (when (and source-buf (buffer-live-p source-buf))
+    (with-current-buffer source-buf
+      (when (or (null exec-gen) (= dbear-query--exec-gen exec-gen))
+        (setq dbear-query--executing nil)
+        (dbear-query--stop-progress)
+        (force-mode-line-update)))))
+
+(defun dbear-query--run-script-step (conn-id stmts idx result-buf &optional source-buf exec-gen)
   "Sequentially execute STMTS starting at IDX on CONN-ID, collecting into RESULT-BUF.
 Aborts if the connection batch was aborted or SOURCE-BUF was killed."
   (cond
    ((or (dbear-query--conn-op-aborted-p conn-id)
         (and source-buf (not (buffer-live-p source-buf))))
     (dbear-query--end-conn-op conn-id)
+    (dbear-query--finish-script-ui source-buf exec-gen)
     (message "Script aborted before statement %d/%d" (1+ idx) (length stmts)))
    ((>= idx (length stmts))
       (progn
         (dbear-query--end-conn-op conn-id)
+        (dbear-query--finish-script-ui source-buf exec-gen)
         (when (buffer-live-p result-buf)
           (with-current-buffer result-buf
             (when (> (length dbear-result--resultsets) 0)
@@ -1593,6 +1606,7 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
                                                         :error-callback #'ignore
                                                         :timeout 5)))
                                 (dbear-query--end-conn-op conn-id)
+                                (dbear-query--finish-script-ui source-buf exec-gen)
                                 (message "Script aborted: result buffer was closed"))
                             (with-current-buffer result-buf
                               (dbear-result-register-resultset
@@ -1600,12 +1614,14 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
                                (if (vectorp cols) (append cols nil) cols)
                                (if (vectorp rows) (append rows nil) rows)
                                cursor-id has-more))
-                            (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf source-buf))))
+                            (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf source-buf exec-gen))))
             :error-callback (lambda (err-msg)
                               (dbear-query--end-conn-op conn-id)
+                              (dbear-query--finish-script-ui source-buf exec-gen)
                               (message "Script stopped at statement %d: %s" (1+ idx) err-msg)))
         (error
          (dbear-query--end-conn-op conn-id)
+         (dbear-query--finish-script-ui source-buf exec-gen)
          (signal (car err) (cdr err))))))))
 
 (defun dbear-query-execute-script ()
@@ -1626,7 +1642,12 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
         (user-error "Execution cancelled"))
       (require 'dbear-result)
       (let ((result-buf (get-buffer-create (format "*DBear Result: %s*"
-                                                   (or conn-id "script")))))
+                                                   (or conn-id "script"))))
+            (exec-gen (cl-incf dbear-query--exec-gen)))
+        (setq dbear-query--executing t
+              dbear-query--start-time (float-time))
+        (force-mode-line-update)
+        (dbear-query--start-progress)
         (with-current-buffer result-buf
           (dbear-result--release-open-cursors)
           (unless (derived-mode-p 'dbear-result-mode)
@@ -1638,9 +1659,10 @@ Aborts if the connection batch was aborted or SOURCE-BUF was killed."
         (dbear-query--begin-conn-op conn-id)
         (message "Executing %d SQL statement(s) sequentially..." (length stmts))
         (condition-case err
-            (dbear-query--run-script-step conn-id stmts 0 result-buf source-buf)
+            (dbear-query--run-script-step conn-id stmts 0 result-buf source-buf exec-gen)
           (error
            (dbear-query--end-conn-op conn-id)
+           (dbear-query--finish-script-ui source-buf exec-gen)
            (signal (car err) (cdr err))))
         (length stmts)))))
 
@@ -2407,18 +2429,10 @@ Returns list of (START END TOKEN) in source order."
             (push (list start i (substring sql start i)) hits)))
          ;; PostgreSQL dollar-quoted string ($tag$...$tag$ or $$...$$)
          ((= ch ?$)
-          (let ((j (1+ i)))
-            (while (and (< j len)
-                        (let ((c (aref sql j)))
-                          (or (and (>= c ?a) (<= c ?z))
-                              (and (>= c ?A) (<= c ?Z))
-                              (and (>= c ?0) (<= c ?9))
-                              (= c ?_))))
-              (setq j (1+ j)))
-            (if (and (< j len) (= (aref sql j) ?$))
+          (let ((tag (dbear-query--dollar-quote-tag-at sql i)))
+            (if tag
                 ;; Matched opening $tag$ — skip until closing $tag$
-                (let* ((tag (substring sql i (1+ j)))
-                       (close-pos (string-search tag sql (1+ j))))
+                (let ((close-pos (string-search tag sql (+ i (length tag)))))
                   (setq i (if close-pos (+ close-pos (length tag)) len)))
               ;; Otherwise check positional $1..$N
               (if (and (< (1+ i) len)

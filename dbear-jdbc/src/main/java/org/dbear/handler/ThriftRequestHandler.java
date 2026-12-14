@@ -142,6 +142,7 @@ public class ThriftRequestHandler {
                 }
             }
             ctx.registerStatementOrThrowCancelled(execToken, pstmt);
+            ctx.enterExecuteOrThrowCancelled(execToken);
             isResultSet = pstmt.execute();
         } else {
             stmt = ctx.connection().createStatement();
@@ -152,6 +153,7 @@ public class ThriftRequestHandler {
                 stmt.setQueryTimeout(timeoutSeconds);
             }
             ctx.registerStatementOrThrowCancelled(execToken, stmt);
+            ctx.enterExecuteOrThrowCancelled(execToken);
             isResultSet = stmt.execute(sql);
         }
 
@@ -291,7 +293,6 @@ public class ThriftRequestHandler {
         }
 
         boolean cancelled = ctx.cancelActiveStatements();
-        ctx.markIdle();
         if (!cancelled) {
             throw createException("NO_ACTIVE_QUERY", "No active query to cancel for connection: " + connectionId, null);
         }

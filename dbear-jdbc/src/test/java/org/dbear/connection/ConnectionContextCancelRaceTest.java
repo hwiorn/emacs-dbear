@@ -19,6 +19,8 @@ public class ConnectionContextCancelRaceTest {
             Statement.class.getClassLoader(),
             new Class<?>[]{Statement.class},
             (proxy, method, args) -> switch (method.getName()) {
+                case "equals" -> proxy == args[0];
+                case "hashCode" -> System.identityHashCode(proxy);
                 case "isClosed" -> false;
                 case "cancel" -> {
                     cancelCalls.incrementAndGet();
@@ -79,29 +81,41 @@ public class ConnectionContextCancelRaceTest {
         ConnectionContext.ExecutionToken token = ctx.beginQueryExecution();
         ctx.registerStatementOrThrowCancelled(token, stmt);
 
-        CountDownLatch cancelStarted = new CountDownLatch(1);
-        Thread canceller = new Thread(() -> {
-            cancelStarted.countDown();
-            try {
-                assertTrue(ctx.cancelActiveStatements());
-            } catch (SQLException e) {
-                fail(e);
-            }
-        });
-        canceller.start();
-        assertTrue(cancelStarted.await(1, TimeUnit.SECONDS));
+        // Cancel arrives right after registration while execute thread is delayed for 300ms
+        // (longer than any retry window). enterExecuteOrThrowCancelled must still reject with 57014.
+        assertTrue(ctx.cancelActiveStatements());
+        Thread.sleep(300);
 
-        // Simulate delayed entry into JDBC execute() right after first cancel() call.
-        Thread.sleep(25);
-        inExecute.set(true);
-        long deadline = System.currentTimeMillis() + 1000;
-        while (!cancelledDuringExecute.get() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(5);
-        }
+        SQLException ex = assertThrows(SQLException.class, () -> ctx.enterExecuteOrThrowCancelled(token));
+        assertEquals("57014", ex.getSQLState());
+        assertEquals(ConnectionContext.ExecutionToken.ExecState.CANCELLED_BEFORE_EXEC, token.execState());
         ctx.endQueryExecution(token);
-        canceller.join(2000);
+    }
 
-        assertTrue(cancelledDuringExecute.get(), "Expected retry cancel() to catch delayed execute() entry");
-        assertTrue(cancelCalls.get() >= 2, "Expected at least 2 cancel() attempts");
+    @Test
+    void testCancelFailurePropagatesException() throws Exception {
+        ConnectionContext ctx = new ConnectionContext("c3", null, null, "localhost", 5432, "db", "user");
+        Statement failingStmt = (Statement) Proxy.newProxyInstance(
+            Statement.class.getClassLoader(),
+            new Class<?>[]{Statement.class},
+            (proxy, method, args) -> switch (method.getName()) {
+                case "equals" -> proxy == args[0];
+                case "hashCode" -> System.identityHashCode(proxy);
+                case "isClosed" -> false;
+                case "cancel" -> throw new SQLException("Driver cancel unsupported", "0A000");
+                case "close" -> null;
+                default -> null;
+            }
+        );
+
+        ConnectionContext.ExecutionToken token = ctx.beginQueryExecution();
+        try {
+            ctx.registerStatementOrThrowCancelled(token, failingStmt);
+            ctx.enterExecuteOrThrowCancelled(token);
+            SQLException ex = assertThrows(SQLException.class, ctx::cancelActiveStatements);
+            assertEquals("0A000", ex.getSQLState());
+        } finally {
+            ctx.endQueryExecution(token);
+        }
     }
 }

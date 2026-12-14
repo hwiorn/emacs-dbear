@@ -269,16 +269,20 @@ public class HazelcastProvider implements KeyValueProvider {
         try {
             com.hazelcast.collection.IList<String> list = ((HazelcastConnection) c).getInstance().getList(k);
             int size = list.size();
-            int s = (int) Math.max(0, start);
-            int e = (int) Math.min(size, stop + 1);
-            return new ArrayList<>(list.subList(s, e));
+            if (size == 0) return List.of();
+            long s = start < 0 ? size + start : start;
+            long e = stop < 0 ? size + stop : stop;
+            if (s < 0) s = 0;
+            if (e >= size) e = size - 1;
+            if (s > e || s >= size || e < 0) return List.of();
+            return new ArrayList<>(list.subList((int) s, (int) e + 1));
         } catch (Exception e) { throw new NoSqlException("LRANGE_FAILED", e.getMessage()); }
     }
     
     @Override public long lpush(NoSqlConnection c, String k, String... values) throws NoSqlException {
         try {
             com.hazelcast.collection.IList<String> list = ((HazelcastConnection) c).getInstance().getList(k);
-            for (int i = values.length - 1; i >= 0; i--) list.add(0, values[i]);
+            for (String v : values) list.add(0, v);
             return list.size();
         } catch (Exception e) { throw new NoSqlException("LPUSH_FAILED", e.getMessage()); }
     }
