@@ -197,7 +197,8 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
                                   pk-list)))
           (push `((name . ,(or pk-name "PRIMARY"))
                   (type . "PRIMARY KEY")
-                  (columns . ,(string-join pk-columns ", ")))
+                  (columns . ,(string-join pk-columns ", "))
+                  (columns-list . ,pk-columns))
                 dbear-tabledef--constraints)))))
   ;; Process foreign keys
   (when-let* ((resp (alist-get 'foreign-keys results)))
@@ -487,9 +488,10 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
               (insert " PRIMARY KEY"))))
         (unless has-inline-pk
           (when-let* ((pk-con (cl-find-if (lambda (c) (equal (alist-get 'type c) "PRIMARY KEY"))
-                                          constraints))
-                      (pk-cols-str (alist-get 'columns pk-con)))
-            (let ((pk-cols (split-string pk-cols-str "," t "[ \t]+")))
+                                          constraints)))
+            (let ((pk-cols (or (alist-get 'columns-list pk-con)
+                               (when-let* ((s (alist-get 'columns pk-con)))
+                                 (split-string s "," t "[ \t]+")))))
               (when pk-cols
                 (insert (format ",\n    PRIMARY KEY (%s)"
                                 (mapconcat (lambda (c) (dbear-core-quote-identifier c driver))

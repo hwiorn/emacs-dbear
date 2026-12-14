@@ -233,7 +233,14 @@ impl ThriftBridgeManager {
             0,
         );
         let request_bytes = serialize_thrift_with_type(23, &req)?;
-        let _ = self.send_database_request(&request_bytes).await?;
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        if response_bytes.is_empty() {
+            return Err(anyhow::anyhow!("Empty response from close_cursor"));
+        }
+        if response_bytes[0] != 0 {
+            let err: DBearError = deserialize_thrift(&response_bytes[1..])?;
+            return Err(anyhow::anyhow!("{}: {}", err.code, err.message));
+        }
         Ok(())
     }
 
@@ -1163,13 +1170,11 @@ impl ThriftBridgeManager {
                 tracing::info!("Shutting down existing Java bridge (pid: {})", bridge.pid());
                 let _ = bridge.shutdown().await;
             }
+            if self.socket_path.exists() {
+                let _ = std::fs::remove_file(&self.socket_path);
+            }
+            self.socket_pool.lock().await.clear();
         }
-
-        if self.socket_path.exists() {
-            let _ = std::fs::remove_file(&self.socket_path);
-        }
-
-        self.socket_pool.lock().await.clear();
 
         tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 

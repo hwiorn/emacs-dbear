@@ -315,7 +315,8 @@ impl SchemaProvider {
     fn type_needs_size(&self, type_name: &str) -> bool {
         let upper = type_name.to_uppercase();
         upper.contains("CHAR") || upper.contains("BINARY") || 
-        upper.contains("DECIMAL") || upper.contains("NUMERIC")
+        upper.contains("DECIMAL") || upper.contains("NUMERIC") ||
+        upper == "NUMBER"
     }
 
     pub async fn get_indexes(
@@ -580,7 +581,9 @@ impl SchemaProvider {
             "FK_NAME", "FKCOLUMN_NAME", "PKTABLE_NAME", "PKCOLUMN_NAME", "KEY_SEQ", "FKTABLE_SCHEM"
         ]);
 
-        let mut fk_map: HashMap<String, ConstraintInfo> = HashMap::new();
+        let mut fk_map: HashMap<String, (ConstraintInfo, Vec<(u32, String, String)>)> = HashMap::new();
+        let mut unnamed_counter: usize = 0;
+        let mut current_unnamed_key: Option<String> = None;
 
         for row in rows {
             let fk_column = self.get_cell_opt(row, col_indices.get("FKCOLUMN_NAME"))
@@ -588,36 +591,62 @@ impl SchemaProvider {
             let pk_table = self.get_cell_opt(row, col_indices.get("PKTABLE_NAME"));
             let pk_column = self.get_cell_opt(row, col_indices.get("PKCOLUMN_NAME"))
                 .unwrap_or_default();
-            let fk_name = self.get_cell_opt(row, col_indices.get("FK_NAME"))
-                .unwrap_or_else(|| format!(
-                    "fk_{}_{}",
-                    pk_table.as_deref().unwrap_or("ref"),
-                    if fk_column.is_empty() { "col" } else { &fk_column }
-                ));
+            let key_seq: u32 = self.get_cell_opt(row, col_indices.get("KEY_SEQ"))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(1);
+            let fk_name = match self.get_cell_opt(row, col_indices.get("FK_NAME")) {
+                Some(n) => {
+                    current_unnamed_key = None;
+                    n
+                }
+                None => {
+                    if key_seq <= 1 || current_unnamed_key.is_none() {
+                        unnamed_counter += 1;
+                        let name = format!(
+                            "fk_{}_{}",
+                            pk_table.as_deref().unwrap_or("ref"),
+                            unnamed_counter
+                        );
+                        current_unnamed_key = Some(name.clone());
+                        name
+                    } else {
+                        current_unnamed_key.clone().unwrap()
+                    }
+                }
+            };
             let schema = self.get_cell_opt(row, col_indices.get("FKTABLE_SCHEM"));
 
             fk_map.entry(fk_name.clone())
-                .and_modify(|fk| {
-                    if !fk_column.is_empty() {
-                        fk.columns.push(fk_column.clone());
-                    }
-                    if !pk_column.is_empty() {
-                        fk.ref_columns.push(pk_column.clone());
-                    }
+                .and_modify(|(_, cols)| {
+                    cols.push((key_seq, fk_column.clone(), pk_column.clone()));
                 })
-                .or_insert_with(|| ConstraintInfo {
-                    name: fk_name,
-                    table_name: table.to_string(),
-                    schema,
-                    constraint_type: ConstraintType::ForeignKey,
-                    columns: if fk_column.is_empty() { vec![] } else { vec![fk_column] },
-                    ref_table: pk_table,
-                    ref_columns: if pk_column.is_empty() { vec![] } else { vec![pk_column] },
-                    check_clause: None,
-                });
+                .or_insert_with(|| (
+                    ConstraintInfo {
+                        name: fk_name,
+                        table_name: table.to_string(),
+                        schema,
+                        constraint_type: ConstraintType::ForeignKey,
+                        columns: Vec::new(),
+                        ref_table: pk_table,
+                        ref_columns: Vec::new(),
+                        check_clause: None,
+                    },
+                    vec![(key_seq, fk_column, pk_column)],
+                ));
         }
 
-        fk_map.into_values().collect()
+        fk_map.into_values().map(|(mut fk, mut cols)| {
+            cols.sort_by_key(|(seq, _, _)| *seq);
+            for (_, fk_col, pk_col) in cols {
+                if !fk_col.is_empty() {
+                    fk.columns.push(fk_col);
+                }
+                if !pk_col.is_empty() {
+                    fk.ref_columns.push(pk_col);
+                }
+            }
+            fk
+        }).collect()
     }
 
     fn parse_triggers(
@@ -626,8 +655,9 @@ impl SchemaProvider {
         rows: &[Vec<String>],
     ) -> Vec<TriggerInfo> {
         let col_indices = self.find_column_indices(columns, &[
-            "TRIGGER_NAME", "TABLE_NAME", "TABLE_SCHEMA", "EVENT_MANIPULATION", 
-            "ACTION_TIMING", "ACTION_STATEMENT"
+            "TRIGGER_NAME", "TABLE_NAME", "EVENT_OBJECT_TABLE",
+            "TABLE_SCHEMA", "EVENT_OBJECT_SCHEMA",
+            "EVENT_MANIPULATION", "ACTION_TIMING", "ACTION_STATEMENT"
         ]);
 
         rows.iter()
@@ -639,9 +669,11 @@ impl SchemaProvider {
 
                 Some(TriggerInfo {
                     name,
-                    table_name: self.get_cell_opt(row, col_indices.get("TABLE_NAME"))
+                    table_name: self.get_cell_opt(row, col_indices.get("EVENT_OBJECT_TABLE"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("TABLE_NAME")))
                         .unwrap_or_default(),
-                    schema: self.get_cell_opt(row, col_indices.get("TABLE_SCHEMA")),
+                    schema: self.get_cell_opt(row, col_indices.get("EVENT_OBJECT_SCHEMA"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("TABLE_SCHEMA"))),
                     event: self.get_cell_opt(row, col_indices.get("EVENT_MANIPULATION"))
                         .unwrap_or_else(|| "UNKNOWN".to_string()),
                     timing: self.get_cell_opt(row, col_indices.get("ACTION_TIMING"))
@@ -750,7 +782,7 @@ impl SchemaProvider {
                     increment: self.get_cell_opt(row, col_indices.get("INCREMENT"))
                         .and_then(|s| s.parse().ok()),
                     is_cyclic: self.get_cell_opt(row, col_indices.get("CYCLE_OPTION"))
-                        .map(|s| s.to_uppercase() == "YES" || s == "1")
+                        .map(|s| matches!(s.trim().to_uppercase().as_str(), "YES" | "Y" | "TRUE" | "T" | "1"))
                         .unwrap_or(false),
                     current_value: None,
                 })
@@ -764,22 +796,27 @@ impl SchemaProvider {
         rows: &[Vec<String>],
     ) -> Vec<ExtensionInfo> {
         let col_indices = self.find_column_indices(columns, &[
-            "EXTNAME", "EXTVERSION", "NSPNAME", "EXTRELOCATABLE"
+            "EXTENSION_NAME", "EXTNAME", "VERSION", "EXTVERSION",
+            "SCHEMA_NAME", "NSPNAME", "RELOCATABLE", "EXTRELOCATABLE"
         ]);
 
         rows.iter()
             .filter_map(|row| {
-                let name = self.get_cell_opt(row, col_indices.get("EXTNAME"))?;
+                let name = self.get_cell_opt(row, col_indices.get("EXTENSION_NAME"))
+                    .or_else(|| self.get_cell_opt(row, col_indices.get("EXTNAME")))?;
                 if name.is_empty() {
                     return None;
                 }
 
                 Some(ExtensionInfo {
                     name,
-                    version: self.get_cell_opt(row, col_indices.get("EXTVERSION")),
-                    schema: self.get_cell_opt(row, col_indices.get("NSPNAME")),
-                    relocatable: self.get_cell_opt(row, col_indices.get("EXTRELOCATABLE"))
-                        .map(|s| s.to_uppercase() == "TRUE" || s == "t" || s == "1")
+                    version: self.get_cell_opt(row, col_indices.get("VERSION"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("EXTVERSION"))),
+                    schema: self.get_cell_opt(row, col_indices.get("SCHEMA_NAME"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("NSPNAME"))),
+                    relocatable: self.get_cell_opt(row, col_indices.get("RELOCATABLE"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("EXTRELOCATABLE")))
+                        .map(|s| matches!(s.trim().to_uppercase().as_str(), "TRUE" | "T" | "1" | "YES" | "Y"))
                         .unwrap_or(false),
                 })
             })
@@ -792,30 +829,52 @@ impl SchemaProvider {
         rows: &[Vec<String>],
     ) -> Vec<RoleInfo> {
         let col_indices = self.find_column_indices(columns, &[
-            "ROLNAME", "ROLSUPER", "ROLCREATEDB", "ROLCREATEROLE", 
-            "ROLCANLOGIN", "ROLREPLICATION", "ROLCONNLIMIT"
+            "ROLE_NAME", "ROLNAME",
+            "IS_SUPERUSER", "ROLSUPER",
+            "CAN_CREATE_DB", "ROLCREATEDB",
+            "CAN_CREATE_ROLE", "ROLCREATEROLE",
+            "CAN_LOGIN", "ROLCANLOGIN",
+            "IS_REPLICATION", "ROLREPLICATION",
+            "CONNECTION_LIMIT", "ROLCONNLIMIT"
         ]);
 
         rows.iter()
             .filter_map(|row| {
-                let name = self.get_cell_opt(row, col_indices.get("ROLNAME"))?;
+                let name = self.get_cell_opt(row, col_indices.get("ROLE_NAME"))
+                    .or_else(|| self.get_cell_opt(row, col_indices.get("ROLNAME")))?;
                 if name.is_empty() {
                     return None;
                 }
 
                 let parse_bool = |s: Option<String>| -> bool {
-                    s.map(|v| v.to_uppercase() == "TRUE" || v == "t" || v == "1")
+                    s.map(|v| matches!(v.trim().to_uppercase().as_str(), "TRUE" | "T" | "1" | "YES" | "Y"))
                         .unwrap_or(false)
                 };
 
                 Some(RoleInfo {
                     name,
-                    is_superuser: parse_bool(self.get_cell_opt(row, col_indices.get("ROLSUPER"))),
-                    can_create_db: parse_bool(self.get_cell_opt(row, col_indices.get("ROLCREATEDB"))),
-                    can_create_role: parse_bool(self.get_cell_opt(row, col_indices.get("ROLCREATEROLE"))),
-                    can_login: parse_bool(self.get_cell_opt(row, col_indices.get("ROLCANLOGIN"))),
-                    is_replication: parse_bool(self.get_cell_opt(row, col_indices.get("ROLREPLICATION"))),
-                    connection_limit: self.get_cell_opt(row, col_indices.get("ROLCONNLIMIT"))
+                    is_superuser: parse_bool(
+                        self.get_cell_opt(row, col_indices.get("IS_SUPERUSER"))
+                            .or_else(|| self.get_cell_opt(row, col_indices.get("ROLSUPER"))),
+                    ),
+                    can_create_db: parse_bool(
+                        self.get_cell_opt(row, col_indices.get("CAN_CREATE_DB"))
+                            .or_else(|| self.get_cell_opt(row, col_indices.get("ROLCREATEDB"))),
+                    ),
+                    can_create_role: parse_bool(
+                        self.get_cell_opt(row, col_indices.get("CAN_CREATE_ROLE"))
+                            .or_else(|| self.get_cell_opt(row, col_indices.get("ROLCREATEROLE"))),
+                    ),
+                    can_login: parse_bool(
+                        self.get_cell_opt(row, col_indices.get("CAN_LOGIN"))
+                            .or_else(|| self.get_cell_opt(row, col_indices.get("ROLCANLOGIN"))),
+                    ),
+                    is_replication: parse_bool(
+                        self.get_cell_opt(row, col_indices.get("IS_REPLICATION"))
+                            .or_else(|| self.get_cell_opt(row, col_indices.get("ROLREPLICATION"))),
+                    ),
+                    connection_limit: self.get_cell_opt(row, col_indices.get("CONNECTION_LIMIT"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("ROLCONNLIMIT")))
                         .and_then(|s| s.parse().ok()),
                 })
             })
@@ -828,20 +887,26 @@ impl SchemaProvider {
         rows: &[Vec<String>],
     ) -> Vec<TablespaceInfo> {
         let col_indices = self.find_column_indices(columns, &[
-            "SPCNAME", "SPCLOCATION", "SPCOWNER", "SIZE"
+            "TABLESPACE_NAME", "SPCNAME",
+            "LOCATION", "SPCLOCATION",
+            "OWNER", "SPCOWNER",
+            "SIZE"
         ]);
 
         rows.iter()
             .filter_map(|row| {
-                let name = self.get_cell_opt(row, col_indices.get("SPCNAME"))?;
+                let name = self.get_cell_opt(row, col_indices.get("TABLESPACE_NAME"))
+                    .or_else(|| self.get_cell_opt(row, col_indices.get("SPCNAME")))?;
                 if name.is_empty() {
                     return None;
                 }
 
                 Some(TablespaceInfo {
                     name,
-                    location: self.get_cell_opt(row, col_indices.get("SPCLOCATION")),
-                    owner: self.get_cell_opt(row, col_indices.get("SPCOWNER")),
+                    location: self.get_cell_opt(row, col_indices.get("LOCATION"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("SPCLOCATION"))),
+                    owner: self.get_cell_opt(row, col_indices.get("OWNER"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("SPCOWNER"))),
                     size: self.get_cell_opt(row, col_indices.get("SIZE")),
                 })
             })
@@ -854,22 +919,41 @@ impl SchemaProvider {
         rows: &[Vec<String>],
     ) -> Vec<SessionInfo> {
         let col_indices = self.find_column_indices(columns, &[
-            "PID", "USENAME", "DATNAME", "CLIENT_ADDR", "STATE", "QUERY", "BACKEND_START"
+            "PID", "ID", "SESSION_ID",
+            "USERNAME", "USENAME", "USER", "LOGIN_NAME",
+            "DATABASE_NAME", "DATNAME", "DB",
+            "CLIENT_ADDR", "HOST", "HOST_NAME",
+            "STATE", "STATUS", "COMMAND",
+            "QUERY", "INFO",
+            "BACKEND_START", "LOGIN_TIME"
         ]);
 
         rows.iter()
             .filter_map(|row| {
                 let pid = self.get_cell_opt(row, col_indices.get("PID"))
+                    .or_else(|| self.get_cell_opt(row, col_indices.get("ID")))
+                    .or_else(|| self.get_cell_opt(row, col_indices.get("SESSION_ID")))
                     .and_then(|s| s.parse().ok())?;
 
                 Some(SessionInfo {
                     pid,
-                    username: self.get_cell_opt(row, col_indices.get("USENAME")),
-                    database: self.get_cell_opt(row, col_indices.get("DATNAME")),
-                    client_addr: self.get_cell_opt(row, col_indices.get("CLIENT_ADDR")),
-                    state: self.get_cell_opt(row, col_indices.get("STATE")),
-                    query: self.get_cell_opt(row, col_indices.get("QUERY")),
-                    backend_start: self.get_cell_opt(row, col_indices.get("BACKEND_START")),
+                    username: self.get_cell_opt(row, col_indices.get("USERNAME"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("USENAME")))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("USER")))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("LOGIN_NAME"))),
+                    database: self.get_cell_opt(row, col_indices.get("DATABASE_NAME"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("DATNAME")))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("DB"))),
+                    client_addr: self.get_cell_opt(row, col_indices.get("CLIENT_ADDR"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("HOST")))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("HOST_NAME"))),
+                    state: self.get_cell_opt(row, col_indices.get("STATE"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("STATUS")))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("COMMAND"))),
+                    query: self.get_cell_opt(row, col_indices.get("QUERY"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("INFO"))),
+                    backend_start: self.get_cell_opt(row, col_indices.get("BACKEND_START"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("LOGIN_TIME"))),
                 })
             })
             .collect()
@@ -881,7 +965,12 @@ impl SchemaProvider {
         rows: &[Vec<String>],
     ) -> Vec<LockInfo> {
         let col_indices = self.find_column_indices(columns, &[
-            "PID", "LOCKTYPE", "MODE", "GRANTED", "RELATION", "DATABASE"
+            "PID",
+            "LOCKTYPE", "RESOURCE_TYPE", "TRX_STATE",
+            "MODE", "REQUEST_MODE",
+            "GRANTED", "REQUEST_STATUS",
+            "RELATION_NAME", "RELATION",
+            "DATABASE_NAME", "DATABASE", "RESOURCE_DATABASE_ID"
         ]);
 
         rows.iter()
@@ -891,13 +980,20 @@ impl SchemaProvider {
 
                 Some(LockInfo {
                     pid,
-                    lock_type: self.get_cell_opt(row, col_indices.get("LOCKTYPE")),
-                    mode: self.get_cell_opt(row, col_indices.get("MODE")),
+                    lock_type: self.get_cell_opt(row, col_indices.get("LOCKTYPE"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("RESOURCE_TYPE")))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("TRX_STATE"))),
+                    mode: self.get_cell_opt(row, col_indices.get("MODE"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("REQUEST_MODE"))),
                     granted: self.get_cell_opt(row, col_indices.get("GRANTED"))
-                        .map(|s| s.to_uppercase() == "TRUE" || s == "t" || s == "1")
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("REQUEST_STATUS")))
+                        .map(|s| matches!(s.trim().to_uppercase().as_str(), "TRUE" | "T" | "1" | "GRANT" | "GRANTED"))
                         .unwrap_or(false),
-                    relation_name: self.get_cell_opt(row, col_indices.get("RELATION")),
-                    database: self.get_cell_opt(row, col_indices.get("DATABASE")),
+                    relation_name: self.get_cell_opt(row, col_indices.get("RELATION_NAME"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("RELATION"))),
+                    database: self.get_cell_opt(row, col_indices.get("DATABASE_NAME"))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("DATABASE")))
+                        .or_else(|| self.get_cell_opt(row, col_indices.get("RESOURCE_DATABASE_ID"))),
                 })
             })
             .collect()

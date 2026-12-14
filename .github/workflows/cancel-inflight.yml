@@ -65,7 +65,7 @@ jobs:
             h2)         ARTIFACT="com.h2database:h2:2.2.224" ;;
             mssql)      ARTIFACT="com.microsoft.sqlserver:mssql-jdbc:12.6.1.jre11" ;;
             duckdb)     ARTIFACT="org.duckdb:duckdb_jdbc:0.10.0" ;;
-            clickhouse) ARTIFACT="com.clickhouse:clickhouse-jdbc:0.6.0" ;;
+            clickhouse) ARTIFACT="com.clickhouse:clickhouse-jdbc:0.6.0:jar:all" ;;
             *)
               echo "Unsupported driver for cancel-inflight workflow: ${{ inputs.driver }}" >&2
               exit 1

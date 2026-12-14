@@ -28,10 +28,13 @@ jobs:
           fetch-depth: 0
       - name: Check tag is on main
         id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           git fetch origin main --tags
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ github.event.inputs.tag }}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
             if [[ ! "$TAG" =~ ^v ]] || ! git rev-parse --verify "refs/tags/${TAG}^{commit}" >/dev/null 2>&1; then
               echo "ERROR: Input '$TAG' is not an existing v* release tag." >&2
               echo "on_main=false" >> $GITHUB_OUTPUT
@@ -299,12 +302,14 @@ jobs:
           fi
           
       - name: Re-verify tag still points to built SHA
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          EXPECTED_SHA: ${{ needs.verify-tag.outputs.sha }}
+          REPO: ${{ github.repository }}
         run: |
-          TAG="${{ steps.tag.outputs.tag }}"
-          EXPECTED_SHA="${{ needs.verify-tag.outputs.sha }}"
-          ACTUAL_SHA=$(git ls-remote "https://github.com/${{ github.repository }}.git" "refs/tags/${TAG}^{}" | awk '{print $1}')
+          ACTUAL_SHA=$(git ls-remote "https://github.com/${REPO}.git" "refs/tags/${TAG}^{}" | awk '{print $1}')
           if [ -z "$ACTUAL_SHA" ]; then
-            ACTUAL_SHA=$(git ls-remote "https://github.com/${{ github.repository }}.git" "refs/tags/${TAG}" | awk '{print $1}')
+            ACTUAL_SHA=$(git ls-remote "https://github.com/${REPO}.git" "refs/tags/${TAG}" | awk '{print $1}')
           fi
           if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
             echo "ERROR: Tag ${TAG} moved during release build (expected ${EXPECTED_SHA}, actual ${ACTUAL_SHA})" >&2

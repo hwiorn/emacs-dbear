@@ -1577,7 +1577,25 @@ async fn process_request(
                                     cancel_err
                                 );
                                 tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
-                                let _ = bridge.cancel_query(&connection_id).await;
+                                if let Err(retry_err) = bridge.cancel_query(&connection_id).await {
+                                    tracing::error!(
+                                        "Priority cancel_query retry failed on {}: {}; disconnecting stuck connection",
+                                        connection_id,
+                                        retry_err
+                                    );
+                                    let _ = bridge.disconnect(&connection_id).await;
+                                    let mut state_guard = state.write().await;
+                                    state_guard.connections.remove(&connection_id);
+                                    return Response::Error {
+                                        id: None,
+                                        code: "QUERY_TIMEOUT_DISCONNECTED".to_string(),
+                                        message: format!(
+                                            "Query timed out after {}ms and cancel failed ({}); connection closed to prevent overlap",
+                                            timeout_value.unwrap_or(0),
+                                            retry_err
+                                        ),
+                                    };
+                                }
                             }
                             return Response::Error {
                                 id: None,

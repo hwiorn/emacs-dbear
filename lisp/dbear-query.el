@@ -880,6 +880,14 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
                            ""))))
     (string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|hive\\|spark\\)" drv)))
 
+(defun dbear-query--bracket-ident-dialect-p ()
+  "Return non-nil if the active query buffer uses [bracket] quoted identifiers."
+  (let ((drv (downcase (or (when (and (bound-and-true-p dbear-query--connection-id)
+                                      (fboundp 'dbear-connect-get-active))
+                             (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))
+                           ""))))
+    (string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\|sqlite\\|libsql\\)" drv)))
+
 (defun dbear-query--split-statements (sql)
   "Split SQL into individual statements by semicolons.
 Respects single-quoted strings, double-quoted identifiers,
@@ -1157,6 +1165,7 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
   (let ((i 0)
         (len (length sql))
         (in-quote nil)
+        (in-escape-string nil)
         (in-double nil)
         (in-backtick nil)
         (in-bracket nil)
@@ -1164,6 +1173,7 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
         (in-block-comment nil)
         (dollar-tag nil)
         (mysql-bs (dbear-query--mysql-backslash-dialect-p))
+        (bracket-id (dbear-query--bracket-ident-dialect-p))
         (params nil))
     (while (< i len)
       (let ((ch (aref sql i))
@@ -1184,12 +1194,13 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
               (setq i (1+ i)))))
          (in-quote
           (cond
-           ((and (= ch ?\\) next mysql-bs) (setq i (+ i 2)))
+           ((and (= ch ?\\) next (or in-escape-string mysql-bs)) (setq i (+ i 2)))
            ((and (= ch ?') (eql next ?')) (setq i (+ i 2)))
-           ((= ch ?') (setq in-quote nil i (1+ i)))
+           ((= ch ?') (setq in-quote nil in-escape-string nil i (1+ i)))
            (t (setq i (1+ i)))))
          (in-double
           (cond
+           ((and (= ch ?\\) next mysql-bs) (setq i (+ i 2)))
            ((and (= ch ?\") (eql next ?\")) (setq i (+ i 2)))
            ((= ch ?\") (setq in-double nil i (1+ i)))
            (t (setq i (1+ i)))))
@@ -1203,13 +1214,18 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
            ((and (= ch ?\]) (eql next ?\])) (setq i (+ i 2)))
            ((= ch ?\]) (setq in-bracket nil i (1+ i)))
            (t (setq i (1+ i)))))
+         ((and (memq ch '(?E ?e))
+               (eql next ?')
+               (or (= i 0)
+                   (not (string-match-p "[A-Za-z0-9_]" (char-to-string (aref sql (1- i)))))))
+          (setq in-quote t in-escape-string t i (+ i 2)))
          ((= ch ?')
-          (setq in-quote t i (1+ i)))
+          (setq in-quote t in-escape-string nil i (1+ i)))
          ((= ch ?\")
           (setq in-double t i (1+ i)))
          ((= ch ?`)
           (setq in-backtick t i (1+ i)))
-         ((= ch ?\[)
+         ((and bracket-id (= ch ?\[))
           (setq in-bracket t i (1+ i)))
          ((and (= ch ?-) (eql next ?-))
           (setq in-line-comment t i (+ i 2)))
@@ -1280,6 +1296,7 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
   (let ((i 0)
         (len (length sql))
         (in-quote nil)
+        (in-escape-string nil)
         (in-double nil)
         (in-backtick nil)
         (in-bracket nil)
@@ -1287,6 +1304,7 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
         (in-block-comment nil)
         (dollar-tag nil)
         (mysql-bs (dbear-query--mysql-backslash-dialect-p))
+        (bracket-id (dbear-query--bracket-ident-dialect-p))
         (out nil))
     (while (< i len)
       (let ((ch (aref sql i))
@@ -1314,14 +1332,14 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
               (setq i (1+ i)))))
          (in-quote
           (cond
-           ((and (= ch ?\\) next mysql-bs)
+           ((and (= ch ?\\) next (or in-escape-string mysql-bs))
             (push (concat "\\" (char-to-string next)) out)
             (setq i (+ i 2)))
            ((and (= ch ?') (eql next ?'))
             (push "''" out)
             (setq i (+ i 2)))
            ((= ch ?')
-            (setq in-quote nil)
+            (setq in-quote nil in-escape-string nil)
             (push "'" out)
             (setq i (1+ i)))
            (t
@@ -1329,6 +1347,9 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
             (setq i (1+ i)))))
          (in-double
           (cond
+           ((and (= ch ?\\) next mysql-bs)
+            (push (concat "\\" (char-to-string next)) out)
+            (setq i (+ i 2)))
            ((and (= ch ?\") (eql next ?\"))
             (push "\"\"" out)
             (setq i (+ i 2)))
@@ -1363,8 +1384,15 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
            (t
             (push (char-to-string ch) out)
             (setq i (1+ i)))))
+         ((and (memq ch '(?E ?e))
+               (eql next ?')
+               (or (= i 0)
+                   (not (string-match-p "[A-Za-z0-9_]" (char-to-string (aref sql (1- i)))))))
+          (setq in-quote t in-escape-string t)
+          (push (concat (char-to-string ch) "'") out)
+          (setq i (+ i 2)))
          ((= ch ?')
-          (setq in-quote t)
+          (setq in-quote t in-escape-string nil)
           (push "'" out)
           (setq i (1+ i)))
          ((= ch ?\")
@@ -1375,7 +1403,7 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
           (setq in-backtick t)
           (push "`" out)
           (setq i (1+ i)))
-         ((= ch ?\[)
+         ((and bracket-id (= ch ?\[))
           (setq in-bracket t)
           (push "[" out)
           (setq i (1+ i)))
@@ -2177,6 +2205,25 @@ Returns list of (START END TOKEN) in source order."
     (while (< i len)
       (let ((ch (aref sql i)))
         (cond
+         ;; PostgreSQL E'...' / e'...' escape string literal
+         ((and (memq ch '(?E ?e))
+               (< (1+ i) len)
+               (= (aref sql (1+ i)) ?')
+               (or (= i 0)
+                   (not (string-match-p "[A-Za-z0-9_]" (char-to-string (aref sql (1- i)))))))
+          (setq i (+ i 2))
+          (let ((done nil))
+            (while (and (< i len) (not done))
+              (cond
+               ((and (= (aref sql i) ?\\) (< (1+ i) len))
+                (setq i (+ i 2)))
+               ((= (aref sql i) ?')
+                (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?'))
+                    (setq i (+ i 2))
+                  (setq i (1+ i)
+                        done t)))
+               (t
+                (setq i (1+ i)))))))
          ;; Single-quoted string literal
          ((= ch ?')
           (setq i (1+ i))
@@ -2193,17 +2240,22 @@ Returns list of (START END TOKEN) in source order."
                         done t)))
                (t
                 (setq i (1+ i)))))))
-         ;; Double-quoted identifier
+         ;; Double-quoted identifier / string
          ((= ch ?\")
           (setq i (1+ i))
-          (let ((done nil))
+          (let ((done nil)
+                (mysql-bs (dbear-query--mysql-backslash-dialect-p)))
             (while (and (< i len) (not done))
-              (if (= (aref sql i) ?\")
-                  (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?\"))
-                      (setq i (+ i 2))
-                    (setq i (1+ i)
-                          done t))
-                (setq i (1+ i))))))
+              (cond
+               ((and mysql-bs (= (aref sql i) ?\\) (< (1+ i) len))
+                (setq i (+ i 2)))
+               ((= (aref sql i) ?\")
+                (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?\"))
+                    (setq i (+ i 2))
+                  (setq i (1+ i)
+                        done t)))
+               (t
+                (setq i (1+ i)))))))
          ;; Backtick-quoted identifier
          ((= ch ?`)
           (setq i (1+ i))
@@ -2215,8 +2267,8 @@ Returns list of (START END TOKEN) in source order."
                     (setq i (1+ i)
                           done t))
                 (setq i (1+ i))))))
-         ;; Bracket-quoted identifier ([...])
-         ((= ch ?\[)
+         ;; Bracket-quoted identifier ([...]) — only on dialects that use [...] for identifiers
+         ((and (dbear-query--bracket-ident-dialect-p) (= ch ?\[))
           (setq i (1+ i))
           (let ((done nil))
             (while (and (< i len) (not done))
@@ -2289,14 +2341,24 @@ Returns list of (START END TOKEN) in source order."
                                       (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))
                                     "")))
                  (is-pg (string-match-p "\\`\\(?:postgresql\\|postgres\\|cockroachdb\\|timescaledb\\|redshift\\|greenplum\\)" drv))
+                 (prefix (substring sql 0 i))
                  (prev-nonws (save-match-data
-                               (let ((prefix (substring sql 0 i)))
-                                 (when (string-match "\\([^ \t\n\r]\\)\\s-*\\'" prefix)
-                                   (aref (match-string 1 prefix) 0))))))
+                               (when (string-match "\\([^ \t\n\r]\\)\\s-*\\'" prefix)
+                                 (aref (match-string 1 prefix) 0))))
+                 (prev-word (save-match-data
+                              (when (string-match "\\([A-Za-z_][A-Za-z0-9_]*\\)\\s-*\\'" prefix)
+                                (upcase (match-string 1 prefix)))))
+                 (sql-kw-before-p
+                  (member prev-word
+                          '("SELECT" "DISTINCT" "LIMIT" "OFFSET" "WHERE" "AND" "OR" "NOT"
+                            "IN" "LIKE" "ILIKE" "SIMILAR" "TO" "BETWEEN" "IS" "VALUES"
+                            "SET" "CASE" "WHEN" "THEN" "ELSE" "HAVING" "ON" "FROM"
+                            "INTO" "AS" "BY" "RETURNING" "USING" "FETCH" "FIRST" "NEXT"))))
             (if (and is-pg
                      (or (and (< (1+ i) len) (memq (aref sql (1+ i)) '(?| ?&)))
-                         ;; Standalone PG JSONB ? operator has an operand on LHS (ident/)/]/") not an operator/comma/(
+                         ;; Standalone PG JSONB ? operator has a non-keyword operand on LHS
                          (and prev-nonws
+                              (not sql-kw-before-p)
                               (or (memq prev-nonws '(?\) ?\] ?\" ?'))
                                   (and (>= prev-nonws ?a) (<= prev-nonws ?z))
                                   (and (>= prev-nonws ?A) (<= prev-nonws ?Z))

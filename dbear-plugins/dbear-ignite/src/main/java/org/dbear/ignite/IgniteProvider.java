@@ -74,7 +74,7 @@ public class IgniteProvider implements KeyValueProvider {
             cfg.setDiscoverySpi(discoverySpi);
             
             Ignite ignite = Ignition.start(cfg);
-            return new IgniteConnection(UUID.randomUUID().toString(), getDriverId(), ignite);
+            return new IgniteConnection(UUID.randomUUID().toString(), getDriverId(), ignite, discoveryAddr);
         } catch (Exception e) {
             throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to Ignite: " + e.getMessage());
         }
@@ -90,17 +90,21 @@ public class IgniteProvider implements KeyValueProvider {
         catch (Exception e) { throw new NoSqlException("GET_FAILED", e.getMessage()); }
     }
     
-    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Long>> keyExpiries =
+    private static final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Long>> keyExpiries =
         new java.util.concurrent.ConcurrentHashMap<>();
 
     private java.util.concurrent.ConcurrentHashMap<String, Long> expiryMapFor(NoSqlConnection c, boolean create) {
-        String scope = ((IgniteConnection) c).getIgnite().name() + ":default";
+        String scope = ((IgniteConnection) c).getUrl() + ":default";
         java.util.concurrent.ConcurrentHashMap<String, Long> map = create
             ? keyExpiries.computeIfAbsent(scope, k -> new java.util.concurrent.ConcurrentHashMap<>())
             : keyExpiries.get(scope);
         if (map != null && map.size() > 512) {
             long now = System.currentTimeMillis();
             map.entrySet().removeIf(e -> e.getValue() <= now);
+            if (!create && map.isEmpty()) {
+                keyExpiries.remove(scope, map);
+                return null;
+            }
         }
         return map;
     }
@@ -323,23 +327,33 @@ public class IgniteProvider implements KeyValueProvider {
     @Override public List<String> lrange(NoSqlConnection c, String k, long start, long stop) throws NoSqlException {
         try {
             IgniteCache<Long, String> cache = ((IgniteConnection) c).getIgnite().getOrCreateCache(k + "_list");
-            List<String> result = new ArrayList<>();
-            for (long i = start; i <= stop; i++) {
-                String v = cache.get(i);
-                if (v != null) result.add(v);
-            }
-            return result;
+            List<String> ordered = StreamSupport.stream(cache.spliterator(), false)
+                .sorted(Comparator.comparingLong(javax.cache.Cache.Entry::getKey))
+                .map(javax.cache.Cache.Entry::getValue)
+                .collect(Collectors.toList());
+            int size = ordered.size();
+            if (size == 0) return List.of();
+            int from = (int) (start < 0 ? Math.max(0, size + start) : Math.min(size, start));
+            int to = (int) (stop < 0 ? size + stop : Math.min(size - 1, stop));
+            if (from > to || from >= size || to < 0) return List.of();
+            return new ArrayList<>(ordered.subList(from, to + 1));
         } catch (Exception e) { throw new NoSqlException("LRANGE_FAILED", e.getMessage()); }
     }
     
-    @Override public long lpush(NoSqlConnection c, String k, String... values) throws NoSqlException {
+    @Override public synchronized long lpush(NoSqlConnection c, String k, String... values) throws NoSqlException {
         try {
             IgniteCache<Long, String> cache = ((IgniteConnection) c).getIgnite().getOrCreateCache(k + "_list");
-            long size = StreamSupport.stream(cache.spliterator(), false).count();
-            for (int i = values.length - 1; i >= 0; i--) {
-                cache.put(size++, values[i]);
+            long minIdx = StreamSupport.stream(cache.spliterator(), false)
+                .mapToLong(javax.cache.Cache.Entry::getKey)
+                .min()
+                .orElse(0L);
+            long count = StreamSupport.stream(cache.spliterator(), false).count();
+            long head = count == 0 ? 0L : minIdx - 1;
+            for (String v : values) {
+                cache.put(head--, v);
+                count++;
             }
-            return size;
+            return count;
         } catch (Exception e) { throw new NoSqlException("LPUSH_FAILED", e.getMessage()); }
     }
     
