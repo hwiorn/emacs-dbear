@@ -2393,8 +2393,6 @@ to send the UPDATE statement to the database."
   (interactive)
   (when dbear-result--submitting
     (user-error "Cannot edit cells while submission is in progress"))
-  (when dbear-result--stale-after-partial-submit
-    (user-error "Result buffer is stale after a partial submit; press g to refresh before deleting rows"))
   (let* ((row-idx (dbear-result--current-row-index))
          (col-name (dbear-result--current-column-name)))
     (unless row-idx (user-error "No row at point"))
@@ -3147,6 +3145,8 @@ back into original bytes; otherwise encode as raw-text bytes."
   (interactive)
   (when dbear-result--stale-after-partial-submit
     (user-error "Result buffer is stale after a partial submit; press g to refresh before deleting rows"))
+  (when (dbear-result--has-unsaved-changes-p)
+    (user-error "You have unsaved pending edits; submit (C-c C-c) or discard (C-c C-k) them before immediate delete"))
   (let* ((row-idx (dbear-result--current-row-index))
          (raw-table (dbear-result--table-name))
          (table (dbear-result--quote-table-name raw-table))
@@ -3205,6 +3205,7 @@ back into original bytes; otherwise encode as raw-text bytes."
                                (with-current-buffer result-buf
                                  (if (and (numberp affected) (zerop affected))
                                      (message "DELETE matched 0 rows (no row deleted)")
+                                   (setq dbear-result--stale-after-partial-submit t)
                                    (message "Row deleted%s"
                                             (if (numberp affected)
                                                 (format " (%d row(s) affected)" affected)

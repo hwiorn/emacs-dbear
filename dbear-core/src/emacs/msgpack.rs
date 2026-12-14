@@ -5121,6 +5121,13 @@ async fn process_request(
                         }
                     }
                     "KEYS" => {
+                        if parts.len() > 2 {
+                            return Response::Error {
+                                id: None,
+                                code: "INVALID_ARGUMENTS".to_string(),
+                                message: "ERR wrong number of arguments for 'keys' command".to_string(),
+                            };
+                        }
                         let pattern = parts.get(1).map(|s| s.as_str()).unwrap_or("*");
                         let mut all_keys: Vec<String> = Vec::new();
                         let mut cursor = "0".to_string();

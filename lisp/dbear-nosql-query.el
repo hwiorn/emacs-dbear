@@ -667,6 +667,8 @@ Rejects multi-line input and parses quoted arguments properly."
        (dbear-nosql-kv-delete conn-id args
         (lambda (count) (message "Deleted %d key(s)" count))))
       ("KEYS"
+       (when (> (length args) 1)
+         (user-error "KEYS takes at most 1 pattern argument, got %d" (length args)))
        (let ((pattern (or (car args) "*"))
              (all-keys nil)
              (max-pages 50))

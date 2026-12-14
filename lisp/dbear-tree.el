@@ -806,6 +806,9 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
                (driver (downcase (or (dbear-connection-driver conn) "")))
                (full-name (dbear-entity-full-name value))
                (safe-name (dbear-entity-quoted-full-name value))
+               (table-type (and (cl-typep value 'dbear-table)
+                                (slot-boundp value 'table-type)
+                                (oref value table-type)))
                (select-sql
                 (cond
                  ((string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" driver)
@@ -823,17 +826,33 @@ If HIDE-ALL is non-nil, all sections will be hidden by default."
            :callback
            (lambda (response)
              (let* ((data (alist-get 'data response))
-                    (qr (alist-get 'query_result data))
-                    (columns (or (alist-get 'columns qr)
-                                 (alist-get 'columns data)))
-                    (rows (or (alist-get 'rows qr)
-                              (alist-get 'rows data))))
+                    (qr (or (alist-get 'query_result data) data))
+                    (columns (alist-get 'columns qr))
+                    (rows (alist-get 'rows qr))
+                    (cursor-id (alist-get 'cursor_id qr))
+                    (has-more (eq (alist-get 'has_more qr) t))
+                    (bin-cells (alist-get 'binary_cells qr))
+                    (bin-present (and (listp qr) (assq 'binary_cells qr) t)))
                (if (and columns rows)
                    (dbear-result-display
                     columns rows
                     :title (format "Data: %s" full-name)
                     :sql select-sql
-                    :connection-id conn-id)
+                    :connection-id conn-id
+                    :cursor-id cursor-id
+                    :has-more has-more
+                    :source-table safe-name
+                    :table-type table-type
+                    :binary-cells bin-cells
+                    :binary-cells-present bin-present)
+                 (when (and has-more cursor-id (dbear-core-running-p))
+                   (ignore-errors
+                     (dbear-core-request "close_cursor"
+                                         `((connection_id . ,conn-id)
+                                           (cursor_id . ,cursor-id))
+                                         :callback #'ignore
+                                         :error-callback #'ignore
+                                         :timeout 5)))
                  (message "No data returned for %s" full-name))))
            :error-callback
            (lambda (err)
