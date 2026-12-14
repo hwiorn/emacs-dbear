@@ -180,8 +180,11 @@ names like \"where\" or \"drop\" are never mistaken for SQL keywords."
     ('ddl-destructive 5)
     (_ 2)))
 
-(defun dbear-safety--has-top-level-keyword-p (clean keyword)
-  "Return non-nil if CLEAN contains KEYWORD as a standalone word at parenthesis depth 0."
+(defun dbear-safety--has-top-level-keyword-p (clean keyword &optional ignore-fn-call)
+  "Return non-nil if CLEAN contains KEYWORD as a standalone word at parenthesis depth 0.
+When IGNORE-FN-CALL is non-nil, ignore matches immediately followed by `(' so
+scalar function calls like `REPLACE(...)' or `TRUNCATE(...)' are not treated
+as top-level DML/DDL statements."
   (let ((len (length clean))
         (i 0)
         (depth 0)
@@ -190,13 +193,89 @@ names like \"where\" or \"drop\" are never mistaken for SQL keywords."
     (while (< i len)
       (let ((ch (aref clean i)))
         (cond
-         ((= ch ?\() (setq depth (1+ depth)) (push ?\s chars))
-         ((= ch ?\)) (setq depth (max 0 (1- depth))) (push ?\s chars))
+         ((= ch ?\()
+          (when (= depth 0) (push ch chars))
+          (setq depth (1+ depth)))
+         ((= ch ?\))
+          (setq depth (max 0 (1- depth)))
+          (when (= depth 0) (push ch chars)))
          ((= depth 0) (push ch chars))
          (t (push ?\s chars))))
       (setq i (1+ i)))
-    (string-match-p (format "\\b%s\\b" (regexp-quote keyword))
-                    (apply #'string (nreverse chars)))))
+    (let ((top (apply #'string (nreverse chars)))
+          (re (format "\\b%s\\b" (regexp-quote keyword)))
+          (pos 0)
+          (found nil))
+      (while (and (not found) (string-match re top pos))
+        (let ((end (match-end 0)))
+          (if (and ignore-fn-call
+                   (< end (length top))
+                   (string-match "\\`[ \t\n\r]*(" (substring top end)))
+              (setq pos end)
+            (setq found t))))
+      found)))
+
+(defconst dbear-safety--state-mutating-fn-regexp
+  (concat "\\b\\("
+          "SETVAL\\|NEXTVAL\\|SET_CONFIG"
+          "\\|PG_ADVISORY_LOCK\\|PG_ADVISORY_LOCK_SHARED"
+          "\\|PG_TRY_ADVISORY_LOCK\\|PG_TRY_ADVISORY_LOCK_SHARED"
+          "\\|PG_ADVISORY_XACT_LOCK\\|PG_ADVISORY_XACT_LOCK_SHARED"
+          "\\|PG_TRY_ADVISORY_XACT_LOCK\\|PG_TRY_ADVISORY_XACT_LOCK_SHARED"
+          "\\|PG_ADVISORY_UNLOCK\\|PG_ADVISORY_UNLOCK_SHARED\\|PG_ADVISORY_UNLOCK_ALL"
+          "\\|PG_TERMINATE_BACKEND\\|PG_CANCEL_BACKEND"
+          "\\|PG_RELOAD_CONF\\|PG_ROTATE_LOGFILE\\|PG_SWITCH_WAL\\|PG_SWITCH_XLOG"
+          "\\|PG_CREATE_RESTORE_POINT\\|PG_START_BACKUP\\|PG_STOP_BACKUP"
+          "\\|PG_BACKUP_START\\|PG_BACKUP_STOP"
+          "\\|PG_CREATE_PHYSICAL_REPLICATION_SLOT\\|PG_CREATE_LOGICAL_REPLICATION_SLOT"
+          "\\|PG_DROP_REPLICATION_SLOT"
+          "\\|PG_REPLICATION_ORIGIN_CREATE\\|PG_REPLICATION_ORIGIN_DROP"
+          "\\|PG_REPLICATION_ORIGIN_ADVANCE"
+          "\\|PG_STAT_RESET\\|PG_STAT_RESET_SHARED"
+          "\\|PG_STAT_RESET_SINGLE_TABLE_COUNTERS\\|PG_STAT_RESET_SINGLE_FUNCTION_COUNTERS"
+          "\\|LO_CREATE\\|LO_CREAT\\|LO_UNLINK\\|LO_IMPORT\\|LO_EXPORT"
+          "\\|LO_PUT\\|LO_TRUNCATE\\|LO_TRUNCATE64\\|LO_WRITE"
+          "\\|PG_FILE_WRITE\\|PG_FILE_RENAME\\|PG_FILE_UNLINK"
+          "\\|GET_LOCK\\|RELEASE_LOCK\\|RELEASE_ALL_LOCKS"
+          "\\)\\b[ \t\n\r]*(")
+  "Regexp matching known state-mutating database function calls in uppercased SQL.")
+
+(defun dbear-safety--explain-analyze-inner-sql (clean)
+  "If uppercased stripped CLEAN is an EXPLAIN ANALYZE statement, return its inner SQL.
+Returns nil for plain EXPLAIN without ANALYZE."
+  (let ((case-fold-search nil))
+    (when (string-match "\\`EXPLAIN\\b" clean)
+      (let ((rest (string-trim-left (substring clean (match-end 0))))
+            (is-analyze nil))
+        ;; Parenthesized options: EXPLAIN (ANALYZE, BUFFERS) ...
+        (when (and (> (length rest) 0) (= (aref rest 0) ?\())
+          (let ((depth 0)
+                (i 0)
+                (len (length rest)))
+            (while (and (< i len) (or (= i 0) (> depth 0)))
+              (let ((ch (aref rest i)))
+                (cond ((= ch ?\() (setq depth (1+ depth)))
+                      ((= ch ?\)) (setq depth (1- depth)))))
+              (setq i (1+ i)))
+            (let ((opts (substring rest 0 i)))
+              (when (and (string-match-p "\\bANALYZE\\b" opts)
+                         (not (string-match-p "\\bANALYZE[ \t\n\r]+\\(?:FALSE\\|OFF\\|0\\)\\b" opts)))
+                (setq is-analyze t)))
+            (setq rest (string-trim-left (substring rest i)))))
+        ;; Unparenthesized options: EXPLAIN ANALYZE VERBOSE ...
+        (let ((continue t))
+          (while continue
+            (cond
+             ((string-match "\\`ANALYZE\\b" rest)
+              (setq is-analyze t
+                    rest (string-trim-left (substring rest (match-end 0)))))
+             ((string-match "\\`\\(?:VERBOSE\\|QUERY[ \t\n\r]+PLAN\\|EXTENDED\\|PARTITIONS\\|TREE\\)\\b" rest)
+              (setq rest (string-trim-left (substring rest (match-end 0)))))
+             ((string-match "\\`FORMAT[ \t\n\r]*=?[ \t\n\r]*[A-Z_]+\\b" rest)
+              (setq rest (string-trim-left (substring rest (match-end 0)))))
+             (t (setq continue nil)))))
+        (when (and is-analyze (not (string-empty-p rest)))
+          rest)))))
 
 (defun dbear-safety--has-top-level-where-p (clean)
   "Return non-nil if CLEAN contains a WHERE keyword at parenthesis depth 0."
@@ -264,31 +343,37 @@ Returns one of:
      ((string-match-p "\\`\\(BEGIN\\|START[ \t\n]+TRANSACTION\\|COMMIT\\|ROLLBACK\\|SAVEPOINT\\)\\b" clean)
       'transaction)
      ((string-match-p "\\`EXPLAIN\\b" clean)
-      (cond
-       ((string-match-p "\\b\\(DROP\\|TRUNCATE\\)\\b" clean) 'ddl-destructive)
-       ((string-match-p "\\b\\(INSERT\\|UPDATE\\|DELETE\\|MERGE\\|REPLACE\\)\\b" clean) 'dml-write)
-       ((string-match-p "\\b\\(CREATE\\|ALTER\\|GRANT\\|REVOKE\\)\\b" clean) 'ddl-other)
-       (t 'read)))
+      (let ((analyze-inner (dbear-safety--explain-analyze-inner-sql clean)))
+        (cond
+         ;; EXPLAIN ANALYZE executes the inner statement, so preserve its exact risk
+         ;; classification (including dml-unbounded and ddl-destructive).
+         (analyze-inner
+          (dbear-safety-classify-sql analyze-inner))
+         ((string-match-p "\\b\\(DROP\\|TRUNCATE\\)\\b" clean) 'ddl-destructive)
+         ((string-match-p "\\b\\(INSERT\\|UPDATE\\|DELETE\\|MERGE\\|REPLACE\\)\\b" clean) 'dml-write)
+         ((string-match-p "\\b\\(CREATE\\|ALTER\\|GRANT\\|REVOKE\\)\\b" clean) 'ddl-other)
+         (t 'read))))
      ((string-match-p "\\`SELECT\\b" clean)
       (cond
-       ((or (dbear-safety--has-top-level-keyword-p clean "DROP")
-            (dbear-safety--has-top-level-keyword-p clean "TRUNCATE"))
+       ((or (dbear-safety--has-top-level-keyword-p clean "DROP" t)
+            (dbear-safety--has-top-level-keyword-p clean "TRUNCATE" t))
         'ddl-destructive)
-       ((or (dbear-safety--has-top-level-keyword-p clean "INSERT")
-            (dbear-safety--has-top-level-keyword-p clean "UPDATE")
-            (dbear-safety--has-top-level-keyword-p clean "DELETE")
-            (dbear-safety--has-top-level-keyword-p clean "MERGE")
-            (dbear-safety--has-top-level-keyword-p clean "REPLACE"))
+       ((or (dbear-safety--has-top-level-keyword-p clean "INSERT" t)
+            (dbear-safety--has-top-level-keyword-p clean "UPDATE" t)
+            (dbear-safety--has-top-level-keyword-p clean "DELETE" t)
+            (dbear-safety--has-top-level-keyword-p clean "MERGE" t)
+            (dbear-safety--has-top-level-keyword-p clean "REPLACE" t)
+            (string-match-p dbear-safety--state-mutating-fn-regexp clean))
         'dml-write)
-       ((or (dbear-safety--has-top-level-keyword-p clean "INTO")
-            (dbear-safety--has-top-level-keyword-p clean "CREATE")
-            (dbear-safety--has-top-level-keyword-p clean "ALTER")
-            (dbear-safety--has-top-level-keyword-p clean "GRANT")
-            (dbear-safety--has-top-level-keyword-p clean "REVOKE")
-            (dbear-safety--has-top-level-keyword-p clean "EXEC")
-            (dbear-safety--has-top-level-keyword-p clean "EXECUTE")
-            (dbear-safety--has-top-level-keyword-p clean "CALL")
-            (dbear-safety--has-top-level-keyword-p clean "COPY"))
+       ((or (dbear-safety--has-top-level-keyword-p clean "INTO" t)
+            (dbear-safety--has-top-level-keyword-p clean "CREATE" t)
+            (dbear-safety--has-top-level-keyword-p clean "ALTER" t)
+            (dbear-safety--has-top-level-keyword-p clean "GRANT" t)
+            (dbear-safety--has-top-level-keyword-p clean "REVOKE" t)
+            (dbear-safety--has-top-level-keyword-p clean "EXEC" t)
+            (dbear-safety--has-top-level-keyword-p clean "EXECUTE" t)
+            (dbear-safety--has-top-level-keyword-p clean "CALL" t)
+            (dbear-safety--has-top-level-keyword-p clean "COPY" t))
         'ddl-other)
        (t 'read)))
      ((string-match-p "\\`\\(SHOW\\|DESCRIBE\\|DESC\\|VALUES\\)\\b" clean)

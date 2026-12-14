@@ -121,7 +121,7 @@
                    (database . ,database)
                    (user . ,user))))
     ;; Guard against truncating the source SQLite database by dumping into the same file/link
-    (when (and (string-match-p "\\`sqlite" (downcase (or driver "")))
+    (when (and (string-match-p "sqlite" (downcase (or driver "")))
                (stringp database)
                (not (string-empty-p database)))
       (let ((src-path (expand-file-name database)))

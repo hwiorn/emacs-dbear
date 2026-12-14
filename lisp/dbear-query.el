@@ -1313,9 +1313,15 @@ Each entry is (REGEXP . LABEL).  Patterns are tested in order;
 a nil LABEL means the statement is safe (used to exempt DELETE+WHERE).")
 
 (defun dbear-query--destructive-label (sql)
-  "Return a warning label if SQL is destructive, or nil if safe."
-  (let ((upper (upcase sql))
-        (label nil))
+  "Return a warning label if SQL is destructive, or nil if safe.
+Inspects the inner statement of EXPLAIN ANALYZE queries as well."
+  (let* ((stripped (if (fboundp 'dbear-safety--strip-comments-and-strings)
+                       (upcase (dbear-safety--strip-comments-and-strings sql))
+                     (upcase sql)))
+         (inner (and (fboundp 'dbear-safety--explain-analyze-inner-sql)
+                     (dbear-safety--explain-analyze-inner-sql stripped)))
+         (upper (or inner stripped))
+         (label nil))
     (cl-loop for (pattern . lbl) in dbear-query--destructive-patterns
              when (string-match-p pattern upper)
              do (setq label lbl)

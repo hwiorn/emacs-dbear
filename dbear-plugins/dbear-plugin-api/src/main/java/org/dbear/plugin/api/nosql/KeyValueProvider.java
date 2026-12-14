@@ -43,8 +43,13 @@ public interface KeyValueProvider extends NoSqlDriverProvider {
                 "Key does not exist or has expired (refusing to recreate): " + key);
         }
         long remaining = ttl(conn, key);
-        if (remaining > 0) {
+        if (remaining == -2L) {
+            throw new NoSqlException("KEY_NOT_FOUND",
+                "Key expired before update (refusing to recreate): " + key);
+        } else if (remaining > 0) {
             set(conn, key, value, remaining);
+        } else if (remaining == 0) {
+            set(conn, key, value, 1L);
         } else {
             set(conn, key, value);
         }

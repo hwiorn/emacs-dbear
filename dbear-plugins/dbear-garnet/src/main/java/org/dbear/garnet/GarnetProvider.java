@@ -40,6 +40,16 @@ public class GarnetProvider extends RedisCompatibleProvider {
         try (Jedis j = ((GarnetConnection)c).getPool().getResource()) { j.setex(k, ttl, v); }
         catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
     }
+    @Override public void updateExistingKeepTtl(NoSqlConnection c, String k, String v) throws NoSqlException {
+        try (Jedis j = ((GarnetConnection)c).getPool().getResource()) {
+            String res = j.set(k, v, redis.clients.jedis.params.SetParams.setParams().xx().keepTtl());
+            if (res == null) {
+                throw new NoSqlException("KEY_NOT_FOUND",
+                    "Key does not exist or has expired (refusing to recreate): " + k);
+            }
+        } catch (NoSqlException e) { throw e; }
+        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+    }
     @Override public boolean delete(NoSqlConnection c, String k) throws NoSqlException {
         try (Jedis j = ((GarnetConnection)c).getPool().getResource()) { return j.del(k) > 0; }
         catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }

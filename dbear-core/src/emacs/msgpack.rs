@@ -920,8 +920,9 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Preserves raw MessagePack parameter types (including non-finite floats like NaN/±Inf)
-/// so `serde_json::Value` never silently converts non-finite floats into SQL NULL.
+/// Preserves raw MessagePack parameter types (including non-finite floats like NaN/±Inf
+/// at any nesting depth) so `serde_json::Value` never silently converts non-finite floats
+/// into SQL NULL or JSON null.
 #[derive(Debug, Clone)]
 pub enum QueryParamValue {
     Null,
@@ -930,7 +931,39 @@ pub enum QueryParamValue {
     UInt(u64),
     Float(f64),
     String(String),
-    Other(serde_json::Value),
+    Array(Vec<QueryParamValue>),
+    Map(Vec<(String, QueryParamValue)>),
+}
+
+impl QueryParamValue {
+    /// Recursively convert into `serde_json::Value`, rejecting any non-finite float
+    /// (NaN / ±Infinity) instead of silently turning it into JSON `null`.
+    pub fn to_json_value(&self, param_index: usize) -> std::result::Result<serde_json::Value, String> {
+        match self {
+            QueryParamValue::Null => Ok(serde_json::Value::Null),
+            QueryParamValue::Bool(b) => Ok(serde_json::Value::Bool(*b)),
+            QueryParamValue::Int(i) => Ok(serde_json::Value::Number((*i).into())),
+            QueryParamValue::UInt(u) => Ok(serde_json::Value::Number((*u).into())),
+            QueryParamValue::Float(f) => serde_json::Number::from_f64(*f)
+                .map(serde_json::Value::Number)
+                .ok_or_else(|| format!("Parameter #{} contains non-finite number ({})", param_index, f)),
+            QueryParamValue::String(s) => Ok(serde_json::Value::String(s.clone())),
+            QueryParamValue::Array(items) => {
+                let mut out = Vec::with_capacity(items.len());
+                for item in items {
+                    out.push(item.to_json_value(param_index)?);
+                }
+                Ok(serde_json::Value::Array(out))
+            }
+            QueryParamValue::Map(entries) => {
+                let mut map = serde_json::Map::with_capacity(entries.len());
+                for (k, v) in entries {
+                    map.insert(k.clone(), v.to_json_value(param_index)?);
+                }
+                Ok(serde_json::Value::Object(map))
+            }
+        }
+    }
 }
 
 impl Serialize for QueryParamValue {
@@ -938,6 +971,7 @@ impl Serialize for QueryParamValue {
     where
         S: serde::Serializer,
     {
+        use serde::ser::{SerializeMap, SerializeSeq};
         match self {
             QueryParamValue::Null => serializer.serialize_unit(),
             QueryParamValue::Bool(v) => serializer.serialize_bool(*v),
@@ -945,7 +979,20 @@ impl Serialize for QueryParamValue {
             QueryParamValue::UInt(v) => serializer.serialize_u64(*v),
             QueryParamValue::Float(v) => serializer.serialize_f64(*v),
             QueryParamValue::String(v) => serializer.serialize_str(v),
-            QueryParamValue::Other(v) => v.serialize(serializer),
+            QueryParamValue::Array(items) => {
+                let mut seq = serializer.serialize_seq(Some(items.len()))?;
+                for item in items {
+                    seq.serialize_element(item)?;
+                }
+                seq.end()
+            }
+            QueryParamValue::Map(entries) => {
+                let mut map = serializer.serialize_map(Some(entries.len()))?;
+                for (k, v) in entries {
+                    map.serialize_entry(k, v)?;
+                }
+                map.end()
+            }
         }
     }
 }
@@ -989,19 +1036,25 @@ impl<'de> Deserialize<'de> for QueryParamValue {
             fn visit_string<E>(self, v: String) -> std::result::Result<Self::Value, E> {
                 Ok(QueryParamValue::String(v))
             }
-            fn visit_seq<A>(self, seq: A) -> std::result::Result<Self::Value, A::Error>
+            fn visit_seq<A>(self, mut seq: A) -> std::result::Result<Self::Value, A::Error>
             where
                 A: serde::de::SeqAccess<'de>,
             {
-                let v = serde_json::Value::deserialize(serde::de::value::SeqAccessDeserializer::new(seq))?;
-                Ok(QueryParamValue::Other(v))
+                let mut items = Vec::new();
+                while let Some(elem) = seq.next_element::<QueryParamValue>()? {
+                    items.push(elem);
+                }
+                Ok(QueryParamValue::Array(items))
             }
-            fn visit_map<A>(self, map: A) -> std::result::Result<Self::Value, A::Error>
+            fn visit_map<A>(self, mut map: A) -> std::result::Result<Self::Value, A::Error>
             where
                 A: serde::de::MapAccess<'de>,
             {
-                let v = serde_json::Value::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
-                Ok(QueryParamValue::Other(v))
+                let mut entries = Vec::new();
+                while let Some((k, v)) = map.next_entry::<String, QueryParamValue>()? {
+                    entries.push((k, v));
+                }
+                Ok(QueryParamValue::Map(entries))
             }
         }
         deserializer.deserialize_any(Visitor)
@@ -1852,14 +1905,17 @@ async fn process_request(
                             QueryParamValue::String(s) => {
                                 Ok(SqlParameter::new(SqlParameterType::STRING, None, None, None, None, Some(s)))
                             }
-                            QueryParamValue::Other(other) => Ok(SqlParameter::new(
-                                SqlParameterType::STRING,
-                                None,
-                                None,
-                                None,
-                                None,
-                                Some(other.to_string()),
-                            )),
+                            other @ (QueryParamValue::Array(_) | QueryParamValue::Map(_)) => {
+                                let json = other.to_json_value(idx + 1)?;
+                                Ok(SqlParameter::new(
+                                    SqlParameterType::STRING,
+                                    None,
+                                    None,
+                                    None,
+                                    None,
+                                    Some(json.to_string()),
+                                ))
+                            }
                         }
                     })
                     .collect::<Result<Vec<_>, String>>()
