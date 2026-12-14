@@ -364,8 +364,34 @@ ALIST should be a proper alist like ((key1 . val1) (key2 . val2))."
      (t (error "Unknown msgpack byte: %x" byte)))))
 
 (defun dbear-core--msgpack-decode-float64 (bytes)
-  "Decode 8 BYTES as IEEE 754 double-precision float."
-  (bindat-get-field (bindat-unpack '((f f64)) (reverse bytes)) 'f))
+  "Decode 8 big-endian BYTES as an IEEE 754 double-precision float."
+  (let* ((b0 (aref bytes 0))
+         (b1 (aref bytes 1))
+         (b2 (aref bytes 2))
+         (b3 (aref bytes 3))
+         (b4 (aref bytes 4))
+         (b5 (aref bytes 5))
+         (b6 (aref bytes 6))
+         (b7 (aref bytes 7))
+         (sign (if (/= (logand b0 #x80) 0) -1.0 1.0))
+         (exp (logior (ash (logand b0 #x7f) 4)
+                      (ash b1 -4)))
+         (mant (logior (ash (logand b1 #x0f) 48)
+                       (ash b2 40)
+                       (ash b3 32)
+                       (ash b4 24)
+                       (ash b5 16)
+                       (ash b6 8)
+                       b7)))
+    (cond
+     ((= exp #x7ff)
+      (if (= mant 0) (* sign 1.0e+INF) 0.0e+NaN))
+     ((= exp 0)
+      (if (= mant 0)
+          (* sign 0.0)
+        (* sign (ldexp (float mant) -1074))))
+     (t
+      (* sign (ldexp (+ 1.0 (ldexp (float mant) -52)) (- exp 1023)))))))
 
 (defun dbear-core--msgpack-decode-float32 (bytes)
   "Decode 4 BYTES as IEEE 754 single-precision float."

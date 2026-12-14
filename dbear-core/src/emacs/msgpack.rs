@@ -90,7 +90,7 @@ pub enum Request {
     Query {
         connection_id: String,
         sql: String,
-        params: Option<Vec<serde_json::Value>>,
+        params: Option<Vec<QueryParamValue>>,
         fetch_size: Option<u32>,
         timeout_ms: Option<u64>,
     },
@@ -920,6 +920,94 @@ fn validate_vector_json_integers(raw: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Preserves raw MessagePack parameter types (including non-finite floats like NaN/±Inf)
+/// so `serde_json::Value` never silently converts non-finite floats into SQL NULL.
+#[derive(Debug, Clone)]
+pub enum QueryParamValue {
+    Null,
+    Bool(bool),
+    Int(i64),
+    UInt(u64),
+    Float(f64),
+    String(String),
+    Other(serde_json::Value),
+}
+
+impl Serialize for QueryParamValue {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            QueryParamValue::Null => serializer.serialize_unit(),
+            QueryParamValue::Bool(v) => serializer.serialize_bool(*v),
+            QueryParamValue::Int(v) => serializer.serialize_i64(*v),
+            QueryParamValue::UInt(v) => serializer.serialize_u64(*v),
+            QueryParamValue::Float(v) => serializer.serialize_f64(*v),
+            QueryParamValue::String(v) => serializer.serialize_str(v),
+            QueryParamValue::Other(v) => v.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for QueryParamValue {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = QueryParamValue;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a SQL query parameter value")
+            }
+            fn visit_unit<E>(self) -> std::result::Result<Self::Value, E> {
+                Ok(QueryParamValue::Null)
+            }
+            fn visit_none<E>(self) -> std::result::Result<Self::Value, E> {
+                Ok(QueryParamValue::Null)
+            }
+            fn visit_bool<E>(self, v: bool) -> std::result::Result<Self::Value, E> {
+                Ok(QueryParamValue::Bool(v))
+            }
+            fn visit_i64<E>(self, v: i64) -> std::result::Result<Self::Value, E> {
+                Ok(QueryParamValue::Int(v))
+            }
+            fn visit_u64<E>(self, v: u64) -> std::result::Result<Self::Value, E> {
+                Ok(QueryParamValue::UInt(v))
+            }
+            fn visit_f32<E>(self, v: f32) -> std::result::Result<Self::Value, E> {
+                Ok(QueryParamValue::Float(v as f64))
+            }
+            fn visit_f64<E>(self, v: f64) -> std::result::Result<Self::Value, E> {
+                Ok(QueryParamValue::Float(v))
+            }
+            fn visit_str<E>(self, v: &str) -> std::result::Result<Self::Value, E> {
+                Ok(QueryParamValue::String(v.to_string()))
+            }
+            fn visit_string<E>(self, v: String) -> std::result::Result<Self::Value, E> {
+                Ok(QueryParamValue::String(v))
+            }
+            fn visit_seq<A>(self, seq: A) -> std::result::Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
+                let v = serde_json::Value::deserialize(serde::de::value::SeqAccessDeserializer::new(seq))?;
+                Ok(QueryParamValue::Other(v))
+            }
+            fn visit_map<A>(self, map: A) -> std::result::Result<Self::Value, A::Error>
+            where
+                A: serde::de::MapAccess<'de>,
+            {
+                let v = serde_json::Value::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                Ok(QueryParamValue::Other(v))
+            }
+        }
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
 fn default_cancel_queued() -> bool {
     true
 }
@@ -1721,26 +1809,34 @@ async fn process_request(
                     .map(|(idx, v)| {
                         use crate::generated::{SqlParameter, SqlParameterType};
                         match v {
-                            serde_json::Value::Null => {
+                            QueryParamValue::Null => {
                                 Ok(SqlParameter::new(SqlParameterType::NULL, None, None, None, None, None))
                             }
-                            serde_json::Value::Bool(b) => {
+                            QueryParamValue::Bool(b) => {
                                 Ok(SqlParameter::new(SqlParameterType::BOOLEAN, Some(b), None, None, None, None))
                             }
-                            serde_json::Value::Number(n) => {
-                                if let Some(i) = n.as_i64() {
-                                    if i >= i32::MIN as i64 && i <= i32::MAX as i64 {
-                                        Ok(SqlParameter::new(SqlParameterType::INT, None, Some(i as i32), None, None, None))
-                                    } else {
-                                        Ok(SqlParameter::new(SqlParameterType::LONG, None, None, Some(i), None, None))
-                                    }
-                                } else if n.is_u64() {
+                            QueryParamValue::Int(i) => {
+                                if i >= i32::MIN as i64 && i <= i32::MAX as i64 {
+                                    Ok(SqlParameter::new(SqlParameterType::INT, None, Some(i as i32), None, None, None))
+                                } else {
+                                    Ok(SqlParameter::new(SqlParameterType::LONG, None, None, Some(i), None, None))
+                                }
+                            }
+                            QueryParamValue::UInt(u) => {
+                                if u <= i32::MAX as u64 {
+                                    Ok(SqlParameter::new(SqlParameterType::INT, None, Some(u as i32), None, None, None))
+                                } else if u <= i64::MAX as u64 {
+                                    Ok(SqlParameter::new(SqlParameterType::LONG, None, None, Some(u as i64), None, None))
+                                } else {
                                     Err(format!(
                                         "Parameter #{} ({}) exceeds signed 64-bit integer range; pass as string/decimal to avoid precision loss",
                                         idx + 1,
-                                        n
+                                        u
                                     ))
-                                } else if let Some(f) = n.as_f64().filter(|f| f.is_finite()) {
+                                }
+                            }
+                            QueryParamValue::Float(f) => {
+                                if f.is_finite() {
                                     Ok(SqlParameter::new(
                                         SqlParameterType::DOUBLE,
                                         None,
@@ -1750,13 +1846,13 @@ async fn process_request(
                                         None,
                                     ))
                                 } else {
-                                    Err(format!("Parameter #{} ({}) is not a finite number", idx + 1, n))
+                                    Err(format!("Parameter #{} ({}) is not a finite number", idx + 1, f))
                                 }
                             }
-                            serde_json::Value::String(s) => {
+                            QueryParamValue::String(s) => {
                                 Ok(SqlParameter::new(SqlParameterType::STRING, None, None, None, None, Some(s)))
                             }
-                            other => Ok(SqlParameter::new(
+                            QueryParamValue::Other(other) => Ok(SqlParameter::new(
                                 SqlParameterType::STRING,
                                 None,
                                 None,

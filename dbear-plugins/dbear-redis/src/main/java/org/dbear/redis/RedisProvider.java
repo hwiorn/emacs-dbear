@@ -108,6 +108,21 @@ public class RedisProvider implements RedisExtendedProvider {
             throw new NoSqlException("SET_FAILED", e.getMessage());
         }
     }
+
+    @Override
+    public void updateExistingKeepTtl(NoSqlConnection conn, String key, String value) throws NoSqlException {
+        try (Jedis jedis = ((RedisConnection) conn).getPool().getResource()) {
+            String res = jedis.set(key, value, redis.clients.jedis.params.SetParams.setParams().xx().keepTtl());
+            if (res == null) {
+                throw new NoSqlException("KEY_NOT_FOUND",
+                    "Key does not exist or has expired (refusing to recreate): " + key);
+            }
+        } catch (NoSqlException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new NoSqlException("SET_FAILED", e.getMessage());
+        }
+    }
     
     @Override
     public boolean delete(NoSqlConnection conn, String key) throws NoSqlException {

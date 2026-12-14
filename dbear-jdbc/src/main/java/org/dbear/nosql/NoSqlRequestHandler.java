@@ -661,7 +661,9 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         KeyValueProvider provider = getKeyValueProvider(request.getConnectionId());
         
         try {
-            if (request.isSetTtlSeconds()) {
+            if (request.isSetTtlSeconds() && request.getTtlSeconds() == -2L) {
+                provider.updateExistingKeepTtl(connection, request.getKey(), request.getValue());
+            } else if (request.isSetTtlSeconds()) {
                 provider.set(connection, request.getKey(), request.getValue(), request.getTtlSeconds());
             } else {
                 provider.set(connection, request.getKey(), request.getValue());

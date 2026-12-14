@@ -32,6 +32,23 @@ public interface KeyValueProvider extends NoSqlDriverProvider {
     void set(NoSqlConnection conn, String key, String value) throws NoSqlException;
     
     void set(NoSqlConnection conn, String key, String value, long ttlSeconds) throws NoSqlException;
+
+    /**
+     * Atomically update an existing key while preserving its current TTL.
+     * Refuses to recreate a key that does not exist or has already expired.
+     */
+    default void updateExistingKeepTtl(NoSqlConnection conn, String key, String value) throws NoSqlException {
+        if (!exists(conn, key)) {
+            throw new NoSqlException("KEY_NOT_FOUND",
+                "Key does not exist or has expired (refusing to recreate): " + key);
+        }
+        long remaining = ttl(conn, key);
+        if (remaining > 0) {
+            set(conn, key, value, remaining);
+        } else {
+            set(conn, key, value);
+        }
+    }
     
     boolean delete(NoSqlConnection conn, String key) throws NoSqlException;
     

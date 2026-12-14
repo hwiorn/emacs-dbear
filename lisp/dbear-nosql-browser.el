@@ -864,14 +864,15 @@ Returns empty string when TTL is unavailable or not set."
      (t (message "Cannot edit this item")))))
 
 (defun dbear-nosql-browser--edit-key (section)
-  "Edit the key in SECTION."
+  "Edit the existing key in SECTION atomically (SET ... XX KEEPTTL)."
   (let ((key (oref section key))
         (conn-id (oref section connection-id)))
     (dbear-nosql-kv-get
      conn-id key
      (lambda (value)
        (let ((new-value (read-string (format "Value for %s: " key) value)))
-         (dbear-nosql-kv-set conn-id key new-value))))))
+         ;; Sentinel TTL -2 instructs backend to update existing key atomically with XX KEEPTTL
+         (dbear-nosql-kv-set conn-id key new-value -2))))))
 
 (defun dbear-nosql-browser-insert-item ()
   "Insert a new item."

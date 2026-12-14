@@ -45,7 +45,7 @@
   (should (null (dbear-core--try-resync (unibyte-string 0 0 0 0 1 2)))))
 
 (ert-deftest dbear-core-msgpack-encode-float-ieee754 ()
-  "Test `dbear-core--msgpack-encode-float' produces exact IEEE 754 binary64 bytes."
+  "Test IEEE 754 binary64 encoding bytes and round-trip decoding."
   (should (equal (dbear-core--msgpack-encode 1.5)
                  (unibyte-string #xcb #x3f #xf8 0 0 0 0 0 0)))
   (should (equal (dbear-core--msgpack-encode -2.25)
@@ -55,7 +55,12 @@
   (should (equal (dbear-core--msgpack-encode -0.0)
                  (unibyte-string #xcb #x80 0 0 0 0 0 0 0)))
   (should (equal (dbear-core--msgpack-encode 3.141592653589793)
-                 (unibyte-string #xcb #x40 #x09 #x21 #xfb #x54 #x44 #x2d #x18))))
+                 (unibyte-string #xcb #x40 #x09 #x21 #xfb #x54 #x44 #x2d #x18)))
+  ;; Round-trip decode verification
+  (should (equal (dbear-test--roundtrip 1.5) 1.5))
+  (should (equal (dbear-test--roundtrip -2.25) -2.25))
+  (should (equal (dbear-test--roundtrip 0.0) 0.0))
+  (should (equal (dbear-test--roundtrip 3.141592653589793) 3.141592653589793)))
 
 (ert-deftest dbear-core-quote-identifier-escapes-quotes ()
   "Test `dbear-core-quote-identifier' safely escapes embedded double quotes."
