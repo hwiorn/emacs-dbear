@@ -26,6 +26,8 @@ public class ConnectionContext implements AutoCloseable {
     private volatile Instant lastUsedAt;
     private final AtomicReference<State> state = new AtomicReference<>(State.CONNECTED);
     private final List<Statement> activeStatements = new ArrayList<>();
+    private int inFlightQueries = 0;
+    private boolean cancelRequested = false;
     private volatile ResultSet currentResultSet;
     private volatile String currentCursorId;
     
@@ -158,6 +160,28 @@ public class ConnectionContext implements AutoCloseable {
         this.currentCursorId = null;
     }
     
+    public synchronized void beginQueryExecution() {
+        inFlightQueries++;
+        cancelRequested = false;
+        markBusy();
+    }
+
+    public synchronized void endQueryExecution() {
+        if (inFlightQueries > 0) {
+            inFlightQueries--;
+        }
+        if (inFlightQueries == 0) {
+            cancelRequested = false;
+        }
+    }
+
+    public synchronized void registerStatementOrThrowCancelled(Statement stmt) throws SQLException {
+        if (cancelRequested) {
+            throw new SQLException("Query was cancelled before execution", "57014");
+        }
+        activeStatements.add(stmt);
+    }
+
     public synchronized void addStatement(Statement stmt) {
         activeStatements.add(stmt);
     }
@@ -167,6 +191,10 @@ public class ConnectionContext implements AutoCloseable {
     }
 
     public synchronized boolean cancelActiveStatements() throws SQLException {
+        boolean hadInFlight = inFlightQueries > 0;
+        if (hadInFlight) {
+            cancelRequested = true;
+        }
         boolean cancelledAny = false;
         SQLException firstError = null;
         for (Statement stmt : new ArrayList<>(activeStatements)) {
@@ -182,7 +210,7 @@ public class ConnectionContext implements AutoCloseable {
         if (firstError != null && !cancelledAny) {
             throw firstError;
         }
-        return cancelledAny;
+        return cancelledAny || hadInFlight;
     }
     
     public int activeStatementCount() {

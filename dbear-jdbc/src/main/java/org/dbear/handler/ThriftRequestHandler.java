@@ -113,7 +113,7 @@ public class ThriftRequestHandler {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId, null);
         }
 
-        ctx.markBusy();
+        ctx.beginQueryExecution();
         Statement stmt = null;
         try {
         boolean isResultSet;
@@ -141,7 +141,7 @@ public class ThriftRequestHandler {
                     }
                 }
             }
-            ctx.addStatement(pstmt);
+            ctx.registerStatementOrThrowCancelled(pstmt);
             isResultSet = pstmt.execute();
         } else {
             stmt = ctx.connection().createStatement();
@@ -151,7 +151,7 @@ public class ThriftRequestHandler {
                 int timeoutSeconds = (int) Math.max(1, Math.ceil(timeoutMs / 1000.0));
                 stmt.setQueryTimeout(timeoutSeconds);
             }
-            ctx.addStatement(stmt);
+            ctx.registerStatementOrThrowCancelled(stmt);
             isResultSet = stmt.execute(sql);
         }
 
@@ -204,6 +204,8 @@ public class ThriftRequestHandler {
             }
             ctx.markError();
             throw createException("SQL_ERROR", e.getMessage(), e.getSQLState());
+        } finally {
+            ctx.endQueryExecution();
         }
     }
 
@@ -1004,7 +1006,45 @@ public class ThriftRequestHandler {
     }
 
     private String extractDatabaseFromUrl(String url) {
-        if (url != null && url.contains("://")) {
+        if (url == null) {
+            return "";
+        }
+        String lower = url.toLowerCase();
+        if (lower.startsWith("jdbc:oracle:")) {
+            int at = url.indexOf('@');
+            if (at >= 0) {
+                String spec = url.substring(at + 1).trim();
+                if (spec.startsWith("//")) {
+                    spec = spec.substring(2);
+                }
+                if (spec.startsWith("(")) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("(?i)(?:SERVICE_NAME|SID)\\s*=\\s*([^)\\s]+)")
+                        .matcher(spec);
+                    if (m.find()) {
+                        return m.group(1).trim();
+                    }
+                } else {
+                    int slash = spec.indexOf('/');
+                    if (slash >= 0 && slash + 1 < spec.length()) {
+                        String db = spec.substring(slash + 1);
+                        int q = db.indexOf('?');
+                        if (q >= 0) db = db.substring(0, q);
+                        int sc = db.indexOf(';');
+                        if (sc >= 0) db = db.substring(0, sc);
+                        return db.trim();
+                    }
+                    int lastColon = spec.lastIndexOf(':');
+                    if (lastColon >= 0 && lastColon + 1 < spec.length()) {
+                        String sid = spec.substring(lastColon + 1);
+                        int q = sid.indexOf('?');
+                        if (q >= 0) sid = sid.substring(0, q);
+                        return sid.trim();
+                    }
+                }
+            }
+        }
+        if (url.contains("://")) {
             String afterProtocol = url.substring(url.indexOf("://") + 3);
             if (afterProtocol.contains(";")) {
                 for (String seg : afterProtocol.split(";")) {

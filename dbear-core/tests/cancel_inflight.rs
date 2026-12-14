@@ -69,13 +69,18 @@ async fn cancel_inflight_query() {
     .await
     .expect("cancel_query and cancelled query did not terminate within deadline");
     let err = result.expect_err("expected cancelled query to return an error");
+    let sql_state_is_cancelled = err
+        .downcast_ref::<dbear_core::ipc::thrift_bridge::BridgeError>()
+        .and_then(|e| e.sql_state.as_deref())
+        == Some("57014");
     let msg = err.to_string().to_lowercase();
     assert!(
-        msg.contains("cancel")
+        sql_state_is_cancelled
+            || msg.contains("cancel")
             || msg.contains("interrupt")
             || msg.contains("57014")
             || msg.contains("aborted"),
-        "expected cancellation error, got: {}",
+        "expected cancellation error (SQLSTATE 57014 or cancel message), got: {}",
         err
     );
 

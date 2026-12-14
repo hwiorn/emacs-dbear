@@ -1208,6 +1208,26 @@ impl ThriftBridgeManager {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct BridgeError {
+    pub code: String,
+    pub message: String,
+    pub sql_state: Option<String>,
+}
+
+impl std::fmt::Display for BridgeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.sql_state.as_deref() {
+            Some(state) if !state.is_empty() => {
+                write!(f, "{}: {} [SQLSTATE {}]", self.code, self.message, state)
+            }
+            _ => write!(f, "{}: {}", self.code, self.message),
+        }
+    }
+}
+
+impl std::error::Error for BridgeError {}
+
 fn parse_response<T: TSerializable>(response_bytes: &[u8]) -> Result<T> {
     if response_bytes.is_empty() {
         return Err(anyhow::anyhow!("Empty response from Java bridge"));
@@ -1220,7 +1240,12 @@ fn parse_response<T: TSerializable>(response_bytes: &[u8]) -> Result<T> {
         deserialize_thrift(payload)
     } else {
         let error: DBearError = deserialize_thrift(payload)?;
-        Err(anyhow::anyhow!("{}: {}", error.code, error.message))
+        Err(BridgeError {
+            code: error.code,
+            message: error.message,
+            sql_state: error.sql_state,
+        }
+        .into())
     }
 }
 
@@ -1238,7 +1263,12 @@ fn parse_void_response(response_bytes: &[u8]) -> Result<()> {
             return Err(anyhow::anyhow!("Unknown error from Java bridge"));
         }
         let error: DBearError = deserialize_thrift(payload)?;
-        Err(anyhow::anyhow!("{}: {}", error.code, error.message))
+        Err(BridgeError {
+            code: error.code,
+            message: error.message,
+            sql_state: error.sql_state,
+        }
+        .into())
     }
 }
 

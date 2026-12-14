@@ -94,15 +94,26 @@ public class IgniteProvider implements KeyValueProvider {
         return ((IgniteConnection) conn).getIgnite().getOrCreateCache("__dbear_ttl_meta__");
     }
 
+    private org.apache.ignite.IgniteLock keyLock(NoSqlConnection conn, String k) {
+        return ((IgniteConnection) conn).getIgnite().reentrantLock("dbear:key:" + k, true, false, true);
+    }
+
     @Override public void set(NoSqlConnection c, String k, String v) throws NoSqlException {
+        org.apache.ignite.IgniteLock lock = null;
         try {
+            lock = keyLock(c, k);
+            lock.lock();
             getCache(c, "default").put(k, v);
             getTtlMetaCache(c).remove(k);
         } catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+        finally { if (lock != null && lock.isHeldByCurrentThread()) lock.unlock(); }
     }
     
     @Override public void set(NoSqlConnection c, String k, String v, long ttl) throws NoSqlException {
+        org.apache.ignite.IgniteLock lock = null;
         try {
+            lock = keyLock(c, k);
+            lock.lock();
             if (ttl <= 0) {
                 getTtlMetaCache(c).remove(k);
                 getCache(c, "default").remove(k);
@@ -114,13 +125,18 @@ public class IgniteProvider implements KeyValueProvider {
             getCache(c, "default").withExpiryPolicy(policy).put(k, v);
             getTtlMetaCache(c).withExpiryPolicy(policy).put(k, expireAt);
         } catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+        finally { if (lock != null && lock.isHeldByCurrentThread()) lock.unlock(); }
     }
 
     @Override public boolean delete(NoSqlConnection c, String k) throws NoSqlException {
+        org.apache.ignite.IgniteLock lock = null;
         try {
+            lock = keyLock(c, k);
+            lock.lock();
             getTtlMetaCache(c).remove(k);
             return getCache(c, "default").remove(k);
         } catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }
+        finally { if (lock != null && lock.isHeldByCurrentThread()) lock.unlock(); }
     }
     
     @Override public long delete(NoSqlConnection c, List<String> keys) throws NoSqlException {
@@ -129,9 +145,15 @@ public class IgniteProvider implements KeyValueProvider {
             IgniteCache<String, Long> ttlMeta = getTtlMetaCache(c);
             long deleted = 0;
             for (String k : new HashSet<>(keys)) {
-                ttlMeta.remove(k);
-                if (cache.remove(k)) {
-                    deleted++;
+                org.apache.ignite.IgniteLock lock = keyLock(c, k);
+                lock.lock();
+                try {
+                    ttlMeta.remove(k);
+                    if (cache.remove(k)) {
+                        deleted++;
+                    }
+                } finally {
+                    if (lock.isHeldByCurrentThread()) lock.unlock();
                 }
             }
             return deleted;
@@ -158,9 +180,11 @@ public class IgniteProvider implements KeyValueProvider {
                 .filter(k -> regex == null || k.matches(regex))
                 .sorted()
                 .collect(Collectors.toList());
-            int end = Math.min(offset + limit, matched.size());
-            List<String> page = offset < matched.size() ? matched.subList(offset, end) : List.of();
-            boolean hasMore = end < matched.size();
+            int size = matched.size();
+            int clampedOffset = Math.min(offset, size);
+            int end = (int) Math.min((long) clampedOffset + (long) limit, (long) size);
+            List<String> page = clampedOffset < size ? matched.subList(clampedOffset, end) : List.of();
+            boolean hasMore = end < size;
             String nextCursor = hasMore ? String.valueOf(end) : "0";
             return org.dbear.plugin.api.nosql.model.ScanResult.of(page, nextCursor, hasMore);
         } catch (Exception e) { throw new NoSqlException("SCAN_FAILED", e.getMessage()); }
@@ -171,7 +195,6 @@ public class IgniteProvider implements KeyValueProvider {
             IgniteCache<String, String> cache = getCache(c, "default");
             IgniteCache<String, Long> ttlMeta = getTtlMetaCache(c);
             if (!cache.containsKey(k)) {
-                ttlMeta.remove(k);
                 return -2;
             }
             Long expAt = ttlMeta.get(k);
@@ -180,8 +203,6 @@ public class IgniteProvider implements KeyValueProvider {
             }
             long remMs = expAt - System.currentTimeMillis();
             if (remMs <= 0) {
-                // Do NOT remove key here — Ignite's ExpiryPolicy owns eviction, and key may have been refreshed.
-                ttlMeta.remove(k);
                 return cache.containsKey(k) ? 0 : -2;
             }
             return Math.max(1L, (remMs + 999L) / 1000L);
@@ -189,7 +210,10 @@ public class IgniteProvider implements KeyValueProvider {
     }
     
     @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {
+        org.apache.ignite.IgniteLock lock = null;
         try {
+            lock = keyLock(c, k);
+            lock.lock();
             IgniteCache<String, Long> ttlMeta = getTtlMetaCache(c);
             if (s <= 0) {
                 ttlMeta.remove(k);
@@ -211,6 +235,7 @@ public class IgniteProvider implements KeyValueProvider {
             }
             return ok;
         } catch (Exception e) { throw new NoSqlException("EXPIRE_FAILED", e.getMessage()); }
+        finally { if (lock != null && lock.isHeldByCurrentThread()) lock.unlock(); }
     }
 
     private static String globToRegex(String glob) {

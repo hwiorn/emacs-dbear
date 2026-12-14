@@ -118,9 +118,11 @@ public class HazelcastProvider implements KeyValueProvider {
                 .filter(k -> regex == null || k.matches(regex))
                 .sorted()
                 .collect(Collectors.toList());
-            int end = Math.min(offset + limit, matched.size());
-            List<String> page = offset < matched.size() ? matched.subList(offset, end) : List.of();
-            boolean hasMore = end < matched.size();
+            int size = matched.size();
+            int clampedOffset = Math.min(offset, size);
+            int end = (int) Math.min((long) clampedOffset + (long) limit, (long) size);
+            List<String> page = clampedOffset < size ? matched.subList(clampedOffset, end) : List.of();
+            boolean hasMore = end < size;
             String nextCursor = hasMore ? String.valueOf(end) : "0";
             return org.dbear.plugin.api.nosql.model.ScanResult.of(page, nextCursor, hasMore);
         } catch (Exception e) { throw new NoSqlException("SCAN_FAILED", e.getMessage()); }

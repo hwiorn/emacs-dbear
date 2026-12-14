@@ -515,6 +515,8 @@ struct AppState {
     completion_cache: HashMap<String, CompletionData>,
     bridge: Option<Arc<ThriftBridgeManager>>,
     connection_locks: HashMap<String, Arc<Mutex<()>>>,
+    connection_lifecycle_locks: HashMap<String, Arc<Mutex<()>>>,
+    connection_gen: HashMap<String, u64>,
     connection_cancel_gen: HashMap<String, u64>,
     chunk_states: HashMap<u64, ChunkState>,
     chunk_notifiers: HashMap<u64, Arc<Notify>>,
@@ -536,6 +538,8 @@ impl AppState {
             completion_cache: HashMap::new(),
             bridge: None,
             connection_locks: HashMap::new(),
+            connection_lifecycle_locks: HashMap::new(),
+            connection_gen: HashMap::new(),
             connection_cancel_gen: HashMap::new(),
             chunk_states: HashMap::new(),
             chunk_notifiers: HashMap::new(),
@@ -990,6 +994,16 @@ async fn process_request(
                         };
                     }
                 };
+                let lifecycle_lock = {
+                    let mut state_guard = state.write().await;
+                    state_guard
+                        .connection_lifecycle_locks
+                        .entry(conn_id.clone())
+                        .or_insert_with(|| Arc::new(Mutex::new(())))
+                        .clone()
+                };
+                let _lifecycle_guard = lifecycle_lock.lock().await;
+
                 match bridge.connect_with_url(
                     &conn_id,
                     &driver,
@@ -1000,6 +1014,11 @@ async fn process_request(
                 ).await {
                     Ok(info) => {
                         let mut state_guard = state.write().await;
+                        let gen = state_guard
+                            .connection_gen
+                            .entry(conn_id.clone())
+                            .or_insert(0);
+                        *gen = gen.wrapping_add(1);
                         state_guard.connections.insert(
                             conn_id.clone(),
                             ConnectionState {
@@ -1009,8 +1028,7 @@ async fn process_request(
                         );
                         state_guard
                             .connection_locks
-                            .entry(conn_id.clone())
-                            .or_insert_with(|| Arc::new(Mutex::new(())));
+                            .insert(conn_id.clone(), Arc::new(Mutex::new(())));
 
                         Response::Success {
                             id: None,
@@ -1042,25 +1060,46 @@ async fn process_request(
         Request::Disconnect { connection_id } => {
             tracing::info!("Disconnect request: {}", connection_id);
 
-            let (bridge, lock) = {
+            let lifecycle_lock = {
+                let mut state_guard = state.write().await;
+                state_guard
+                    .connection_lifecycle_locks
+                    .entry(connection_id.clone())
+                    .or_insert_with(|| Arc::new(Mutex::new(())))
+                    .clone()
+            };
+            let _lifecycle_guard = lifecycle_lock.lock().await;
+
+            let (bridge, lock, expected_gen) = {
                 let state_guard = state.read().await;
                 let lock = state_guard.connection_locks.get(&connection_id).cloned();
-                (state_guard.bridge.clone(), lock)
+                let gen = state_guard
+                    .connection_gen
+                    .get(&connection_id)
+                    .copied()
+                    .unwrap_or(0);
+                (state_guard.bridge.clone(), lock, gen)
             };
 
-            let lock = match lock {
-                Some(lock) => lock,
-                None => Arc::new(Mutex::new(())),
+            let _guard = match lock {
+                Some(ref l) => Some(l.lock().await),
+                None => None,
             };
-            let _guard = lock.lock().await;
 
             if let Some(bridge) = bridge {
                 match bridge.disconnect(&connection_id).await {
                     Ok(_) => {
                         let mut state_guard = state.write().await;
-                        state_guard.connections.remove(&connection_id);
-                        state_guard.completion_cache.remove(&connection_id);
-                        state_guard.connection_locks.remove(&connection_id);
+                        let current_gen = state_guard
+                            .connection_gen
+                            .get(&connection_id)
+                            .copied()
+                            .unwrap_or(0);
+                        if current_gen == expected_gen {
+                            state_guard.connections.remove(&connection_id);
+                            state_guard.completion_cache.remove(&connection_id);
+                            state_guard.connection_locks.remove(&connection_id);
+                        }
 
                         Response::Success {
                             id: None,
@@ -2085,24 +2124,40 @@ async fn process_request(
         }
 
         Request::BeginTransaction { connection_id } => {
-            let (bridge, lock) = {
+            let (bridge, lock, is_connected) = {
                 let state_guard = state.read().await;
                 let lock = state_guard.connection_locks.get(&connection_id).cloned();
-                (state_guard.bridge.clone(), lock)
+                let connected = state_guard.connections.contains_key(&connection_id);
+                (state_guard.bridge.clone(), lock, connected)
             };
-            let lock = match lock {
-                Some(lock) => lock,
-                None => {
-                    let mut state_guard = state.write().await;
-                    state_guard
-                        .connection_locks
-                        .entry(connection_id.clone())
-                        .or_insert_with(|| Arc::new(Mutex::new(())))
-                        .clone()
+            let lock = match (is_connected, lock) {
+                (true, Some(lock)) => lock,
+                _ => {
+                    return Response::Error {
+                        id: None,
+                        code: "NOT_CONNECTED".to_string(),
+                        message: format!("Connection '{}' is not connected", connection_id),
+                    };
                 }
             };
             if let Some(bridge) = bridge {
                 let _guard = lock.lock().await;
+                {
+                    let state_guard = state.read().await;
+                    let still_connected = state_guard.connections.contains_key(&connection_id);
+                    let same_lock = state_guard
+                        .connection_locks
+                        .get(&connection_id)
+                        .map(|l| Arc::ptr_eq(l, &lock))
+                        .unwrap_or(false);
+                    if !still_connected || !same_lock {
+                        return Response::Error {
+                            id: None,
+                            code: "NOT_CONNECTED".to_string(),
+                            message: format!("Connection '{}' was closed", connection_id),
+                        };
+                    }
+                }
                 match bridge.begin_transaction(&connection_id).await {
                     Ok(_) => Response::Success {
                         id: None,
@@ -2124,24 +2179,40 @@ async fn process_request(
         }
 
         Request::CommitTransaction { connection_id } => {
-            let (bridge, lock) = {
+            let (bridge, lock, is_connected) = {
                 let state_guard = state.read().await;
                 let lock = state_guard.connection_locks.get(&connection_id).cloned();
-                (state_guard.bridge.clone(), lock)
+                let connected = state_guard.connections.contains_key(&connection_id);
+                (state_guard.bridge.clone(), lock, connected)
             };
-            let lock = match lock {
-                Some(lock) => lock,
-                None => {
-                    let mut state_guard = state.write().await;
-                    state_guard
-                        .connection_locks
-                        .entry(connection_id.clone())
-                        .or_insert_with(|| Arc::new(Mutex::new(())))
-                        .clone()
+            let lock = match (is_connected, lock) {
+                (true, Some(lock)) => lock,
+                _ => {
+                    return Response::Error {
+                        id: None,
+                        code: "NOT_CONNECTED".to_string(),
+                        message: format!("Connection '{}' is not connected", connection_id),
+                    };
                 }
             };
             if let Some(bridge) = bridge {
                 let _guard = lock.lock().await;
+                {
+                    let state_guard = state.read().await;
+                    let still_connected = state_guard.connections.contains_key(&connection_id);
+                    let same_lock = state_guard
+                        .connection_locks
+                        .get(&connection_id)
+                        .map(|l| Arc::ptr_eq(l, &lock))
+                        .unwrap_or(false);
+                    if !still_connected || !same_lock {
+                        return Response::Error {
+                            id: None,
+                            code: "NOT_CONNECTED".to_string(),
+                            message: format!("Connection '{}' was closed", connection_id),
+                        };
+                    }
+                }
                 match bridge.commit_transaction(&connection_id).await {
                     Ok(_) => Response::Success {
                         id: None,
@@ -2163,24 +2234,40 @@ async fn process_request(
         }
 
         Request::RollbackTransaction { connection_id } => {
-            let (bridge, lock) = {
+            let (bridge, lock, is_connected) = {
                 let state_guard = state.read().await;
                 let lock = state_guard.connection_locks.get(&connection_id).cloned();
-                (state_guard.bridge.clone(), lock)
+                let connected = state_guard.connections.contains_key(&connection_id);
+                (state_guard.bridge.clone(), lock, connected)
             };
-            let lock = match lock {
-                Some(lock) => lock,
-                None => {
-                    let mut state_guard = state.write().await;
-                    state_guard
-                        .connection_locks
-                        .entry(connection_id.clone())
-                        .or_insert_with(|| Arc::new(Mutex::new(())))
-                        .clone()
+            let lock = match (is_connected, lock) {
+                (true, Some(lock)) => lock,
+                _ => {
+                    return Response::Error {
+                        id: None,
+                        code: "NOT_CONNECTED".to_string(),
+                        message: format!("Connection '{}' is not connected", connection_id),
+                    };
                 }
             };
             if let Some(bridge) = bridge {
                 let _guard = lock.lock().await;
+                {
+                    let state_guard = state.read().await;
+                    let still_connected = state_guard.connections.contains_key(&connection_id);
+                    let same_lock = state_guard
+                        .connection_locks
+                        .get(&connection_id)
+                        .map(|l| Arc::ptr_eq(l, &lock))
+                        .unwrap_or(false);
+                    if !still_connected || !same_lock {
+                        return Response::Error {
+                            id: None,
+                            code: "NOT_CONNECTED".to_string(),
+                            message: format!("Connection '{}' was closed", connection_id),
+                        };
+                    }
+                }
                 match bridge.rollback_transaction(&connection_id).await {
                     Ok(_) => Response::Success {
                         id: None,
