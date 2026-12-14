@@ -92,6 +92,39 @@
     (setq s (replace-regexp-in-string "'\\(?:''\\|[^']\\)*'" "''" s))
     (string-trim s)))
 
+(defun dbear-safety--after-with-cte (clean)
+  "Return the top-level SQL statement following a leading WITH CTE clause in CLEAN.
+Skips balanced parenthesized CTE column lists and bodies so WHERE clauses inside
+CTEs are not mistaken for top-level WHERE clauses."
+  (let ((len (length clean))
+        (i 0)
+        (depth 0)
+        (seen-body nil)
+        (result nil)
+        (case-fold-search nil))
+    (while (and (< i len) (not result))
+      (let ((ch (aref clean i)))
+        (cond
+         ((= ch ?\()
+          (setq depth (1+ depth)
+                seen-body t
+                i (1+ i)))
+         ((= ch ?\))
+          (setq depth (max 0 (1- depth))
+                i (1+ i))
+          (when (and (= depth 0) seen-body)
+            (let ((k i))
+              (while (and (< k len) (memq (aref clean k) '(?\s ?\t ?\n ?\r)))
+                (setq k (1+ k)))
+              (when (< k len)
+                (let ((rest (substring clean k)))
+                  (unless (or (= (aref clean k) ?,)
+                              (string-match-p "\\`AS\\b" rest))
+                    (setq result rest)))))))
+         (t
+          (setq i (1+ i))))))
+    result))
+
 (defun dbear-safety-classify-sql (sql)
   "Classify SQL into a risk category symbol.
 Returns one of:
@@ -116,12 +149,20 @@ Returns one of:
      ((string-match-p "\\`\\(SELECT\\|SHOW\\|DESCRIBE\\|DESC\\|PRAGMA\\|VALUES\\)\\b" clean)
       'read)
      ((string-match-p "\\`WITH\\b" clean)
-      (cond
-       ((string-match-p "\\b\\(DROP\\|TRUNCATE\\)\\b" clean) 'ddl-destructive)
-       ((string-match-p "\\b\\(INSERT\\|UPDATE\\|DELETE\\|MERGE\\|REPLACE\\)\\b" clean) 'dml-write)
-       ((string-match-p "\\b\\(CREATE\\|ALTER\\|GRANT\\|REVOKE\\|CALL\\|EXEC\\|EXECUTE\\|COPY\\)\\b" clean) 'ddl-other)
-       ((string-match-p "\\b\\(SELECT\\|VALUES\\|TABLE\\)\\b" clean) 'read)
-       (t 'ddl-other)))
+      (let ((main-stmt (dbear-safety--after-with-cte clean)))
+        (cond
+         ((string-match-p "\\b\\(DROP\\|TRUNCATE\\)\\b" clean) 'ddl-destructive)
+         ((and main-stmt
+               (string-match-p "\\`\\(UPDATE\\|DELETE\\)\\b" main-stmt)
+               (not (string-match-p "\\bWHERE\\b" main-stmt)))
+          'dml-unbounded)
+         ((string-match-p "\\b\\(INSERT\\|UPDATE\\|DELETE\\|MERGE\\|REPLACE\\)\\b" clean)
+          'dml-write)
+         ((string-match-p "\\b\\(CREATE\\|ALTER\\|GRANT\\|REVOKE\\|CALL\\|EXEC\\|EXECUTE\\|COPY\\)\\b" clean)
+          'ddl-other)
+         ((and main-stmt (string-match-p "\\`\\(SELECT\\|VALUES\\|TABLE\\)\\b" main-stmt))
+          'read)
+         (t 'ddl-other))))
      ((string-match-p "\\b\\(DROP\\|TRUNCATE\\)\\b" clean)
       'ddl-destructive)
      ((and (string-match-p "\\`\\(UPDATE\\|DELETE\\)\\b" clean)

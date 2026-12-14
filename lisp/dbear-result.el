@@ -2427,6 +2427,54 @@ table never mutates or deletes rows in child tables."
         (format "ONLY %s" quoted-table)
       quoted-table)))
 
+(defun dbear-result--typed-param-for-col (col-name val)
+  "Convert VAL to a typed Emacs/MessagePack parameter matching COL-NAME's metadata.
+Returns (SQL-PLACEHOLDER . PARAM-VALUE) so JDBC binds INT/LONG/DOUBLE/BOOLEAN
+natively and casts PostgreSQL typed string columns (UUID, NUMERIC, DATE, etc.)
+instead of failing with `operator does not exist'."
+  (let* ((driver (downcase (or (dbear-result--active-driver) "")))
+         (is-pg (string-match-p
+                 "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
+                 driver))
+         (col-info (cl-find-if (lambda (c)
+                                 (and (listp c)
+                                      (equal (alist-get 'name c) col-name)))
+                               dbear-result--columns))
+         (raw-type (upcase (string-trim (or (alist-get 'type col-info)
+                                            (alist-get 'type_name col-info)
+                                            ""))))
+         (base-type (replace-regexp-in-string "(.*)\\'" "" raw-type))
+         (str-val (if (stringp val) val (format "%s" val))))
+    (cond
+     ;; Integer types -> bind as integer (Rust INT/LONG -> JDBC setInt/setLong)
+     ((and (member base-type '("INT" "INTEGER" "INT2" "INT4" "INT8"
+                               "SMALLINT" "BIGINT" "TINYINT" "MEDIUMINT"
+                               "SERIAL" "BIGSERIAL" "SMALLSERIAL"))
+           (or (integerp val) (string-match-p "\\`-?[0-9]+\\'" str-val)))
+      (cons "?" (if (integerp val) val (string-to-number str-val))))
+     ;; Floating-point types -> bind as float (Rust DOUBLE -> JDBC setDouble)
+     ((and (member base-type '("FLOAT" "FLOAT4" "FLOAT8" "DOUBLE"
+                               "DOUBLE PRECISION" "REAL"))
+           (or (numberp val)
+               (string-match-p "\\`-?[0-9]+\\(?:\\.[0-9]+\\)?\\(?:[eE][+-]?[0-9]+\\)?\\'" str-val)))
+      (cons "?" (float (if (numberp val) val (string-to-number str-val)))))
+     ;; Boolean types -> bind as t / :false (Rust BOOLEAN -> JDBC setBoolean)
+     ((member base-type '("BOOL" "BOOLEAN"))
+      (let ((lc (downcase (string-trim str-val))))
+        (cond
+         ((or (eq val t) (member lc '("t" "true" "1"))) (cons "?" t))
+         ((or (eq val :false) (member lc '("f" "false" "0"))) (cons "?" :false))
+         (t (cons "?" str-val)))))
+     ;; PostgreSQL strict non-varchar types -> explicit CAST(? AS <type>)
+     ((and is-pg
+           (member base-type '("UUID" "DATE" "TIME" "TIMETZ" "TIMESTAMP" "TIMESTAMPTZ"
+                               "TIMESTAMP WITHOUT TIME ZONE" "TIMESTAMP WITH TIME ZONE"
+                               "TIME WITHOUT TIME ZONE" "TIME WITH TIME ZONE"
+                               "NUMERIC" "DECIMAL" "JSON" "JSONB" "INET" "CIDR" "MACADDR")))
+      (cons (format "CAST(? AS %s)" base-type) str-val))
+     (t
+      (cons "?" str-val)))))
+
 (defun dbear-result--param-expr-for-col (col-name val)
   "Return (SQL-EXPR . PARAMS-LIST) for binding VAL to COL-NAME safely via JDBC.
 Uses `?' parameter binding for non-NULL, non-binary values so dialect session
@@ -2441,7 +2489,8 @@ modes like MySQL `NO_BACKSLASH_ESCAPES' never misinterpret string values."
            (zerop (% (length (match-string 1 val)) 2)))
       (cons (dbear-result--format-binary-literal (match-string 1 val) driver) nil))
      (t
-      (cons "?" (list (if (stringp val) val (format "%s" val))))))))
+      (let ((typed (dbear-result--typed-param-for-col col-name val)))
+        (cons (car typed) (list (cdr typed))))))))
 
 (defun dbear-result--param-where-for-col (col-name val)
   "Return (WHERE-SQL . PARAMS-LIST) for COL-NAME = VAL using JDBC parameter binding."

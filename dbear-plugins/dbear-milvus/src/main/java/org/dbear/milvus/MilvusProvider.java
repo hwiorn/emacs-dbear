@@ -168,7 +168,11 @@ public class MilvusProvider implements MilvusExtendedProvider {
                     com.google.gson.Gson gson = new com.google.gson.Gson();
                     for (Map.Entry<String, Object> entry : metadata.get(i).entrySet()) {
                         String key = entry.getKey();
-                        if (key == null || "id".equals(key) || "vector".equals(key)) continue;
+                        if (key == null) continue;
+                        if ("id".equals(key) || "vector".equals(key)) {
+                            throw new NoSqlException("INVALID_METADATA",
+                                "Milvus metadata cannot contain reserved field '" + key + "'");
+                        }
                         Object val = entry.getValue();
                         row.add(key, val == null ? com.google.gson.JsonNull.INSTANCE : gson.toJsonTree(val));
                     }
@@ -180,6 +184,8 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 .collectionName(collection)
                 .data(data)
                 .build());
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("INSERT_FAILED", e.getMessage());
         }
@@ -197,7 +203,11 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 com.google.gson.Gson gson = new com.google.gson.Gson();
                 for (Map.Entry<String, Object> entry : metadata.entrySet()) {
                     String key = entry.getKey();
-                    if (key == null || "id".equals(key) || "vector".equals(key)) continue;
+                    if (key == null) continue;
+                    if ("id".equals(key) || "vector".equals(key)) {
+                        throw new NoSqlException("INVALID_METADATA",
+                            "Milvus metadata cannot contain reserved field '" + key + "'");
+                    }
                     Object val = entry.getValue();
                     row.add(key, val == null ? com.google.gson.JsonNull.INSTANCE : gson.toJsonTree(val));
                 }
@@ -207,6 +217,8 @@ public class MilvusProvider implements MilvusExtendedProvider {
                 .collectionName(collection)
                 .data(List.of(row))
                 .build());
+        } catch (NoSqlException e) {
+            throw e;
         } catch (Exception e) {
             throw new NoSqlException("UPSERT_FAILED", e.getMessage());
         }
