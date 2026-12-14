@@ -32,7 +32,8 @@
 (defun dbear-analytics--parse-exact-decimal (val)
   "Parse VAL into exact fixed-point `(MANTISSA . SCALE)' where MANTISSA is an
 exact Emacs integer (bignum) and SCALE >= 0 is the decimal place count.
-Returns nil if VAL is not a finite decimal with |exponent| <= 100."
+Normalizes trailing zeros before checking the exponent cap (`|net-exp| <= 1000')
+so equivalent forms like `1E-400' and `-10E-401' are both parsed exactly."
   (let ((s (cond
             ((integerp val) (number-to-string val))
             ((floatp val) (format "%.17g" val))
@@ -45,15 +46,25 @@ Returns nil if VAL is not a finite decimal with |exponent| <= 100."
              (int-p (or (match-string 2 s) ""))
              (frac-p (or (match-string 3 s) (match-string 4 s) ""))
              (exp-str (match-string 5 s))
-             (exp (if exp-str (string-to-number exp-str) 0)))
-        (when (<= (abs exp) 400)
-          (let* ((raw-digits (concat int-p frac-p))
-                 (mant (string-to-number (if (string-empty-p raw-digits) "0" raw-digits)))
-                 (signed-mant (if neg (- mant) mant))
-                 (net-exp (- exp (length frac-p))))
-            (if (>= net-exp 0)
-                (cons (* signed-mant (expt 10 net-exp)) 0)
-              (cons signed-mant (- net-exp)))))))))
+             (exp (if exp-str (string-to-number exp-str) 0))
+             (raw-digits (concat int-p frac-p))
+             (no-lead (if (string-match "\\`0+" raw-digits)
+                          (substring raw-digits (match-end 0))
+                        raw-digits)))
+        (if (string-empty-p no-lead)
+            (cons 0 0)
+          (let* ((lead-len (length no-lead))
+                 (no-trail (if (string-match "0+\\'" no-lead)
+                               (substring no-lead 0 (match-beginning 0))
+                             no-lead))
+                 (stripped-zeros (- lead-len (length no-trail)))
+                 (net-exp (+ (- exp (length frac-p)) stripped-zeros)))
+            (when (<= (abs net-exp) 1000)
+              (let* ((mant (string-to-number no-trail))
+                     (signed-mant (if neg (- mant) mant)))
+                (if (>= net-exp 0)
+                    (cons (* signed-mant (expt 10 net-exp)) 0)
+                  (cons signed-mant (- net-exp)))))))))))
 
 (defun dbear-analytics--decimal-add (a b)
   "Add two exact decimals A and B (`(MANT . SCALE)')."
@@ -81,8 +92,10 @@ Returns nil if VAL is not a finite decimal with |exponent| <= 100."
          (s (cdr dec))
          (neg (< m 0))
          (abs-m (abs m)))
-    (if (= s 0)
-        (format "%s%d" (if neg "-" "") abs-m)
+    (cond
+     ((= m 0) "0")
+     ((= s 0) (format "%s%d" (if neg "-" "") abs-m))
+     (t
       (let* ((digits (number-to-string abs-m))
              (padded (if (<= (length digits) s)
                          (concat (make-string (1+ (- s (length digits))) ?0) digits)
@@ -91,7 +104,7 @@ Returns nil if VAL is not a finite decimal with |exponent| <= 100."
         (format "%s%s.%s"
                 (if neg "-" "")
                 (substring padded 0 split)
-                (substring padded split))))))
+                (substring padded split)))))))
 
 (defun dbear-analytics--decimal-avg-string (sum-dec count)
   "Format exact average of SUM-DEC divided by integer COUNT to at least 2 decimal places."

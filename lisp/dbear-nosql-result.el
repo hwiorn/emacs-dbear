@@ -242,12 +242,16 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
                      :false-object :false))
 
 (defun dbear-nosql-result--insert-formatted-value (value)
-  "Insert formatted VALUE, detecting if it's JSON."
-  (condition-case nil
-      (let ((parsed (dbear-nosql-result--parse-json-lossless value)))
-        (dbear-nosql-result--insert-json-value parsed 0))
-    (error
-     (insert value))))
+  "Insert formatted VALUE, pretty-printing only JSON objects/arrays (`{...}' or `[...]').
+Scalar KV strings (such as `9007199254740993.0' or `00123') are inserted verbatim
+so JSON float parsing never alters stored string precision."
+  (if (and (stringp value) (string-match-p "\\`[ \t\n\r]*[{\\[]" value))
+      (condition-case nil
+          (let ((parsed (dbear-nosql-result--parse-json-lossless value)))
+            (dbear-nosql-result--insert-json-value parsed 0))
+        (error
+         (insert value)))
+    (insert (if (stringp value) value (format "%s" value)))))
 
 (defun dbear-nosql-result--insert-formatted-json (json-str)
   "Insert formatted JSON-STR with syntax highlighting."
