@@ -13,13 +13,19 @@ import java.util.Map;
 public class NoSqlProviderRegistry {
     private static final Logger log = LoggerFactory.getLogger(NoSqlProviderRegistry.class);
     
-    private final Map<String, NoSqlDriverProvider> providers = new HashMap<>();
+    private final Map<String, NoSqlDriverProvider> providers = new java.util.concurrent.ConcurrentHashMap<>();
     
     public NoSqlProviderRegistry() {
         loadProviders();
+        PluginManagerFactory.addReloadListener(this::reload);
+    }
+
+    public synchronized void reload() {
+        providers.clear();
+        loadProviders();
     }
     
-    private void loadProviders() {
+    private synchronized void loadProviders() {
         List<NoSqlDriverProvider> extensions = PluginManagerFactory.getInstance()
             .getExtensions(NoSqlDriverProvider.class);
         

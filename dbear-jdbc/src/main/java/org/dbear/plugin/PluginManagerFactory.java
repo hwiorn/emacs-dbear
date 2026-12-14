@@ -166,6 +166,24 @@ public class PluginManagerFactory {
         }
     }
     
+    private static final java.util.List<Runnable> reloadListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public static void addReloadListener(Runnable listener) {
+        if (listener != null) {
+            reloadListeners.add(listener);
+        }
+    }
+
+    private static void notifyReloadListeners() {
+        for (Runnable listener : reloadListeners) {
+            try {
+                listener.run();
+            } catch (Exception e) {
+                log.warn("Plugin reload listener failed: {}", e.getMessage());
+            }
+        }
+    }
+
     /**
      * Reload a plugin by unloading and loading it again.
      * Used after reinstalling a plugin.
@@ -175,7 +193,7 @@ public class PluginManagerFactory {
      */
     public static synchronized String reloadPlugin(Path pluginPath) {
         try {
-            // Extract plugin ID from filename (dbear-plugin-{id}-{version}.jar)
+            // Extract plugin ID from filename (dbear-plugin-{id}-{version}.jar or dbear-{id}-{version}.jar)
             String fileName = pluginPath.getFileName().toString();
             String pluginId = extractPluginIdFromFilename(fileName);
             
@@ -185,7 +203,9 @@ public class PluginManagerFactory {
             }
             
             // Load the new version
-            return loadPlugin(pluginPath);
+            String loaded = loadPlugin(pluginPath);
+            notifyReloadListeners();
+            return loaded;
             
         } catch (Exception e) {
             log.error("Error reloading plugin from {}: {}", pluginPath, e.getMessage(), e);
@@ -218,6 +238,7 @@ public class PluginManagerFactory {
             
             List<DatabasePlugin> dbPlugins = manager.getExtensions(DatabasePlugin.class);
             log.info("Reloaded {} database plugins", dbPlugins.size());
+            notifyReloadListeners();
             
         } catch (Exception e) {
             log.error("Error reloading all plugins: {}", e.getMessage(), e);
@@ -232,11 +253,15 @@ public class PluginManagerFactory {
     }
     
     private static String extractPluginIdFromFilename(String fileName) {
-        if (!fileName.startsWith("dbear-plugin-") || !fileName.endsWith(".jar")) {
+        if (!fileName.startsWith("dbear-") || !fileName.endsWith(".jar")) {
             return null;
         }
-        
-        String name = fileName.substring("dbear-plugin-".length(), fileName.length() - 4);
+        String name = fileName.substring(0, fileName.length() - 4);
+        if (name.startsWith("dbear-plugin-")) {
+            name = name.substring("dbear-plugin-".length());
+        } else {
+            name = name.substring("dbear-".length());
+        }
         
         java.util.regex.Pattern versionPattern = java.util.regex.Pattern.compile(
             "-\\d+\\.\\d+.*$"

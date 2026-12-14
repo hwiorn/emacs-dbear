@@ -36,7 +36,7 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Install dbear-plugin-api and requested driver plugin
+      - name: Install dbear-plugin-api, requested plugin, and JDBC driver
         run: |
           cd dbear-plugins
           mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests
@@ -45,6 +45,21 @@ jobs:
             mvn -B -ntp -pl "$PLUGIN_MOD" -am package -DskipTests
             mkdir -p "${{ github.workspace }}/plugins"
             cp "$PLUGIN_MOD"/target/dbear-*.jar "${{ github.workspace }}/plugins/"
+          fi
+          mkdir -p "${{ github.workspace }}/drivers"
+          case "${{ inputs.driver }}" in
+            postgresql) ARTIFACT="org.postgresql:postgresql:42.7.3" ;;
+            mysql)      ARTIFACT="com.mysql:mysql-connector-j:8.4.0" ;;
+            mariadb)    ARTIFACT="org.mariadb.jdbc:mariadb-java-client:3.4.0" ;;
+            sqlite)     ARTIFACT="org.xerial:sqlite-jdbc:3.46.0.0" ;;
+            h2)         ARTIFACT="com.h2database:h2:2.2.224" ;;
+            mssql)      ARTIFACT="com.microsoft.sqlserver:mssql-jdbc:12.6.1.jre11" ;;
+            *)          ARTIFACT="" ;;
+          esac
+          if [ -n "$ARTIFACT" ]; then
+            mvn -B -ntp org.apache.maven.plugins:maven-dependency-plugin:3.6.1:copy \
+              -Dartifact="$ARTIFACT" \
+              -DoutputDirectory="${{ github.workspace }}/drivers"
           fi
 
       - name: Build Java bridge

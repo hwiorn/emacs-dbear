@@ -104,8 +104,6 @@ public class ThriftRequestHandler {
         ctx.markBusy();
         Statement stmt = null;
         try {
-            ctx.clearResultSet();
-
         boolean isResultSet;
         List<SqlParameter> params = request.isSetParameters() ? request.getParameters() : null;
         if (params != null && !params.isEmpty()) {
@@ -192,13 +190,15 @@ public class ThriftRequestHandler {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId, null);
         }
 
-        ResultSet rs = ctx.currentResultSet();
+        String effectiveCursorId = (cursorId != null && !cursorId.isEmpty()) ? cursorId : ctx.currentCursorId();
+        ResultSet rs = (cursorId != null && !cursorId.isEmpty())
+            ? ctx.getResultSet(cursorId)
+            : ctx.currentResultSet();
         if (rs == null) {
+            if (cursorId != null && !cursorId.isEmpty()) {
+                throw createException("CURSOR_MISMATCH", "Cursor not found or closed: " + cursorId, null);
+            }
             throw createException("NO_RESULT_SET", "No active result set for connection: " + connectionId, null);
-        }
-
-        if (cursorId != null && !cursorId.equals(ctx.currentCursorId())) {
-            throw createException("CURSOR_MISMATCH", "Cursor ID mismatch", null);
         }
 
         ctx.markBusy();
@@ -216,7 +216,7 @@ public class ThriftRequestHandler {
             }
 
             if (!hasMore) {
-                ctx.clearResultSet();
+                ctx.closeCursor(effectiveCursorId);
             }
 
             ctx.markIdle();
@@ -750,6 +750,14 @@ public class ThriftRequestHandler {
     }
 
     private static final String SQL_NULL_SENTINEL = "\u0000NULL\u0000";
+    private static final String SQL_ESC_PREFIX = "\u0000ESC\u0000";
+
+    private static String encodeSqlCellString(String s) {
+        if (s.equals(SQL_NULL_SENTINEL) || s.startsWith(SQL_ESC_PREFIX)) {
+            return SQL_ESC_PREFIX + s;
+        }
+        return s;
+    }
 
     private int fetchRows(ResultSet rs, List<List<String>> rows, int fetchSize) throws SQLException {
         int columnCount = rs.getMetaData().getColumnCount();
@@ -769,9 +777,9 @@ public class ThriftRequestHandler {
                     row.add("0x" + java.util.HexFormat.of().formatHex(bytes));
                 } else if (value instanceof java.sql.Clob clob) {
                     long len = clob.length();
-                    row.add(len == 0 ? "" : clob.getSubString(1, (int) Math.min(len, Integer.MAX_VALUE)));
+                    row.add(encodeSqlCellString(len == 0 ? "" : clob.getSubString(1, (int) Math.min(len, Integer.MAX_VALUE))));
                 } else {
-                    row.add(value.toString());
+                    row.add(encodeSqlCellString(value.toString()));
                 }
             }
             rows.add(row);

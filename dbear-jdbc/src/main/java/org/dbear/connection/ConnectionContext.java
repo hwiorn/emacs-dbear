@@ -75,29 +75,79 @@ public class ConnectionContext implements AutoCloseable {
         setState(State.ERROR);
     }
     
-    public ResultSet currentResultSet() {
+    private static final int MAX_OPEN_CURSORS = 32;
+    private final java.util.LinkedHashMap<String, ResultSet> cursors = new java.util.LinkedHashMap<>(16, 0.75f, true);
+
+    public synchronized ResultSet currentResultSet() {
         return currentResultSet;
     }
     
-    public String currentCursorId() {
+    public synchronized String currentCursorId() {
         return currentCursorId;
     }
+
+    public synchronized ResultSet getResultSet(String cursorId) {
+        if (cursorId == null) {
+            return currentResultSet;
+        }
+        return cursors.get(cursorId);
+    }
     
-    public void setCurrentResultSet(ResultSet rs, String cursorId) {
+    public synchronized void setCurrentResultSet(ResultSet rs, String cursorId) {
+        if (cursorId != null && rs != null) {
+            ResultSet previous = cursors.put(cursorId, rs);
+            if (previous != null && previous != rs) {
+                closeResultSetQuietly(previous);
+            }
+            while (cursors.size() > MAX_OPEN_CURSORS) {
+                var it = cursors.entrySet().iterator();
+                if (!it.hasNext()) break;
+                var oldest = it.next();
+                it.remove();
+                if (oldest.getValue() != rs) {
+                    closeResultSetQuietly(oldest.getValue());
+                }
+            }
+        }
         this.currentResultSet = rs;
         this.currentCursorId = cursorId;
     }
+
+    public synchronized void closeCursor(String cursorId) {
+        if (cursorId == null) {
+            return;
+        }
+        ResultSet rs = cursors.remove(cursorId);
+        if (rs != null) {
+            closeResultSetQuietly(rs);
+        }
+        if (cursorId.equals(this.currentCursorId)) {
+            this.currentResultSet = null;
+            this.currentCursorId = null;
+        }
+    }
+
+    private void closeResultSetQuietly(ResultSet rs) {
+        if (rs == null) {
+            return;
+        }
+        try {
+            Statement stmt = rs.getStatement();
+            rs.close();
+            if (stmt != null) {
+                stmt.close();
+                activeStatements.remove(stmt);
+            }
+        } catch (SQLException ignored) {}
+    }
     
-    public void clearResultSet() {
+    public synchronized void clearResultSet() {
+        for (ResultSet rs : cursors.values()) {
+            closeResultSetQuietly(rs);
+        }
+        cursors.clear();
         if (currentResultSet != null) {
-            try {
-                Statement stmt = currentResultSet.getStatement();
-                currentResultSet.close();
-                if (stmt != null) {
-                    stmt.close();
-                    activeStatements.remove(stmt);
-                }
-            } catch (SQLException ignored) {}
+            closeResultSetQuietly(currentResultSet);
         }
         this.currentResultSet = null;
         this.currentCursorId = null;

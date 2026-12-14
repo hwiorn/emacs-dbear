@@ -1528,7 +1528,7 @@ current view or all original rows."
 ;;; Refresh
 
 (defun dbear-result--read-only-sql-p (sql)
-  "Return non-nil if SQL is a read-only query safe to re-execute on refresh."
+  "Return non-nil if SQL is a side-effect-free read-only query safe to re-execute."
   (let* ((cleaned (string-trim
                    (replace-regexp-in-string
                     "\\`\\(?:--[^\n]*\n\\|/\\*\\(?:.\\|\n\\)*?\\*/\\|[ \t\n\r]+\\)+"
@@ -1537,8 +1537,11 @@ current view or all original rows."
          (case-fold-search t))
     (and (not (string-empty-p cleaned))
          (string-match-p
-          "\\`\\(?:SELECT\\|SHOW\\|DESCRIBE\\|DESC\\|EXPLAIN\\|PRAGMA\\|VALUES\\|TABLE\\)\\b"
-          cleaned))))
+          "\\`\\(?:SELECT\\|SHOW\\|DESCRIBE\\|DESC\\|VALUES\\|TABLE\\)\\b"
+          cleaned)
+         (not (string-match-p "\\bINTO\\b" cleaned))
+         (not (string-match-p "\\bFOR\\s-+\\(?:UPDATE\\|NO\\s-+KEY\\s-+UPDATE\\|SHARE\\)\\b" cleaned))
+         (not (string-match-p "\\b\\(?:INSERT\\|UPDATE\\|DELETE\\|MERGE\\|CREATE\\|DROP\\|ALTER\\|TRUNCATE\\)\\b" cleaned)))))
 
 (defun dbear-result-refresh ()
   "Re-execute the query and refresh results (read-only queries only)."
@@ -1752,11 +1755,12 @@ to send the UPDATE statement to the database."
 (defvar-local dbear-result--active-resultset-index 0
   "Zero-based index of the currently displayed resultset.")
 
-(defun dbear-result-register-resultset (label columns rows)
-  "Register an additional resultset with LABEL, COLUMNS, and ROWS."
+(defun dbear-result-register-resultset (label columns rows &optional cursor-id has-more)
+  "Register an additional resultset with LABEL, COLUMNS, ROWS, CURSOR-ID, and HAS-MORE."
   (setq dbear-result--resultsets
         (append dbear-result--resultsets
-                (list (list :label label :columns columns :rows rows))))
+                (list (list :label label :columns columns :rows rows
+                            :cursor-id cursor-id :has-more has-more))))
   (1- (length dbear-result--resultsets)))
 
 (defun dbear-result-next-resultset ()
@@ -1813,11 +1817,22 @@ to send the UPDATE statement to the database."
   (unless (and (>= index 0) (< index (length dbear-result--resultsets)))
     (user-error "Invalid resultset index %d" index))
   (setq dbear-result--active-resultset-index index)
-  (let ((rs (nth index dbear-result--resultsets)))
+  (let* ((rs (nth index dbear-result--resultsets))
+         (rows (plist-get rs :rows)))
     (setq dbear-result--columns (plist-get rs :columns)
-          dbear-result--rows (plist-get rs :rows)
-          dbear-result--total-rows (length (plist-get rs :rows))
-          dbear-result--page 0)
+          dbear-result--all-rows (copy-sequence rows)
+          dbear-result--rows rows
+          dbear-result--total-rows (length rows)
+          dbear-result--cursor-id (plist-get rs :cursor-id)
+          dbear-result--has-more (plist-get rs :has-more)
+          dbear-result--current-page 0
+          dbear-result--page 0
+          dbear-result--filter-query nil
+          dbear-result--sort-state nil)
+    (when (fboundp 'dbear-result--invalidate-caches)
+      (dbear-result--invalidate-caches))
+    (when (fboundp 'dbear-result--apply-view)
+      (dbear-result--apply-view))
     (let ((hdr (dbear-result--resultset-header-line)))
       (when hdr
         (setq header-line-format hdr)
@@ -2002,6 +2017,8 @@ back into original bytes; otherwise encode as raw-text bytes."
   (let* ((conn-id dbear-result--connection-id)
          (ordered-entries (dbear-result--build-pending-sql-entries nil))
          (full-sql (mapconcat (lambda (e) (nth 2 e)) ordered-entries ";\n")))
+    (require 'dbear-query)
+    (dbear-query--ensure-tx-ready conn-id)
     (when (yes-or-no-p (format "Execute %d statement(s)?\n%s\n"
                                (length ordered-entries) full-sql))
           (require 'dbear-core)
@@ -2085,12 +2102,15 @@ back into original bytes; otherwise encode as raw-text bytes."
          (values (mapcar (lambda (col)
                            (cons col (read-string (format "%s: " col))))
                          columns))
-         (table (dbear-result--table-name))
+         (raw-table (dbear-result--table-name))
+         (table (dbear-result--quote-table-name raw-table))
          (conn-id dbear-result--connection-id))
     (unless table (user-error "Cannot determine table name"))
+    (require 'dbear-query)
+    (dbear-query--ensure-tx-ready conn-id)
     (let ((sql (format "INSERT INTO %s (%s) VALUES (%s)"
                        table
-                       (string-join (mapcar #'car values) ", ")
+                       (string-join (mapcar (lambda (v) (dbear-result--quote-ident (car v))) values) ", ")
                        (string-join (mapcar (lambda (v)
                                               (format "'%s'" (dbear-result--sql-escape (cdr v))))
                                             values)
@@ -2113,18 +2133,21 @@ back into original bytes; otherwise encode as raw-text bytes."
   "Delete the row at point using a WHERE clause on the primary key(s)."
   (interactive)
   (let* ((row-idx (dbear-result--current-row-index))
-         (table (dbear-result--table-name))
+         (raw-table (dbear-result--table-name))
+         (table (dbear-result--quote-table-name raw-table))
          (pks dbear-result--primary-keys)
          (conn-id dbear-result--connection-id))
     (unless row-idx (user-error "No row at point"))
     (unless table (user-error "Cannot determine table name"))
     (unless pks (user-error "No primary key — cannot generate safe DELETE"))
+    (require 'dbear-query)
+    (dbear-query--ensure-tx-ready conn-id)
     (let* ((pk-values (mapcar (lambda (pk)
                                 (cons pk (dbear-result--cell-value row-idx pk)))
                               pks))
            (where (string-join
                    (mapcar (lambda (pkv)
-                             (format "%s = '%s'" (car pkv)
+                             (format "%s = '%s'" (dbear-result--quote-ident (car pkv))
                                      (dbear-result--sql-escape (format "%s" (cdr pkv)))))
                            pk-values)
                    " AND "))

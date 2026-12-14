@@ -31,15 +31,52 @@ public class IgniteProvider implements KeyValueProvider {
     @Override
     public NoSqlConnection connect(String url, String user, String password, Map<String, String> properties) throws NoSqlException {
         try {
+            String host = "127.0.0.1";
+            String discoveryAddr = "127.0.0.1:47500..47509";
+            if (url != null && !url.isBlank()) {
+                String cleaned = url.trim();
+                if (cleaned.startsWith("ignite://")) {
+                    cleaned = cleaned.substring("ignite://".length());
+                }
+                int slashIdx = cleaned.indexOf('/');
+                if (slashIdx >= 0) {
+                    cleaned = cleaned.substring(0, slashIdx);
+                }
+                int colonIdx = cleaned.lastIndexOf(':');
+                if (colonIdx > 0) {
+                    host = cleaned.substring(0, colonIdx);
+                    String portPart = cleaned.substring(colonIdx + 1);
+                    if (!portPart.isEmpty() && !portPart.equals("10800")) {
+                        discoveryAddr = host + ":" + portPart;
+                    } else {
+                        discoveryAddr = host + ":47500..47509";
+                    }
+                } else if (!cleaned.isEmpty()) {
+                    host = cleaned;
+                    discoveryAddr = host + ":47500..47509";
+                }
+            }
+            if (properties != null && properties.containsKey("discoveryAddresses")) {
+                discoveryAddr = properties.get("discoveryAddresses");
+            }
+
+            org.apache.ignite.spi.discovery.tcp.TcpDiscoverySpi discoverySpi =
+                new org.apache.ignite.spi.discovery.tcp.TcpDiscoverySpi();
+            org.apache.ignite.spi.discovery.tcp.ipfinder.vm.TcpDiscoveryVmIpFinder ipFinder =
+                new org.apache.ignite.spi.discovery.tcp.ipfinder.vm.TcpDiscoveryVmIpFinder();
+            ipFinder.setAddresses(Arrays.asList(discoveryAddr.split(",")));
+            discoverySpi.setIpFinder(ipFinder);
+
             IgniteConfiguration cfg = new IgniteConfiguration();
-            cfg.setIgniteInstanceName("dbear-" + UUID.randomUUID().toString().substring(0, 8));
-            cfg.setClientMode(false);
+            cfg.setIgniteInstanceName("dbear-client-" + UUID.randomUUID().toString().substring(0, 8));
+            cfg.setClientMode(true);
             cfg.setPeerClassLoadingEnabled(true);
+            cfg.setDiscoverySpi(discoverySpi);
             
             Ignite ignite = Ignition.start(cfg);
             return new IgniteConnection(UUID.randomUUID().toString(), getDriverId(), ignite);
         } catch (Exception e) {
-            throw new NoSqlException("CONNECTION_FAILED", "Failed to start Ignite: " + e.getMessage());
+            throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to Ignite: " + e.getMessage());
         }
     }
     

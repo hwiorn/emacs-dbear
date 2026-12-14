@@ -758,8 +758,10 @@ Each entry has `alias', `host', `port', `user', `identity-file', `proxy-jump'."
              table conn-id)
     pinned))
 
-(defun dbear-tools--fetch-schema-alist (conn-id schema callback)
-  "Fetch `((TABLE . COLS) ...)' schema alist for CONN-ID and pass to CALLBACK."
+(defun dbear-tools--fetch-schema-alist (conn-id schema callback &optional error-callback)
+  "Fetch `((TABLE . COLS) ...)' schema alist for CONN-ID and pass to CALLBACK.
+On metadata failure, invokes ERROR-CALLBACK (or reports error) instead of
+passing an empty schema."
   (require 'dbear-core)
   (require 'dbear-async)
   (dbear-core-metadata
@@ -776,26 +778,36 @@ Each entry has `alias', `host', `port', `user', `identity-file', `proxy-jump'."
                  :count (length tables)
                  :timeout 30
                  :callback
-                 (lambda (results _errors)
-                   (funcall callback
-                            (mapcar
-                             (lambda (tbl)
-                               (let* ((tn (alist-get 'name tbl))
-                                      (c-raw (alist-get 'columns (alist-get 'data (alist-get tn results nil nil #'equal))))
-                                      (cols (mapcar (lambda (c)
-                                                      (list :name (alist-get 'name c)
-                                                            :type (or (alist-get 'type c) "TEXT")
-                                                            :nullable (alist-get 'nullable c)))
-                                                    (if (vectorp c-raw) (append c-raw nil) c-raw))))
-                                 (cons tn cols)))
-                             tables))))))
+                 (lambda (results errors)
+                   (if (and errors (> (length errors) 0))
+                       (let ((msg (format "Schema column metadata fetch failed for %d table(s) on %s"
+                                          (length errors) conn-id)))
+                         (if error-callback
+                             (funcall error-callback msg)
+                           (message "DBear: %s" msg)))
+                     (funcall callback
+                              (mapcar
+                               (lambda (tbl)
+                                 (let* ((tn (alist-get 'name tbl))
+                                        (c-raw (alist-get 'columns (alist-get 'data (alist-get tn results nil nil #'equal))))
+                                        (cols (mapcar (lambda (c)
+                                                        (list :name (alist-get 'name c)
+                                                              :type (or (alist-get 'type c) "TEXT")
+                                                              :nullable (alist-get 'nullable c)))
+                                                      (if (vectorp c-raw) (append c-raw nil) c-raw))))
+                                   (cons tn cols)))
+                               tables)))))))
            (dolist (tbl tables)
              (let ((tn (alist-get 'name tbl))
                    (ts (or schema (alist-get 'schema tbl))))
                (dbear-core-metadata conn-id "columns" :schema ts :table tn
                                     :callback (dbear-async-barrier-cb barrier tn)
                                     :error-callback (dbear-async-barrier-err barrier tn))))))))
-   :error-callback (lambda (_err) (funcall callback nil))))
+   :error-callback (lambda (err)
+                     (let ((msg (format "Schema metadata fetch failed on %s: %s" conn-id err)))
+                       (if error-callback
+                           (funcall error-callback msg)
+                         (message "DBear: %s" msg))))))
 
 ;;;###autoload
 (defun dbear-schema-diff (source-conn target-conn &optional source-schema target-schema)
@@ -821,7 +833,11 @@ Each entry has `alias', `host', `port', `user', `identity-file', `proxy-jump'."
             (sql-mode)
             (goto-char (point-min)))
           (require 'dbear-layout)
-          (dbear-layout-pop-to-buffer buf 'main target-conn)))))))
+          (dbear-layout-pop-to-buffer buf 'main target-conn)))
+      (lambda (err)
+        (message "Schema diff aborted (target fetch failed): %s" err))))
+   (lambda (err)
+     (message "Schema diff aborted (source fetch failed): %s" err))))
 
 ;;; 10. Cross-Connection Data Transfer & Live Row-Level Data Diff
 
@@ -856,8 +872,9 @@ Each entry has `alias', `host', `port', `user', `identity-file', `proxy-jump'."
      :callback
      (lambda (resp)
        (let* ((data (alist-get 'data resp))
-              (cols (alist-get 'columns data))
-              (rows (alist-get 'rows data))
+              (qr (or (alist-get 'query_result data) data))
+              (cols (alist-get 'columns qr))
+              (rows (alist-get 'rows qr))
               (transfer-sql (dbear-tools--build-transfer-sql target-table cols rows))
               (buf (get-buffer-create
                     (format "*DBear Transfer: %s -> %s*" source-table target-table))))
@@ -892,19 +909,21 @@ Each entry has `alias', `host', `port', `user', `identity-file', `proxy-jump'."
      :callback
      (lambda (src-resp)
        (let* ((sdata (alist-get 'data src-resp))
-              (scols (alist-get 'columns sdata))
+              (sqr (or (alist-get 'query_result sdata) sdata))
+              (scols (alist-get 'columns sqr))
               (headers (mapcar (lambda (c) (or (alist-get 'name c) (format "%s" c)))
                                (if (vectorp scols) (append scols nil) scols)))
               (srows (mapcar (lambda (r) (if (vectorp r) (append r nil) r))
-                             (let ((raw (alist-get 'rows sdata)))
+                             (let ((raw (alist-get 'rows sqr)))
                                (if (vectorp raw) (append raw nil) raw)))))
          (dbear-core-query
           target-conn sql
           :callback
           (lambda (tgt-resp)
             (let* ((tdata (alist-get 'data tgt-resp))
+                   (tqr (or (alist-get 'query_result tdata) tdata))
                    (trows (mapcar (lambda (r) (if (vectorp r) (append r nil) r))
-                                  (let ((raw (alist-get 'rows tdata)))
+                                  (let ((raw (alist-get 'rows tqr)))
                                     (if (vectorp raw) (append raw nil) raw))))
                    (diff (dbear-tools--diff-rows headers pk-col srows trows))
                    (sync-sql (dbear-tools--generate-row-sync-sql table headers pk-col diff))

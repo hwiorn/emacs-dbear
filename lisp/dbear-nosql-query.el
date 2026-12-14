@@ -259,9 +259,16 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
                      (message "Redis %s failed: %s" command err))))
 
 (defun dbear-nosql-query--execute-kv-command (command)
-  "Execute Redis-style COMMAND."
-  (let* ((parts (split-string (string-trim command)))
-         (cmd (upcase (car parts)))
+  "Execute a single Redis-style COMMAND line.
+Rejects multi-line input so subsequent lines are never merged into arguments
+of destructive commands like DEL."
+  (let* ((lines (seq-filter (lambda (l) (not (string-empty-p (string-trim l))))
+                            (split-string (or command "") "\n")))
+         (_ (when (> (length lines) 1)
+              (user-error "Execute one KV command per line (got %d lines)" (length lines))))
+         (single-line (or (car lines) ""))
+         (parts (split-string (string-trim single-line) "[ \t]+" t))
+         (cmd (upcase (or (car parts) "")))
          (args (cdr parts))
          (conn-id dbear-nosql-query--connection-id))
     (pcase cmd
@@ -327,117 +334,26 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
        (dbear-nosql-query--kv-raw conn-id "EXISTS" args
         (lambda (res)
           (message "EXISTS: %s" (if (alist-get 'data res) "1 (exists)" "0 (not found)")))))
-      ("PERSIST"
-       (dbear-nosql-query--kv-raw conn-id "PERSIST" args
-        (lambda (res)
-          (message (if (alist-get 'data res) "Timeout removed" "Key has no timeout or does not exist")))))
       ("RENAME"
        (dbear-nosql-query--kv-raw conn-id "RENAME" args
         (lambda (_res) (message "OK"))))
-      ("DBSIZE"
-       (dbear-nosql-query--kv-raw conn-id "DBSIZE" nil
-        (lambda (res)
-          (message "DBSIZE: %s" (alist-get 'data res)))))
-      ("INFO"
-       (dbear-nosql-query--kv-raw conn-id "INFO" args
-        (lambda (res)
-          (let ((buf (get-buffer-create "*DBear Redis INFO*")))
-            (with-current-buffer buf
-              (let ((inhibit-read-only t))
-                (erase-buffer)
-                (insert (or (alist-get 'data res) ""))
-                (goto-char (point-min)))
-              (special-mode))
-            (pop-to-buffer buf)))))
       ("PING"
        (dbear-nosql-query--kv-raw conn-id "PING" nil
         (lambda (res)
-          (message "PING: %s" (or (alist-get 'data res) "PONG")))))
-      ;; Hash operations
-      ("HGET"
-       (dbear-nosql-query--kv-raw conn-id "HGET" args
+          (message "PING: %s" (or (alist-get 'result (alist-get 'data res)) "PONG")))))
+      ("MGET"
+       (dbear-nosql-query--kv-raw conn-id "MGET" args
         (lambda (res)
-          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
-      ("HSET"
-       (dbear-nosql-query--kv-raw conn-id "HSET" args
-        (lambda (_res) (message "OK"))))
-      ("HGETALL"
-       (dbear-nosql-query--kv-raw conn-id "HGETALL" args
-        (lambda (res)
-          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
-      ("HDEL"
-       (dbear-nosql-query--kv-raw conn-id "HDEL" args
-        (lambda (res)
-          (message "HDEL: %s field(s) removed" (or (alist-get 'data res) 0)))))
-      ("HKEYS"
-       (dbear-nosql-query--kv-raw conn-id "HKEYS" args
-        (lambda (res)
-          (dbear-nosql-result-show-keys (alist-get 'data res)))))
-      ("HLEN"
-       (dbear-nosql-query--kv-raw conn-id "HLEN" args
-        (lambda (res)
-          (message "HLEN: %s" (alist-get 'data res)))))
-      ;; List operations
-      ("LPUSH"
-       (dbear-nosql-query--kv-raw conn-id "LPUSH" args
-        (lambda (res) (message "List length: %s" (alist-get 'data res)))))
-      ("RPUSH"
-       (dbear-nosql-query--kv-raw conn-id "RPUSH" args
-        (lambda (res) (message "List length: %s" (alist-get 'data res)))))
-      ("LRANGE"
-       (dbear-nosql-query--kv-raw conn-id "LRANGE" args
-        (lambda (res)
-          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
-      ("LPOP"
-       (dbear-nosql-query--kv-raw conn-id "LPOP" args
-        (lambda (res)
-          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
-      ("RPOP"
-       (dbear-nosql-query--kv-raw conn-id "RPOP" args
-        (lambda (res)
-          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
-      ("LLEN"
-       (dbear-nosql-query--kv-raw conn-id "LLEN" args
-        (lambda (res) (message "LLEN: %s" (alist-get 'data res)))))
-      ;; Set operations
-      ("SADD"
-       (dbear-nosql-query--kv-raw conn-id "SADD" args
-        (lambda (res) (message "SADD: %s element(s) added" (or (alist-get 'data res) 0)))))
-      ("SMEMBERS"
-       (dbear-nosql-query--kv-raw conn-id "SMEMBERS" args
-        (lambda (res)
-          (dbear-nosql-result-show-keys (alist-get 'data res)))))
-      ("SREM"
-       (dbear-nosql-query--kv-raw conn-id "SREM" args
-        (lambda (res) (message "SREM: %s element(s) removed" (or (alist-get 'data res) 0)))))
-      ("SCARD"
-       (dbear-nosql-query--kv-raw conn-id "SCARD" args
-        (lambda (res) (message "SCARD: %s" (alist-get 'data res)))))
-      ("SISMEMBER"
-       (dbear-nosql-query--kv-raw conn-id "SISMEMBER" args
-        (lambda (res) (message "SISMEMBER: %s" (if (alist-get 'data res) "1 (member)" "0 (not member)")))))
-      ;; Sorted set operations
-      ("ZADD"
-       (dbear-nosql-query--kv-raw conn-id "ZADD" args
-        (lambda (res) (message "ZADD: %s element(s) added" (or (alist-get 'data res) 0)))))
-      ("ZRANGE"
-       (dbear-nosql-query--kv-raw conn-id "ZRANGE" args
-        (lambda (res)
-          (dbear-nosql-result-show-value (car args) (alist-get 'data res)))))
-      ("ZREM"
-       (dbear-nosql-query--kv-raw conn-id "ZREM" args
-        (lambda (res) (message "ZREM: %s element(s) removed" (or (alist-get 'data res) 0)))))
-      ("ZCARD"
-       (dbear-nosql-query--kv-raw conn-id "ZCARD" args
-        (lambda (res) (message "ZCARD: %s" (alist-get 'data res)))))
-      ("ZSCORE"
-       (dbear-nosql-query--kv-raw conn-id "ZSCORE" args
-        (lambda (res) (message "ZSCORE: %s" (alist-get 'data res)))))
-      ("ZRANK"
-       (dbear-nosql-query--kv-raw conn-id "ZRANK" args
-        (lambda (res) (message "ZRANK: %s" (alist-get 'data res)))))
+          (dbear-nosql-result-show-value (string-join args ", ")
+                                         (alist-get 'values (alist-get 'data res))))))
+      ((or "PERSIST" "DBSIZE" "INFO"
+           "HGET" "HSET" "HGETALL" "HDEL" "HKEYS" "HLEN"
+           "LPUSH" "RPUSH" "LRANGE" "LPOP" "RPOP" "LLEN"
+           "SADD" "SMEMBERS" "SREM" "SCARD" "SISMEMBER"
+           "ZADD" "ZRANGE" "ZREM" "ZCARD" "ZSCORE" "ZRANK")
+       (user-error "Command '%s' is not yet supported by the generic KV backend (supported: GET, SET, DEL, KEYS, TTL, EXPIRE, TYPE, EXISTS, RENAME, MGET, PING)" cmd))
       (_
-       (message "Unknown command: %s. Use PING to test connection." cmd)))))
+       (user-error "Unknown command: %s (supported: GET, SET, DEL, KEYS, TTL, EXPIRE, TYPE, EXISTS, RENAME, MGET, PING)" cmd)))))
 
 (defun dbear-nosql-query--execute-graph-query (query)
   "Execute Cypher QUERY."

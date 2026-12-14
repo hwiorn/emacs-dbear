@@ -652,7 +652,11 @@ pub async fn run_message_loop() -> Result<()> {
                 tracing::error!("Failed to deserialize request: {}", e);
                 let recovered_id = rmp_serde::from_slice::<serde_json::Value>(&data)
                     .ok()
-                    .and_then(|v| v.get("id").and_then(|id| id.as_u64()));
+                    .and_then(|v| {
+                        v.get("request_id")
+                            .or_else(|| v.get("id"))
+                            .and_then(|id| id.as_u64())
+                    });
                 let response = Response::Error {
                     id: recovered_id,
                     code: "PARSE_ERROR".to_string(),
@@ -1417,19 +1421,26 @@ async fn process_request(
                     }
                 };
 
-                let query_future = bridge.execute_query(
+                let mut query_future = Box::pin(bridge.execute_query(
                     &connection_id,
                     &sql,
                     thrift_params,
                     fetch_size.unwrap_or(1000) as i32,
                     timeout_value.map(|value| value as i64),
-                );
+                ));
 
                 let result = if let Some(ms) = timeout_value {
-                    match tokio::time::timeout(std::time::Duration::from_millis(ms), query_future).await {
+                    match tokio::time::timeout(std::time::Duration::from_millis(ms), &mut query_future).await {
                         Ok(res) => res,
                         Err(_) => {
                             let _ = bridge.cancel_query(&connection_id).await;
+                            // Wait briefly while holding the connection lock so the cancelled JDBC
+                            // execution finishes before any subsequent COMMIT/query can run.
+                            let _ = tokio::time::timeout(
+                                std::time::Duration::from_secs(5),
+                                &mut query_future,
+                            )
+                            .await;
                             return Response::Error {
                                 id: None,
                                 code: "QUERY_TIMEOUT".to_string(),
@@ -2703,7 +2714,7 @@ async fn process_request(
                         data: serde_json::json!({
                             "connectionId": info.connection_id,
                             "driver": info.driver,
-                            "category": format!("{:?}", info.category),
+                            "category": nosql_category_to_str(info.category),
                             "host": info.host,
                             "port": info.port,
                             "state": info.state,
@@ -2798,7 +2809,7 @@ async fn process_request(
                             serde_json::json!({
                                 "id": d.id,
                                 "name": d.name,
-                                "category": format!("{:?}", d.category),
+                                "category": nosql_category_to_str(d.category),
                                 "available": d.available,
                                 "defaultPort": d.default_port,
                                 "urlTemplate": d.url_template,
@@ -4241,6 +4252,21 @@ fn build_query_chunk_response(
     }
 }
 
+fn nosql_category_to_str(cat: crate::generated::NoSqlCategory) -> &'static str {
+    use crate::generated::NoSqlCategory;
+    match cat {
+        NoSqlCategory::DOCUMENT => "DOCUMENT",
+        NoSqlCategory::KEY_VALUE => "KEY_VALUE",
+        NoSqlCategory::WIDE_COLUMN => "WIDE_COLUMN",
+        NoSqlCategory::GRAPH => "GRAPH",
+        NoSqlCategory::VECTOR => "VECTOR",
+        NoSqlCategory::TIME_SERIES => "TIME_SERIES",
+        NoSqlCategory::SEARCH => "SEARCH",
+        NoSqlCategory::DISTRIBUTED_SQL => "DISTRIBUTED_SQL",
+        _ => "UNKNOWN",
+    }
+}
+
 fn decode_sql_null_rows(rows: &[Vec<String>]) -> Vec<Vec<serde_json::Value>> {
     rows.iter()
         .map(|row| {
@@ -4248,6 +4274,8 @@ fn decode_sql_null_rows(rows: &[Vec<String>]) -> Vec<Vec<serde_json::Value>> {
                 .map(|cell| {
                     if cell == "\u{0000}NULL\u{0000}" {
                         serde_json::Value::Null
+                    } else if let Some(unescaped) = cell.strip_prefix("\u{0000}ESC\u{0000}") {
+                        serde_json::Value::String(unescaped.to_string())
                     } else {
                         serde_json::Value::String(cell.clone())
                     }

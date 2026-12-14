@@ -690,12 +690,27 @@ Shows elapsed time in the echo area every second."
   (when (or dbear-query--transaction-active dbear-query--autocommit-pending)
     (user-error "Active or pending transaction on current connection — commit (C-c t c) or rollback (C-c t r) before switching")))
 
-(defun dbear-query--ensure-tx-ready ()
-  "Signal `user-error' if a manual transaction transition is pending or not active."
-  (when (or dbear-query--autocommit-pending
-            (and (not dbear-query--autocommit)
-                 (not dbear-query--transaction-active)))
-    (user-error "Manual transaction is not active or transition is pending. Wait for transaction command or enable autocommit first")))
+(defun dbear-query--ensure-tx-ready (&optional conn-id)
+  "Signal `user-error' if a manual transaction transition is pending or not active.
+When CONN-ID is provided, checks the shared per-connection transaction state."
+  (let* ((cid (or conn-id (and (boundp 'dbear-query--connection-id) dbear-query--connection-id)))
+         (st (when cid (dbear-query--get-conn-tx-state cid)))
+         (ac (if st (plist-get st :autocommit) dbear-query--autocommit))
+         (act (if st (plist-get st :active) dbear-query--transaction-active))
+         (pend (if st (plist-get st :pending) dbear-query--autocommit-pending)))
+    (when (or pend (and (not ac) (not act)))
+      (user-error "Manual transaction is not active or transition is pending. Wait for transaction command or enable autocommit first"))))
+
+(defun dbear-query--conn-executing-p (conn-id)
+  "Return non-nil if any live query buffer for CONN-ID is currently executing."
+  (and conn-id
+       (cl-some (lambda (b)
+                  (and (buffer-live-p b)
+                       (with-current-buffer b
+                         (and (derived-mode-p 'dbear-query-mode)
+                              (equal dbear-query--connection-id conn-id)
+                              dbear-query--executing))))
+                (buffer-list))))
 
 (defun dbear-query--on-buffer-kill ()
   "Clean up timers and state when query buffer is killed."
@@ -1212,11 +1227,14 @@ and PostgreSQL `$$' dollar-quoted blocks."
                         (let* ((data (or (alist-get 'data resp) resp))
                                (qr (or (alist-get 'query_result data) data))
                                (cols (or (alist-get 'columns qr) '()))
-                               (rows (or (alist-get 'rows qr) '())))
+                               (rows (or (alist-get 'rows qr) '()))
+                               (cursor-id (alist-get 'cursor_id qr))
+                               (has-more (eq (alist-get 'has_more qr) t)))
                           (dbear-result-register-resultset
                            (format "Result %d" (1+ idx))
                            (if (vectorp cols) (append cols nil) cols)
-                           (if (vectorp rows) (append rows nil) rows)))))
+                           (if (vectorp rows) (append rows nil) rows)
+                           cursor-id has-more))))
                     (dbear-query--run-script-step conn-id stmts (1+ idx) result-buf))
         :error-callback (lambda (err)
                           (message "Script stopped at statement %d: %s" (1+ idx) err))))))
@@ -1833,29 +1851,119 @@ fallback for use without LSP."
 
 ;;; Parameter Binding
 
+(defun dbear-query--scan-param-occurrences (sql)
+  "Scan SQL lexically (skipping strings, comments, and `::cast') for parameter tokens.
+Returns list of (START END TOKEN) in source order."
+  (let ((len (length sql))
+        (i 0)
+        (hits nil))
+    (while (< i len)
+      (let ((ch (aref sql i)))
+        (cond
+         ;; Single-quoted string literal
+         ((= ch ?')
+          (setq i (1+ i))
+          (while (< i len)
+            (if (= (aref sql i) ?')
+                (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?'))
+                    (setq i (+ i 2))
+                  (setq i (1+ i))
+                  (setq len len) ; exit via break below
+                  (cl-return))
+              (setq i (1+ i)))))
+         ;; Double-quoted identifier
+         ((= ch ?\")
+          (setq i (1+ i))
+          (while (< i len)
+            (if (= (aref sql i) ?\")
+                (if (and (< (1+ i) len) (= (aref sql (1+ i)) ?\"))
+                    (setq i (+ i 2))
+                  (setq i (1+ i))
+                  (cl-return))
+              (setq i (1+ i)))))
+         ;; Line comment --
+         ((and (= ch ?-) (< (1+ i) len) (= (aref sql (1+ i)) ?-))
+          (setq i (+ i 2))
+          (while (and (< i len) (/= (aref sql i) ?\n))
+            (setq i (1+ i))))
+         ;; Block comment /* ... */
+         ((and (= ch ?/) (< (1+ i) len) (= (aref sql (1+ i)) ?*))
+          (setq i (+ i 2))
+          (while (and (< (1+ i) len)
+                      (not (and (= (aref sql i) ?*) (= (aref sql (1+ i)) ?/))))
+            (setq i (1+ i)))
+          (setq i (min len (+ i 2))))
+         ;; PostgreSQL :: cast
+         ((and (= ch ?:) (< (1+ i) len) (= (aref sql (1+ i)) ?:))
+          (setq i (+ i 2)))
+         ;; Named :param
+         ((and (= ch ?:)
+               (< (1+ i) len)
+               (let ((c2 (aref sql (1+ i))))
+                 (or (and (>= c2 ?a) (<= c2 ?z))
+                     (and (>= c2 ?A) (<= c2 ?Z))
+                     (= c2 ?_))))
+          (let ((start i))
+            (setq i (1+ i))
+            (while (and (< i len)
+                        (let ((c (aref sql i)))
+                          (or (and (>= c ?a) (<= c ?z))
+                              (and (>= c ?A) (<= c ?Z))
+                              (and (>= c ?0) (<= c ?9))
+                              (= c ?_))))
+              (setq i (1+ i)))
+            (push (list start i (substring sql start i)) hits)))
+         ;; Positional $1
+         ((and (= ch ?$) (< (1+ i) len)
+               (>= (aref sql (1+ i)) ?0) (<= (aref sql (1+ i)) ?9))
+          (let ((start i))
+            (setq i (1+ i))
+            (while (and (< i len) (>= (aref sql i) ?0) (<= (aref sql i) ?9))
+              (setq i (1+ i)))
+            (push (list start i (substring sql start i)) hits)))
+         ;; Positional ?
+         ((= ch ??)
+          (push (list i (1+ i) "?") hits)
+          (setq i (1+ i)))
+         (t (setq i (1+ i))))))
+    (nreverse hits)))
+
 (defun dbear-query--detect-params (sql)
-  "Detect parameter placeholders in SQL.
-Return list of (PARAM-STRING . nil)."
-  (let ((params nil))
-    (dolist (pattern dbear-query--param-patterns)
-      (let ((start 0))
-        (while (string-match pattern sql start)
-          (let ((param (match-string 0 sql)))
-            (unless (assoc param params)
-              (push (cons param nil) params)))
-          (setq start (match-end 0)))))
+  "Detect parameter placeholders in SQL (skipping strings, comments, and `::cast').
+Each positional `?' is returned as a distinct entry."
+  (let ((hits (dbear-query--scan-param-occurrences sql))
+        (params nil)
+        (q-idx 0))
+    (dolist (h hits)
+      (let ((tok (nth 2 h)))
+        (if (equal tok "?")
+            (progn
+              (setq q-idx (1+ q-idx))
+              (push (cons (format "?#%d" q-idx) nil) params))
+          (unless (assoc tok params)
+            (push (cons tok nil) params)))))
     (nreverse params)))
 
 (defun dbear-query--substitute-params (sql params)
-  "Substitute PARAMS into SQL.
-PARAMS is alist of (placeholder . value)."
-  (let ((result sql))
-    (dolist (param params)
-      (setq result (replace-regexp-in-string
-                    (regexp-quote (car param))
-                    (dbear-query--quote-value (cdr param))
-                    result t t)))
-    result))
+  "Substitute PARAMS into SQL lexically, binding each `?' position independently."
+  (let ((hits (dbear-query--scan-param-occurrences sql))
+        (q-idx 0)
+        (out nil)
+        (pos 0))
+    (dolist (h hits)
+      (let* ((start (nth 0 h))
+             (end (nth 1 h))
+             (tok (nth 2 h))
+             (key (if (equal tok "?")
+                      (progn (setq q-idx (1+ q-idx)) (format "?#%d" q-idx))
+                    tok))
+             (entry (or (assoc key params)
+                        (and (equal tok "?") (assoc "?" params)))))
+        (push (substring sql pos start) out)
+        (push (if entry (dbear-query--quote-value (cdr entry)) tok) out)
+        (setq pos end)))
+    (push (substring sql pos) out)
+    (apply #'concat (nreverse out))))
 
 (defun dbear-query--quote-value (value)
   "Quote VALUE for SQL insertion."
@@ -1989,12 +2097,12 @@ Optional ON-SUCCESS is called after BEGIN succeeds; ON-ERROR is called with ERR 
   (interactive)
   (when dbear-query--transaction-active
     (user-error "Transaction already active"))
-  (let ((buf (current-buffer))
-        (req-conn-id dbear-query--connection-id))
+  (let ((req-conn-id dbear-query--connection-id))
+    (when (dbear-query--conn-executing-p req-conn-id)
+      (user-error "Cannot start transaction while a query is executing on %s" req-conn-id))
     (dbear-query--sync-conn-tx-state req-conn-id :pending t)
     (dbear-session-request "begin_transaction"
       `((connection_id . ,req-conn-id))
-      :buffer buf
       :callback (lambda (_)
                   (dbear-query--sync-conn-tx-state req-conn-id :active t :pending nil)
                   (if on-success
@@ -2013,22 +2121,27 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
   (interactive)
   (unless dbear-query--transaction-active
     (user-error "No active transaction"))
-  (let ((buf (current-buffer))
-        (req-conn-id dbear-query--connection-id))
+  (let ((req-conn-id dbear-query--connection-id))
+    (when (dbear-query--conn-executing-p req-conn-id)
+      (user-error "Cannot COMMIT while a query is executing on %s" req-conn-id))
     (dbear-query--sync-conn-tx-state req-conn-id :pending t)
     (dbear-session-request "commit_transaction"
       `((connection_id . ,req-conn-id))
-      :buffer buf
       :callback (lambda (_)
                   (let ((ac (plist-get (dbear-query--get-conn-tx-state req-conn-id) :autocommit)))
                     (if (and (not ac) (not skip-reopen))
                         (progn
                           (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending t)
                           (message "Transaction committed")
-                          (when (buffer-live-p buf)
-                            (with-current-buffer buf
-                              (when (equal dbear-query--connection-id req-conn-id)
-                                (dbear-query-begin-transaction on-success on-error)))))
+                          (dbear-session-request "begin_transaction"
+                            `((connection_id . ,req-conn-id))
+                            :callback (lambda (_)
+                                        (dbear-query--sync-conn-tx-state req-conn-id :active t :pending nil)
+                                        (when on-success (funcall on-success)))
+                            :error-callback (lambda (err)
+                                              (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil)
+                                              (when on-error (funcall on-error err))
+                                              (message "Re-BEGIN after COMMIT failed: %s" err))))
                       (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil)
                       (if on-success
                           (funcall on-success)
@@ -2045,22 +2158,27 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
   (interactive)
   (unless dbear-query--transaction-active
     (user-error "No active transaction"))
-  (let ((buf (current-buffer))
-        (req-conn-id dbear-query--connection-id))
+  (let ((req-conn-id dbear-query--connection-id))
+    (when (dbear-query--conn-executing-p req-conn-id)
+      (user-error "Cannot ROLLBACK while a query is executing on %s" req-conn-id))
     (dbear-query--sync-conn-tx-state req-conn-id :pending t)
     (dbear-session-request "rollback_transaction"
       `((connection_id . ,req-conn-id))
-      :buffer buf
       :callback (lambda (_)
                   (let ((ac (plist-get (dbear-query--get-conn-tx-state req-conn-id) :autocommit)))
                     (if (and (not ac) (not skip-reopen))
                         (progn
                           (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending t)
                           (message "Transaction rolled back")
-                          (when (buffer-live-p buf)
-                            (with-current-buffer buf
-                              (when (equal dbear-query--connection-id req-conn-id)
-                                (dbear-query-begin-transaction on-success on-error)))))
+                          (dbear-session-request "begin_transaction"
+                            `((connection_id . ,req-conn-id))
+                            :callback (lambda (_)
+                                        (dbear-query--sync-conn-tx-state req-conn-id :active t :pending nil)
+                                        (when on-success (funcall on-success)))
+                            :error-callback (lambda (err)
+                                              (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil)
+                                              (when on-error (funcall on-error err))
+                                              (message "Re-BEGIN after ROLLBACK failed: %s" err))))
                       (dbear-query--sync-conn-tx-state req-conn-id :active nil :pending nil)
                       (if on-success
                           (funcall on-success)
@@ -2089,10 +2207,14 @@ When SKIP-REOPEN is non-nil, do not automatically start a new transaction."
 
 (defun dbear-query--on-connection-lost (conn-id)
   "Handle connection loss for CONN-ID."
+  (remhash conn-id dbear-query--conn-tx-state)
   (dolist (buf (buffer-list))
     (with-current-buffer buf
       (when (and (eq major-mode 'dbear-query-mode)
                  (equal dbear-query--connection-id conn-id))
+        (setq dbear-query--autocommit t
+              dbear-query--transaction-active nil
+              dbear-query--autocommit-pending nil)
         (setq header-line-format
               (format " %s Connection lost: %s"
                       (propertize "✕" 'face 'dbear-disconnected)

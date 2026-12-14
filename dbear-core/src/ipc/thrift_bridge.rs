@@ -234,7 +234,7 @@ impl ThriftBridgeManager {
 
         let request = CancelQueryRequest::new(connection_id.to_string());
         let request_bytes = serialize_thrift_with_type(6, &request)?;
-        let response_bytes = self.send_database_request(&request_bytes).await?;
+        let response_bytes = self.send_priority_database_request(&request_bytes).await?;
         parse_void_response(&response_bytes)
     }
 
@@ -1062,6 +1062,15 @@ impl ThriftBridgeManager {
         let request_bytes = serialize_thrift_with_type(153, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
         parse_void_response(&response_bytes)
+    }
+
+    /// Send a high-priority control request (such as query cancellation) over a
+    /// dedicated socket without waiting on the regular query semaphore.
+    pub async fn send_priority_database_request(&self, request_bytes: &[u8]) -> Result<Vec<u8>> {
+        let mut client = SocketClient::new();
+        client.ensure_connected(&self.socket_path).await?;
+        client.send_raw(request_bytes).await?;
+        client.receive_raw().await
     }
 
     pub async fn send_database_request(&self, request_bytes: &[u8]) -> Result<Vec<u8>> {

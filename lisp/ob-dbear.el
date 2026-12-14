@@ -86,8 +86,9 @@ Supported headers: `:conn', `:format' (table|json|raw), `:timeout', `:var'."
     (dbear-core-query
      conn-id sql
      :callback (lambda (resp)
-                 (setq result-data (alist-get 'data resp)
-                       done t))
+                 (let ((data (alist-get 'data resp)))
+                   (setq result-data (or (alist-get 'query_result data) data)
+                         done t)))
      :error-callback (lambda (err)
                        (setq err-msg err
                              done t)))
