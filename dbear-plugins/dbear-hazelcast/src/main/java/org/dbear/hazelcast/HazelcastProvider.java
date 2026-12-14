@@ -113,7 +113,7 @@ public class HazelcastProvider implements KeyValueProvider {
                 try { offset = Math.max(0, Integer.parseInt(cursor)); } catch (NumberFormatException ignored) {}
             }
             int limit = count > 0 ? count : 100;
-            String regex = (pattern == null || pattern.isEmpty())
+            String regex = (pattern == null)
                 ? null
                 : "\\Q" + pattern.replace("*", "\\E.*\\Q") + "\\E";
             List<String> matched = map.keySet().stream()
@@ -136,7 +136,7 @@ public class HazelcastProvider implements KeyValueProvider {
             if (expTime <= 0 || expTime == Long.MAX_VALUE) return -1;
             long remainingMs = expTime - System.currentTimeMillis();
             return remainingMs > 0 ? remainingMs / 1000L : 0;
-        } catch (Exception e) { return -1; }
+        } catch (Exception e) { throw new NoSqlException("TTL_FAILED", e.getMessage()); }
     }
     
     @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {

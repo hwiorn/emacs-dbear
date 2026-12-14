@@ -603,7 +603,13 @@ Always quotes unquoted identifiers so SQL reserved words (e.g. `order',
 `group', `user') are never emitted bare."
   (cond
    ((or (null ident) (string-empty-p ident) (equal ident "<table>")) ident)
-   ((string-match-p "\\`[\"`\\[]" ident) ident)
+   ((and (>= (length ident) 2)
+         (let ((first (aref ident 0))
+               (last (aref ident (1- (length ident)))))
+           (or (and (= first ?\") (= last ?\"))
+               (and (= first ?`) (= last ?`))
+               (and (= first ?\[) (= last ?\])))))
+    ident)
    (t (require 'dbear-core)
       (dbear-core-quote-identifier ident (dbear-result--active-driver)))))
 
@@ -2401,18 +2407,21 @@ back into original bytes; otherwise encode as raw-text bytes."
         (require 'dbear-core)
         (dbear-query--begin-conn-op conn-id)
         (let ((result-buf (current-buffer)))
-          (dbear-core-request
-           "query"
-           `((connection_id . ,conn-id) (sql . ,sql))
-           :callback (lambda (_)
-                       (dbear-query--end-conn-op conn-id)
-                       (when (buffer-live-p result-buf)
-                         (with-current-buffer result-buf
-                           (message "Row inserted")
-                           (dbear-result-refresh))))
-           :error-callback (lambda (err)
-                             (dbear-query--end-conn-op conn-id)
-                             (message "Insert failed: %s" err))))))))
+          (condition-case err
+              (dbear-core-query
+               conn-id sql
+               :callback (lambda (_)
+                           (dbear-query--end-conn-op conn-id)
+                           (when (buffer-live-p result-buf)
+                             (with-current-buffer result-buf
+                               (message "Row inserted")
+                               (dbear-result-refresh))))
+               :error-callback (lambda (err-msg)
+                                 (dbear-query--end-conn-op conn-id)
+                                 (message "Insert failed: %s" err-msg)))
+            (error
+             (dbear-query--end-conn-op conn-id)
+             (signal (car err) (cdr err)))))))))
 
 (defun dbear-result-delete-row ()
   "Delete the row at point using a WHERE clause on the primary key(s)."
@@ -2444,28 +2453,33 @@ back into original bytes; otherwise encode as raw-text bytes."
         (require 'dbear-core)
         (dbear-query--begin-conn-op conn-id)
         (let ((result-buf (current-buffer)))
-          (dbear-core-request
-           "query"
-           `((connection_id . ,conn-id) (sql . ,sql))
-           :callback (lambda (resp)
-                       (dbear-query--end-conn-op conn-id)
-                       (let* ((data (alist-get 'data resp))
-                              (qr (or (alist-get 'query_result data) data))
-                              (affected (or (alist-get 'affected_rows qr)
-                                            (alist-get 'affected_rows data)
-                                            (alist-get 'update_count qr))))
-                         (when (buffer-live-p result-buf)
-                           (with-current-buffer result-buf
-                             (if (and (numberp affected) (zerop affected))
-                                 (message "DELETE matched 0 rows (no row deleted)")
-                               (message "Row deleted%s"
-                                        (if (numberp affected)
-                                            (format " (%d row(s) affected)" affected)
-                                          ""))
-                               (dbear-result-refresh))))))
-           :error-callback (lambda (err)
-                             (dbear-query--end-conn-op conn-id)
-                             (message "Delete failed: %s" err))))))))
+          (condition-case err
+              (dbear-core-query
+               conn-id sql
+               :callback (lambda (resp)
+                           (dbear-query--end-conn-op conn-id)
+                           (let* ((data (alist-get 'data resp))
+                                  (qr (or (alist-get 'query_result data) data))
+                                  (ur (alist-get 'update_result data))
+                                  (affected (or (and (listp ur) (alist-get 'affected_rows ur))
+                                                (alist-get 'affected_rows qr)
+                                                (alist-get 'affected_rows data)
+                                                (alist-get 'update_count qr))))
+                             (when (buffer-live-p result-buf)
+                               (with-current-buffer result-buf
+                                 (if (and (numberp affected) (zerop affected))
+                                     (message "DELETE matched 0 rows (no row deleted)")
+                                   (message "Row deleted%s"
+                                            (if (numberp affected)
+                                                (format " (%d row(s) affected)" affected)
+                                              ""))
+                                   (dbear-result-refresh))))))
+               :error-callback (lambda (err-msg)
+                                 (dbear-query--end-conn-op conn-id)
+                                 (message "Delete failed: %s" err-msg)))
+            (error
+             (dbear-query--end-conn-op conn-id)
+             (signal (car err) (cdr err)))))))))
 
 ;;; DBeaver-style Markdown Export, Column Stats (Calc), and Filter-by-Cell
 

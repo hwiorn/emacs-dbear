@@ -1119,10 +1119,21 @@ impl SchemaProvider {
                         "type_name": c.type_name,
                     })
                 }).collect();
+                let decoded_rows: Vec<Vec<serde_json::Value>> = rows.iter().map(|row| {
+                    row.iter().map(|cell| {
+                        if cell == "\u{0000}NULL\u{0000}" {
+                            serde_json::Value::Null
+                        } else if let Some(unescaped) = cell.strip_prefix("\u{0000}ESC\u{0000}") {
+                            serde_json::Value::String(unescaped.to_string())
+                        } else {
+                            serde_json::Value::String(cell.clone())
+                        }
+                    }).collect()
+                }).collect();
                 serde_json::json!({
                     "columns": raw_columns,
-                    "rows": rows,
-                    "row_count": rows.len(),
+                    "rows": decoded_rows,
+                    "row_count": decoded_rows.len(),
                 })
             }
         }

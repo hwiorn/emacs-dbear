@@ -130,7 +130,7 @@ public class IgniteProvider implements KeyValueProvider {
                 try { offset = Math.max(0, Integer.parseInt(cursor)); } catch (NumberFormatException ignored) {}
             }
             int limit = count > 0 ? count : 100;
-            String regex = (pattern == null || pattern.isEmpty())
+            String regex = (pattern == null)
                 ? null
                 : "\\Q" + pattern.replace("*", "\\E.*\\Q") + "\\E";
             List<String> matched = StreamSupport.stream(cache.spliterator(), false)
@@ -146,7 +146,14 @@ public class IgniteProvider implements KeyValueProvider {
         } catch (Exception e) { throw new NoSqlException("SCAN_FAILED", e.getMessage()); }
     }
     
-    @Override public long ttl(NoSqlConnection c, String k) throws NoSqlException { return -1; }
+    @Override public long ttl(NoSqlConnection c, String k) throws NoSqlException {
+        try {
+            if (!getCache(c, "default").containsKey(k)) {
+                return -2;
+            }
+            return -1;
+        } catch (Exception e) { throw new NoSqlException("TTL_FAILED", e.getMessage()); }
+    }
     
     @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {
         try {

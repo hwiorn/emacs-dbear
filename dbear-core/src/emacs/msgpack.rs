@@ -778,7 +778,7 @@ fn tokenize_kv_command(input: &str) -> std::result::Result<Vec<String>, String> 
     while let Some(ch) = chars.next() {
         match quote {
             Some(q) => {
-                if ch == '\\' {
+                if ch == '\\' && q == '"' {
                     if let Some(next) = chars.next() {
                         current.push(next);
                     } else {
@@ -3983,9 +3983,14 @@ async fn process_request(
                     };
                 }
                 match parts[0].to_uppercase().as_str() {
-                    "GET" if parts.len() >= 2 => match bridge.nosql_kv_get(&connection_id, &parts[1]).await {
+                    "GET" if parts.len() == 2 => match bridge.nosql_kv_get(&connection_id, &parts[1]).await {
                         Ok(val) => Response::Success { id: None, data: serde_json::json!({ "value": val.value }) },
                         Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
+                    },
+                    "GET" => Response::Error {
+                        id: None,
+                        code: "INVALID_COMMAND".to_string(),
+                        message: "GET requires exactly 1 key argument".to_string(),
                     },
                     "SET" if parts.len() >= 3 => {
                         let key = &parts[1];
@@ -4043,12 +4048,17 @@ async fn process_request(
                         Ok(t) => Response::Success { id: None, data: serde_json::json!({ "type": t }) },
                         Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                     },
-                    "EXPIRE" if parts.len() >= 3 => match parts[2].parse::<i64>() {
-                        Ok(secs) => match bridge.nosql_kv_expire(&connection_id, &parts[1], secs).await {
+                    "EXPIRE" if parts.len() == 3 => match parts[2].parse::<i64>() {
+                        Ok(secs) if secs >= 0 => match bridge.nosql_kv_expire(&connection_id, &parts[1], secs).await {
                             Ok(ok) => Response::Success { id: None, data: serde_json::json!({ "result": ok }) },
                             Err(e) => Response::Error { id: None, code: "NOSQL_KV_ERROR".to_string(), message: e.to_string() },
                         },
-                        Err(_) => Response::Error { id: None, code: "INVALID_COMMAND".to_string(), message: "EXPIRE requires integer seconds".to_string() },
+                        _ => Response::Error { id: None, code: "INVALID_COMMAND".to_string(), message: "EXPIRE requires non-negative integer seconds".to_string() },
+                    },
+                    "EXPIRE" => Response::Error {
+                        id: None,
+                        code: "INVALID_COMMAND".to_string(),
+                        message: "EXPIRE requires exactly <key> <non-negative seconds> (conditional NX/XX/GT/LT flags are not supported)".to_string(),
                     },
                     "SCAN" => {
                         let cursor = parts.get(1).map(|s| s.as_str()).unwrap_or("0");

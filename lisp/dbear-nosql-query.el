@@ -328,12 +328,16 @@ Rejects multi-line input and parses quoted arguments properly."
            (let ((opt (upcase (car opts))))
              (cond
               ((equal opt "EX")
+               (when ttl
+                 (user-error "SET accepts at most one EX or PX option"))
                (let ((secs (cadr opts)))
                  (unless (and secs (string-match-p "\\`[0-9]+\\'" secs) (> (string-to-number secs) 0))
                    (user-error "SET EX requires a positive integer seconds value (> 0)"))
                  (setq ttl (string-to-number secs)
                        opts (cddr opts))))
               ((equal opt "PX")
+               (when ttl
+                 (user-error "SET accepts at most one EX or PX option"))
                (let* ((ms-str (cadr opts))
                       (ms (and ms-str (string-match-p "\\`[0-9]+\\'" ms-str) (string-to-number ms-str))))
                  (unless (and ms (> ms 0) (zerop (% ms 1000)))

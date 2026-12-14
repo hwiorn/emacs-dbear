@@ -91,13 +91,31 @@ Distinct from the EIEIO `dbear-connection' class in dbear-eieio.el."
         (puthash buffer (delete request-id requests) dbear-session--buffer-requests)))))
 
 (defun dbear-session--cancel-buffer-requests (buffer)
-  "Cancel all pending requests for BUFFER."
+  "Cancel all pending requests for BUFFER, closing any backend cursors they return."
   (let ((request-ids (gethash buffer dbear-session--buffer-requests)))
     (dolist (request-id request-ids)
       (dbear-core--cancel-request-timer request-id)
       (remhash request-id dbear-core--chunked-responses)
-      (remhash request-id dbear-core--pending-requests)
-      (remhash request-id dbear-session--request-buffers))
+      (remhash request-id dbear-session--request-buffers)
+      (when (gethash request-id dbear-core--pending-requests)
+        (puthash request-id
+                 (cons (lambda (resp)
+                         (let* ((data (alist-get 'data resp))
+                                (qr (or (alist-get 'query_result data) data))
+                                (conn-id (or (alist-get 'connection_id data)
+                                             (alist-get 'connection_id qr)))
+                                (cid (alist-get 'cursor_id qr))
+                                (hm (eq (alist-get 'has_more qr) t)))
+                           (when (and hm cid conn-id (fboundp 'dbear-core-running-p) (dbear-core-running-p))
+                             (ignore-errors
+                               (dbear-core-request "close_cursor"
+                                                   `((connection_id . ,conn-id)
+                                                     (cursor_id . ,cid))
+                                                   :callback #'ignore
+                                                   :error-callback #'ignore
+                                                   :timeout 5)))))
+                       #'ignore)
+                 dbear-core--pending-requests)))
     (remhash buffer dbear-session--buffer-requests)))
 
 ;;; Safe Request API

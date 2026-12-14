@@ -880,6 +880,9 @@ line comments (--), and block comments (/* */)."
         (current (make-string 0 ?x))
         (in-single-quote nil)
         (in-double-quote nil)
+        (in-backtick nil)
+        (in-bracket nil)
+        (dollar-tag nil)
         (in-line-comment nil)
         (in-block-comment nil)
         (i 0)
@@ -900,6 +903,16 @@ line comments (--), and block comments (/* */)."
             (setq current (concat current "/"))
             (setq in-block-comment nil)
             (cl-incf i)))
+         ;; Dollar-quoted string mode ($tag$...$tag$)
+         (dollar-tag
+          (let ((tag-len (length dollar-tag)))
+            (if (and (<= (+ i tag-len) len)
+                     (string= (substring sql i (+ i tag-len)) dollar-tag))
+                (progn
+                  (setq current (concat current dollar-tag)
+                        dollar-tag nil
+                        i (+ i tag-len -1)))
+              (setq current (concat current (string ch))))))
          ;; Single quote mode
          (in-single-quote
           (setq current (concat current (string ch)))
@@ -913,7 +926,29 @@ line comments (--), and block comments (/* */)."
          (in-double-quote
           (setq current (concat current (string ch)))
           (when (= ch ?\")
-            (setq in-double-quote nil)))
+            (if (eql next-ch ?\")
+                (progn
+                  (setq current (concat current "\""))
+                  (cl-incf i))
+              (setq in-double-quote nil))))
+         ;; Backtick identifier mode
+         (in-backtick
+          (setq current (concat current (string ch)))
+          (when (= ch ?`)
+            (if (eql next-ch ?`)
+                (progn
+                  (setq current (concat current "`"))
+                  (cl-incf i))
+              (setq in-backtick nil))))
+         ;; Bracketed identifier mode ([...])
+         (in-bracket
+          (setq current (concat current (string ch)))
+          (when (= ch ?\])
+            (if (eql next-ch ?\])
+                (progn
+                  (setq current (concat current "]"))
+                  (cl-incf i))
+              (setq in-bracket nil))))
          ;; Normal mode
          (t
           (cond
@@ -923,6 +958,21 @@ line comments (--), and block comments (/* */)."
            ((= ch ?\")
             (setq in-double-quote t)
             (setq current (concat current (string ch))))
+           ((= ch ?`)
+            (setq in-backtick t)
+            (setq current (concat current (string ch))))
+           ((= ch ?\[)
+            (setq in-bracket t)
+            (setq current (concat current (string ch))))
+           ((and (= ch ?$)
+                 (save-match-data
+                   (string-match "\\`\\$[A-Za-z_0-9]*\\$" (substring sql i))))
+            (let ((tag (save-match-data
+                         (string-match "\\`\\$[A-Za-z_0-9]*\\$" (substring sql i))
+                         (match-string 0 (substring sql i)))))
+              (setq dollar-tag tag
+                    current (concat current tag)
+                    i (+ i (length tag) -1))))
            ((and (= ch ?-) (eql next-ch ?-))
             (setq in-line-comment t)
             (setq current (concat current "--"))
@@ -1509,7 +1559,12 @@ Stops on first error."
                      (cons 'affected-rows 0)
                      (cons 'last-result-buf nil)
                      (cons 'dml-messages nil))))
-    (dbear-query--execute-chain conn-id statements 1 total query-buf start-time accum)))
+    (dbear-query--begin-conn-op conn-id)
+    (condition-case err
+        (dbear-query--execute-chain conn-id statements 1 total query-buf start-time accum)
+      (error
+       (dbear-query--end-conn-op conn-id)
+       (signal (car err) (cdr err))))))
 
 (defun dbear-query--execute-chain (conn-id statements index total query-buf start-time accum)
   "Execute first of STATEMENTS (INDEX/TOTAL) on CONN-ID, then continue.
@@ -1590,6 +1645,7 @@ ACCUM is an alist tracking multi-result state across the chain."
                        (dbear-query--execute-chain
                         conn-id remaining (1+ index) total query-buf start-time accum)
                      ;; All done - finalize
+                     (dbear-query--end-conn-op conn-id)
                      (let ((duration (- (float-time) start-time)))
                        (when (buffer-live-p query-buf)
                          (with-current-buffer query-buf
@@ -1607,6 +1663,7 @@ ACCUM is an alist tracking multi-result state across the chain."
                                 (alist-get 'result-sets accum)
                                 duration)))))
      :error-callback (lambda (err)
+                       (dbear-query--end-conn-op conn-id)
                        (when (buffer-live-p query-buf)
                          (with-current-buffer query-buf
                            (setq dbear-query--executing nil)
