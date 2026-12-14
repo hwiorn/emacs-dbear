@@ -34,5 +34,16 @@
     (should (= (plist-get st :max) 100.0))
     (should (= (plist-get st :avg) 42.0))))
 
+(ert-deftest dbear-query-test-dollar-quote-vs-identifier ()
+  "Distinguishes identifier-embedded `$tag$' from real PG dollar-quoted strings."
+  (let ((stmts-ident (dbear-query--split-statements "SELECT foo$tag$bar FROM t WHERE id = :id; SELECT 2;"))
+        (params-ident (dbear-query--extract-parameters "SELECT foo$tag$bar FROM t WHERE id = :id; SELECT 2;"))
+        (stmts-dq (dbear-query--split-statements "SELECT $tag$a; :ignored$tag$ FROM t; SELECT 2;"))
+        (params-dq (dbear-query--extract-parameters "SELECT $tag$a; :ignored$tag$ FROM t; SELECT 2;")))
+    (should (= (length stmts-ident) 2))
+    (should (equal params-ident '("id")))
+    (should (= (length stmts-dq) 2))
+    (should (equal params-dq nil))))
+
 (provide 'dbear-query-params-test)
 ;;; dbear-query-params-test.el ends here

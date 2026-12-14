@@ -941,6 +941,23 @@ comment only when followed by whitespace, a control character, or end-of-input."
         nil))
      (t nil))))
 
+(defun dbear-query--dollar-quote-tag-at (sql i)
+  "Return PostgreSQL dollar-quote opening tag at index I in SQL, or nil.
+Rejects `$' embedded inside an identifier (e.g. `foo$tag$bar')."
+  (when (and (< i (length sql))
+             (= (aref sql i) ?$)
+             (or (= i 0)
+                 (let ((prev (aref sql (1- i))))
+                   (not (or (and (>= prev ?a) (<= prev ?z))
+                            (and (>= prev ?A) (<= prev ?Z))
+                            (and (>= prev ?0) (<= prev ?9))
+                            (= prev ?_)
+                            (= prev ?$))))))
+    (save-match-data
+      (let ((case-fold-search nil))
+        (when (string-match "\\`\\(\\$[A-Za-z_][A-Za-z0-9_]*\\$\\|\\$\\$\\)" (substring sql i))
+          (match-string 1 (substring sql i)))))))
+
 (defun dbear-query--split-statements (sql)
   "Split SQL into individual statements by semicolons.
 Respects single-quoted strings, double-quoted identifiers,
@@ -1063,12 +1080,8 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
            ((and bracket-id (= ch ?\[))
             (setq in-bracket t)
             (setq current (concat current (string ch))))
-           ((and (= ch ?$)
-                 (save-match-data
-                   (string-match "\\`\\$[A-Za-z_0-9]*\\$" (substring sql i))))
-            (let ((tag (save-match-data
-                         (string-match "\\`\\$[A-Za-z_0-9]*\\$" (substring sql i))
-                         (match-string 0 (substring sql i)))))
+           ((dbear-query--dollar-quote-tag-at sql i)
+            (let ((tag (dbear-query--dollar-quote-tag-at sql i)))
               (setq dollar-tag tag
                     current (concat current tag)
                     i (+ i (length tag) -1))))
@@ -1302,12 +1315,9 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
           (setq block-comment-depth 1 i (+ i 2)))
          ((and (= ch ?$)
                (not (eql next ?{))
-               (save-match-data
-                 (let ((case-fold-search nil))
-                   (and (string-match "\\`\\(\\$[A-Za-z_][A-Za-z0-9_]*\\$\\|\\$\\$\\)" (substring sql i))
-                        (let ((tag (match-string 1 (substring sql i))))
-                          (setq dollar-tag tag i (+ i (length tag)))
-                          t))))))
+               (dbear-query--dollar-quote-tag-at sql i))
+          (let ((tag (dbear-query--dollar-quote-tag-at sql i)))
+            (setq dollar-tag tag i (+ i (length tag)))))
          ;; PostgreSQL :: cast — skip both colons
          ((and (= ch ?:) (< (1+ i) len) (= (aref sql (1+ i)) ?:))
           (setq i (+ i 2)))
@@ -1491,13 +1501,10 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
           (setq block-comment-depth 1 i (+ i 2)))
          ((and (= ch ?$)
                (not (eql next ?{))
-               (save-match-data
-                 (let ((case-fold-search nil))
-                   (and (string-match "\\`\\(\\$[A-Za-z_][A-Za-z0-9_]*\\$\\|\\$\\$\\)" (substring sql i))
-                        (let ((tag (match-string 1 (substring sql i))))
-                          (push tag out)
-                          (setq dollar-tag tag i (+ i (length tag)))
-                          t))))))
+               (dbear-query--dollar-quote-tag-at sql i))
+          (let ((tag (dbear-query--dollar-quote-tag-at sql i)))
+            (push tag out)
+            (setq dollar-tag tag i (+ i (length tag)))))
          ((and (= ch ?:) (< (1+ i) len) (= (aref sql (1+ i)) ?:))
           (push "::" out)
           (setq i (+ i 2)))
@@ -1725,7 +1732,10 @@ Supports multi-statement execution via semicolon splitting."
   "Execute a single SQL statement on CONN-ID.
 QUERY-BUF is the source buffer, START-TIME the execution start."
   (message "Executing query...")
-  (let ((timeout-ms (* (or (and (boundp 'dbear-core-request-timeout) dbear-core-request-timeout) 60) 1000)))
+  (let ((timeout-ms (* (or (and (boundp 'dbear-core-request-timeout) dbear-core-request-timeout) 60) 1000))
+        (exec-gen (if (buffer-live-p query-buf)
+                      (buffer-local-value 'dbear-query--exec-gen query-buf)
+                    0)))
     (condition-case err
         (dbear-session-request
          "query"
@@ -1735,9 +1745,10 @@ QUERY-BUF is the source buffer, START-TIME the execution start."
                (let ((duration (- (float-time) start-time)))
                  (when (buffer-live-p query-buf)
                    (with-current-buffer query-buf
-                     (setq dbear-query--executing nil)
-                     (dbear-query--stop-progress)
-                     (force-mode-line-update)))
+                     (when (= dbear-query--exec-gen exec-gen)
+                       (setq dbear-query--executing nil)
+                       (dbear-query--stop-progress)
+                       (force-mode-line-update))))
                  (dbear-query--handle-result conn-id sql response duration query-buf)
                  (let* ((is-err (equal (alist-get 'type response) "error"))
                         (rows (alist-get 'rows (alist-get 'data response)))
@@ -1755,17 +1766,19 @@ QUERY-BUF is the source buffer, START-TIME the execution start."
    :error-callback (lambda (err)
                      (when (buffer-live-p query-buf)
                        (with-current-buffer query-buf
-                         (setq dbear-query--executing nil)
-                         (dbear-query--stop-progress)
-                         (force-mode-line-update)))
+                         (when (= dbear-query--exec-gen exec-gen)
+                           (setq dbear-query--executing nil)
+                           (dbear-query--stop-progress)
+                           (force-mode-line-update))))
                      (dbear-error-query-failed sql (format "%s" err))
                      (dbear-notify-query-error sql (format "%s" err))))
       (error
        (when (buffer-live-p query-buf)
          (with-current-buffer query-buf
-           (setq dbear-query--executing nil)
-           (dbear-query--stop-progress)
-           (force-mode-line-update)))
+           (when (= dbear-query--exec-gen exec-gen)
+             (setq dbear-query--executing nil)
+             (dbear-query--stop-progress)
+             (force-mode-line-update))))
        (signal (car err) (cdr err))))))
 
 (defun dbear-query--select-p (sql)

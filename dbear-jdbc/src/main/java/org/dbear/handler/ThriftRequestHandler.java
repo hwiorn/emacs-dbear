@@ -113,7 +113,7 @@ public class ThriftRequestHandler {
             throw createException("CONNECTION_NOT_FOUND", "Connection not found: " + connectionId, null);
         }
 
-        ctx.beginQueryExecution();
+        ConnectionContext.ExecutionToken execToken = ctx.beginQueryExecution();
         Statement stmt = null;
         try {
         boolean isResultSet;
@@ -141,7 +141,7 @@ public class ThriftRequestHandler {
                     }
                 }
             }
-            ctx.registerStatementOrThrowCancelled(pstmt);
+            ctx.registerStatementOrThrowCancelled(execToken, pstmt);
             isResultSet = pstmt.execute();
         } else {
             stmt = ctx.connection().createStatement();
@@ -151,7 +151,7 @@ public class ThriftRequestHandler {
                 int timeoutSeconds = (int) Math.max(1, Math.ceil(timeoutMs / 1000.0));
                 stmt.setQueryTimeout(timeoutSeconds);
             }
-            ctx.registerStatementOrThrowCancelled(stmt);
+            ctx.registerStatementOrThrowCancelled(execToken, stmt);
             isResultSet = stmt.execute(sql);
         }
 
@@ -205,7 +205,7 @@ public class ThriftRequestHandler {
             ctx.markError();
             throw createException("SQL_ERROR", e.getMessage(), e.getSQLState());
         } finally {
-            ctx.endQueryExecution();
+            ctx.endQueryExecution(execToken);
         }
     }
 

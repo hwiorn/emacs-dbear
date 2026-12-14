@@ -191,7 +191,10 @@ public class IgniteProvider implements KeyValueProvider {
     }
     
     @Override public long ttl(NoSqlConnection c, String k) throws NoSqlException {
+        org.apache.ignite.IgniteLock lock = null;
         try {
+            lock = keyLock(c, k);
+            lock.lock();
             IgniteCache<String, String> cache = getCache(c, "default");
             IgniteCache<String, Long> ttlMeta = getTtlMetaCache(c);
             if (!cache.containsKey(k)) {
@@ -207,6 +210,7 @@ public class IgniteProvider implements KeyValueProvider {
             }
             return Math.max(1L, (remMs + 999L) / 1000L);
         } catch (Exception e) { throw new NoSqlException("TTL_FAILED", e.getMessage()); }
+        finally { if (lock != null && lock.isHeldByCurrentThread()) lock.unlock(); }
     }
     
     @Override public boolean expire(NoSqlConnection c, String k, long s) throws NoSqlException {

@@ -24,8 +24,18 @@ public class ConnectionContext implements AutoCloseable {
     private final Instant connectedAt;
     
     private volatile Instant lastUsedAt;
+    public static final class ExecutionToken {
+        private volatile boolean cancelled = false;
+        private volatile boolean finished = false;
+        private volatile Statement statement;
+
+        public boolean isCancelled() { return cancelled; }
+        public boolean isFinished() { return finished; }
+    }
+
     private final AtomicReference<State> state = new AtomicReference<>(State.CONNECTED);
     private final List<Statement> activeStatements = new ArrayList<>();
+    private final List<ExecutionToken> activeExecutions = new ArrayList<>();
     private int inFlightQueries = 0;
     private boolean cancelRequested = false;
     private volatile ResultSet currentResultSet;
@@ -160,13 +170,20 @@ public class ConnectionContext implements AutoCloseable {
         this.currentCursorId = null;
     }
     
-    public synchronized void beginQueryExecution() {
+    public synchronized ExecutionToken beginQueryExecution() {
         inFlightQueries++;
         cancelRequested = false;
+        ExecutionToken token = new ExecutionToken();
+        activeExecutions.add(token);
         markBusy();
+        return token;
     }
 
-    public synchronized void endQueryExecution() {
+    public synchronized void endQueryExecution(ExecutionToken token) {
+        if (token != null) {
+            token.finished = true;
+            activeExecutions.remove(token);
+        }
         if (inFlightQueries > 0) {
             inFlightQueries--;
         }
@@ -175,11 +192,22 @@ public class ConnectionContext implements AutoCloseable {
         }
     }
 
-    public synchronized void registerStatementOrThrowCancelled(Statement stmt) throws SQLException {
-        if (cancelRequested) {
+    public synchronized void endQueryExecution() {
+        endQueryExecution(null);
+    }
+
+    public synchronized void registerStatementOrThrowCancelled(ExecutionToken token, Statement stmt) throws SQLException {
+        if (cancelRequested || (token != null && token.cancelled)) {
             throw new SQLException("Query was cancelled before execution", "57014");
         }
+        if (token != null) {
+            token.statement = stmt;
+        }
         activeStatements.add(stmt);
+    }
+
+    public synchronized void registerStatementOrThrowCancelled(Statement stmt) throws SQLException {
+        registerStatementOrThrowCancelled(null, stmt);
     }
 
     public synchronized void addStatement(Statement stmt) {
@@ -190,14 +218,24 @@ public class ConnectionContext implements AutoCloseable {
         activeStatements.remove(stmt);
     }
 
-    public synchronized boolean cancelActiveStatements() throws SQLException {
-        boolean hadInFlight = inFlightQueries > 0;
-        if (hadInFlight) {
-            cancelRequested = true;
+    public boolean cancelActiveStatements() throws SQLException {
+        boolean hadInFlight;
+        List<Statement> stmtsToCancel;
+        List<ExecutionToken> tokensSnapshot;
+        synchronized (this) {
+            hadInFlight = inFlightQueries > 0 || !activeExecutions.isEmpty();
+            if (hadInFlight) {
+                cancelRequested = true;
+            }
+            tokensSnapshot = new ArrayList<>(activeExecutions);
+            for (ExecutionToken t : tokensSnapshot) {
+                t.cancelled = true;
+            }
+            stmtsToCancel = new ArrayList<>(activeStatements);
         }
         boolean cancelledAny = false;
         SQLException firstError = null;
-        for (Statement stmt : new ArrayList<>(activeStatements)) {
+        for (Statement stmt : stmtsToCancel) {
             if (stmt != null && !stmt.isClosed()) {
                 try {
                     stmt.cancel();
@@ -207,7 +245,40 @@ public class ConnectionContext implements AutoCloseable {
                 }
             }
         }
-        if (firstError != null && !cancelledAny) {
+        // Close the microsecond race window between registerStatementOrThrowCancelled() and stmt.execute():
+        // if an execution was registered just before cancel arrived, re-issue cancel() until it finishes.
+        if (!tokensSnapshot.isEmpty()) {
+            long[] delaysMs = {15L, 35L, 75L, 125L};
+            for (long delay : delaysMs) {
+                boolean anyUnfinished = false;
+                for (ExecutionToken t : tokensSnapshot) {
+                    if (!t.finished) {
+                        anyUnfinished = true;
+                        Statement s = t.statement;
+                        if (s != null) {
+                            try {
+                                if (!s.isClosed()) {
+                                    s.cancel();
+                                    cancelledAny = true;
+                                }
+                            } catch (SQLException e) {
+                                if (firstError == null) firstError = e;
+                            }
+                        }
+                    }
+                }
+                if (!anyUnfinished) {
+                    break;
+                }
+                try {
+                    Thread.sleep(delay);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        if (firstError != null && !cancelledAny && !hadInFlight) {
             throw firstError;
         }
         return cancelledAny || hadInFlight;
