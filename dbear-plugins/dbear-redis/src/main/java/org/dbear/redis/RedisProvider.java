@@ -123,6 +123,21 @@ public class RedisProvider implements RedisExtendedProvider {
             throw new NoSqlException("SET_FAILED", e.getMessage());
         }
     }
+
+    @Override
+    public void createIfAbsent(NoSqlConnection conn, String key, String value) throws NoSqlException {
+        try (Jedis jedis = ((RedisConnection) conn).getPool().getResource()) {
+            String res = jedis.set(key, value, redis.clients.jedis.params.SetParams.setParams().nx());
+            if (res == null) {
+                throw new NoSqlException("KEY_ALREADY_EXISTS",
+                    "Key already exists (refusing to overwrite): " + key);
+            }
+        } catch (NoSqlException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new NoSqlException("SET_FAILED", e.getMessage());
+        }
+    }
     
     @Override
     public boolean delete(NoSqlConnection conn, String key) throws NoSqlException {

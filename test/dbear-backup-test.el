@@ -30,5 +30,19 @@
     (should (member "app" pg))
     (should (equal (car mg) "mongorestore"))))
 
+(ert-deftest dbear-backup-test-sqlite-tilde-expansion ()
+  "Expands leading ~ in SQLite database paths for dump and restore while preserving :memory:."
+  (let ((dump-cmd (dbear-backup--build-dump-command
+                   "sqlite" '((database . "~/dbear-test.db")) "~/dbear-test.sql"))
+        (restore-cmd (dbear-backup--build-restore-command
+                      "org.sqlite.JDBC" '((database . "~/dbear-test.db")) "~/dbear-test.sql"))
+        (mem-cmd (dbear-backup--build-dump-command
+                  "sqlite" '((database . ":memory:")) "/tmp/mem.sql")))
+    (should (equal (nth 1 dump-cmd) (expand-file-name "~/dbear-test.db")))
+    (should (equal (nth 1 restore-cmd) (expand-file-name "~/dbear-test.db")))
+    (should (string-match-p (regexp-quote (expand-file-name "~/dbear-test.sql"))
+                            (nth 2 dump-cmd)))
+    (should (equal (nth 1 mem-cmd) ":memory:"))))
+
 (provide 'dbear-backup-test)
 ;;; dbear-backup-test.el ends here

@@ -158,6 +158,52 @@ public class IgniteProvider implements KeyValueProvider {
         finally { if (lock != null && lock.isHeldByCurrentThread()) lock.unlock(); }
     }
 
+    @Override public void updateExistingKeepTtl(NoSqlConnection c, String k, String v) throws NoSqlException {
+        org.apache.ignite.IgniteLock lock = null;
+        try {
+            lock = keyLock(c, k);
+            lock.lock();
+            IgniteCache<String, String> cache = getCache(c, "default");
+            if (!cache.containsKey(k)) {
+                throw new NoSqlException("KEY_NOT_FOUND",
+                    "Key does not exist or has expired (refusing to recreate): " + k);
+            }
+            Long expireAt = getTtlMetaCache(c).get(k);
+            if (expireAt != null) {
+                long remainingMs = expireAt - System.currentTimeMillis();
+                if (remainingMs <= 0) {
+                    cache.remove(k);
+                    getTtlMetaCache(c).remove(k);
+                    throw new NoSqlException("KEY_NOT_FOUND",
+                        "Key has expired (refusing to recreate): " + k);
+                }
+                javax.cache.expiry.ExpiryPolicy policy =
+                    new javax.cache.expiry.ModifiedExpiryPolicy(new Duration(TimeUnit.MILLISECONDS, remainingMs));
+                cache.withExpiryPolicy(policy).put(k, v);
+                getTtlMetaCache(c).withExpiryPolicy(policy).put(k, expireAt);
+            } else {
+                cache.put(k, v);
+            }
+        } catch (NoSqlException e) { throw e; }
+        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+        finally { if (lock != null && lock.isHeldByCurrentThread()) lock.unlock(); }
+    }
+
+    @Override public void createIfAbsent(NoSqlConnection c, String k, String v) throws NoSqlException {
+        org.apache.ignite.IgniteLock lock = null;
+        try {
+            lock = keyLock(c, k);
+            lock.lock();
+            if (!getCache(c, "default").putIfAbsent(k, v)) {
+                throw new NoSqlException("KEY_ALREADY_EXISTS",
+                    "Key already exists (refusing to overwrite): " + k);
+            }
+            getTtlMetaCache(c).remove(k);
+        } catch (NoSqlException e) { throw e; }
+        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+        finally { if (lock != null && lock.isHeldByCurrentThread()) lock.unlock(); }
+    }
+
     @Override public boolean delete(NoSqlConnection c, String k) throws NoSqlException {
         org.apache.ignite.IgniteLock lock = null;
         try {

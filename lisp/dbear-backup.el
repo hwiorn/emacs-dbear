@@ -19,6 +19,15 @@
 
 (declare-function dbear-layout-pop-to-buffer "dbear-layout" (buffer &optional role session-id))
 
+(defun dbear-backup--normalize-sqlite-path (db)
+  "Expand SQLite DB path (including leading `~') unless it is special (`:memory:' or `file:' URI)."
+  (if (or (null db)
+          (string-empty-p db)
+          (string= db ":memory:")
+          (string-prefix-p "file:" db))
+      (or db "")
+    (expand-file-name db)))
+
 (defun dbear-backup--sqlite-quote-path (path)
   "Quote PATH for SQLite dot-commands like .output and .read."
   (let* ((s (replace-regexp-in-string "\\\\" "\\\\" path t t))
@@ -54,7 +63,10 @@
                   "-r" output-file
                   db)))
      ((string-match-p "sqlite" d)
-      (list "sqlite3" db (format ".output %s" (dbear-backup--sqlite-quote-path output-file)) ".dump"))
+      (list "sqlite3"
+            (dbear-backup--normalize-sqlite-path db)
+            (format ".output %s" (dbear-backup--sqlite-quote-path (expand-file-name output-file)))
+            ".dump"))
      ((string-match-p "mongo" d)
       (delq nil
             (list "mongodump"
@@ -93,7 +105,9 @@
                   "-e" (format "source %s" input-file)
                   db)))
      ((string-match-p "sqlite" d)
-      (list "sqlite3" db (format ".read %s" (dbear-backup--sqlite-quote-path input-file))))
+      (list "sqlite3"
+            (dbear-backup--normalize-sqlite-path db)
+            (format ".read %s" (dbear-backup--sqlite-quote-path (expand-file-name input-file)))))
      ((string-match-p "mongo" d)
       (delq nil
             (list "mongorestore"

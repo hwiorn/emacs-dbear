@@ -50,6 +50,16 @@ public class DragonflyProvider extends RedisCompatibleProvider {
         } catch (NoSqlException e) { throw e; }
         catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
     }
+    @Override public void createIfAbsent(NoSqlConnection c, String k, String v) throws NoSqlException {
+        try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) {
+            String res = j.set(k, v, redis.clients.jedis.params.SetParams.setParams().nx());
+            if (res == null) {
+                throw new NoSqlException("KEY_ALREADY_EXISTS",
+                    "Key already exists (refusing to overwrite): " + k);
+            }
+        } catch (NoSqlException e) { throw e; }
+        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+    }
     @Override public boolean delete(NoSqlConnection c, String k) throws NoSqlException {
         try (Jedis j = ((DragonflyConnection)c).getPool().getResource()) { return j.del(k) > 0; }
         catch (Exception e) { throw new NoSqlException("DELETE_FAILED", e.getMessage()); }

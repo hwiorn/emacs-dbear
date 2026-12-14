@@ -116,6 +116,21 @@ public class ValkeyProvider implements KeyValueProvider {
             throw new NoSqlException("SET_FAILED", e.getMessage());
         }
     }
+
+    @Override
+    public void createIfAbsent(NoSqlConnection conn, String key, String value) throws NoSqlException {
+        try (Jedis jedis = ((ValkeyConnection) conn).getPool().getResource()) {
+            String res = jedis.set(key, value, io.valkey.params.SetParams.setParams().nx());
+            if (res == null) {
+                throw new NoSqlException("KEY_ALREADY_EXISTS",
+                    "Key already exists (refusing to overwrite): " + key);
+            }
+        } catch (NoSqlException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new NoSqlException("SET_FAILED", e.getMessage());
+        }
+    }
     
     @Override
     public boolean delete(NoSqlConnection conn, String key) throws NoSqlException {

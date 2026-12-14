@@ -121,6 +121,45 @@ public class HazelcastProvider implements KeyValueProvider {
         try { getMap(c, "default").put(k, v, ttl, java.util.concurrent.TimeUnit.SECONDS); }
         catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
     }
+
+    @Override public void updateExistingKeepTtl(NoSqlConnection c, String k, String v) throws NoSqlException {
+        IMap<String, String> map = null;
+        boolean locked = false;
+        try {
+            map = getMap(c, "default");
+            map.lock(k);
+            locked = true;
+            com.hazelcast.core.EntryView<String, String> entry = map.getEntryView(k);
+            if (entry == null) {
+                throw new NoSqlException("KEY_NOT_FOUND",
+                    "Key does not exist or has expired (refusing to recreate): " + k);
+            }
+            long expirationTime = entry.getExpirationTime();
+            if (expirationTime > 0 && expirationTime != Long.MAX_VALUE) {
+                long remainingMs = expirationTime - System.currentTimeMillis();
+                if (remainingMs <= 0) {
+                    map.remove(k);
+                    throw new NoSqlException("KEY_NOT_FOUND",
+                        "Key has expired (refusing to recreate): " + k);
+                }
+                map.put(k, v, remainingMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } else {
+                map.put(k, v);
+            }
+        } catch (NoSqlException e) { throw e; }
+        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+        finally { if (locked && map != null) map.unlock(k); }
+    }
+
+    @Override public void createIfAbsent(NoSqlConnection c, String k, String v) throws NoSqlException {
+        try {
+            if (getMap(c, "default").putIfAbsent(k, v) != null) {
+                throw new NoSqlException("KEY_ALREADY_EXISTS",
+                    "Key already exists (refusing to overwrite): " + k);
+            }
+        } catch (NoSqlException e) { throw e; }
+        catch (Exception e) { throw new NoSqlException("SET_FAILED", e.getMessage()); }
+    }
     
     @Override public boolean delete(NoSqlConnection c, String k) throws NoSqlException {
         try { return getMap(c, "default").remove(k) != null; }

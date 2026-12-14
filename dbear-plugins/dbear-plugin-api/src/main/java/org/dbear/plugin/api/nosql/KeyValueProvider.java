@@ -54,6 +54,19 @@ public interface KeyValueProvider extends NoSqlDriverProvider {
             set(conn, key, value);
         }
     }
+
+    /**
+     * Atomically create a new key only if it does not already exist (NX).
+     * Throws KEY_ALREADY_EXISTS if the key already exists so callers never
+     * silently overwrite existing keys (including non-string types or keys with TTL).
+     */
+    default void createIfAbsent(NoSqlConnection conn, String key, String value) throws NoSqlException {
+        if (exists(conn, key)) {
+            throw new NoSqlException("KEY_ALREADY_EXISTS",
+                "Key already exists (refusing to overwrite): " + key);
+        }
+        set(conn, key, value);
+    }
     
     boolean delete(NoSqlConnection conn, String key) throws NoSqlException;
     

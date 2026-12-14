@@ -663,6 +663,8 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         try {
             if (request.isSetTtlSeconds() && request.getTtlSeconds() == -2L) {
                 provider.updateExistingKeepTtl(connection, request.getKey(), request.getValue());
+            } else if (request.isSetTtlSeconds() && request.getTtlSeconds() == -3L) {
+                provider.createIfAbsent(connection, request.getKey(), request.getValue());
             } else if (request.isSetTtlSeconds()) {
                 provider.set(connection, request.getKey(), request.getValue(), request.getTtlSeconds());
             } else {

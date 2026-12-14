@@ -881,8 +881,10 @@ Returns empty string when TTL is unavailable or not set."
     ("KEY_VALUE"
      (let ((key (read-string "Key: "))
            (value (read-string "Value: ")))
+       ;; Pass sentinel TTL -3 so backend uses atomic NX (create-if-absent)
+       ;; and never overwrites an existing key or strips its TTL/type.
        (dbear-nosql-kv-set dbear-nosql-browser--connection-id key value
-                           nil
+                           -3
                            (lambda ()
                              (dbear-nosql-browser-refresh)))))
     ("DOCUMENT"
