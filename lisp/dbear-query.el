@@ -1212,7 +1212,7 @@ unterminated.  Returns nil if index I does not start an Oracle q-quote literal."
   (let* ((prefix (substring sql stmt-start pos))
          (cleaned (string-trim
                    (replace-regexp-in-string
-                    "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" "" prefix)))
+                    "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" " " prefix)))
          (case-fold-search t))
     (string-match-p "\\`PREPARE\\b" cleaned)))
 
@@ -1335,8 +1335,11 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
          ;; Normal mode
          (t
           (cond
-           ;; Oracle standalone `/` line delimiter (SQL*Plus / PL/SQL block terminator)
-           ((and oracle-q (dbear-query--oracle-slash-line-end sql i len))
+           ;; Oracle standalone `/` line delimiter (only after empty/completed PL/SQL block,
+           ;; never mid-statement so multiline division `SET x = 100\n/\n2' is never split)
+           ((and oracle-q
+                 (or block-ended (string-empty-p (string-trim current)))
+                 (dbear-query--oracle-slash-line-end sql i len))
             (let ((line-end (dbear-query--oracle-slash-line-end sql i len))
                   (trimmed (string-trim current)))
               (unless (string-empty-p trimmed)
@@ -1428,10 +1431,14 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                        (string= uword "DECLARE")
                        (= begin-depth 0)
                        (not in-declare)
-                       (string-empty-p
-                        (string-trim
-                         (replace-regexp-in-string
-                          "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" "" current))))
+                       (let* ((stripped (string-trim
+                                         (replace-regexp-in-string
+                                          "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" " " current)))
+                              (ucur (upcase stripped)))
+                         (or (string-empty-p ucur)
+                             (string-match-p "\\`<<" ucur)
+                             (and (string-match-p "\\bCREATE\\b" ucur)
+                                  (string-match-p "\\bTRIGGER\\b" ucur)))))
                   (setq in-declare t
                         local-subprog-pending nil))
                  ((and in-declare
@@ -1484,16 +1491,18 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                                    in-declare
                                    (let* ((stripped (string-trim
                                                      (replace-regexp-in-string
-                                                      "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" "" current)))
+                                                      "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" " " current)))
                                           (ucur (upcase stripped)))
                                      (or (string-empty-p ucur)
                                          (string-match-p "\\`<<" ucur)
                                          (and (string-match-p "\\bCREATE\\b" ucur)
                                               (string-match-p "\\b\\(?:TRIGGER\\|PROCEDURE\\|FUNCTION\\|EVENT\\|PACKAGE\\|TYPE\\)\\b" ucur))))))
-                      (if (eq local-subprog-pending 'body)
-                          ;; Local PROCEDURE/FUNCTION body inside DECLARE: keep outer `in-declare' active
-                          (setq local-subprog-pending nil)
-                        (setq in-declare nil))
+                      (cond
+                       ((and (= begin-depth 0) (eq local-subprog-pending 'body))
+                        ;; Local PROCEDURE/FUNCTION body inside DECLARE: keep outer `in-declare' active
+                        (setq local-subprog-pending nil))
+                       ((= begin-depth 0)
+                        (setq in-declare nil)))
                       (cl-incf begin-depth))))
                  ((and (string= uword "CASE") (> begin-depth 0))
                   (cl-incf case-depth))
