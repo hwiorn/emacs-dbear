@@ -1195,6 +1195,40 @@ unterminated.  Returns nil if index I does not start an Oracle q-quote literal."
                   (if close-pos (+ close-pos 2) len))
               len)))))))
 
+(defun dbear-query--oracle-trigger-corr-p (name sql end-pos)
+  "Return non-nil if :NAME ending at END-POS in SQL is an Oracle trigger correlation ref."
+  (and (member (upcase name) '("NEW" "OLD" "PARENT"))
+       (or (dbear-query--oracle-q-quote-dialect-p)
+           (let ((case-fold-search t))
+             (string-match-p "\\bCREATE\\b\\(?:[ \t\r\n]+OR[ \t\r\n]+REPLACE\\)?[ \t\r\n]+\\(?:EDITIONABLE[ \t\r\n]+\\|NONEDITIONABLE[ \t\r\n]+\\)?TRIGGER\\b" sql)))
+       (let ((k end-pos)
+             (len (length sql)))
+         (while (and (< k len) (memq (aref sql k) '(?\s ?\t ?\n ?\r)))
+           (setq k (1+ k)))
+         (and (< k len) (= (aref sql k) ?.)))))
+
+(defun dbear-query--in-prepare-stmt-p (sql stmt-start pos)
+  "Return non-nil if [STMT-START..POS) in SQL starts a `PREPARE' statement."
+  (let* ((prefix (substring sql stmt-start pos))
+         (cleaned (string-trim
+                   (replace-regexp-in-string
+                    "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" "" prefix)))
+         (case-fold-search t))
+    (string-match-p "\\`PREPARE\\b" cleaned)))
+
+(defun dbear-query--oracle-slash-line-end (sql i len)
+  "If index I in SQL is at start of a line containing only `/', return line end index."
+  (when (or (= i 0) (= (aref sql (1- i)) ?\n))
+    (let ((k i))
+      (while (and (< k len) (memq (aref sql k) '(?\s ?\t)))
+        (setq k (1+ k)))
+      (when (and (< k len) (= (aref sql k) ?/))
+        (setq k (1+ k))
+        (while (and (< k len) (memq (aref sql k) '(?\s ?\t ?\r)))
+          (setq k (1+ k)))
+        (when (or (= k len) (= (aref sql k) ?\n))
+          (if (< k len) (1+ k) k))))))
+
 (defun dbear-query--split-statements (sql)
   "Split SQL into individual statements by semicolons.
 Respects single-quoted strings, double-quoted identifiers,
@@ -1212,6 +1246,7 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
         (begin-depth 0)
         (case-depth 0)
         (in-declare nil)
+        (local-subprog-pending nil)
         (block-ended nil)
         (mysql-bs (dbear-query--mysql-backslash-dialect-p))
         (bracket-id (dbear-query--bracket-ident-dialect-p))
@@ -1300,6 +1335,19 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
          ;; Normal mode
          (t
           (cond
+           ;; Oracle standalone `/` line delimiter (SQL*Plus / PL/SQL block terminator)
+           ((and oracle-q (dbear-query--oracle-slash-line-end sql i len))
+            (let ((line-end (dbear-query--oracle-slash-line-end sql i len))
+                  (trimmed (string-trim current)))
+              (unless (string-empty-p trimmed)
+                (push trimmed statements))
+              (setq current ""
+                    begin-depth 0
+                    case-depth 0
+                    in-declare nil
+                    local-subprog-pending nil
+                    block-ended nil
+                    i (1- line-end))))
            ;; Oracle q'<d>...<d>' / nq'<d>...<d>' alternative quote literal
            ((and oracle-q (dbear-query--oracle-q-quote-end sql i))
             (let ((end-pos (dbear-query--oracle-q-quote-end sql i)))
@@ -1342,6 +1390,8 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
             (setq current (concat current "/*"))
             (cl-incf i))
            ((= ch ?\;)
+            (when (and in-declare (= begin-depth 0) (eq local-subprog-pending 'header))
+              (setq local-subprog-pending nil))
             (if (or (> begin-depth 0) in-declare)
                 (setq current (concat current ";"))
               (let ((trimmed (string-trim
@@ -1352,6 +1402,7 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                   (push trimmed statements)))
               (setq current ""
                     case-depth 0
+                    local-subprog-pending nil
                     block-ended nil)))
            ((and (or (and (>= ch ?A) (<= ch ?Z))
                      (and (>= ch ?a) (<= ch ?z))
@@ -1381,7 +1432,17 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                         (string-trim
                          (replace-regexp-in-string
                           "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" "" current))))
-                  (setq in-declare t))
+                  (setq in-declare t
+                        local-subprog-pending nil))
+                 ((and in-declare
+                       (= begin-depth 0)
+                       (member uword '("PROCEDURE" "FUNCTION")))
+                  (setq local-subprog-pending 'header))
+                 ((and in-declare
+                       (= begin-depth 0)
+                       (eq local-subprog-pending 'header)
+                       (member uword '("IS" "AS")))
+                  (setq local-subprog-pending 'body))
                  ((string= uword "BEGIN")
                   (let* ((k i)
                          ;; Skip whitespace and SQL comments (-- / /* ... */)
@@ -1429,7 +1490,10 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                                          (string-match-p "\\`<<" ucur)
                                          (and (string-match-p "\\bCREATE\\b" ucur)
                                               (string-match-p "\\b\\(?:TRIGGER\\|PROCEDURE\\|FUNCTION\\|EVENT\\|PACKAGE\\|TYPE\\)\\b" ucur))))))
-                      (setq in-declare nil)
+                      (if (eq local-subprog-pending 'body)
+                          ;; Local PROCEDURE/FUNCTION body inside DECLARE: keep outer `in-declare' active
+                          (setq local-subprog-pending nil)
+                        (setq in-declare nil))
                       (cl-incf begin-depth))))
                  ((and (string= uword "CASE") (> begin-depth 0))
                   (cl-incf case-depth))
@@ -1482,7 +1546,7 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                       (cl-decf case-depth))
                      ((> begin-depth 0)
                       (cl-decf begin-depth)
-                      (when (= begin-depth 0)
+                      (when (and (= begin-depth 0) (not in-declare))
                         (setq block-ended t)))))))
                 (setq current (concat current word))
                 (cl-decf i))))
@@ -1743,7 +1807,8 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
                         (string-match-p "[A-Za-z0-9_]" (char-to-string (aref sql i))))
               (setq i (1+ i)))
             (let ((name (substring sql start i)))
-              (unless (member name params)
+              (unless (or (dbear-query--oracle-trigger-corr-p name sql i)
+                          (member name params))
                 (push name params)))))
          ;; ${var_name}
          ((and (= ch ?$) (< (+ i 2) len) (= (aref sql (1+ i)) ?{))
@@ -1954,7 +2019,8 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
                         (string-match-p "[A-Za-z0-9_]" (char-to-string (aref sql i))))
               (setq i (1+ i)))
             (let* ((name (substring sql start i))
-                   (entry (assoc name values)))
+                   (entry (and (not (dbear-query--oracle-trigger-corr-p name sql i))
+                               (assoc name values))))
               (if entry
                   (push (dbear-query--format-param-literal (cdr entry)) out)
                 (push (concat ":" name) out)))))
@@ -2821,6 +2887,7 @@ Returns list of (START END TOKEN) in source order."
         (oracle-q (dbear-query--oracle-q-quote-dialect-p))
         (bracket-stack nil)
         (paren-depth 0)
+        (stmt-start 0)
         (hits nil))
     (while (< i len)
       (let ((ch (aref sql i)))
@@ -2954,7 +3021,9 @@ Returns list of (START END TOKEN) in source order."
                               (and (>= c ?0) (<= c ?9))
                               (= c ?_))))
               (setq i (1+ i)))
-            (push (list start i (substring sql start i)) hits)))
+            (let ((name (substring sql (1+ start) i)))
+              (unless (dbear-query--oracle-trigger-corr-p name sql i)
+                (push (list start i (substring sql start i)) hits)))))
          ;; PostgreSQL dollar-quoted string ($tag$...$tag$ or $$...$$)
          ((= ch ?$)
           (let ((tag (dbear-query--dollar-quote-tag-at sql i)))
@@ -2962,11 +3031,12 @@ Returns list of (START END TOKEN) in source order."
                 ;; Matched opening $tag$ — skip until closing $tag$
                 (let ((close-pos (string-search tag sql (+ i (length tag)))))
                   (setq i (if close-pos (+ close-pos (length tag)) len)))
-              ;; Otherwise check positional $1..$N (reject identifier-embedded foo$1 / 가격$1)
+              ;; Otherwise check positional $1..$N (reject identifier-embedded foo$1 / 가격$1 and PREPARE $1)
               (if (and (< (1+ i) len)
                        (>= (aref sql (1+ i)) ?0) (<= (aref sql (1+ i)) ?9)
                        (or (= i 0)
-                           (not (dbear-query--ident-char-p (aref sql (1- i))))))
+                           (not (dbear-query--ident-char-p (aref sql (1- i)))))
+                       (not (dbear-query--in-prepare-stmt-p sql stmt-start i)))
                   (let ((start i))
                     (setq i (1+ i))
                     (while (and (< i len) (>= (aref sql i) ?0) (<= (aref sql i) ?9))
@@ -3009,6 +3079,9 @@ Returns list of (START END TOKEN) in source order."
                           (1+ i)))
               (push (list i (1+ i) "?") hits)
               (setq i (1+ i)))))
+         ((= ch ?\;)
+          (setq stmt-start (1+ i)
+                i (1+ i)))
          (t (setq i (1+ i))))))
     (nreverse hits)))
 
