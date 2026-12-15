@@ -2,6 +2,19 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.3.2] - 2026-12-15
+
+### Added
+- **Unused Java Library & Plugin Unloading / Cleanup**: Added `URLClassLoader` tracking & explicit `unloadDriver` / `unloadUnusedDrivers` / `cleanupUnusedDriverJars` (with dry-run preview) in `DriverRegistry`, JAR-retaining `disablePlugin` / `enablePlugin` (`disabled.txt`) & `unloadUnusedPlugins` in `PluginManagerFactory`, backup cleanup in `PluginDownloader`, Thrift JSON handlers (codes 26–30), Rust MsgPack RPCs, and Emacs UI commands (`x`, `e`, `u`, `C`, `M`, `A`) in `dbear-plugin.el`.
+- **Timed Auto-Unload (`dbear-resource-auto-unload-mode`)**: Added per-driver and per-plugin last-used idle tracking (`min_idle_seconds`) and a configurable Emacs global minor mode (`dbear-plugin-auto-unload-idle-minutes`, `dbear-plugin-auto-unload-check-interval`) to automatically unload idle unused plugins and JDBC drivers.
+- **Complete Lazy-Safe Evil Keybindings (`dbear-evil.el`)**: Expanded Evil normal-state support to all 12 DBear UI modes (`dbear-plugin-mode`, `dbear-tabledef-mode`, `dbear-explain-mode`, `dbear-tree-mode`, `dbear-connections-mode`, `dbear-nosql-browser-mode`, `dbear-nosql-result-mode`, plus `gt`/`gT` tab navigation) using per-feature `with-eval-after-load`.
+- **Real GNU Emacs Demo & Rewritten README**: Replaced `assets/demo.gif` with a live 12-frame GNU Emacs capture showcasing 3-pane navigation, LSP schema completions, temporary table search, TableDef, fixed orthogonal ASCII ERD, multi-tab management, and session switching.
+
+### Fixed
+- **LSP & Schema Completions (`dbear-lsp.el`, `dbear-query.el`)**: Fixed `dbear-lsp--sql-context` skipping `.` (which prevented `table.` column completions), ensured `dbear-lsp` loads in `dbear-query-mode`, enabled empty-prefix `capf` after `.` and SQL clause keywords, and fixed `eglot` loading checks.
+- **TableDef Vector Normalization (`dbear-tabledef.el`)**: Normalized MsgPack vector responses (`[...]`) for columns, indexes, primary keys, and foreign keys, preventing `wrong-type-argument listp` crashes.
+- **ASCII & SVG ERD Edge Routing (`dbear-erd.el`, `dbear-erd-layout.el`, `dbear-erd-render.el`)**: Fixed unreachable ASCII corner branches, right-to-left Z-paths, 2-row bridges, box overwrite guards, SVG per-side port staggering, parallel channel offsets, and FK label placement.
+
 ## [0.3.1] - 2026-12-15
 
 ### Changed
