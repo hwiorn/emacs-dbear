@@ -1900,6 +1900,17 @@ current view or all original rows."
     "LEFT" "RIGHT" "INNER" "OUTER" "CROSS" "JOIN" "NATURAL" "FULL")
   "Allowlist of pure SQL functions and keywords permitted in Watch mode.")
 
+(defun dbear-result--executable-comment-at-p (sql pos)
+  "Return non-nil if POS in SQL starts a MySQL (`/*!') or MariaDB (`/*M!') executable comment."
+  (let ((len (length sql)))
+    (and (< (+ pos 2) len)
+         (= (aref sql pos) ?/)
+         (= (aref sql (1+ pos)) ?*)
+         (or (= (aref sql (+ pos 2)) ?!)
+             (and (< (+ pos 3) len)
+                  (memq (aref sql (+ pos 2)) '(?M ?m))
+                  (= (aref sql (+ pos 3)) ?!))))))
+
 (defun dbear-result--tokenize-sql-for-watch (sql)
   "Tokenize SQL in a single left-to-right pass for Watch mode call inspection.
 Accurately skips `--' and `/* */' comments and `'...'` / `$tag$...$tag$` string
@@ -1927,9 +1938,9 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
           (setq i (1+ i))
           (while (and (< i len) (/= (aref s i) ?\n))
             (setq i (1+ i))))
-         ;; Block comment /* ... */ (reject MySQL executable comments /*! ... */)
+         ;; Block comment /* ... */ (reject MySQL /*! and MariaDB /*M! executable comments)
          ((and (= ch ?/) (< (1+ i) len) (= (aref s (1+ i)) ?*))
-          (if (and (< (+ i 2) len) (= (aref s (+ i 2)) ?!))
+          (if (dbear-result--executable-comment-at-p s i)
               (progn
                 (setq i len)
                 (push '(executable-comment . "/*!") tokens))
@@ -2471,9 +2482,8 @@ In MySQL-family dialects, `--' requires trailing whitespace, control char, or EO
                     (<= (aref sql (+ pos 2)) ?\s))))
          (skip-block-comment ()
            (if (and (dbear-result--mysql-backslash-dialect-p)
-                    (< (+ i 2) len)
-                    (= (aref sql (+ i 2)) ?!))
-               ;; MySQL executable comment (`/*! ... */'): fail closed
+                    (dbear-result--executable-comment-at-p sql i))
+               ;; MySQL (`/*!') / MariaDB (`/*M!') executable comment: fail closed
                (setq failed t i len)
              (let ((depth 1))
                (setq i (+ i 2))
