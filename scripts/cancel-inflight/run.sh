@@ -14,7 +14,7 @@ trap cleanup EXIT
 
 sleep 5
 
-export DBEAR_JDBC_JAR="$PROJECT_ROOT/dbear-jdbc/target/dbear-jdbc-0.2.8.jar"
+export DBEAR_JDBC_JAR="$PROJECT_ROOT/dbear-jdbc/target/dbear-jdbc-0.3.0.jar"
 export DBEAR_DRIVER_PATH="$PROJECT_ROOT/drivers"
 export DBEAR_TEST_DRIVER="postgresql"
 export DBEAR_TEST_JDBC_URL="jdbc:postgresql://localhost:55432/dbear"

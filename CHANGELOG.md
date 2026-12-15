@@ -2,6 +2,19 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.3.0] - 2026-12-15
+
+### Added
+- **Multi-Architecture Release Binaries**: Added Linux ARM64 (`aarch64-unknown-linux-gnu`), Windows x64 (`x86_64-pc-windows-msvc`), and Windows ARM64 (`aarch64-pc-windows-msvc`) CI/release builds plus automatic platform detection in `dbear-setup.el`.
+- **Rust Release Build Optimization**: Enabled Parallel ThinLTO (`lto = "thin"`, `codegen-units = 16`), `opt-level = 3`, and symbol stripping (`strip = "symbols"`) in `dbear-core/Cargo.toml`.
+
+### Fixed
+- **Fail-Closed Result Table & Watch SQL Tokenizers (`dbear-result.el`)**: Replaced regex table-name inference with a fail-closed SQL tokenizer supporting quoted identifiers (`"..."`, `` `...` ``, `[...]`), spaced qualified names, PostgreSQL `FROM ONLY`/dollar-quotes/`E'...'`, Oracle `q'...'`/`nq'...'`, MySQL `-- ` whitespace rule/`#` comments, and rejecting table-returning functions, aliased comma joins, and MySQL/MariaDB executable comments (`/*!`, `/*M!`).
+- **SQL Statement Splitting, Parameters & Org-Babel (`dbear-query.el`, `ob-dbear.el`)**: Added support for Oracle `q'...'`/`nq'...'`, anonymous `BEGIN ... END;` and nested `DECLARE` local subprograms, `CREATE PROCEDURE/FUNCTION AS` declarations, `AS LANGUAGE`/`EXTERNAL` routines, `/` delimiters, `:NEW.`/`:OLD.`/`:PARENT.` trigger refs, PostgreSQL `PREPARE ... AS $N`, leading-zero string code preservation, parenthesized negative numeric literals, whitespace preservation, dialect-aware balanced quote validation, and `:conn` dynamic binding in Org-Babel.
+- **Prefixed Driver ID Consistency (`dbear-core.el`, `dbear-query.el`, `dbear-result.el`, `dbear-browser.el`)**: Unified MySQL-family/backslash-escaping/identifier-quoting dialect matching for registered prefixed driver IDs (`alipay_oceanbase`, `apacheDoris`, `yandex_clickhouse`, `apache_hive2`, `polardbx`, etc., excluding `oceanbase_oracle`).
+- **Rust LSP Hover & Completion Scope (`dbear-core/src/lsp/`)**: Scoped hover alias/table lookup to the current SQL statement and stripped SQL comments and string literals before context/alias analysis.
+- **NoSQL, Plugin Manager & Data Integrity Hardening**: Closed all P0/P1 findings across 152 cleared-context Codex audit loops (`PASS: P0 0, P1 0`), covering DataStax JSON projections/pagination, PostgreSQL custom ENUM & `BIT`/`VARBIT` casts, SQLite cell-level BLOB metadata, lossless TSV escaping, local/Java plugin JAR cleanup, and config store error propagation.
+
 ## [0.2.8] - 2026-12-14
 
 ### Fixed

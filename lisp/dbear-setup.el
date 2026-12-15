@@ -222,7 +222,7 @@ resolved to a concrete tag so Core and JDBC versions never drift."
       (unless (and (stringp resolved)
                    (not (string-empty-p resolved))
                    (not (string= resolved "latest")))
-        (error "Failed to resolve latest DBear release tag from %s; pass an explicit version tag (e.g. v0.2.8)"
+        (error "Failed to resolve latest DBear release tag from %s; pass an explicit version tag (e.g. v0.3.0)"
                dbear-setup-github-repo))
       resolved)))
 
