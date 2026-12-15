@@ -1942,10 +1942,32 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
           (setq i (1+ i))))))
     (nreverse params)))
 
+(defun dbear-query--balanced-sql-quoted-literal-p (val &optional mysql-bs)
+  "Return non-nil if VAL is a single complete, balanced SQL single-quoted literal.
+When MYSQL-BS is non-nil, honors backslash escapes (`\\'', `\\\\', etc.)."
+  (let ((len (length val)))
+    (when (and (>= len 2) (= (aref val 0) ?') (= (aref val (1- len)) ?'))
+      (let ((i 1)
+            (closed-at nil))
+        (while (and (< i len) (not closed-at))
+          (let ((ch (aref val i)))
+            (cond
+             ((and mysql-bs (= ch ?\\) (< (1+ i) len))
+              (setq i (+ i 2)))
+             ((= ch ?')
+              (if (and (< (1+ i) len) (= (aref val (1+ i)) ?'))
+                  (setq i (+ i 2))
+                (setq closed-at i
+                      i (1+ i))))
+             (t
+              (setq i (1+ i))))))
+        (eql closed-at (1- len))))))
+
 (defun dbear-query--format-param-literal (raw)
   "Format RAW parameter string as an SQL literal unless numeric, NULL/BOOL, or quoted.
 Preserves leading and trailing whitespace for general string values."
-  (let ((val (or raw "")))
+  (let ((val (or raw ""))
+        (mysql-bs (dbear-query--mysql-backslash-dialect-p)))
     (cond
      ((string-empty-p val) "''")
      ((string-match-p "\\`\\(NULL\\|TRUE\\|FALSE\\)\\'" (upcase val))
@@ -1956,10 +1978,7 @@ Preserves leading and trailing whitespace for general string values."
       (if (string-prefix-p "-" val)
           (format "(%s)" val)
         val))
-     ((and (>= (length val) 2)
-           (= (aref val 0) ?')
-           (= (aref val (1- (length val))) ?')
-           (string-match-p "\\`'\\(?:[^']\\|''\\)*'\\'" val))
+     ((dbear-query--balanced-sql-quoted-literal-p val mysql-bs)
       val)
      (t
       (let ((driver (when (and (bound-and-true-p dbear-query--connection-id)
