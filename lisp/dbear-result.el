@@ -1900,6 +1900,28 @@ current view or all original rows."
     "LEFT" "RIGHT" "INNER" "OUTER" "CROSS" "JOIN" "NATURAL" "FULL")
   "Allowlist of pure SQL functions and keywords permitted in Watch mode.")
 
+(defun dbear-result--dollar-quote-dialect-p ()
+  "Return non-nil if the active driver supports dollar-quoted string literals (`$$...$$')."
+  (let ((drv (downcase (or (dbear-result--active-driver) ""))))
+    (and (not (string-empty-p drv))
+         (string-match-p
+          "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\|duckdb\\|snowflake\\)"
+          drv))))
+
+(defun dbear-result--pg-escape-string-dialect-p ()
+  "Return non-nil if the active driver supports PostgreSQL `E'...'' escape strings."
+  (let ((drv (downcase (or (dbear-result--active-driver) ""))))
+    (and (not (string-empty-p drv))
+         (string-match-p
+          "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
+          drv))))
+
+(defun dbear-result--oracle-q-quote-dialect-p ()
+  "Return non-nil if the active driver supports Oracle `q'...'' alternative quote literals."
+  (let ((drv (downcase (or (dbear-result--active-driver) ""))))
+    (and (not (string-empty-p drv))
+         (string-match-p "\\`oracle" drv))))
+
 (defun dbear-result--executable-comment-at-p (sql pos)
   "Return non-nil if POS in SQL starts a MySQL (`/*!') or MariaDB (`/*M!') executable comment."
   (let ((len (length sql)))
@@ -1959,7 +1981,8 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
                 (setq i len)
                 (push '(unterminated . "/*") tokens)))))
          ;; PostgreSQL escape string literal E'...' / e'...' (handles \' and \\)
-         ((and (memq ch '(?E ?e)) (< (1+ i) len) (= (aref s (1+ i)) ?'))
+         ((and (dbear-result--pg-escape-string-dialect-p)
+               (memq ch '(?E ?e)) (< (1+ i) len) (= (aref s (1+ i)) ?'))
           (let ((done nil))
             (setq i (+ i 2))
             (while (and (< i len) (not done))
@@ -1996,8 +2019,9 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
                  (t
                   (setq i (1+ i))))))
             (push (if done '(literal . "") '(unterminated . "'")) tokens)))
-         ;; PostgreSQL dollar-quoted string $tag$...$tag$
+         ;; PostgreSQL/DuckDB/Snowflake dollar-quoted string $tag$...$tag$
          ((and (= ch ?$)
+               (dbear-result--dollar-quote-dialect-p)
                (let ((case-fold-search nil))
                  (string-match "\\`\\$[A-Za-z0-9_]*\\$" (substring s i))))
           (let* ((tag (match-string 0 (substring s i)))
@@ -2518,14 +2542,18 @@ In MySQL-family dialects, `--' requires trailing whitespace, control char, or EO
                    (skip-block-comment))
                   ((= ch ?')
                    (skip-delimited ?' ?' (dbear-result--mysql-backslash-dialect-p)))
-                  ((and (memq ch '(?E ?e)) (eql next ?')
+                  ((and (dbear-result--pg-escape-string-dialect-p)
+                        (memq ch '(?E ?e)) (eql next ?')
                         (or (= i 0) (not (ident-cont-p (aref sql (1- i))))))
                    (setq i (1+ i))
                    (skip-delimited ?' ?' t))
-                  ((and (memq ch '(?Q ?q)) (eql next ?')
+                  ((and (dbear-result--oracle-q-quote-dialect-p)
+                        (memq ch '(?Q ?q)) (eql next ?')
                         (or (= i 0) (not (ident-cont-p (aref sql (1- i))))))
                    (skip-oracle-q-string))
-                  ((and (= ch ?$) (dollar-quote-tag-at i))
+                  ((and (= ch ?$)
+                        (dbear-result--dollar-quote-dialect-p)
+                        (dollar-quote-tag-at i))
                    (skip-dollar-string (dollar-quote-tag-at i)))
                   ((= ch ?\")
                    (skip-delimited ?\" ?\" (dbear-result--mysql-backslash-dialect-p)))
@@ -2559,14 +2587,18 @@ In MySQL-family dialects, `--' requires trailing whitespace, control char, or EO
            ((= ch ?')
             (when (skip-delimited ?' ?' (dbear-result--mysql-backslash-dialect-p))
               (push '(string . nil) tokens)))
-           ((and (memq ch '(?E ?e)) (eql next ?'))
+           ((and (dbear-result--pg-escape-string-dialect-p)
+                 (memq ch '(?E ?e)) (eql next ?'))
             (setq i (1+ i))
             (when (skip-delimited ?' ?' t)
               (push '(string . nil) tokens)))
-           ((and (memq ch '(?Q ?q)) (eql next ?'))
+           ((and (dbear-result--oracle-q-quote-dialect-p)
+                 (memq ch '(?Q ?q)) (eql next ?'))
             (when (skip-oracle-q-string)
               (push '(string . nil) tokens)))
-           ((and (= ch ?$) (dollar-quote-tag-at i))
+           ((and (= ch ?$)
+                 (dbear-result--dollar-quote-dialect-p)
+                 (dollar-quote-tag-at i))
             (when (skip-dollar-string (dollar-quote-tag-at i))
               (push '(string . nil) tokens)))
            ((= ch ?\")
