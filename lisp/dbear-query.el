@@ -1950,8 +1950,11 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
      ((string-match-p "\\`\\(NULL\\|TRUE\\|FALSE\\)\\'" (upcase trimmed))
       (upcase trimmed))
      ;; Only treat canonical numbers (no leading zeros like "00123") as unquoted numeric literals.
+     ;; Wrap negative literals in parens so `balance-:amount` with `-5` becomes `balance-(-5)` instead of `--5`.
      ((string-match-p "\\`-?\\(?:0\\|[1-9][0-9]*\\)\\(\\.[0-9]+\\)?\\'" trimmed)
-      trimmed)
+      (if (string-prefix-p "-" trimmed)
+          (format "(%s)" trimmed)
+        trimmed))
      ((and (>= (length trimmed) 2)
            (= (aref trimmed 0) ?')
            (= (aref trimmed (1- (length trimmed))) ?'))

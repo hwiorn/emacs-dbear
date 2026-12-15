@@ -22,7 +22,16 @@
   (should (equal (dbear-query--substitute-parameters
                   "UPDATE customers SET active = 0 WHERE customer_code = :code"
                   '(("code" . "00123")))
-                 "UPDATE customers SET active = 0 WHERE customer_code = '00123'")))
+                 "UPDATE customers SET active = 0 WHERE customer_code = '00123'"))
+  ;; Negative numeric literals must be parenthesized so `x-:a` / `x-${a}` never becomes `x--5`
+  (should (equal (dbear-query--substitute-parameters
+                  "UPDATE accounts SET balance = balance-:amount WHERE id = 1"
+                  '(("amount" . "-5")))
+                 "UPDATE accounts SET balance = balance-(-5) WHERE id = 1"))
+  (should (equal (dbear-query--substitute-parameters
+                  "SELECT balance-${amount} FROM accounts"
+                  '(("amount" . "-5.25")))
+                 "SELECT balance-(-5.25) FROM accounts")))
 
 (ert-deftest dbear-query-test-snippets-defined ()
   "Built-in DBeaver-style SQL snippets are non-empty."
