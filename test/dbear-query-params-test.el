@@ -56,6 +56,18 @@
       (should (equal (dbear-query--format-param-literal "'abc\\'") "'''abc\\\\'''"))
       (should (equal (dbear-query--format-param-literal "C:\\new\\test") "'C:\\\\new\\\\test'")))))
 
+(ert-deftest dbear-query-polardbx-hash-comment-split ()
+  "PolarDB-X `#` line comments containing `;` must not split SQL statements."
+  (cl-letf (((symbol-function 'dbear-connect-get-active)
+             (lambda (cid)
+               (when (equal cid "c-polardbx")
+                 '((driver . "polardbx"))))))
+    (let* ((dbear-query--connection-id "c-polardbx")
+           (sql "INSERT INTO archived_orders\nSELECT * FROM orders # archive; selected rows only\nWHERE status = 'closed';")
+           (stmts (dbear-query--split-statements sql)))
+      (should (= (length stmts) 1))
+      (should (string-match-p "WHERE status = 'closed'" (car stmts))))))
+
 (ert-deftest dbear-query-test-snippets-defined ()
   "Built-in DBeaver-style SQL snippets are non-empty."
   (should (> (length dbear-query-snippets) 5))

@@ -923,7 +923,7 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
                                       (fboundp 'dbear-connect-get-active))
                              (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))
                            ""))))
-    (string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|polardb\\|oceanbase_mysql\\|hive\\|spark\\|snowflake\\)" drv)))
+    (string-match-p "\\`\\(?:mysql\\|mariadb\\|tidb\\|starrocks\\|doris\\|oceanbase_mysql\\|singlestore\\|polardb\\|clickhouse\\|hive\\|spark\\|snowflake\\)" drv)))
 
 (defun dbear-query--bracket-ident-dialect-p ()
   "Return non-nil if the active query buffer uses [bracket] quoted identifiers."
@@ -952,7 +952,7 @@ comment only when followed by whitespace, a control character, or end-of-input."
                              (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))
                            ""))))
     (string-match-p
-     "\\`\\(?:mysql\\|mariadb\\|tidb\\|starrocks\\|doris\\|oceanbase\\|singlestore\\)"
+     "\\`\\(?:mysql\\|mariadb\\|tidb\\|starrocks\\|doris\\|oceanbase\\|singlestore\\|polardb\\)"
      drv)))
 
 (defun dbear-query--line-comment-start-p (sql i len mysql-cmt)
