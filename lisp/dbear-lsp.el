@@ -350,7 +350,7 @@ the server's normalized `Url' keys."
 Returns one of: table, column, keyword, function, alias."
   (save-excursion
     (let ((case-fold-search t))
-      (skip-chars-backward "a-zA-Z0-9_.")
+      (skip-chars-backward "a-zA-Z0-9_")
       (let ((prefix-start (point)))
         (cond
          ;; After table. -> column completion

@@ -21,13 +21,15 @@
 
 ## Live Demo (3-Pane IDE Workspace)
 
-Captured directly from GNU Emacs running `dbear-layout.el`, `dbear-erd.el`, and `vtable`:
+Captured directly from GNU Emacs running `dbear-layout.el`, `dbear-lsp.el`, `dbear-erd.el`, and `vtable`:
 
 <p align="center">
   <img src="assets/demo.gif" alt="DBear 3-Pane IDE Workspace Live Capture in GNU Emacs" width="960"/>
 </p>
 
 - **3-Pane IDE Layout:** Collapsible Database Browser Sidebar (`25%`), tabbed Main Workspace (`SQL` / `TableDef` / `ERD`), and Bottom Result Panel (`35%` `vtable`)
+- **LSP &amp; Schema-Aware Completions:** Built-in Rust SQL LSP + `completion-at-point` with table/column type annotations (`users.` → `id : bigint`, `email : varchar(255)`)
+- **Quick Table Search &amp; Table View:** Temporary object search popup (`dbear-search-objects`), Table Definition (`Columns` / `Indexes` / `FKs`), and live orthogonal ASCII/SVG ERD
 - **Per-Connection Sessions:** Each database connection maintains its own independent tabs, sidebar state, and closed-tab reopen history (`C-c w u`)
 
 ---
