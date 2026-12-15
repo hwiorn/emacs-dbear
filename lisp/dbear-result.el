@@ -1909,11 +1909,11 @@ current view or all original rows."
           drv))))
 
 (defun dbear-result--pg-escape-string-dialect-p ()
-  "Return non-nil if the active driver supports PostgreSQL `E'...'' escape strings."
+  "Return non-nil if the active driver supports PostgreSQL/DuckDB `E'...'' escape strings."
   (let ((drv (downcase (or (dbear-result--active-driver) ""))))
     (and (not (string-empty-p drv))
          (string-match-p
-          "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
+          "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\|duckdb\\)"
           drv))))
 
 (defun dbear-result--oracle-q-quote-dialect-p ()
@@ -1921,6 +1921,40 @@ current view or all original rows."
   (let ((drv (downcase (or (dbear-result--active-driver) ""))))
     (and (not (string-empty-p drv))
          (string-match-p "\\`oracle" drv))))
+
+(defun dbear-result--oracle-q-quote-start-len (sql pos)
+  "If POS in SQL starts an Oracle `q'...'' or `nq'...'' literal, return prefix length (2 or 3)."
+  (let ((len (length sql)))
+    (cond
+     ((and (< (1+ pos) len)
+           (memq (aref sql pos) '(?Q ?q))
+           (= (aref sql (1+ pos)) ?'))
+      2)
+     ((and (< (+ pos 2) len)
+           (memq (aref sql pos) '(?N ?n))
+           (memq (aref sql (1+ pos)) '(?Q ?q))
+           (= (aref sql (+ pos 2)) ?'))
+      3)
+     (t nil))))
+
+(defun dbear-result--oracle-q-quote-end (sql pos prefix-len)
+  "Scan Oracle q-quote literal starting at POS with PREFIX-LEN (`q''=2 or `nq''=3).
+Return index immediately after closing `<d>'' or nil if unterminated."
+  (let ((len (length sql))
+        (delim-pos (+ pos prefix-len)))
+    (when (< (1+ delim-pos) len)
+      (let* ((case-fold-search nil)
+             (open-d (aref sql delim-pos))
+             (close-d (pcase open-d
+                        (?\[ ?\])
+                        (?\( ?\))
+                        (?\{ ?\})
+                        (?< ?>)
+                        (_ open-d)))
+             (end-seq (string close-d ?'))
+             (close-pos (string-match (regexp-quote end-seq) sql (1+ delim-pos))))
+        (when close-pos
+          (+ close-pos 2))))))
 
 (defun dbear-result--executable-comment-at-p (sql pos)
   "Return non-nil if POS in SQL starts a MySQL (`/*!') or MariaDB (`/*M!') executable comment."
@@ -1980,7 +2014,18 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
               (when (> depth 0)
                 (setq i len)
                 (push '(unterminated . "/*") tokens)))))
-         ;; PostgreSQL escape string literal E'...' / e'...' (handles \' and \\)
+         ;; Oracle alternative quote literal q'<d>...<d>' / nq'<d>...<d>'
+         ((and (dbear-result--oracle-q-quote-dialect-p)
+               (dbear-result--oracle-q-quote-start-len s i))
+          (let* ((plen (dbear-result--oracle-q-quote-start-len s i))
+                 (end-pos (dbear-result--oracle-q-quote-end s i plen)))
+            (if end-pos
+                (progn
+                  (setq i end-pos)
+                  (push '(literal . "") tokens))
+              (setq i len)
+              (push '(unterminated . "q'") tokens))))
+         ;; PostgreSQL/DuckDB escape string literal E'...' / e'...' (handles \' and \\)
          ((and (dbear-result--pg-escape-string-dialect-p)
                (memq ch '(?E ?e)) (< (1+ i) len) (= (aref s (1+ i)) ?'))
           (let ((done nil))
@@ -2476,25 +2521,13 @@ Returns substring or sets FAILED."
                  (progn (setq i (+ close-pos (length tag))) t)
                (setq failed t i len)
                nil)))
-         (skip-oracle-q-string ()
-           "Skip an Oracle q'<d>...<d>' literal starting at I (at `q'/`Q')."
-           (if (< (+ i 3) len)
-               (let* ((case-fold-search nil)
-                      (open-d (aref sql (+ i 2)))
-                      (close-d (pcase open-d
-                                 (?\[ ?\])
-                                 (?\( ?\))
-                                 (?\{ ?\})
-                                 (?< ?>)
-                                 (_ open-d)))
-                      (end-seq (string close-d ?'))
-                      (close-pos (string-match (regexp-quote end-seq) sql (+ i 3))))
-                 (if close-pos
-                     (progn (setq i (+ close-pos 2)) t)
-                   (setq failed t i len)
-                   nil))
-             (setq failed t i len)
-             nil))
+         (skip-oracle-q-string (plen)
+           "Skip an Oracle q'<d>...<d>' / nq'<d>...<d>' literal starting at I."
+           (let ((end-pos (dbear-result--oracle-q-quote-end sql i plen)))
+             (if end-pos
+                 (progn (setq i end-pos) t)
+               (setq failed t i len)
+               nil)))
          (line-comment-at-p (pos)
            "Return non-nil if `--' at POS starts a line comment for the active dialect.
 In MySQL-family dialects, `--' requires trailing whitespace, control char, or EOF."
@@ -2548,9 +2581,9 @@ In MySQL-family dialects, `--' requires trailing whitespace, control char, or EO
                    (setq i (1+ i))
                    (skip-delimited ?' ?' t))
                   ((and (dbear-result--oracle-q-quote-dialect-p)
-                        (memq ch '(?Q ?q)) (eql next ?')
+                        (dbear-result--oracle-q-quote-start-len sql i)
                         (or (= i 0) (not (ident-cont-p (aref sql (1- i))))))
-                   (skip-oracle-q-string))
+                   (skip-oracle-q-string (dbear-result--oracle-q-quote-start-len sql i)))
                   ((and (= ch ?$)
                         (dbear-result--dollar-quote-dialect-p)
                         (dollar-quote-tag-at i))
@@ -2593,8 +2626,8 @@ In MySQL-family dialects, `--' requires trailing whitespace, control char, or EO
             (when (skip-delimited ?' ?' t)
               (push '(string . nil) tokens)))
            ((and (dbear-result--oracle-q-quote-dialect-p)
-                 (memq ch '(?Q ?q)) (eql next ?'))
-            (when (skip-oracle-q-string)
+                 (dbear-result--oracle-q-quote-start-len sql i))
+            (when (skip-oracle-q-string (dbear-result--oracle-q-quote-start-len sql i))
               (push '(string . nil) tokens)))
            ((and (= ch ?$)
                  (dbear-result--dollar-quote-dialect-p)
