@@ -15,13 +15,16 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class PluginManagerFactory {
     private static final Logger log = LoggerFactory.getLogger(PluginManagerFactory.class);
     
     private static PluginManager instance;
     private static Path currentPluginPath;
+    private static final Map<String, Long> pluginLastUsedMillis = new ConcurrentHashMap<>();
     
     public static synchronized PluginManager getInstance() {
         if (instance == null) {
@@ -61,6 +64,10 @@ public class PluginManagerFactory {
 
         log.info("Starting plugins...");
         manager.startPlugins();
+        long now = System.currentTimeMillis();
+        for (PluginWrapper wrapper : manager.getPlugins()) {
+            pluginLastUsedMillis.put(wrapper.getPluginId(), now);
+        }
         
         List<DatabasePlugin> plugins = manager.getExtensions(DatabasePlugin.class);
         log.info("Loaded {} database plugins:", plugins.size());
@@ -390,33 +397,68 @@ public class PluginManagerFactory {
         }
     }
 
+    public static void touchPlugin(String pluginId) {
+        if (pluginId != null && !pluginId.isBlank()) {
+            pluginLastUsedMillis.put(pluginId, System.currentTimeMillis());
+        }
+    }
+
+    public static void setPluginLastUsedMillisForTest(String pluginId, long epochMillis) {
+        if (pluginId != null && !pluginId.isBlank()) {
+            pluginLastUsedMillis.put(pluginId, epochMillis);
+        }
+    }
+
+    public static long getPluginIdleSeconds(String pluginId) {
+        Long lastUsed = pluginLastUsedMillis.get(pluginId);
+        if (lastUsed == null) {
+            return Long.MAX_VALUE;
+        }
+        return Math.max(0L, (System.currentTimeMillis() - lastUsed) / 1000L);
+    }
+
     /**
      * Unload currently loaded plugins that are not in activePluginIds to free JVM memory.
      * Does NOT delete JARs and does NOT persist them to disabled.txt.
      */
     public static synchronized List<String> unloadUnusedPlugins(Set<String> activePluginIds) {
+        return unloadUnusedPlugins(activePluginIds, 0L);
+    }
+
+    public static synchronized List<String> unloadUnusedPlugins(Set<String> activePluginIds, long minIdleSeconds) {
         Set<String> active = activePluginIds != null ? activePluginIds : Set.of();
+        long now = System.currentTimeMillis();
+        long thresholdMillis = Math.max(0L, minIdleSeconds) * 1000L;
         List<String> unloaded = new ArrayList<>();
         PluginManager manager = getInstance();
         List<PluginWrapper> snapshot = new ArrayList<>(manager.getPlugins());
         for (PluginWrapper wrapper : snapshot) {
             String pid = wrapper.getPluginId();
-            if (!active.contains(pid)) {
-                try {
-                    if (wrapper.getPluginState() == PluginState.STARTED) {
-                        manager.stopPlugin(pid);
-                    }
-                    if (manager.unloadPlugin(pid)) {
-                        unloaded.add(pid);
-                    }
-                } catch (Exception e) {
-                    log.warn("Failed to unload unused plugin {}: {}", pid, e.getMessage());
+            if (active.contains(pid)) {
+                pluginLastUsedMillis.put(pid, now);
+                continue;
+            }
+            if (thresholdMillis > 0L) {
+                long lastUsed = pluginLastUsedMillis.getOrDefault(pid, 0L);
+                if (now - lastUsed < thresholdMillis) {
+                    continue;
                 }
+            }
+            try {
+                if (wrapper.getPluginState() == PluginState.STARTED) {
+                    manager.stopPlugin(pid);
+                }
+                if (manager.unloadPlugin(pid)) {
+                    pluginLastUsedMillis.remove(pid);
+                    unloaded.add(pid);
+                }
+            } catch (Exception e) {
+                log.warn("Failed to unload unused plugin {}: {}", pid, e.getMessage());
             }
         }
         if (!unloaded.isEmpty()) {
             notifyReloadListeners();
-            log.info("Unloaded {} unused plugins: {}", unloaded.size(), unloaded);
+            log.info("Unloaded {} unused plugins (minIdleSeconds={}): {}", unloaded.size(), minIdleSeconds, unloaded);
         }
         return unloaded;
     }

@@ -90,4 +90,20 @@ class ResourceUnloadCleanupTest {
         assertEquals(512L, actual.freedBytes());
         assertFalse(Files.exists(b1));
     }
+
+    @Test
+    void idleTimeTrackingComputesElapsedSecondsForDriversAndPlugins() {
+        DriverRegistry registry = new DriverRegistry();
+        long tenMinutesAgo = System.currentTimeMillis() - 600_000L;
+        registry.setDriverLastUsedMillisForTest("mysql", tenMinutesAgo);
+        assertTrue(registry.getDriverIdleSeconds("mysql") >= 595L);
+
+        registry.touchDriver("mysql");
+        assertTrue(registry.getDriverIdleSeconds("mysql") <= 2L);
+
+        PluginManagerFactory.setPluginLastUsedMillisForTest("dbear-plugin-mysql", tenMinutesAgo);
+        assertTrue(PluginManagerFactory.getPluginIdleSeconds("dbear-plugin-mysql") >= 595L);
+        PluginManagerFactory.touchPlugin("dbear-plugin-mysql");
+        assertTrue(PluginManagerFactory.getPluginIdleSeconds("dbear-plugin-mysql") <= 2L);
+    }
 }

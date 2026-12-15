@@ -17,6 +17,7 @@ public class DriverRegistry {
     private final Map<String, Driver> loadedDrivers = new HashMap<>();
     private final Map<String, DriverShim> registeredShims = new HashMap<>();
     private final Map<String, URLClassLoader> driverClassLoaders = new HashMap<>();
+    private final Map<String, Long> driverLastUsedMillis = new HashMap<>();
     private Path driverPath;
     private final List<Path> extraDriverPaths = new java.util.concurrent.CopyOnWriteArrayList<>();
     private Path dbeaverPluginsPath;
@@ -509,6 +510,7 @@ public class DriverRegistry {
         registeredShims.put(driverId, shim);
 
         loadedDrivers.put(driverId, driver);
+        driverLastUsedMillis.put(driverId, System.currentTimeMillis());
 
         String version = driver.getMajorVersion() + "." + driver.getMinorVersion();
         drivers.put(driverId, desc.withLoaded(true, version));
@@ -563,6 +565,26 @@ public class DriverRegistry {
         return loadedDrivers.containsKey(driverId);
     }
 
+    public synchronized void touchDriver(String driverId) {
+        if (driverId != null && !driverId.isBlank()) {
+            driverLastUsedMillis.put(driverId, System.currentTimeMillis());
+        }
+    }
+
+    public synchronized void setDriverLastUsedMillisForTest(String driverId, long epochMillis) {
+        if (driverId != null && !driverId.isBlank()) {
+            driverLastUsedMillis.put(driverId, epochMillis);
+        }
+    }
+
+    public synchronized long getDriverIdleSeconds(String driverId) {
+        Long lastUsed = driverLastUsedMillis.get(driverId);
+        if (lastUsed == null) {
+            return Long.MAX_VALUE;
+        }
+        return Math.max(0L, (System.currentTimeMillis() - lastUsed) / 1000L);
+    }
+
     public synchronized UnloadDriverResult unloadDriver(String driverId, Set<String> activeDriverIds) {
         if (driverId == null || driverId.isBlank()) {
             return new UnloadDriverResult("", false, false, false, "Driver ID is required");
@@ -572,6 +594,7 @@ public class DriverRegistry {
                 "Driver '" + driverId + "' is currently used by an active connection");
         }
         Driver removed = loadedDrivers.remove(driverId);
+        driverLastUsedMillis.remove(driverId);
         DriverShim shim = registeredShims.remove(driverId);
         if (shim != null) {
             try {
@@ -595,14 +618,28 @@ public class DriverRegistry {
     }
 
     public synchronized List<String> unloadUnusedDrivers(Set<String> activeDriverIds) {
+        return unloadUnusedDrivers(activeDriverIds, 0L);
+    }
+
+    public synchronized List<String> unloadUnusedDrivers(Set<String> activeDriverIds, long minIdleSeconds) {
         Set<String> active = activeDriverIds != null ? activeDriverIds : Set.of();
+        long now = System.currentTimeMillis();
+        long thresholdMillis = Math.max(0L, minIdleSeconds) * 1000L;
         List<String> unloaded = new ArrayList<>();
         for (String driverId : new ArrayList<>(loadedDrivers.keySet())) {
-            if (!active.contains(driverId)) {
-                UnloadDriverResult res = unloadDriver(driverId, active);
-                if (res.unloaded()) {
-                    unloaded.add(driverId);
+            if (active.contains(driverId)) {
+                driverLastUsedMillis.put(driverId, now);
+                continue;
+            }
+            if (thresholdMillis > 0L) {
+                long lastUsed = driverLastUsedMillis.getOrDefault(driverId, 0L);
+                if (now - lastUsed < thresholdMillis) {
+                    continue;
                 }
+            }
+            UnloadDriverResult res = unloadDriver(driverId, active);
+            if (res.unloaded()) {
+                unloaded.add(driverId);
             }
         }
         return unloaded;

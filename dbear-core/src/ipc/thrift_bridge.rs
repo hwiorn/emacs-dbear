@@ -583,6 +583,7 @@ impl ThriftBridgeManager {
         delete_driver_jars: bool,
         cleanup_backups: bool,
         dry_run: bool,
+        min_idle_seconds: u64,
     ) -> Result<serde_json::Value> {
         self.send_json_request(
             29,
@@ -592,6 +593,7 @@ impl ThriftBridgeManager {
                 "delete_driver_jars": delete_driver_jars,
                 "cleanup_backups": cleanup_backups,
                 "dry_run": dry_run,
+                "min_idle_seconds": min_idle_seconds,
             }),
         )
         .await

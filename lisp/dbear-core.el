@@ -1547,15 +1547,18 @@ VERSION if specified downloads that specific version, otherwise latest."
 (cl-defun dbear-core-cleanup-unused-resources
     (&key (unload-plugins t) (unload-drivers t)
           (delete-driver-jars nil) (cleanup-backups nil) (dry-run nil)
+          (min-idle-seconds 0)
           callback error-callback)
-  "Unload unused plugins/drivers and optionally clean unused JARs and backups."
+  "Unload unused plugins/drivers and optionally clean unused JARs and backups.
+When MIN-IDLE-SECONDS is positive, only resources idle at least that long are unloaded."
   (dbear-core-request
    "cleanup_unused_resources"
    `((unload_plugins . ,(if unload-plugins t :json-false))
      (unload_drivers . ,(if unload-drivers t :json-false))
      (delete_driver_jars . ,(if delete-driver-jars t :json-false))
      (cleanup_backups . ,(if cleanup-backups t :json-false))
-     (dry_run . ,(if dry-run t :json-false)))
+     (dry_run . ,(if dry-run t :json-false))
+     (min_idle_seconds . ,(or min-idle-seconds 0)))
    :callback callback
    :error-callback error-callback))
 

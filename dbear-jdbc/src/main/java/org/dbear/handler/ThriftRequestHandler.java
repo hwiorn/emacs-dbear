@@ -1688,17 +1688,25 @@ public class ThriftRequestHandler {
             boolean unloadDrivers,
             boolean deleteDriverJars,
             boolean cleanupBackups,
-            boolean dryRun) {
+            boolean dryRun,
+            long minIdleSeconds) {
         Set<String> activeDrivers = getActiveDriverIds();
         Set<String> activePlugins = getActivePluginIds();
+        for (String drv : activeDrivers) {
+            connectionRegistry.driverRegistry().touchDriver(drv);
+        }
+        for (String pid : activePlugins) {
+            PluginManagerFactory.touchPlugin(pid);
+        }
 
         List<String> unloadedPlugins = List.of();
         if (unloadPlugins && !dryRun) {
-            unloadedPlugins = PluginManagerFactory.unloadUnusedPlugins(activePlugins);
+            unloadedPlugins = PluginManagerFactory.unloadUnusedPlugins(activePlugins, minIdleSeconds);
         } else if (unloadPlugins) {
             List<String> preview = new ArrayList<>();
             for (String pid : PluginManagerFactory.getLoadedPluginIds()) {
-                if (!activePlugins.contains(pid)) {
+                if (!activePlugins.contains(pid)
+                        && (minIdleSeconds <= 0L || PluginManagerFactory.getPluginIdleSeconds(pid) >= minIdleSeconds)) {
                     preview.add(pid);
                 }
             }
@@ -1707,11 +1715,12 @@ public class ThriftRequestHandler {
 
         List<String> unloadedDrivers = List.of();
         if (unloadDrivers && !dryRun) {
-            unloadedDrivers = connectionRegistry.driverRegistry().unloadUnusedDrivers(activeDrivers);
+            unloadedDrivers = connectionRegistry.driverRegistry().unloadUnusedDrivers(activeDrivers, minIdleSeconds);
         } else if (unloadDrivers) {
             List<String> preview = new ArrayList<>();
             for (String drv : connectionRegistry.driverRegistry().getLoadedDriverIds()) {
-                if (!activeDrivers.contains(drv)) {
+                if (!activeDrivers.contains(drv)
+                        && (minIdleSeconds <= 0L || connectionRegistry.driverRegistry().getDriverIdleSeconds(drv) >= minIdleSeconds)) {
                     preview.add(drv);
                 }
             }

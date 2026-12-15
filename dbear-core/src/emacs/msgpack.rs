@@ -203,6 +203,7 @@ pub enum Request {
         delete_driver_jars: Option<bool>,
         cleanup_backups: Option<bool>,
         dry_run: Option<bool>,
+        min_idle_seconds: Option<u64>,
     },
     #[serde(rename = "list_loaded_resources")]
     ListLoadedResources,
@@ -3924,6 +3925,7 @@ async fn process_request(
             delete_driver_jars,
             cleanup_backups,
             dry_run,
+            min_idle_seconds,
         } => {
             let bridge = {
                 let state_guard = state.read().await;
@@ -3937,6 +3939,7 @@ async fn process_request(
                         delete_driver_jars.unwrap_or(false),
                         cleanup_backups.unwrap_or(false),
                         dry_run.unwrap_or(false),
+                        min_idle_seconds.unwrap_or(0),
                     )
                     .await
                 {

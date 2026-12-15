@@ -59,6 +59,34 @@
 (defvar dbear-plugin--disabled-ids nil
   "List of currently disabled plugin IDs from the Java bridge.")
 
+(defcustom dbear-plugin-auto-unload-idle-minutes 15
+  "Idle time in minutes before unused plugins/drivers are auto-unloaded."
+  :type 'integer
+  :group 'dbear-plugin)
+
+(defcustom dbear-plugin-auto-unload-check-interval 300
+  "Interval in seconds between automatic unused resource checks."
+  :type 'integer
+  :group 'dbear-plugin)
+
+(defcustom dbear-plugin-auto-unload-plugins t
+  "When non-nil, auto-unload idle unused PF4J plugins."
+  :type 'boolean
+  :group 'dbear-plugin)
+
+(defcustom dbear-plugin-auto-unload-drivers t
+  "When non-nil, auto-unload idle unused JDBC drivers and close ClassLoaders."
+  :type 'boolean
+  :group 'dbear-plugin)
+
+(defcustom dbear-plugin-auto-unload-delete-jars nil
+  "When non-nil, also delete unused driver JAR files during scheduled auto-unload."
+  :type 'boolean
+  :group 'dbear-plugin)
+
+(defvar dbear-plugin--auto-unload-timer nil
+  "Active timer for scheduled unused plugin/driver auto-unload.")
+
 (defvar dbear-plugin-mode-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "g") #'dbear-plugin-refresh)
@@ -69,6 +97,7 @@
     (define-key map (kbd "u") #'dbear-driver-unload)
     (define-key map (kbd "C") #'dbear-plugin-cleanup-unused)
     (define-key map (kbd "M") #'dbear-plugin-resource-status)
+    (define-key map (kbd "A") #'dbear-resource-auto-unload-mode)
     (define-key map (kbd "r") #'dbear-plugin-reinstall)
     (define-key map (kbd "U") #'dbear-plugin-update-all)
     (define-key map (kbd "R") #'dbear-plugin-rollback)
@@ -880,6 +909,50 @@ Returns nil if JAR-NAME is not an executable DBear plugin JAR."
    :error-callback (lambda (err)
                      (message "Failed to query resource status: %s" err))))
 
+(defun dbear-plugin--auto-unload-tick ()
+  "Periodic callback that unloads idle unused plugins and JDBC drivers."
+  (when (and (fboundp 'dbear-core-running-p)
+             (dbear-core-running-p)
+             (or dbear-plugin-auto-unload-plugins
+                 dbear-plugin-auto-unload-drivers))
+    (let ((min-idle-sec (* (max 1 dbear-plugin-auto-unload-idle-minutes) 60)))
+      (dbear-core-cleanup-unused-resources
+       :unload-plugins dbear-plugin-auto-unload-plugins
+       :unload-drivers dbear-plugin-auto-unload-drivers
+       :delete-driver-jars dbear-plugin-auto-unload-delete-jars
+       :cleanup-backups nil
+       :dry-run nil
+       :min-idle-seconds min-idle-sec
+       :callback (lambda (res)
+                   (let ((up (dbear-plugin--to-list (alist-get 'unloaded_plugins res)))
+                         (ud (dbear-plugin--to-list (alist-get 'unloaded_drivers res)))
+                         (dj (dbear-plugin--to-list (alist-get 'deleted_driver_jars res))))
+                     (when (or up ud dj)
+                       (message "DBear auto-unload (idle >= %dm): unloaded %d plugin(s), %d driver(s), deleted %d JAR(s)"
+                                dbear-plugin-auto-unload-idle-minutes
+                                (length up) (length ud) (length dj)))))
+       :error-callback #'ignore))))
+
+;;;###autoload
+(define-minor-mode dbear-resource-auto-unload-mode
+  "Global minor mode that periodically unloads idle unused DBear plugins and JDBC drivers.
+Controlled by `dbear-plugin-auto-unload-idle-minutes' and
+`dbear-plugin-auto-unload-check-interval'."
+  :global t
+  :group 'dbear-plugin
+  (when (timerp dbear-plugin--auto-unload-timer)
+    (cancel-timer dbear-plugin--auto-unload-timer)
+    (setq dbear-plugin--auto-unload-timer nil))
+  (if dbear-resource-auto-unload-mode
+      (let ((interval (max 10 dbear-plugin-auto-unload-check-interval)))
+        (setq dbear-plugin--auto-unload-timer
+              (run-with-timer interval interval #'dbear-plugin--auto-unload-tick))
+        (when (called-interactively-p 'interactive)
+          (message "DBear auto-unload enabled (idle >= %dm, check every %ds)"
+                   dbear-plugin-auto-unload-idle-minutes interval)))
+    (when (called-interactively-p 'interactive)
+      (message "DBear auto-unload disabled"))))
+
 ;;; Transient Menu
 
 (transient-define-prefix dbear-plugin-transient ()
@@ -895,6 +968,7 @@ Returns nil if JAR-NAME is not an executable DBear plugin JAR."
    ("u" "Unload unused JDBC driver" dbear-driver-unload)
    ("C" "Cleanup unused plugins/drivers/JARs" dbear-plugin-cleanup-unused)
    ("M" "Resource & cache status" dbear-plugin-resource-status)
+   ("A" "Toggle timed auto-unload" dbear-resource-auto-unload-mode)
    ("U" "Update All" dbear-plugin-update-all)]
   ["Recovery"
    ("R" "Rollback" dbear-plugin-rollback)

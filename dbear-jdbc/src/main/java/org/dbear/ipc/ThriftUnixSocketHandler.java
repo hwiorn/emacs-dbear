@@ -610,8 +610,13 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
             boolean deleteDriverJars = Boolean.TRUE.equals(req.get("delete_driver_jars"));
             boolean cleanupBackups = Boolean.TRUE.equals(req.get("cleanup_backups"));
             boolean dryRun = Boolean.TRUE.equals(req.get("dry_run"));
+            long minIdleSeconds = 0L;
+            Object idleObj = req.get("min_idle_seconds");
+            if (idleObj instanceof Number num) {
+                minIdleSeconds = Math.max(0L, num.longValue());
+            }
             Map<String, Object> resp = requestHandler.handleCleanupUnusedResources(
-                unloadPlugins, unloadDrivers, deleteDriverJars, cleanupBackups, dryRun);
+                unloadPlugins, unloadDrivers, deleteDriverJars, cleanupBackups, dryRun, minIdleSeconds);
             return wrapSuccess(JSON_MAPPER.writeValueAsBytes(resp));
         } catch (Exception e) {
             log.error("CleanupUnusedResources error", e);

@@ -5,12 +5,53 @@
 (require 'dbear-plugin)
 
 (ert-deftest dbear-plugin-resource-test-keybindings ()
-  "Verify unload/disable/cleanup/status keybindings in `dbear-plugin-mode-map'."
+  "Verify unload/disable/cleanup/status/auto-unload keybindings in `dbear-plugin-mode-map'."
   (should (eq (lookup-key dbear-plugin-mode-map (kbd "x")) #'dbear-plugin-disable))
   (should (eq (lookup-key dbear-plugin-mode-map (kbd "e")) #'dbear-plugin-enable))
   (should (eq (lookup-key dbear-plugin-mode-map (kbd "u")) #'dbear-driver-unload))
   (should (eq (lookup-key dbear-plugin-mode-map (kbd "C")) #'dbear-plugin-cleanup-unused))
-  (should (eq (lookup-key dbear-plugin-mode-map (kbd "M")) #'dbear-plugin-resource-status)))
+  (should (eq (lookup-key dbear-plugin-mode-map (kbd "M")) #'dbear-plugin-resource-status))
+  (should (eq (lookup-key dbear-plugin-mode-map (kbd "A")) #'dbear-resource-auto-unload-mode)))
+
+(ert-deftest dbear-plugin-resource-test-auto-unload-timer ()
+  "Verify `dbear-resource-auto-unload-mode' manages timer and passes min-idle-seconds."
+  (let ((dbear-plugin-auto-unload-idle-minutes 20)
+        (dbear-plugin-auto-unload-check-interval 60)
+        (captured-idle nil))
+    (unwind-protect
+        (progn
+          (dbear-resource-auto-unload-mode 1)
+          (should (timerp dbear-plugin--auto-unload-timer))
+          (cl-letf (((symbol-function 'dbear-core-running-p) (lambda () t))
+                    ((symbol-function 'dbear-core-cleanup-unused-resources)
+                     (lambda (&rest args)
+                       (setq captured-idle (plist-get args :min-idle-seconds)))))
+            (dbear-plugin--auto-unload-tick)
+            (should (= captured-idle 1200))))
+      (dbear-resource-auto-unload-mode -1)
+      (should-not dbear-plugin--auto-unload-timer))))
+
+(ert-deftest dbear-plugin-resource-test-evil-bindings ()
+  "Verify `dbear-evil' covers plugin/tabledef/explain/nosql modes and resource keys."
+  (require 'dbear-evil)
+  (should (memq 'dbear-plugin-mode dbear-evil--normal-modes))
+  (should (memq 'dbear-tabledef-mode dbear-evil--normal-modes))
+  (should (memq 'dbear-explain-mode dbear-evil--normal-modes))
+  (should (memq 'dbear-nosql-browser-mode dbear-evil--normal-modes))
+  (let ((plugin-pairs (cdr (assq 'dbear-plugin-mode-map dbear-evil--bindings))))
+    (should (eq (cdr (assoc "x" plugin-pairs)) #'dbear-plugin-disable))
+    (should (eq (cdr (assoc "e" plugin-pairs)) #'dbear-plugin-enable))
+    (should (eq (cdr (assoc "u" plugin-pairs)) #'dbear-driver-unload))
+    (should (eq (cdr (assoc "C" plugin-pairs)) #'dbear-plugin-cleanup-unused))
+    (should (eq (cdr (assoc "M" plugin-pairs)) #'dbear-plugin-resource-status))
+    (should (eq (cdr (assoc "A" plugin-pairs)) #'dbear-resource-auto-unload-mode)))
+  (let ((bound-keys nil))
+    (cl-letf (((symbol-function 'evil-define-key*)
+               (lambda (_state _map key cmd) (push (cons key cmd) bound-keys))))
+      (dbear-evil--apply-map-bindings
+       'dbear-plugin-mode-map
+       '(("x" . dbear-plugin-disable) ("A" . dbear-resource-auto-unload-mode)))
+      (should (= (length bound-keys) 2)))))
 
 (ert-deftest dbear-plugin-resource-test-helpers ()
   "Verify vector normalization and byte formatting helpers."
