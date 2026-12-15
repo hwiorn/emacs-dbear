@@ -1207,12 +1207,51 @@ unterminated.  Returns nil if index I does not start an Oracle q-quote literal."
            (setq k (1+ k)))
          (and (< k len) (= (aref sql k) ?.)))))
 
+(defun dbear-query--strip-comments-to-spaces (str &optional nested-block)
+  "Replace SQL `--' line comments and `/* ... */' block comments in STR with spaces.
+When NESTED-BLOCK is non-nil, supports nested `/* /* */ */' comments."
+  (let ((len (length str))
+        (i 0)
+        (out nil)
+        (in-line nil)
+        (block-depth 0))
+    (while (< i len)
+      (let ((ch (aref str i))
+            (next (and (< (1+ i) len) (aref str (1+ i)))))
+        (cond
+         (in-line
+          (if (= ch ?\n)
+              (progn (setq in-line nil) (push ?\n out))
+            (push ?\s out))
+          (setq i (1+ i)))
+         ((> block-depth 0)
+          (cond
+           ((and nested-block (= ch ?/) (eql next ?*))
+            (setq block-depth (1+ block-depth) i (+ i 2))
+            (push ?\s out))
+           ((and (= ch ?*) (eql next ?/))
+            (setq block-depth (1- block-depth) i (+ i 2))
+            (push ?\s out))
+           (t
+            (push ?\s out)
+            (setq i (1+ i)))))
+         ((and (= ch ?-) (eql next ?-))
+          (setq in-line t i (+ i 2))
+          (push ?\s out))
+         ((and (= ch ?/) (eql next ?*))
+          (setq block-depth 1 i (+ i 2))
+          (push ?\s out))
+         (t
+          (push ch out)
+          (setq i (1+ i))))))
+    (apply #'string (nreverse out))))
+
 (defun dbear-query--in-prepare-stmt-p (sql stmt-start pos)
   "Return non-nil if [STMT-START..POS) in SQL starts a `PREPARE' statement."
   (let* ((prefix (substring sql stmt-start pos))
          (cleaned (string-trim
-                   (replace-regexp-in-string
-                    "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" " " prefix)))
+                   (dbear-query--strip-comments-to-spaces
+                    prefix (dbear-query--nested-block-comment-dialect-p))))
          (case-fold-search t))
     (string-match-p "\\`PREPARE\\b" cleaned)))
 
@@ -1245,8 +1284,8 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
         (block-comment-depth 0)
         (begin-depth 0)
         (case-depth 0)
-        (in-declare nil)
-        (local-subprog-pending nil)
+        (pending-begins 0)
+        (subprog-header nil)
         (block-ended nil)
         (mysql-bs (dbear-query--mysql-backslash-dialect-p))
         (bracket-id (dbear-query--bracket-ident-dialect-p))
@@ -1335,20 +1374,25 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
          ;; Normal mode
          (t
           (cond
-           ;; Oracle standalone `/` line delimiter (only after empty/completed PL/SQL block,
-           ;; never mid-statement so multiline division `SET x = 100\n/\n2' is never split)
+           ;; Oracle standalone `/` line delimiter (only after empty/comment-only buffer or completed
+           ;; PL/SQL block, never mid-statement so multiline division `SET x = 100\n/\n2' is never split)
            ((and oracle-q
-                 (or block-ended (string-empty-p (string-trim current)))
+                 (= begin-depth 0)
+                 (= pending-begins 0)
+                 (or block-ended
+                     (string-empty-p
+                      (string-trim
+                       (dbear-query--strip-comments-to-spaces current nested-block))))
                  (dbear-query--oracle-slash-line-end sql i len))
             (let ((line-end (dbear-query--oracle-slash-line-end sql i len))
                   (trimmed (string-trim current)))
-              (unless (string-empty-p trimmed)
+              (when (and block-ended (not (string-empty-p trimmed)))
                 (push trimmed statements))
               (setq current ""
                     begin-depth 0
                     case-depth 0
-                    in-declare nil
-                    local-subprog-pending nil
+                    pending-begins 0
+                    subprog-header nil
                     block-ended nil
                     i (1- line-end))))
            ;; Oracle q'<d>...<d>' / nq'<d>...<d>' alternative quote literal
@@ -1393,9 +1437,9 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
             (setq current (concat current "/*"))
             (cl-incf i))
            ((= ch ?\;)
-            (when (and in-declare (= begin-depth 0) (eq local-subprog-pending 'header))
-              (setq local-subprog-pending nil))
-            (if (or (> begin-depth 0) in-declare)
+            (when (and (> pending-begins 0) (= begin-depth 0) subprog-header)
+              (setq subprog-header nil))
+            (if (or (> begin-depth 0) (> pending-begins 0))
                 (setq current (concat current ";"))
               (let ((trimmed (string-trim
                               (if (and oracle-q block-ended)
@@ -1405,7 +1449,7 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                   (push trimmed statements)))
               (setq current ""
                     case-depth 0
-                    local-subprog-pending nil
+                    subprog-header nil
                     block-ended nil)))
            ((and (or (and (>= ch ?A) (<= ch ?Z))
                      (and (>= ch ?a) (<= ch ?z))
@@ -1430,26 +1474,26 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                  ((and oracle-q
                        (string= uword "DECLARE")
                        (= begin-depth 0)
-                       (not in-declare)
+                       (= pending-begins 0)
                        (let* ((stripped (string-trim
-                                         (replace-regexp-in-string
-                                          "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" " " current)))
+                                         (dbear-query--strip-comments-to-spaces current nested-block)))
                               (ucur (upcase stripped)))
                          (or (string-empty-p ucur)
                              (string-match-p "\\`<<" ucur)
                              (and (string-match-p "\\bCREATE\\b" ucur)
                                   (string-match-p "\\bTRIGGER\\b" ucur)))))
-                  (setq in-declare t
-                        local-subprog-pending nil))
-                 ((and in-declare
+                  (setq pending-begins 1
+                        subprog-header nil))
+                 ((and (> pending-begins 0)
                        (= begin-depth 0)
                        (member uword '("PROCEDURE" "FUNCTION")))
-                  (setq local-subprog-pending 'header))
-                 ((and in-declare
+                  (setq subprog-header t))
+                 ((and (> pending-begins 0)
                        (= begin-depth 0)
-                       (eq local-subprog-pending 'header)
+                       subprog-header
                        (member uword '("IS" "AS")))
-                  (setq local-subprog-pending 'body))
+                  (setq subprog-header nil)
+                  (cl-incf pending-begins))
                  ((string= uword "BEGIN")
                   (let* ((k i)
                          ;; Skip whitespace and SQL comments (-- / /* ... */)
@@ -1488,21 +1532,16 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                     (when (and (not next-is-semi)
                                (not (member next-kw '("TRANSACTION" "WORK" "DEFERRED" "IMMEDIATE" "EXCLUSIVE" "ISOLATION" "READ" "DEFERRABLE" "NOT" "DISTRIBUTED" "TRAN")))
                                (or (> begin-depth 0)
-                                   in-declare
+                                   (> pending-begins 0)
                                    (let* ((stripped (string-trim
-                                                     (replace-regexp-in-string
-                                                      "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" " " current)))
+                                                     (dbear-query--strip-comments-to-spaces current nested-block)))
                                           (ucur (upcase stripped)))
                                      (or (string-empty-p ucur)
                                          (string-match-p "\\`<<" ucur)
                                          (and (string-match-p "\\bCREATE\\b" ucur)
                                               (string-match-p "\\b\\(?:TRIGGER\\|PROCEDURE\\|FUNCTION\\|EVENT\\|PACKAGE\\|TYPE\\)\\b" ucur))))))
-                      (cond
-                       ((and (= begin-depth 0) (eq local-subprog-pending 'body))
-                        ;; Local PROCEDURE/FUNCTION body inside DECLARE: keep outer `in-declare' active
-                        (setq local-subprog-pending nil))
-                       ((= begin-depth 0)
-                        (setq in-declare nil)))
+                      (when (and (= begin-depth 0) (> pending-begins 0))
+                        (cl-decf pending-begins))
                       (cl-incf begin-depth))))
                  ((and (string= uword "CASE") (> begin-depth 0))
                   (cl-incf case-depth))
@@ -1555,7 +1594,7 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                       (cl-decf case-depth))
                      ((> begin-depth 0)
                       (cl-decf begin-depth)
-                      (when (and (= begin-depth 0) (not in-declare))
+                      (when (and (= begin-depth 0) (= pending-begins 0))
                         (setq block-ended t)))))))
                 (setq current (concat current word))
                 (cl-decf i))))
