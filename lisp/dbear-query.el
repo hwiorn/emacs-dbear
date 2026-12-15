@@ -2791,12 +2791,16 @@ Returns list of (START END TOKEN) in source order."
   (let ((len (length sql))
         (i 0)
         (bracket-id (dbear-query--bracket-ident-dialect-p))
+        (oracle-q (dbear-query--oracle-q-quote-dialect-p))
         (bracket-stack nil)
         (paren-depth 0)
         (hits nil))
     (while (< i len)
       (let ((ch (aref sql i)))
         (cond
+         ;; Oracle q'<d>...<d>' / nq'<d>...<d>' alternative quote literal
+         ((and oracle-q (dbear-query--oracle-q-quote-end sql i))
+          (setq i (dbear-query--oracle-q-quote-end sql i)))
          ;; PostgreSQL E'...' / e'...' escape string literal
          ((and (memq ch '(?E ?e))
                (< (1+ i) len)
