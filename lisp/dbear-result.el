@@ -2411,8 +2411,9 @@ Returns substring or sets FAILED."
                (when (and (< j len) (= (aref sql j) ?$))
                  (substring sql pos (1+ j))))))
          (skip-dollar-string (tag)
-           "Skip a PostgreSQL dollar-quoted string starting with TAG."
-           (let ((close-pos (string-match (regexp-quote tag) sql (+ i (length tag)))))
+           "Skip a PostgreSQL dollar-quoted string starting with TAG (case-sensitive)."
+           (let* ((case-fold-search nil)
+                  (close-pos (string-match (regexp-quote tag) sql (+ i (length tag)))))
              (if close-pos
                  (progn (setq i (+ close-pos (length tag))) t)
                (setq failed t i len)
@@ -2420,7 +2421,8 @@ Returns substring or sets FAILED."
          (skip-oracle-q-string ()
            "Skip an Oracle q'<d>...<d>' literal starting at I (at `q'/`Q')."
            (if (< (+ i 3) len)
-               (let* ((open-d (aref sql (+ i 2)))
+               (let* ((case-fold-search nil)
+                      (open-d (aref sql (+ i 2)))
                       (close-d (pcase open-d
                                  (?\[ ?\])
                                  (?\( ?\))
@@ -2460,6 +2462,10 @@ Returns substring or sets FAILED."
                    (setq i (+ i 2))
                    (while (and (< i len) (/= (aref sql i) ?\n))
                      (setq i (1+ i))))
+                  ((and (= ch ?#) (dbear-result--mysql-backslash-dialect-p))
+                   (setq i (1+ i))
+                   (while (and (< i len) (/= (aref sql i) ?\n))
+                     (setq i (1+ i))))
                   ((and (= ch ?/) (eql next ?*))
                    (skip-block-comment))
                   ((= ch ?')
@@ -2474,7 +2480,7 @@ Returns substring or sets FAILED."
                   ((and (= ch ?$) (dollar-quote-tag-at i))
                    (skip-dollar-string (dollar-quote-tag-at i)))
                   ((= ch ?\")
-                   (skip-delimited ?\" ?\"))
+                   (skip-delimited ?\" ?\" (dbear-result--mysql-backslash-dialect-p)))
                   ((= ch ?`)
                    (skip-delimited ?` ?`))
                   ((= ch ?\[)
@@ -2496,6 +2502,10 @@ Returns substring or sets FAILED."
             (setq i (+ i 2))
             (while (and (< i len) (/= (aref sql i) ?\n))
               (setq i (1+ i))))
+           ((and (= ch ?#) (dbear-result--mysql-backslash-dialect-p))
+            (setq i (1+ i))
+            (while (and (< i len) (/= (aref sql i) ?\n))
+              (setq i (1+ i))))
            ((and (= ch ?/) (eql next ?*))
             (skip-block-comment))
            ((= ch ?')
@@ -2512,7 +2522,7 @@ Returns substring or sets FAILED."
             (when (skip-dollar-string (dollar-quote-tag-at i))
               (push '(string . nil) tokens)))
            ((= ch ?\")
-            (let ((q (skip-delimited ?\" ?\")))
+            (let ((q (skip-delimited ?\" ?\" (dbear-result--mysql-backslash-dialect-p))))
               (when q (push (cons 'qident q) tokens))))
            ((= ch ?`)
             (let ((q (skip-delimited ?` ?`)))
@@ -2573,6 +2583,13 @@ statements, or any unrecognized FROM clause structure."
   (or dbear-result--source-table
       (when dbear-result--sql
         (let* ((tokens (dbear-result--tokenize-top-level-sql dbear-result--sql))
+               (drv (downcase (or (dbear-result--active-driver) "")))
+               (pg-family (string-match-p
+                           "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
+                           drv))
+               (oracle-family (string-match-p
+                               "\\`\\(?:oracle\\|db2\\|h2\\|snowflake\\|firebird\\)"
+                               drv))
                (clause-end-kws '("WHERE" "GROUP" "HAVING" "ORDER" "LIMIT"
                                  "OFFSET" "FETCH" "FOR" "WINDOW" "QUALIFY"
                                  "RETURNING"))
@@ -2618,8 +2635,9 @@ statements, or any unrecognized FROM clause structure."
                         (setq cur (cdr cur)))
                       (when (and cur (cdr cur))
                         (setq cur (cdr cur))
-                        ;; Handle PostgreSQL `FROM ONLY <table>' modifier when followed by a target
-                        (when (and (eq (caar cur) 'ident)
+                        ;; Handle PostgreSQL `FROM ONLY <table>' modifier on PG-family dialects only
+                        (when (and pg-family
+                                   (eq (caar cur) 'ident)
                                    (string= (upcase (cdar cur)) "ONLY")
                                    (cdr cur)
                                    (or (eq (caadr cur) 'qident)
@@ -2678,23 +2696,16 @@ statements, or any unrecognized FROM clause structure."
                                                                (car parts))
                                                               cte-names))))
                                     (unless is-cte
-                                      (let* ((drv (downcase (or (dbear-result--active-driver) "")))
-                                             (fold-lower (string-match-p
-                                                          "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
-                                                          drv))
-                                             (fold-upper (string-match-p
-                                                          "\\`\\(?:oracle\\|db2\\|h2\\|snowflake\\|firebird\\)"
-                                                          drv)))
-                                        (mapconcat
-                                         (lambda (tok)
-                                           (if (eq (car tok) 'qident)
-                                               (cdr tok)
-                                             (cond
-                                              (fold-lower (downcase (cdr tok)))
-                                              (fold-upper (upcase (cdr tok)))
-                                              (t (cdr tok)))))
-                                         parts
-                                         ".")))))))))))))))))))))
+                                      (mapconcat
+                                       (lambda (tok)
+                                         (if (eq (car tok) 'qident)
+                                             (cdr tok)
+                                           (cond
+                                            (pg-family (downcase (cdr tok)))
+                                            (oracle-family (upcase (cdr tok)))
+                                            (t (cdr tok)))))
+                                       parts
+                                       "."))))))))))))))))))))
 
 (defun dbear-result--sql-escape (str &optional driver)
   "Escape STR for SQL string literals using DRIVER dialect rules.
