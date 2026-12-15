@@ -68,6 +68,17 @@
       (should (= (length stmts) 1))
       (should (string-match-p "WHERE status = 'closed'" (car stmts))))))
 
+(ert-deftest dbear-query-registered-driver-id-backslash-escaping ()
+  "Registered plugin driver IDs (alipay_oceanbase, apacheDoris, yandex_clickhouse, apache_hive2) escape backslashes."
+  (dolist (drv '("alipay_oceanbase" "oceanbase" "apacheDoris" "yandex_clickhouse" "apache_hive2"))
+    (cl-letf (((symbol-function 'dbear-connect-get-active)
+               (lambda (_) `((driver . ,drv)))))
+      (let ((dbear-query--connection-id "c-drv"))
+        (should (equal (dbear-query--format-param-literal "C:\\new\\test")
+                       "'C:\\\\new\\\\test'"))
+        (should (equal (dbear-result--sql-escape "C:\\new\\test" drv)
+                       "C:\\\\new\\\\test"))))))
+
 (ert-deftest dbear-query-test-snippets-defined ()
   "Built-in DBeaver-style SQL snippets are non-empty."
   (should (> (length dbear-query-snippets) 5))

@@ -2283,12 +2283,14 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
 (defun dbear-result--mysql-backslash-dialect-p (&optional driver)
   "Return non-nil if DRIVER interprets backslash escapes inside SQL strings."
   (let ((d (downcase (or driver (dbear-result--active-driver) ""))))
-    (string-match-p "\\`\\(?:mysql\\|mariadb\\|tidb\\|starrocks\\|doris\\|oceanbase_mysql\\|singlestore\\|polardb\\|clickhouse\\|hive\\|spark\\|snowflake\\)" d)))
+    (and (not (string-match-p "oceanbase_oracle" d))
+         (string-match-p "\\(?:mysql\\|mariadb\\|tidb\\|starrocks\\|doris\\|oceanbase\\|singlestore\\|polardb\\|clickhouse\\|hive\\|spark\\|snowflake\\)" d))))
 
 (defun dbear-result--mysql-comment-dialect-p (&optional driver)
   "Return non-nil if DRIVER uses MySQL-style `#` and `-- ` comment rules."
   (let ((d (downcase (or driver (dbear-result--active-driver) ""))))
-    (string-match-p "\\`\\(?:mysql\\|mariadb\\|tidb\\|starrocks\\|doris\\|oceanbase\\|singlestore\\|polardb\\)" d)))
+    (and (not (string-match-p "oceanbase_oracle" d))
+         (string-match-p "\\(?:mysql\\|mariadb\\|tidb\\|starrocks\\|doris\\|oceanbase\\|singlestore\\|polardb\\)" d))))
 
 (defun dbear-result--format-binary-literal (hex &optional driver)
   "Format even-length HEX string as a dialect-appropriate SQL binary literal."
