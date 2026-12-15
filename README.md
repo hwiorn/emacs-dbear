@@ -18,6 +18,21 @@
 
 DBear (/diːˈbɛər/) is a modern database management tool for Emacs, inspired by DBeaver and emacs-edbi. It provides a powerful, extensible, and user-friendly interface for database operations within Emacs.
 
+### Workspace Layout & Navigation Demo
+
+<p align="center">
+  <img src="assets/demo.gif" alt="DBear 3-Pane IDE Workspace Navigation & Session Tabs Demo" width="900"/>
+</p>
+
+| Action | Keybinding / Command | Description |
+|--------|----------------------|-------------|
+| New SQL Script Tab | `C-c w n` (`dbear-layout-new-script`) | Open a new SQL script tab in the active session |
+| Next / Previous Tab | `C-c w ]` / `C-c w [` (`dbear-layout-next-tab` / `prev-tab`) | Cycle across SQL, TableDef, and ERD tabs in the header-line tab bar |
+| Close / Reopen Tab | `C-c w k` / `C-c w u` (`dbear-layout-close-tab` / `reopen-closed-tab`) | Close current tab and restore from per-session reopen history |
+| Focus Panes | `M-x dbear-layout-focus-sidebar` / `main` / `bottom` | Move focus across Sidebar (25%), Main Tabs, and Bottom Result Panel (35%) |
+| Toggle Panes | `M-x dbear-layout-toggle-sidebar` / `toggle-bottom` | Collapse or restore side/bottom panes for full-width grids |
+| Switch Session | `M-x dbear-layout-switch-session` | Switch between isolated per-connection workspaces (independent tabs & sidebar) |
+
 ### Architecture
 
 ```
