@@ -923,7 +923,7 @@ When CONN-ID is provided, checks the shared per-connection transaction state."
                                       (fboundp 'dbear-connect-get-active))
                              (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))
                            ""))))
-    (string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|hive\\|spark\\)" drv)))
+    (string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|polardb\\|oceanbase_mysql\\|hive\\|spark\\|snowflake\\)" drv)))
 
 (defun dbear-query--bracket-ident-dialect-p ()
   "Return non-nil if the active query buffer uses [bracket] quoted identifiers."

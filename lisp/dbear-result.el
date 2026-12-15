@@ -1983,14 +1983,14 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
           (setq i (1+ i)))
          ;; Line comment -- ... (on MySQL/MariaDB, requires trailing whitespace/control/EOF)
          ((and (= ch ?-) (< (1+ i) len) (= (aref s (1+ i)) ?-)
-               (or (not (dbear-result--mysql-backslash-dialect-p))
+               (or (not (dbear-result--mysql-comment-dialect-p))
                    (>= (+ i 2) len)
                    (<= (aref s (+ i 2)) ?\s)))
           (setq i (+ i 2))
           (while (and (< i len) (/= (aref s i) ?\n))
             (setq i (1+ i))))
          ;; MySQL/MariaDB # line comment
-         ((and (= ch ?#) (dbear-result--mysql-backslash-dialect-p))
+         ((and (= ch ?#) (dbear-result--mysql-comment-dialect-p))
           (setq i (1+ i))
           (while (and (< i len) (/= (aref s i) ?\n))
             (setq i (1+ i))))
@@ -2001,7 +2001,7 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
                 (setq i len)
                 (push '(executable-comment . "/*!") tokens))
             (let ((depth 1)
-                  (allow-nest (not (dbear-result--mysql-backslash-dialect-p))))
+                  (allow-nest (not (dbear-result--mysql-comment-dialect-p))))
               (setq i (+ i 2))
               (while (and (< (1+ i) len) (> depth 0))
                 (cond
@@ -2283,7 +2283,12 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
 (defun dbear-result--mysql-backslash-dialect-p (&optional driver)
   "Return non-nil if DRIVER interprets backslash escapes inside SQL strings."
   (let ((d (downcase (or driver (dbear-result--active-driver) ""))))
-    (string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|polardb\\|oceanbase_mysql\\)" d)))
+    (string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|polardb\\|oceanbase_mysql\\|hive\\|spark\\|snowflake\\)" d)))
+
+(defun dbear-result--mysql-comment-dialect-p (&optional driver)
+  "Return non-nil if DRIVER uses MySQL-style `#` and `-- ` comment rules."
+  (let ((d (downcase (or driver (dbear-result--active-driver) ""))))
+    (string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|polardb\\|oceanbase_mysql\\)" d)))
 
 (defun dbear-result--format-binary-literal (hex &optional driver)
   "Format even-length HEX string as a dialect-appropriate SQL binary literal."
@@ -2534,11 +2539,11 @@ In MySQL-family dialects, `--' requires trailing whitespace, control char, or EO
            (and (< (1+ pos) len)
                 (= (aref sql pos) ?-)
                 (= (aref sql (1+ pos)) ?-)
-                (or (not (dbear-result--mysql-backslash-dialect-p))
+                (or (not (dbear-result--mysql-comment-dialect-p))
                     (>= (+ pos 2) len)
                     (<= (aref sql (+ pos 2)) ?\s))))
          (skip-block-comment ()
-           (if (and (dbear-result--mysql-backslash-dialect-p)
+           (if (and (dbear-result--mysql-comment-dialect-p)
                     (dbear-result--executable-comment-at-p sql i))
                ;; MySQL (`/*!') / MariaDB (`/*M!') executable comment: fail closed
                (setq failed t i len)
@@ -2548,7 +2553,7 @@ In MySQL-family dialects, `--' requires trailing whitespace, control char, or EO
                  (let ((ch (aref sql i))
                        (next (and (< (1+ i) len) (aref sql (1+ i)))))
                    (cond
-                    ((and (not (dbear-result--mysql-backslash-dialect-p))
+                    ((and (not (dbear-result--mysql-comment-dialect-p))
                           (= ch ?/) (eql next ?*))
                      (setq depth (1+ depth) i (+ i 2)))
                     ((and (= ch ?*) (eql next ?/))
@@ -2567,7 +2572,7 @@ In MySQL-family dialects, `--' requires trailing whitespace, control char, or EO
                    (setq i (+ i 2))
                    (while (and (< i len) (/= (aref sql i) ?\n))
                      (setq i (1+ i))))
-                  ((and (= ch ?#) (dbear-result--mysql-backslash-dialect-p))
+                  ((and (= ch ?#) (dbear-result--mysql-comment-dialect-p))
                    (setq i (1+ i))
                    (while (and (< i len) (/= (aref sql i) ?\n))
                      (setq i (1+ i))))
@@ -2611,7 +2616,7 @@ In MySQL-family dialects, `--' requires trailing whitespace, control char, or EO
             (setq i (+ i 2))
             (while (and (< i len) (/= (aref sql i) ?\n))
               (setq i (1+ i))))
-           ((and (= ch ?#) (dbear-result--mysql-backslash-dialect-p))
+           ((and (= ch ?#) (dbear-result--mysql-comment-dialect-p))
             (setq i (1+ i))
             (while (and (< i len) (/= (aref sql i) ?\n))
               (setq i (1+ i))))

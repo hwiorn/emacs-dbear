@@ -36,19 +36,23 @@
   (let ((executed-sql nil))
     (cl-letf (((symbol-function 'dbear-connect-get-active)
                (lambda (cid)
-                 (when (equal cid "dev-mysql")
-                   '((driver . "mysql")))))
+                 (cond
+                  ((equal cid "dev-mysql") '((driver . "mysql")))
+                  ((equal cid "dev-hive") '((driver . "hive")))
+                  ((equal cid "dev-spark") '((driver . "spark_hive"))))))
               ((symbol-function 'dbear-core-query)
                (lambda (_conn-id sql &rest args)
                  (setq executed-sql sql)
                  (funcall (plist-get args :callback)
                           '((data . ((columns . (((name . "ok"))))
                                      (rows . ((1))))))))))
-      (org-babel-execute:dbear
-       "INSERT INTO files (path) VALUES (:path)"
-       '((:conn . "dev-mysql") (:format . "table") (:var . (path . "C:\\new\\test"))))
-      (should (equal executed-sql
-                     "INSERT INTO files (path) VALUES ('C:\\\\new\\\\test')")))))
+      (dolist (cid '("dev-mysql" "dev-hive" "dev-spark"))
+        (setq executed-sql nil)
+        (org-babel-execute:dbear
+         "INSERT INTO files (path) VALUES (:path)"
+         `((:conn . ,cid) (:format . "table") (:var . (path . "C:\\new\\test"))))
+        (should (equal executed-sql
+                       "INSERT INTO files (path) VALUES ('C:\\\\new\\\\test')"))))))
 
 (provide 'ob-dbear-test)
 ;;; ob-dbear-test.el ends here
