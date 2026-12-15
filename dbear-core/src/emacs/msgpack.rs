@@ -190,6 +190,22 @@ pub enum Request {
     ReloadPlugin { plugin_path: String },
     #[serde(rename = "reload_all_plugins")]
     ReloadAllPlugins,
+    #[serde(rename = "disable_plugin")]
+    DisablePlugin { plugin_id: String },
+    #[serde(rename = "enable_plugin")]
+    EnablePlugin { plugin_id: String },
+    #[serde(rename = "unload_driver")]
+    UnloadDriver { driver_id: String },
+    #[serde(rename = "cleanup_unused_resources")]
+    CleanupUnusedResources {
+        unload_plugins: Option<bool>,
+        unload_drivers: Option<bool>,
+        delete_driver_jars: Option<bool>,
+        cleanup_backups: Option<bool>,
+        dry_run: Option<bool>,
+    },
+    #[serde(rename = "list_loaded_resources")]
+    ListLoadedResources,
 
     // System
     #[serde(rename = "ping")]
@@ -3821,6 +3837,136 @@ async fn process_request(
                     Err(e) => Response::Error {
                         id: None,
                         code: "RELOAD_ALL_PLUGINS_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::DisablePlugin { plugin_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.disable_plugin(&plugin_id).await {
+                    Ok(data) => Response::Success { id: None, data },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "DISABLE_PLUGIN_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::EnablePlugin { plugin_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.enable_plugin(&plugin_id).await {
+                    Ok(data) => Response::Success { id: None, data },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "ENABLE_PLUGIN_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::UnloadDriver { driver_id } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.unload_driver(&driver_id).await {
+                    Ok(data) => Response::Success { id: None, data },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "UNLOAD_DRIVER_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::CleanupUnusedResources {
+            unload_plugins,
+            unload_drivers,
+            delete_driver_jars,
+            cleanup_backups,
+            dry_run,
+        } => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge
+                    .cleanup_unused_resources(
+                        unload_plugins.unwrap_or(true),
+                        unload_drivers.unwrap_or(true),
+                        delete_driver_jars.unwrap_or(false),
+                        cleanup_backups.unwrap_or(false),
+                        dry_run.unwrap_or(false),
+                    )
+                    .await
+                {
+                    Ok(data) => Response::Success { id: None, data },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "CLEANUP_RESOURCES_ERROR".to_string(),
+                        message: e.to_string(),
+                    },
+                }
+            } else {
+                Response::Error {
+                    id: None,
+                    code: "NO_BRIDGE".to_string(),
+                    message: "Java bridge not initialized".to_string(),
+                }
+            }
+        }
+
+        Request::ListLoadedResources => {
+            let bridge = {
+                let state_guard = state.read().await;
+                state_guard.bridge.clone()
+            };
+            if let Some(bridge) = bridge {
+                match bridge.list_loaded_resources().await {
+                    Ok(data) => Response::Success { id: None, data },
+                    Err(e) => Response::Error {
+                        id: None,
+                        code: "LIST_RESOURCES_ERROR".to_string(),
                         message: e.to_string(),
                     },
                 }

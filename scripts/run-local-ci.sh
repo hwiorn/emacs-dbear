@@ -36,7 +36,8 @@ for f in \
   test/dbear-deep-gaps-test.el \
   test/dbear-erd-layout-test.el \
   test/dbear-erd-render-test.el \
-  test/dbear-erd-test.el; do
+  test/dbear-erd-test.el \
+  test/dbear-plugin-resource-test.el; do
   out=$("$EMACS_BIN" -Q --batch -L lisp -L test -l ert -l "$f" -f ert-run-tests-batch-and-exit 2>&1)
   summary=$(echo "$out" | grep -E "Ran [0-9]+ tests" | tail -n 1)
   echo "  PASS: $f -> $summary"

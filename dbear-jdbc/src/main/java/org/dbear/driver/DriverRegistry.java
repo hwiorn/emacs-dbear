@@ -16,6 +16,7 @@ public class DriverRegistry {
     private final Map<String, DriverDescriptor> drivers = new HashMap<>();
     private final Map<String, Driver> loadedDrivers = new HashMap<>();
     private final Map<String, DriverShim> registeredShims = new HashMap<>();
+    private final Map<String, URLClassLoader> driverClassLoaders = new HashMap<>();
     private Path driverPath;
     private final List<Path> extraDriverPaths = new java.util.concurrent.CopyOnWriteArrayList<>();
     private Path dbeaverPluginsPath;
@@ -55,6 +56,7 @@ public class DriverRegistry {
                         log.warn("Failed to deregister DriverShim for {}: {}", prevId, e.getMessage());
                     }
                 }
+                closeDriverClassLoader(prevId);
             }
             pluginRegisteredDriverIds.clear();
 
@@ -473,9 +475,22 @@ public class DriverRegistry {
         }
 
         ClassLoader classLoader = findOrCreateClassLoader(driverId, desc);
-        Class<?> driverClass = classLoader.loadClass(desc.className());
-        Driver driver = (Driver) driverClass.getDeclaredConstructor().newInstance();
-        
+        URLClassLoader ownedUrlClassLoader = (classLoader instanceof URLClassLoader ucl) ? ucl : null;
+        Driver driver;
+        try {
+            Class<?> driverClass = classLoader.loadClass(desc.className());
+            driver = (Driver) driverClass.getDeclaredConstructor().newInstance();
+        } catch (Exception e) {
+            if (ownedUrlClassLoader != null) {
+                try {
+                    ownedUrlClassLoader.close();
+                } catch (IOException closeErr) {
+                    log.warn("Failed to close URLClassLoader after load failure for {}: {}", driverId, closeErr.getMessage());
+                }
+            }
+            throw e;
+        }
+
         DriverShim prevShim = registeredShims.remove(driverId);
         if (prevShim != null) {
             try {
@@ -484,17 +499,190 @@ public class DriverRegistry {
                 log.warn("Failed to deregister previous DriverShim for {}: {}", driverId, e.getMessage());
             }
         }
+        closeDriverClassLoader(driverId);
+        if (ownedUrlClassLoader != null) {
+            driverClassLoaders.put(driverId, ownedUrlClassLoader);
+        }
+
         DriverShim shim = new DriverShim(driver);
         DriverManager.registerDriver(shim);
         registeredShims.put(driverId, shim);
-        
+
         loadedDrivers.put(driverId, driver);
-        
+
         String version = driver.getMajorVersion() + "." + driver.getMinorVersion();
         drivers.put(driverId, desc.withLoaded(true, version));
-        
+
         log.info("Loaded driver: {} v{} ({})", driverId, version, desc.className());
         return driver;
+    }
+
+    public record UnloadDriverResult(
+        String driverId,
+        boolean unloaded,
+        boolean inUse,
+        boolean classLoaderClosed,
+        String message
+    ) {}
+
+    public record DriverCacheCleanupResult(
+        List<String> deletedFiles,
+        long freedBytes,
+        List<String> skippedActiveDrivers,
+        boolean dryRun
+    ) {}
+
+    public record DriverCacheStats(
+        String driverPath,
+        int totalJars,
+        long totalBytes,
+        int unusedJars,
+        long unusedBytes,
+        List<String> loadedDrivers
+    ) {}
+
+    private boolean closeDriverClassLoader(String driverId) {
+        URLClassLoader cl = driverClassLoaders.remove(driverId);
+        if (cl != null) {
+            try {
+                cl.close();
+                log.info("Closed URLClassLoader for driver: {}", driverId);
+                return true;
+            } catch (IOException e) {
+                log.warn("Failed to close URLClassLoader for {}: {}", driverId, e.getMessage());
+            }
+        }
+        return false;
+    }
+
+    public synchronized Set<String> getLoadedDriverIds() {
+        return new LinkedHashSet<>(loadedDrivers.keySet());
+    }
+
+    public synchronized boolean isDriverLoaded(String driverId) {
+        return loadedDrivers.containsKey(driverId);
+    }
+
+    public synchronized UnloadDriverResult unloadDriver(String driverId, Set<String> activeDriverIds) {
+        if (driverId == null || driverId.isBlank()) {
+            return new UnloadDriverResult("", false, false, false, "Driver ID is required");
+        }
+        if (activeDriverIds != null && activeDriverIds.contains(driverId)) {
+            return new UnloadDriverResult(driverId, false, true, false,
+                "Driver '" + driverId + "' is currently used by an active connection");
+        }
+        Driver removed = loadedDrivers.remove(driverId);
+        DriverShim shim = registeredShims.remove(driverId);
+        if (shim != null) {
+            try {
+                DriverManager.deregisterDriver(shim);
+            } catch (SQLException e) {
+                log.warn("Failed to deregister DriverShim for {}: {}", driverId, e.getMessage());
+            }
+        }
+        boolean closedCl = closeDriverClassLoader(driverId);
+        DriverDescriptor desc = drivers.get(driverId);
+        if (desc != null && desc.isLoaded()) {
+            drivers.put(driverId, desc.withLoaded(false, null));
+        }
+        if (removed == null && shim == null && !closedCl) {
+            return new UnloadDriverResult(driverId, false, false, false,
+                "Driver '" + driverId + "' is not currently loaded");
+        }
+        log.info("Unloaded JDBC driver: {} (classLoaderClosed={})", driverId, closedCl);
+        return new UnloadDriverResult(driverId, true, false, closedCl,
+            "Unloaded JDBC driver: " + driverId);
+    }
+
+    public synchronized List<String> unloadUnusedDrivers(Set<String> activeDriverIds) {
+        Set<String> active = activeDriverIds != null ? activeDriverIds : Set.of();
+        List<String> unloaded = new ArrayList<>();
+        for (String driverId : new ArrayList<>(loadedDrivers.keySet())) {
+            if (!active.contains(driverId)) {
+                UnloadDriverResult res = unloadDriver(driverId, active);
+                if (res.unloaded()) {
+                    unloaded.add(driverId);
+                }
+            }
+        }
+        return unloaded;
+    }
+
+    private boolean isJarUsedByAnyDriver(Path jarPath, Set<String> driverIds) {
+        if (driverIds == null || driverIds.isEmpty()) {
+            return false;
+        }
+        for (String driverId : driverIds) {
+            if (matchesDriver(jarPath, driverId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public synchronized DriverCacheCleanupResult cleanupUnusedDriverJars(Set<String> activeDriverIds, boolean dryRun) {
+        Set<String> active = activeDriverIds != null ? activeDriverIds : Set.of();
+        if (!dryRun) {
+            unloadUnusedDrivers(active);
+        }
+        List<String> deletedFiles = new ArrayList<>();
+        long freedBytes = 0L;
+        if (driverPath != null && Files.isDirectory(driverPath)) {
+            try (var stream = Files.list(driverPath)) {
+                List<Path> jars = stream
+                    .filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().toLowerCase().endsWith(".jar"))
+                    .toList();
+                for (Path jar : jars) {
+                    if (!isJarUsedByAnyDriver(jar, active)) {
+                        long size = Files.size(jar);
+                        if (!dryRun) {
+                            Files.deleteIfExists(jar);
+                        }
+                        deletedFiles.add(jar.getFileName().toString());
+                        freedBytes += size;
+                    }
+                }
+            } catch (IOException e) {
+                log.warn("Failed to scan/cleanup driver JARs in {}: {}", driverPath, e.getMessage());
+            }
+        }
+        return new DriverCacheCleanupResult(deletedFiles, freedBytes, new ArrayList<>(active), dryRun);
+    }
+
+    public synchronized DriverCacheStats getDriverCacheStats(Set<String> activeDriverIds) {
+        Set<String> active = activeDriverIds != null ? activeDriverIds : Set.of();
+        int totalJars = 0;
+        long totalBytes = 0L;
+        int unusedJars = 0;
+        long unusedBytes = 0L;
+        if (driverPath != null && Files.isDirectory(driverPath)) {
+            try (var stream = Files.list(driverPath)) {
+                List<Path> jars = stream
+                    .filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().toLowerCase().endsWith(".jar"))
+                    .toList();
+                for (Path jar : jars) {
+                    long size = Files.size(jar);
+                    totalJars++;
+                    totalBytes += size;
+                    if (!isJarUsedByAnyDriver(jar, active)) {
+                        unusedJars++;
+                        unusedBytes += size;
+                    }
+                }
+            } catch (IOException e) {
+                log.warn("Failed to compute driver cache stats in {}: {}", driverPath, e.getMessage());
+            }
+        }
+        return new DriverCacheStats(
+            driverPath != null ? driverPath.toString() : "",
+            totalJars,
+            totalBytes,
+            unusedJars,
+            unusedBytes,
+            new ArrayList<>(loadedDrivers.keySet())
+        );
     }
     
     private static class DriverShim implements Driver {

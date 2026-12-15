@@ -56,11 +56,19 @@
 (defvar dbear-plugin--filter-status 'all
   "Current status filter: all, installed, available, update.")
 
+(defvar dbear-plugin--disabled-ids nil
+  "List of currently disabled plugin IDs from the Java bridge.")
+
 (defvar dbear-plugin-mode-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "g") #'dbear-plugin-refresh)
     (define-key map (kbd "i") #'dbear-plugin-install)
     (define-key map (kbd "d") #'dbear-plugin-uninstall)
+    (define-key map (kbd "x") #'dbear-plugin-disable)
+    (define-key map (kbd "e") #'dbear-plugin-enable)
+    (define-key map (kbd "u") #'dbear-driver-unload)
+    (define-key map (kbd "C") #'dbear-plugin-cleanup-unused)
+    (define-key map (kbd "M") #'dbear-plugin-resource-status)
     (define-key map (kbd "r") #'dbear-plugin-reinstall)
     (define-key map (kbd "U") #'dbear-plugin-update-all)
     (define-key map (kbd "R") #'dbear-plugin-rollback)
@@ -666,6 +674,212 @@ Returns nil if JAR-NAME is not an executable DBear plugin JAR."
    :error-callback (lambda (err)
                      (message "Failed to fetch backups: %s" err))))
 
+(defun dbear-plugin--to-list (val)
+  "Normalize vector or list VAL into a proper list."
+  (cond
+   ((vectorp val) (append val nil))
+   ((listp val) val)
+   (t nil)))
+
+(defun dbear-plugin--format-bytes (bytes)
+  "Format BYTES as a human-readable size string."
+  (let ((n (or bytes 0)))
+    (cond
+     ((>= n (* 1024 1024)) (format "%.1f MB" (/ (float n) (* 1024 1024))))
+     ((>= n 1024) (format "%.1f KB" (/ (float n) 1024.0)))
+     (t (format "%d B" n)))))
+
+;;;###autoload
+(defun dbear-plugin-disable (&optional plugin-id)
+  "Disable and unload PLUGIN-ID from JVM memory without deleting its JAR."
+  (interactive)
+  (let* ((plugin (unless plugin-id (dbear-plugin--get-plugin-at-point)))
+         (id (or plugin-id
+                 (alist-get 'plugin_id plugin)
+                 (read-string "Plugin ID to disable: "))))
+    (when (string-empty-p id)
+      (user-error "Plugin ID is required"))
+    (when (yes-or-no-p (format "Disable and unload plugin '%s' (keep JAR on disk)? " id))
+      (message "Disabling plugin %s..." id)
+      (dbear-core-disable-plugin
+       :plugin-id id
+       :callback (lambda (data)
+                   (if (eq (alist-get 'success data) t)
+                       (progn
+                         (cl-pushnew id dbear-plugin--disabled-ids :test #'equal)
+                         (message "Plugin '%s' disabled and unloaded from JVM" id)
+                         (dbear-plugin-refresh))
+                     (message "Failed to disable plugin '%s': %s"
+                              id (or (alist-get 'error_message data) "unknown error"))))
+       :error-callback (lambda (err)
+                         (message "Error disabling plugin '%s': %s" id err))))))
+
+;;;###autoload
+(defun dbear-plugin-enable (&optional plugin-id)
+  "Re-enable and hot-load a disabled PLUGIN-ID."
+  (interactive)
+  (let* ((plugin (unless plugin-id (dbear-plugin--get-plugin-at-point)))
+         (id (or plugin-id
+                 (alist-get 'plugin_id plugin)
+                 (if dbear-plugin--disabled-ids
+                     (completing-read "Plugin ID to enable: " dbear-plugin--disabled-ids)
+                   (read-string "Plugin ID to enable: ")))))
+    (when (string-empty-p id)
+      (user-error "Plugin ID is required"))
+    (message "Enabling plugin %s..." id)
+    (dbear-core-enable-plugin
+     :plugin-id id
+     :callback (lambda (data)
+                 (if (eq (alist-get 'success data) t)
+                     (progn
+                       (setq dbear-plugin--disabled-ids
+                             (delete id dbear-plugin--disabled-ids))
+                       (message "Plugin '%s' enabled and hot-loaded" id)
+                       (dbear-plugin-refresh))
+                   (message "Failed to enable plugin '%s': %s"
+                            id (or (alist-get 'error_message data) "unknown error"))))
+     :error-callback (lambda (err)
+                       (message "Error enabling plugin '%s': %s" id err)))))
+
+;;;###autoload
+(defun dbear-driver-unload (&optional driver-id)
+  "Unload JDBC DRIVER-ID from JVM memory and close its URLClassLoader."
+  (interactive)
+  (if driver-id
+      (dbear-plugin--do-unload-driver driver-id)
+    (dbear-core-list-loaded-resources
+     :callback (lambda (data)
+                 (let* ((loaded (dbear-plugin--to-list (alist-get 'loaded_drivers data)))
+                        (active (dbear-plugin--to-list (alist-get 'active_drivers data)))
+                        (unloadable (cl-set-difference loaded active :test #'equal)))
+                   (if (null unloadable)
+                       (message "No unused loaded JDBC drivers to unload (active: %s)"
+                                (if active (string-join active ", ") "none"))
+                     (let ((chosen (completing-read "Unload JDBC driver: " unloadable nil t)))
+                       (dbear-plugin--do-unload-driver chosen)))))
+     :error-callback (lambda (err)
+                       (message "Failed to query loaded drivers: %s" err)))))
+
+(defun dbear-plugin--do-unload-driver (driver-id)
+  "Send unload_driver RPC for DRIVER-ID."
+  (dbear-core-unload-driver
+   :driver-id driver-id
+   :callback (lambda (data)
+               (if (eq (alist-get 'success data) t)
+                   (message "Unloaded JDBC driver '%s' (ClassLoader closed: %s)"
+                            driver-id
+                            (if (eq (alist-get 'class_loader_closed data) t) "yes" "no"))
+                 (message "Could not unload driver '%s': %s"
+                          driver-id (or (alist-get 'message data) "unknown error"))))
+   :error-callback (lambda (err)
+                     (message "Error unloading driver '%s': %s" driver-id err))))
+
+;;;###autoload
+(defun dbear-plugin-cleanup-unused (&optional delete-jars cleanup-backups)
+  "Unload unused plugins and JDBC drivers; optionally delete unused JARs and backups."
+  (interactive
+   (list (y-or-n-p "Also delete unused JDBC driver JARs from ~/.dbear/drivers/? ")
+         (y-or-n-p "Also delete old plugin backups? ")))
+  (message "Previewing unused resource cleanup...")
+  (dbear-core-cleanup-unused-resources
+   :unload-plugins t
+   :unload-drivers t
+   :delete-driver-jars delete-jars
+   :cleanup-backups cleanup-backups
+   :dry-run t
+   :callback
+   (lambda (preview)
+     (let* ((plugins (dbear-plugin--to-list (alist-get 'unloaded_plugins preview)))
+            (drivers (dbear-plugin--to-list (alist-get 'unloaded_drivers preview)))
+            (jars (dbear-plugin--to-list (alist-get 'deleted_driver_jars preview)))
+            (backups (dbear-plugin--to-list (alist-get 'deleted_backups preview)))
+            (freed (or (alist-get 'freed_bytes preview) 0)))
+       (if (and (null plugins) (null drivers) (null jars) (null backups))
+           (message "No unused plugins, drivers, JARs, or backups found.")
+         (when (yes-or-no-p
+                (format "Cleanup: unload %d plugin(s), %d driver(s), delete %d JAR(s) & %d backup(s) (free %s)? "
+                        (length plugins) (length drivers) (length jars) (length backups)
+                        (dbear-plugin--format-bytes freed)))
+           (dbear-core-cleanup-unused-resources
+            :unload-plugins t
+            :unload-drivers t
+            :delete-driver-jars delete-jars
+            :cleanup-backups cleanup-backups
+            :dry-run nil
+            :callback
+            (lambda (res)
+              (let ((up (dbear-plugin--to-list (alist-get 'unloaded_plugins res)))
+                    (ud (dbear-plugin--to-list (alist-get 'unloaded_drivers res)))
+                    (dj (dbear-plugin--to-list (alist-get 'deleted_driver_jars res)))
+                    (db (dbear-plugin--to-list (alist-get 'deleted_backups res)))
+                    (fb (or (alist-get 'freed_bytes res) 0)))
+                (message "Cleaned up: unloaded %d plugin(s), %d driver(s); deleted %d JAR(s), %d backup(s) (%s freed)"
+                         (length up) (length ud) (length dj) (length db)
+                         (dbear-plugin--format-bytes fb))
+                (when (get-buffer "*DBear Plugins*")
+                  (dbear-plugin-refresh))))
+            :error-callback (lambda (err)
+                              (message "Cleanup failed: %s" err)))))))
+   :error-callback (lambda (err)
+                     (message "Cleanup preview failed: %s" err))))
+
+;;;###autoload
+(defun dbear-plugin-resource-status ()
+  "Display loaded/disabled plugins, loaded JDBC drivers, and driver cache usage."
+  (interactive)
+  (dbear-core-list-loaded-resources
+   :callback
+   (lambda (data)
+     (let* ((active-drv (dbear-plugin--to-list (alist-get 'active_drivers data)))
+            (active-plg (dbear-plugin--to-list (alist-get 'active_plugins data)))
+            (loaded-drv (dbear-plugin--to-list (alist-get 'loaded_drivers data)))
+            (loaded-plg (dbear-plugin--to-list (alist-get 'loaded_plugins data)))
+            (disabled-plg (dbear-plugin--to-list (alist-get 'disabled_plugins data)))
+            (cache (alist-get 'driver_cache data))
+            (backup-count (or (alist-get 'backup_count data) 0))
+            (backup-bytes (or (alist-get 'backup_bytes data) 0))
+            (buf (get-buffer-create "*DBear Resources*")))
+       (setq dbear-plugin--disabled-ids disabled-plg)
+       (with-current-buffer buf
+         (let ((inhibit-read-only t))
+           (erase-buffer)
+           (insert (propertize "DBear JVM Resource & Library Status\n"
+                               'face 'bold))
+           (insert "═══════════════════════════════════════════════════════════\n\n")
+           (insert (format "Active Connection Drivers (%d): %s\n"
+                           (length active-drv)
+                           (if active-drv (string-join active-drv ", ") "none")))
+           (insert (format "Loaded JDBC Drivers (%d):       %s\n"
+                           (length loaded-drv)
+                           (if loaded-drv (string-join loaded-drv ", ") "none")))
+           (insert (format "Active Plugins (%d):            %s\n"
+                           (length active-plg)
+                           (if active-plg (string-join active-plg ", ") "none")))
+           (insert (format "Loaded PF4J Plugins (%d):       %s\n"
+                           (length loaded-plg)
+                           (if loaded-plg (string-join loaded-plg ", ") "none")))
+           (insert (format "Disabled Plugins (%d):          %s\n\n"
+                           (length disabled-plg)
+                           (if disabled-plg (string-join disabled-plg ", ") "none")))
+           (insert (propertize "Disk Cache\n" 'face 'bold))
+           (insert "───────────────────────────────────────────────────────────\n")
+           (insert (format "Driver Cache Path:  %s\n" (or (alist-get 'driver_path cache) "n/a")))
+           (insert (format "Driver JARs:        %d total (%s) | %d unused (%s reclaimable)\n"
+                           (or (alist-get 'total_jars cache) 0)
+                           (dbear-plugin--format-bytes (alist-get 'total_bytes cache))
+                           (or (alist-get 'unused_jars cache) 0)
+                           (dbear-plugin--format-bytes (alist-get 'unused_bytes cache))))
+           (insert (format "Plugin Backups:     %d file(s) (%s)\n\n"
+                           backup-count
+                           (dbear-plugin--format-bytes backup-bytes)))
+           (insert (propertize "Commands: M-x dbear-plugin-cleanup-unused | M-x dbear-driver-unload | M-x dbear-plugin-disable\n"
+                               'face 'shadow)))
+         (special-mode)
+         (goto-char (point-min)))
+       (pop-to-buffer buf)))
+   :error-callback (lambda (err)
+                     (message "Failed to query resource status: %s" err))))
+
 ;;; Transient Menu
 
 (transient-define-prefix dbear-plugin-transient ()
@@ -674,8 +888,13 @@ Returns nil if JAR-NAME is not an executable DBear plugin JAR."
    ("i" "Install from GitHub" dbear-plugin-install)
    ("L" "Install local JAR" dbear-plugin-install-local)
    ("d" "Uninstall" dbear-plugin-uninstall)
+   ("x" "Disable/Unload (keep JAR)" dbear-plugin-disable)
+   ("e" "Enable/Load disabled" dbear-plugin-enable)
    ("r" "Reinstall" dbear-plugin-reinstall)]
-  ["Bulk Actions"
+  ["Memory & Cleanup"
+   ("u" "Unload unused JDBC driver" dbear-driver-unload)
+   ("C" "Cleanup unused plugins/drivers/JARs" dbear-plugin-cleanup-unused)
+   ("M" "Resource & cache status" dbear-plugin-resource-status)
    ("U" "Update All" dbear-plugin-update-all)]
   ["Recovery"
    ("R" "Rollback" dbear-plugin-rollback)

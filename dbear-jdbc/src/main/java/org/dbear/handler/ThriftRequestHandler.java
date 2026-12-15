@@ -1590,4 +1590,186 @@ public class ThriftRequestHandler {
         
         return response;
     }
+
+    public Set<String> getActiveDriverIds() {
+        Set<String> active = new LinkedHashSet<>();
+        for (ConnectionInfo info : connectionRegistry.listConnections()) {
+            if (info.driver() != null && !info.driver().isBlank()) {
+                active.add(info.driver());
+            }
+        }
+        for (var pooled : connectionRegistry.listPooledConnections()) {
+            if (pooled.driver() != null && !pooled.driver().isBlank()) {
+                active.add(pooled.driver());
+            }
+        }
+        return active;
+    }
+
+    public Set<String> getActivePluginIds() {
+        Set<String> activeDrivers = getActiveDriverIds();
+        Set<String> activePlugins = new LinkedHashSet<>();
+        if (activeDrivers.isEmpty()) {
+            return activePlugins;
+        }
+        org.pf4j.PluginManager pm = PluginManagerFactory.getInstance();
+        if (pm == null) {
+            return activePlugins;
+        }
+        for (org.pf4j.PluginWrapper wrapper : pm.getPlugins()) {
+            String pid = wrapper.getPluginId();
+            if (activeDrivers.contains(pid)) {
+                activePlugins.add(pid);
+                continue;
+            }
+            for (String drv : activeDrivers) {
+                if (pid.equals("dbear-plugin-" + drv) || pid.contains(drv)) {
+                    activePlugins.add(pid);
+                    break;
+                }
+            }
+        }
+        return activePlugins;
+    }
+
+    public Map<String, Object> handleDisablePlugin(String pluginId) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("plugin_id", pluginId != null ? pluginId : "");
+        if (pluginId == null || pluginId.isBlank()) {
+            out.put("success", false);
+            out.put("error_message", "plugin_id is required");
+            return out;
+        }
+        Set<String> activePlugins = getActivePluginIds();
+        if (activePlugins.contains(pluginId)) {
+            out.put("success", false);
+            out.put("in_use", true);
+            out.put("error_message", "Plugin '" + pluginId + "' is currently used by an active connection");
+            return out;
+        }
+        boolean ok = PluginManagerFactory.disablePlugin(pluginId);
+        out.put("success", ok);
+        if (!ok) {
+            out.put("error_message", "Failed to disable plugin: " + pluginId);
+        }
+        return out;
+    }
+
+    public Map<String, Object> handleEnablePlugin(String pluginId) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("plugin_id", pluginId != null ? pluginId : "");
+        if (pluginId == null || pluginId.isBlank()) {
+            out.put("success", false);
+            out.put("error_message", "plugin_id is required");
+            return out;
+        }
+        boolean ok = PluginManagerFactory.enablePlugin(pluginId);
+        out.put("success", ok);
+        if (!ok) {
+            out.put("error_message", "Failed to enable plugin: " + pluginId);
+        }
+        return out;
+    }
+
+    public Map<String, Object> handleUnloadDriver(String driverId) {
+        Set<String> activeDrivers = getActiveDriverIds();
+        var res = connectionRegistry.driverRegistry().unloadDriver(driverId, activeDrivers);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("driver_id", res.driverId());
+        out.put("success", res.unloaded());
+        out.put("in_use", res.inUse());
+        out.put("class_loader_closed", res.classLoaderClosed());
+        out.put("message", res.message());
+        return out;
+    }
+
+    public Map<String, Object> handleCleanupUnusedResources(
+            boolean unloadPlugins,
+            boolean unloadDrivers,
+            boolean deleteDriverJars,
+            boolean cleanupBackups,
+            boolean dryRun) {
+        Set<String> activeDrivers = getActiveDriverIds();
+        Set<String> activePlugins = getActivePluginIds();
+
+        List<String> unloadedPlugins = List.of();
+        if (unloadPlugins && !dryRun) {
+            unloadedPlugins = PluginManagerFactory.unloadUnusedPlugins(activePlugins);
+        } else if (unloadPlugins) {
+            List<String> preview = new ArrayList<>();
+            for (String pid : PluginManagerFactory.getLoadedPluginIds()) {
+                if (!activePlugins.contains(pid)) {
+                    preview.add(pid);
+                }
+            }
+            unloadedPlugins = preview;
+        }
+
+        List<String> unloadedDrivers = List.of();
+        if (unloadDrivers && !dryRun) {
+            unloadedDrivers = connectionRegistry.driverRegistry().unloadUnusedDrivers(activeDrivers);
+        } else if (unloadDrivers) {
+            List<String> preview = new ArrayList<>();
+            for (String drv : connectionRegistry.driverRegistry().getLoadedDriverIds()) {
+                if (!activeDrivers.contains(drv)) {
+                    preview.add(drv);
+                }
+            }
+            unloadedDrivers = preview;
+        }
+
+        List<String> deletedDriverJars = List.of();
+        long freedDriverBytes = 0L;
+        if (deleteDriverJars) {
+            var jarRes = connectionRegistry.driverRegistry().cleanupUnusedDriverJars(activeDrivers, dryRun);
+            deletedDriverJars = jarRes.deletedFiles();
+            freedDriverBytes = jarRes.freedBytes();
+        }
+
+        List<String> deletedBackups = List.of();
+        long freedBackupBytes = 0L;
+        if (cleanupBackups) {
+            var backupRes = pluginDownloader.cleanupBackups(dryRun);
+            deletedBackups = backupRes.deletedFiles();
+            freedBackupBytes = backupRes.freedBytes();
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("success", true);
+        out.put("dry_run", dryRun);
+        out.put("unloaded_plugins", unloadedPlugins);
+        out.put("unloaded_drivers", unloadedDrivers);
+        out.put("deleted_driver_jars", deletedDriverJars);
+        out.put("deleted_backups", deletedBackups);
+        out.put("freed_bytes", freedDriverBytes + freedBackupBytes);
+        out.put("skipped_active_drivers", new ArrayList<>(activeDrivers));
+        out.put("skipped_active_plugins", new ArrayList<>(activePlugins));
+        return out;
+    }
+
+    public Map<String, Object> handleListLoadedResources() {
+        Set<String> activeDrivers = getActiveDriverIds();
+        Set<String> activePlugins = getActivePluginIds();
+        var cacheStats = connectionRegistry.driverRegistry().getDriverCacheStats(activeDrivers);
+        List<PluginDownloader.BackupInfo> backups = pluginDownloader.listBackups(null);
+        long backupBytes = backups.stream().mapToLong(PluginDownloader.BackupInfo::fileSize).sum();
+
+        Map<String, Object> driverCache = new LinkedHashMap<>();
+        driverCache.put("driver_path", cacheStats.driverPath());
+        driverCache.put("total_jars", cacheStats.totalJars());
+        driverCache.put("total_bytes", cacheStats.totalBytes());
+        driverCache.put("unused_jars", cacheStats.unusedJars());
+        driverCache.put("unused_bytes", cacheStats.unusedBytes());
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("active_drivers", new ArrayList<>(activeDrivers));
+        out.put("active_plugins", new ArrayList<>(activePlugins));
+        out.put("loaded_drivers", cacheStats.loadedDrivers());
+        out.put("loaded_plugins", PluginManagerFactory.getLoadedPluginIds());
+        out.put("disabled_plugins", new ArrayList<>(PluginManagerFactory.getDisabledPlugins()));
+        out.put("backup_count", backups.size());
+        out.put("backup_bytes", backupBytes);
+        out.put("driver_cache", driverCache);
+        return out;
+    }
 }

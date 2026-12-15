@@ -1520,6 +1520,52 @@ VERSION if specified downloads that specific version, otherwise latest."
    :callback callback
    :error-callback error-callback))
 
+(cl-defun dbear-core-disable-plugin (&key plugin-id callback error-callback)
+  "Disable and unload PLUGIN-ID without deleting its JAR."
+  (dbear-core-request
+   "disable_plugin"
+   `((plugin_id . ,plugin-id))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-enable-plugin (&key plugin-id callback error-callback)
+  "Re-enable and hot-load a disabled PLUGIN-ID."
+  (dbear-core-request
+   "enable_plugin"
+   `((plugin_id . ,plugin-id))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-unload-driver (&key driver-id callback error-callback)
+  "Unload JDBC DRIVER-ID from JVM memory and close its URLClassLoader."
+  (dbear-core-request
+   "unload_driver"
+   `((driver_id . ,driver-id))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-cleanup-unused-resources
+    (&key (unload-plugins t) (unload-drivers t)
+          (delete-driver-jars nil) (cleanup-backups nil) (dry-run nil)
+          callback error-callback)
+  "Unload unused plugins/drivers and optionally clean unused JARs and backups."
+  (dbear-core-request
+   "cleanup_unused_resources"
+   `((unload_plugins . ,(if unload-plugins t :json-false))
+     (unload_drivers . ,(if unload-drivers t :json-false))
+     (delete_driver_jars . ,(if delete-driver-jars t :json-false))
+     (cleanup_backups . ,(if cleanup-backups t :json-false))
+     (dry_run . ,(if dry-run t :json-false)))
+   :callback callback
+   :error-callback error-callback))
+
+(cl-defun dbear-core-list-loaded-resources (&key callback error-callback)
+  "Query active/loaded/disabled plugins, loaded JDBC drivers, and cache sizes."
+  (dbear-core-request
+   "list_loaded_resources" nil
+   :callback callback
+   :error-callback error-callback))
+
 ;;; Bridge Management
 
 (defun dbear-core--clear-client-connections ()

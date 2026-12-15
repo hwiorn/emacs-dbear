@@ -547,6 +547,60 @@ impl ThriftBridgeManager {
         parse_response(&response_bytes)
     }
 
+    async fn send_json_request(
+        &self,
+        request_type: u8,
+        payload: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        self.ensure_started().await?;
+        let body = serde_json::to_vec(payload)?;
+        let mut request_bytes = Vec::with_capacity(1 + body.len());
+        request_bytes.push(request_type);
+        request_bytes.extend_from_slice(&body);
+        let response_bytes = self.send_database_request(&request_bytes).await?;
+        parse_json_response(&response_bytes)
+    }
+
+    pub async fn disable_plugin(&self, plugin_id: &str) -> Result<serde_json::Value> {
+        self.send_json_request(26, &serde_json::json!({ "plugin_id": plugin_id }))
+            .await
+    }
+
+    pub async fn enable_plugin(&self, plugin_id: &str) -> Result<serde_json::Value> {
+        self.send_json_request(27, &serde_json::json!({ "plugin_id": plugin_id }))
+            .await
+    }
+
+    pub async fn unload_driver(&self, driver_id: &str) -> Result<serde_json::Value> {
+        self.send_json_request(28, &serde_json::json!({ "driver_id": driver_id }))
+            .await
+    }
+
+    pub async fn cleanup_unused_resources(
+        &self,
+        unload_plugins: bool,
+        unload_drivers: bool,
+        delete_driver_jars: bool,
+        cleanup_backups: bool,
+        dry_run: bool,
+    ) -> Result<serde_json::Value> {
+        self.send_json_request(
+            29,
+            &serde_json::json!({
+                "unload_plugins": unload_plugins,
+                "unload_drivers": unload_drivers,
+                "delete_driver_jars": delete_driver_jars,
+                "cleanup_backups": cleanup_backups,
+                "dry_run": dry_run,
+            }),
+        )
+        .await
+    }
+
+    pub async fn list_loaded_resources(&self) -> Result<serde_json::Value> {
+        self.send_json_request(30, &serde_json::json!({})).await
+    }
+
     // ========================================================================
     // NoSQL Operations (type codes 100-199)
     // ========================================================================
@@ -1466,6 +1520,28 @@ fn parse_response<T: TSerializable>(response_bytes: &[u8]) -> Result<T> {
 
     if status == 0 {
         deserialize_thrift(payload)
+    } else {
+        let error: DBearError = deserialize_thrift(payload)?;
+        Err(BridgeError {
+            code: error.code,
+            message: error.message,
+            sql_state: error.sql_state,
+        }
+        .into())
+    }
+}
+
+fn parse_json_response(response_bytes: &[u8]) -> Result<serde_json::Value> {
+    if response_bytes.is_empty() {
+        return Err(anyhow::anyhow!("Empty response from Java bridge"));
+    }
+
+    let status = response_bytes[0];
+    let payload = &response_bytes[1..];
+
+    if status == 0 {
+        let val: serde_json::Value = serde_json::from_slice(payload)?;
+        Ok(val)
     } else {
         let error: DBearError = deserialize_thrift(payload)?;
         Err(BridgeError {

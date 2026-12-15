@@ -16,6 +16,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Map;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -165,6 +166,11 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
                 case 23 -> handleCloseCursor(thriftBytes);
                 case 24 -> handleExecuteQueryWithId(thriftBytes);
                 case 25 -> handleCancelQueryWithId(thriftBytes);
+                case 26 -> handleDisablePlugin(thriftBytes);
+                case 27 -> handleEnablePlugin(thriftBytes);
+                case 28 -> handleUnloadDriver(thriftBytes);
+                case 29 -> handleCleanupUnusedResources(thriftBytes);
+                case 30 -> handleListLoadedResources(thriftBytes);
                 // NoSQL operations (100-199)
                 case 100 -> handleNoSqlConnect(thriftBytes);
                 case 101 -> handleNoSqlDisconnect(thriftBytes);
@@ -542,6 +548,84 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         } catch (Exception e) {
             log.error("ReloadAllPlugins error", e);
             return wrapError(ThriftTransport.serialize(ThriftTransport.createError("PLUGIN_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON_MAPPER =
+        new com.fasterxml.jackson.databind.ObjectMapper();
+
+    private byte[] handleDisablePlugin(byte[] requestBytes) throws TException {
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> req = requestBytes.length > 0
+                ? JSON_MAPPER.readValue(requestBytes, Map.class)
+                : Map.of();
+            String pluginId = req.get("plugin_id") != null ? req.get("plugin_id").toString() : "";
+            Map<String, Object> resp = requestHandler.handleDisablePlugin(pluginId);
+            return wrapSuccess(JSON_MAPPER.writeValueAsBytes(resp));
+        } catch (Exception e) {
+            log.error("DisablePlugin error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("PLUGIN_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleEnablePlugin(byte[] requestBytes) throws TException {
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> req = requestBytes.length > 0
+                ? JSON_MAPPER.readValue(requestBytes, Map.class)
+                : Map.of();
+            String pluginId = req.get("plugin_id") != null ? req.get("plugin_id").toString() : "";
+            Map<String, Object> resp = requestHandler.handleEnablePlugin(pluginId);
+            return wrapSuccess(JSON_MAPPER.writeValueAsBytes(resp));
+        } catch (Exception e) {
+            log.error("EnablePlugin error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("PLUGIN_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleUnloadDriver(byte[] requestBytes) throws TException {
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> req = requestBytes.length > 0
+                ? JSON_MAPPER.readValue(requestBytes, Map.class)
+                : Map.of();
+            String driverId = req.get("driver_id") != null ? req.get("driver_id").toString() : "";
+            Map<String, Object> resp = requestHandler.handleUnloadDriver(driverId);
+            return wrapSuccess(JSON_MAPPER.writeValueAsBytes(resp));
+        } catch (Exception e) {
+            log.error("UnloadDriver error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("DRIVER_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleCleanupUnusedResources(byte[] requestBytes) throws TException {
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> req = requestBytes.length > 0
+                ? JSON_MAPPER.readValue(requestBytes, Map.class)
+                : Map.of();
+            boolean unloadPlugins = !Boolean.FALSE.equals(req.get("unload_plugins"));
+            boolean unloadDrivers = !Boolean.FALSE.equals(req.get("unload_drivers"));
+            boolean deleteDriverJars = Boolean.TRUE.equals(req.get("delete_driver_jars"));
+            boolean cleanupBackups = Boolean.TRUE.equals(req.get("cleanup_backups"));
+            boolean dryRun = Boolean.TRUE.equals(req.get("dry_run"));
+            Map<String, Object> resp = requestHandler.handleCleanupUnusedResources(
+                unloadPlugins, unloadDrivers, deleteDriverJars, cleanupBackups, dryRun);
+            return wrapSuccess(JSON_MAPPER.writeValueAsBytes(resp));
+        } catch (Exception e) {
+            log.error("CleanupUnusedResources error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("CLEANUP_ERROR", e.getMessage(), null)));
+        }
+    }
+
+    private byte[] handleListLoadedResources(byte[] requestBytes) throws TException {
+        try {
+            Map<String, Object> resp = requestHandler.handleListLoadedResources();
+            return wrapSuccess(JSON_MAPPER.writeValueAsBytes(resp));
+        } catch (Exception e) {
+            log.error("ListLoadedResources error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("RESOURCE_ERROR", e.getMessage(), null)));
         }
     }
 

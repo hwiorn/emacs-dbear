@@ -476,6 +476,37 @@ public class PluginDownloader {
         backups.sort((a, b) -> Long.compare(b.backupTime(), a.backupTime()));
         return backups;
     }
+
+    public record BackupCleanupResult(
+        List<String> deletedFiles,
+        long freedBytes,
+        boolean dryRun
+    ) {}
+
+    public BackupCleanupResult cleanupBackups(boolean dryRun) {
+        List<String> deletedFiles = new ArrayList<>();
+        long freedBytes = 0L;
+        if (!Files.isDirectory(backupDir)) {
+            return new BackupCleanupResult(deletedFiles, 0L, dryRun);
+        }
+        try (var stream = Files.list(backupDir)) {
+            List<Path> backups = stream
+                .filter(Files::isRegularFile)
+                .filter(p -> p.getFileName().toString().contains(".backup-"))
+                .toList();
+            for (Path backup : backups) {
+                long size = Files.size(backup);
+                if (!dryRun) {
+                    Files.deleteIfExists(backup);
+                }
+                deletedFiles.add(backup.getFileName().toString());
+                freedBytes += size;
+            }
+        } catch (IOException e) {
+            log.warn("Failed to cleanup plugin backups in {}: {}", backupDir, e.getMessage());
+        }
+        return new BackupCleanupResult(deletedFiles, freedBytes, dryRun);
+    }
     
     private List<Path> findAllInstalledPlugins(String pluginId) throws IOException {
         if (!Files.exists(pluginDir)) {

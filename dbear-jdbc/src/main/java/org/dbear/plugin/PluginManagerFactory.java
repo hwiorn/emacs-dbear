@@ -7,9 +7,15 @@ import org.pf4j.PluginWrapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 public class PluginManagerFactory {
     private static final Logger log = LoggerFactory.getLogger(PluginManagerFactory.class);
@@ -42,7 +48,17 @@ public class PluginManagerFactory {
         
         log.info("Loading plugins from: {}", pluginPath);
         manager.loadPlugins();
-        
+
+        // Respect disabled.txt before starting plugins
+        Set<String> disabled = getDisabledPlugins();
+        for (String disabledId : disabled) {
+            if (manager.getPlugin(disabledId) != null) {
+                log.info("Skipping disabled plugin on startup: {}", disabledId);
+                manager.disablePlugin(disabledId);
+                manager.unloadPlugin(disabledId);
+            }
+        }
+
         log.info("Starting plugins...");
         manager.startPlugins();
         
@@ -232,8 +248,14 @@ public class PluginManagerFactory {
                 manager.unloadPlugin(wrapper.getPluginId());
             }
             
-            // Load and start all plugins
+            // Load and start all plugins (excluding disabled.txt)
             manager.loadPlugins();
+            for (String disabledId : getDisabledPlugins()) {
+                if (manager.getPlugin(disabledId) != null) {
+                    manager.disablePlugin(disabledId);
+                    manager.unloadPlugin(disabledId);
+                }
+            }
             manager.startPlugins();
             
             List<DatabasePlugin> dbPlugins = manager.getExtensions(DatabasePlugin.class);
@@ -251,6 +273,173 @@ public class PluginManagerFactory {
      */
     public static Path getPluginPath() {
         return currentPluginPath != null ? currentPluginPath : getDefaultPluginPath();
+    }
+
+    private static Path getDisabledFilePath() {
+        return getPluginPath().resolve("disabled.txt");
+    }
+
+    /**
+     * Return the set of persisted disabled plugin IDs from disabled.txt.
+     */
+    public static synchronized Set<String> getDisabledPlugins() {
+        Set<String> disabled = new LinkedHashSet<>();
+        Path file = getDisabledFilePath();
+        if (!Files.isRegularFile(file)) {
+            return disabled;
+        }
+        try {
+            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                String trimmed = line.trim();
+                if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                    disabled.add(trimmed);
+                }
+            }
+        } catch (IOException e) {
+            log.warn("Failed to read {}: {}", file, e.getMessage());
+        }
+        return disabled;
+    }
+
+    private static synchronized void saveDisabledPlugins(Set<String> disabled) throws IOException {
+        Path pluginDir = getPluginPath();
+        Files.createDirectories(pluginDir);
+        Path file = getDisabledFilePath();
+        if (disabled.isEmpty()) {
+            Files.deleteIfExists(file);
+        } else {
+            Files.write(file, disabled, StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * Return currently loaded plugin IDs in PF4J.
+     */
+    public static synchronized List<String> getLoadedPluginIds() {
+        List<String> ids = new ArrayList<>();
+        PluginManager manager = getInstance();
+        for (PluginWrapper wrapper : manager.getPlugins()) {
+            ids.add(wrapper.getPluginId());
+        }
+        return ids;
+    }
+
+    /**
+     * Disable and unload a plugin from JVM without deleting its JAR.
+     * Persists the disabled state in disabled.txt so it stays unloaded across restarts.
+     */
+    public static synchronized boolean disablePlugin(String pluginId) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return false;
+        }
+        try {
+            PluginManager manager = getInstance();
+            PluginWrapper existing = manager.getPlugin(pluginId);
+            if (existing != null) {
+                if (existing.getPluginState() == PluginState.STARTED) {
+                    manager.stopPlugin(pluginId);
+                }
+                manager.disablePlugin(pluginId);
+                manager.unloadPlugin(pluginId);
+            }
+            Set<String> disabled = getDisabledPlugins();
+            disabled.add(pluginId);
+            saveDisabledPlugins(disabled);
+            notifyReloadListeners();
+            log.info("Disabled and unloaded plugin (JAR retained): {}", pluginId);
+            return true;
+        } catch (Exception e) {
+            log.error("Error disabling plugin {}: {}", pluginId, e.getMessage(), e);
+            return false;
+        }
+    }
+
+    /**
+     * Re-enable a disabled plugin and hot-load its JAR from the plugin directory.
+     */
+    public static synchronized boolean enablePlugin(String pluginId) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return false;
+        }
+        try {
+            Set<String> disabled = getDisabledPlugins();
+            disabled.remove(pluginId);
+            saveDisabledPlugins(disabled);
+
+            PluginManager manager = getInstance();
+            PluginWrapper existing = manager.getPlugin(pluginId);
+            if (existing != null) {
+                manager.enablePlugin(pluginId);
+                manager.startPlugin(pluginId);
+                notifyReloadListeners();
+                return true;
+            }
+
+            Path jarPath = findPluginJar(pluginId);
+            if (jarPath != null) {
+                String loadedId = loadPlugin(jarPath);
+                notifyReloadListeners();
+                log.info("Enabled and hot-loaded plugin: {} ({})", loadedId, jarPath);
+                return loadedId != null;
+            }
+            log.warn("Enabled plugin {} in disabled.txt, but no JAR found in {}", pluginId, getPluginPath());
+            return true;
+        } catch (Exception e) {
+            log.error("Error enabling plugin {}: {}", pluginId, e.getMessage(), e);
+            return false;
+        }
+    }
+
+    /**
+     * Unload currently loaded plugins that are not in activePluginIds to free JVM memory.
+     * Does NOT delete JARs and does NOT persist them to disabled.txt.
+     */
+    public static synchronized List<String> unloadUnusedPlugins(Set<String> activePluginIds) {
+        Set<String> active = activePluginIds != null ? activePluginIds : Set.of();
+        List<String> unloaded = new ArrayList<>();
+        PluginManager manager = getInstance();
+        List<PluginWrapper> snapshot = new ArrayList<>(manager.getPlugins());
+        for (PluginWrapper wrapper : snapshot) {
+            String pid = wrapper.getPluginId();
+            if (!active.contains(pid)) {
+                try {
+                    if (wrapper.getPluginState() == PluginState.STARTED) {
+                        manager.stopPlugin(pid);
+                    }
+                    if (manager.unloadPlugin(pid)) {
+                        unloaded.add(pid);
+                    }
+                } catch (Exception e) {
+                    log.warn("Failed to unload unused plugin {}: {}", pid, e.getMessage());
+                }
+            }
+        }
+        if (!unloaded.isEmpty()) {
+            notifyReloadListeners();
+            log.info("Unloaded {} unused plugins: {}", unloaded.size(), unloaded);
+        }
+        return unloaded;
+    }
+
+    private static Path findPluginJar(String pluginId) {
+        Path pluginDir = getPluginPath();
+        if (!Files.isDirectory(pluginDir)) {
+            return null;
+        }
+        try (var stream = Files.list(pluginDir)) {
+            return stream
+                .filter(Files::isRegularFile)
+                .filter(p -> p.getFileName().toString().endsWith(".jar"))
+                .filter(p -> {
+                    String extracted = extractPluginIdFromFilename(p.getFileName().toString());
+                    return pluginId.equals(extracted) || p.getFileName().toString().contains(pluginId);
+                })
+                .findFirst()
+                .orElse(null);
+        } catch (IOException e) {
+            log.warn("Failed to scan plugin directory {}: {}", pluginDir, e.getMessage());
+            return null;
+        }
     }
     
     private static String extractPluginIdFromFilename(String fileName) {
