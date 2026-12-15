@@ -1150,6 +1150,51 @@ while rejecting `$' embedded inside an identifier (e.g. `foo$tag$bar')."
             (substring sql i (1+ j)))))
        (t nil)))))
 
+(defun dbear-query--oracle-q-quote-dialect-p ()
+  "Return non-nil if the active query buffer uses Oracle `q'...'' quote literals."
+  (let ((drv (downcase (or (when (and (bound-and-true-p dbear-query--connection-id)
+                                      (fboundp 'dbear-connect-get-active))
+                             (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))
+                           ""))))
+    (and (not (string-empty-p drv))
+         (string-match-p "\\`oracle" drv))))
+
+(defun dbear-query--oracle-q-quote-end (sql i)
+  "If index I in SQL starts an Oracle `q'...'' or `nq'...'' literal, return end index.
+Returns the index immediately after closing `<close-d>'', or `(length sql)' if
+unterminated.  Returns nil if index I does not start an Oracle q-quote literal."
+  (let ((len (length sql)))
+    (when (and (< i len)
+               (or (= i 0)
+                   (not (dbear-query--ident-char-p (aref sql (1- i))))))
+      (let ((plen
+             (cond
+              ((and (< (1+ i) len)
+                    (memq (aref sql i) '(?Q ?q))
+                    (= (aref sql (1+ i)) ?'))
+               2)
+              ((and (< (+ i 2) len)
+                    (memq (aref sql i) '(?N ?n))
+                    (memq (aref sql (1+ i)) '(?Q ?q))
+                    (= (aref sql (+ i 2)) ?'))
+               3)
+              (t nil))))
+        (when plen
+          (let ((delim-pos (+ i plen)))
+            (if (< (1+ delim-pos) len)
+                (let* ((case-fold-search nil)
+                       (open-d (aref sql delim-pos))
+                       (close-d (pcase open-d
+                                  (?\[ ?\])
+                                  (?\( ?\))
+                                  (?\{ ?\})
+                                  (?< ?>)
+                                  (_ open-d)))
+                       (end-seq (string close-d ?'))
+                       (close-pos (string-match (regexp-quote end-seq) sql (1+ delim-pos))))
+                  (if close-pos (+ close-pos 2) len))
+              len)))))))
+
 (defun dbear-query--split-statements (sql)
   "Split SQL into individual statements by semicolons.
 Respects single-quoted strings, double-quoted identifiers,
@@ -1170,6 +1215,7 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
         (bracket-id (dbear-query--bracket-ident-dialect-p))
         (nested-block (dbear-query--nested-block-comment-dialect-p))
         (mysql-cmt (dbear-query--mysql-comment-dialect-p))
+        (oracle-q (dbear-query--oracle-q-quote-dialect-p))
         (i 0)
         (len (length sql)))
     (while (< i len)
@@ -1252,6 +1298,11 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
          ;; Normal mode
          (t
           (cond
+           ;; Oracle q'<d>...<d>' / nq'<d>...<d>' alternative quote literal
+           ((and oracle-q (dbear-query--oracle-q-quote-end sql i))
+            (let ((end-pos (dbear-query--oracle-q-quote-end sql i)))
+              (setq current (concat current (substring sql i end-pos))
+                    i (1- end-pos))))
            ;; PostgreSQL E'...' / e'...' escape string literal
            ((and (memq ch '(?E ?e))
                  (eql next-ch ?')
@@ -1572,6 +1623,7 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
         (bracket-id (dbear-query--bracket-ident-dialect-p))
         (nested-block (dbear-query--nested-block-comment-dialect-p))
         (mysql-cmt (dbear-query--mysql-comment-dialect-p))
+        (oracle-q (dbear-query--oracle-q-quote-dialect-p))
         (params nil))
     (while (< i len)
       (let ((ch (aref sql i))
@@ -1615,6 +1667,8 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
            ((and (= ch ?\]) (eql next ?\])) (setq i (+ i 2)))
            ((= ch ?\]) (setq in-bracket nil i (1+ i)))
            (t (setq i (1+ i)))))
+         ((and oracle-q (dbear-query--oracle-q-quote-end sql i))
+          (setq i (dbear-query--oracle-q-quote-end sql i)))
          ((and (memq ch '(?E ?e))
                (eql next ?')
                (or (= i 0)
@@ -1720,6 +1774,7 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
         (bracket-id (dbear-query--bracket-ident-dialect-p))
         (nested-block (dbear-query--nested-block-comment-dialect-p))
         (mysql-cmt (dbear-query--mysql-comment-dialect-p))
+        (oracle-q (dbear-query--oracle-q-quote-dialect-p))
         (out nil))
     (while (< i len)
       (let ((ch (aref sql i))
@@ -1803,6 +1858,10 @@ Skips string literals, comments, dollar-quoted blocks, and PostgreSQL `::type' c
            (t
             (push (char-to-string ch) out)
             (setq i (1+ i)))))
+         ((and oracle-q (dbear-query--oracle-q-quote-end sql i))
+          (let ((end-pos (dbear-query--oracle-q-quote-end sql i)))
+            (push (substring sql i end-pos) out)
+            (setq i end-pos)))
          ((and (memq ch '(?E ?e))
                (eql next ?')
                (or (= i 0)
