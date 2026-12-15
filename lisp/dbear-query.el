@@ -1949,7 +1949,8 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
      ((string-empty-p trimmed) "''")
      ((string-match-p "\\`\\(NULL\\|TRUE\\|FALSE\\)\\'" (upcase trimmed))
       (upcase trimmed))
-     ((string-match-p "\\`-?[0-9]+\\(\\.[0-9]+\\)?\\'" trimmed)
+     ;; Only treat canonical numbers (no leading zeros like "00123") as unquoted numeric literals.
+     ((string-match-p "\\`-?\\(?:0\\|[1-9][0-9]*\\)\\(\\.[0-9]+\\)?\\'" trimmed)
       trimmed)
      ((and (>= (length trimmed) 2)
            (= (aref trimmed 0) ?')

@@ -17,7 +17,12 @@
                '(("id" . "42")
                  ("tag" . "o'clock")
                  ("del" . "null")))))
-    (should (equal out "SELECT id::int, ':keep' FROM orders WHERE id = 42 AND tag = 'o''clock' AND deleted_at IS NULL"))))
+    (should (equal out "SELECT id::int, ':keep' FROM orders WHERE id = 42 AND tag = 'o''clock' AND deleted_at IS NULL")))
+  ;; Leading-zero digit codes (e.g. customer_code, zip code) must stay quoted strings
+  (should (equal (dbear-query--substitute-parameters
+                  "UPDATE customers SET active = 0 WHERE customer_code = :code"
+                  '(("code" . "00123")))
+                 "UPDATE customers SET active = 0 WHERE customer_code = '00123'")))
 
 (ert-deftest dbear-query-test-snippets-defined ()
   "Built-in DBeaver-style SQL snippets are non-empty."
