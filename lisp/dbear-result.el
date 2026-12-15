@@ -2355,14 +2355,18 @@ Copies to the kill ring."
       (dbear-result--row-value row col-idx))))
 
 (defun dbear-result--strip-sql-comments-and-strings (sql)
-  "Replace SQL comments (`-- ...', `/* ... */') and string literals with spaces.
-Used for heuristic table-name extraction so `FROM' inside comments/strings is ignored."
+  "Replace SQL comments (`-- ...', `/* ... */') and single-quoted strings with spaces.
+Double-quoted (`\"...\"') and backtick-quoted (`` `...` '') identifiers are replaced
+with opaque placeholders so keywords/punctuation inside them are ignored during
+heuristic parsing.  Returns a cons cell (CLEANED-SQL . PLACEHOLDER-ALIST)."
   (let ((len (length sql))
         (i 0)
         (out nil)
         (in-sq nil)
         (in-line-comment nil)
-        (block-depth 0))
+        (block-depth 0)
+        (qid-count 0)
+        (qids nil))
     (while (< i len)
       (let ((ch (aref sql i))
             (next (and (< (1+ i) len) (aref sql (1+ i)))))
@@ -2394,9 +2398,31 @@ Used for heuristic table-name extraction so `FROM' inside comments/strings is ig
           (setq block-depth 1 i (+ i 2)) (push ?\s out))
          ((= ch ?')
           (setq in-sq t i (1+ i)) (push ?\s out))
+         ((or (= ch ?\") (= ch ?`))
+          (let* ((quote-ch ch)
+                 (start i)
+                 (j (1+ i))
+                 (done nil))
+            (while (and (< j len) (not done))
+              (if (= (aref sql j) quote-ch)
+                  (if (and (< (1+ j) len) (= (aref sql (1+ j)) quote-ch))
+                      (setq j (+ j 2))
+                    (setq j (1+ j) done t))
+                (setq j (1+ j))))
+            (let* ((orig (substring sql start j))
+                   (placeholder (format "__dbear_qid_%d__" qid-count)))
+              (setq qid-count (1+ qid-count))
+              (push (cons placeholder orig) qids)
+              (dolist (pch (string-to-list placeholder))
+                (push pch out))
+              (setq i j))))
          (t
           (push ch out) (setq i (1+ i))))))
-    (apply #'string (nreverse out))))
+    (cons (apply #'string (nreverse out)) (nreverse qids))))
+
+(defun dbear-result--restore-quoted-ident (token qids)
+  "Restore any `__dbear_qid_N__' placeholder in TOKEN using QIDS alist."
+  (or (cdr (assoc token qids)) token))
 
 (defun dbear-result--strip-parenthesized-groups (sql)
   "Collapse parenthesized subqueries/CTE bodies (`(...)') to `()' on cleaned SQL.
@@ -2425,14 +2451,16 @@ from being mistaken for physical table names."
 (defun dbear-result--table-name ()
   "Heuristically extract the single physical table name from the current SQL query.
 Returns `dbear-result--source-table' if set.  Otherwise parses the top-level
-SELECT's FROM clause (ignoring comments, string literals, CTE bodies, and
-parenthesized subqueries), returning nil if the FROM target matches a CTE name
-or if the query involves JOIN / set operations / multiple tables."
+SELECT's FROM clause (ignoring comments, string literals, quoted aliases,
+CTE bodies, and parenthesized subqueries), returning nil if the FROM target
+matches a CTE name, is a table-returning function, or involves JOIN / comma
+join / set operations / multiple tables."
   (or dbear-result--source-table
       (when dbear-result--sql
         (let* ((case-fold-search t)
-               (cleaned (dbear-result--strip-parenthesized-groups
-                         (dbear-result--strip-sql-comments-and-strings dbear-result--sql))))
+               (stripped (dbear-result--strip-sql-comments-and-strings dbear-result--sql))
+               (qids (cdr stripped))
+               (cleaned (dbear-result--strip-parenthesized-groups (car stripped))))
           (unless (string-match-p "\\b\\(?:JOIN\\|UNION\\|INTERSECT\\|EXCEPT\\)\\b" cleaned)
             (let ((cte-names nil)
                   (search-from cleaned))
@@ -2443,18 +2471,30 @@ or if the query involves JOIN / set operations / multiple tables."
                   (when with-end
                     (let ((with-header (substring cleaned with-start with-end))
                           (pos 0))
-                      (while (string-match "\\(\"?[A-Za-z_][A-Za-z0-9_$\"]*\\)[ \t\r\n]*\\(?:([ \t\r\n]*)[ \t\r\n]*\\)?AS\\b"
+                      (while (string-match "\\([A-Za-z_][A-Za-z0-9_$]*\\)[ \t\r\n]*\\(?:([ \t\r\n]*)[ \t\r\n]*\\)?AS\\b"
                                            with-header pos)
-                        (push (downcase (replace-regexp-in-string "\"" "" (match-string 1 with-header)))
-                              cte-names)
+                        (let ((cte-raw (dbear-result--restore-quoted-ident
+                                        (match-string 1 with-header) qids)))
+                          (push (downcase (replace-regexp-in-string "[\"`]" "" cte-raw))
+                                cte-names))
                         (setq pos (match-end 0))))
                     (setq search-from (substring cleaned with-end)))))
-              (when (string-match "\\bFROM\\s-+\\(\"?[A-Za-z_][A-Za-z0-9_\"$.]*\\)\\([ \t\r\n]*\\(?:,\\|(\\)\\)?"
+              (when (string-match "\\bFROM\\s-+\\([A-Za-z_][A-Za-z0-9_$.]*\\)"
                                   search-from)
-                (let* ((candidate (match-string 1 search-from))
-                       (has-disqualifying-tail (match-string 2 search-from))
-                       (norm (downcase (replace-regexp-in-string "\"" "" candidate))))
-                  (unless (or has-disqualifying-tail (member norm cte-names))
+                (let* ((candidate-masked (match-string 1 search-from))
+                       (after-candidate (match-end 1))
+                       (rest-sql (substring search-from after-candidate))
+                       (is-func-call (string-match-p "\\`[ \t\r\n]*(" rest-sql))
+                       (clause-end (string-match
+                                    "\\b\\(?:WHERE\\|GROUP\\|HAVING\\|ORDER\\|LIMIT\\|OFFSET\\|FETCH\\|FOR\\|WINDOW\\|QUALIFY\\|RETURNING\\)\\b\\|;"
+                                    rest-sql))
+                       (from-tail (if clause-end (substring rest-sql 0 clause-end) rest-sql))
+                       (has-comma-join (string-match-p "," from-tail))
+                       (parts (mapcar (lambda (p) (dbear-result--restore-quoted-ident p qids))
+                                      (split-string candidate-masked "\\.")))
+                       (candidate (mapconcat #'identity parts "."))
+                       (norm (downcase (replace-regexp-in-string "[\"`]" "" candidate))))
+                  (unless (or is-func-call has-comma-join (member norm cte-names))
                     (let* ((drv (downcase (or (dbear-result--active-driver) "")))
                            (fold-lower (string-match-p
                                         "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
@@ -2466,11 +2506,13 @@ or if the query involves JOIN / set operations / multiple tables."
                           (mapconcat
                            (lambda (part)
                              (if (and (>= (length part) 2)
-                                      (string-prefix-p "\"" part)
-                                      (string-suffix-p "\"" part))
+                                      (or (and (string-prefix-p "\"" part)
+                                               (string-suffix-p "\"" part))
+                                          (and (string-prefix-p "`" part)
+                                               (string-suffix-p "`" part))))
                                  part
                                (if fold-lower (downcase part) (upcase part))))
-                           (dbear-result--split-qualified-name candidate)
+                           parts
                            ".")
                         candidate)))))))))))
 
