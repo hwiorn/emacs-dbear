@@ -1601,7 +1601,8 @@ and applies backticks for MySQL-family, brackets for SQL Server, and
 double-quotes for ANSI SQL dialects."
   (let ((d (downcase (or driver ""))))
     (cond
-     ((string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|bigquery\\|hive\\|spark\\|polardb\\|oceanbase_mysql\\)" d)
+     ((and (not (string-match-p "oceanbase_oracle" d))
+           (string-match-p "\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|doris\\|oceanbase\\|singlestore\\|polardb\\|clickhouse\\|bigquery\\|hive\\|spark\\)" d))
       (concat "`" (replace-regexp-in-string "`" "``" name) "`"))
      ((string-match-p "\\`\\(?:mssql\\|sqlserver\\|sybase\\|sap_ase\\)" d)
       (concat "[" (replace-regexp-in-string "\\]" "]]" name) "]"))

@@ -1079,7 +1079,8 @@ For views and procedures, shows the DDL (CREATE statement)."
       (format "EXEC sp_rename '%s', '%s'"
               (replace-regexp-in-string "'" "''" safe-old)
               (replace-regexp-in-string "'" "''" new-name)))
-     ((string-match-p "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\)" d)
+     ((and (not (string-match-p "oceanbase_oracle" d))
+           (string-match-p "\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|doris\\|oceanbase\\|singlestore\\|polardb\\)" d))
       (let* ((parts (progn (require 'dbear-result)
                            (dbear-result--split-qualified-name safe-old)))
              (prefix (when (> (length parts) 1)

@@ -77,7 +77,16 @@
         (should (equal (dbear-query--format-param-literal "C:\\new\\test")
                        "'C:\\\\new\\\\test'"))
         (should (equal (dbear-result--sql-escape "C:\\new\\test" drv)
-                       "C:\\\\new\\\\test"))))))
+                       "C:\\\\new\\\\test"))
+        (should (equal (dbear-core-quote-identifier "users" drv) "`users`")))))
+  ;; OceanBase Oracle mode must use ANSI double-quotes, not backticks
+  (should (equal (dbear-core-quote-identifier "users" "oceanbase_oracle") "\"users\""))
+  ;; Verify executable DML quoting in dbear-result for prefixed drivers (alipay_oceanbase, apacheDoris)
+  (dolist (drv '("alipay_oceanbase" "apacheDoris"))
+    (with-temp-buffer
+      (cl-letf (((symbol-function 'dbear-result--active-driver) (lambda () drv)))
+        (should (equal (dbear-result--quote-ident "users") "`users`"))
+        (should (equal (dbear-result--quote-table-name "app.users") "`app`.`users`"))))))
 
 (ert-deftest dbear-query-test-snippets-defined ()
   "Built-in DBeaver-style SQL snippets are non-empty."

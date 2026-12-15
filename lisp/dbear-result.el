@@ -688,9 +688,10 @@ Always quotes unquoted identifiers so SQL reserved words (e.g. `order',
   (let* ((buf (current-buffer))
          (parts (dbear-result--split-catalog-schema-table table-name))
          (driver (downcase (or (dbear-result--active-driver) "")))
-         (catalog-direct (string-match-p
-                          "\\`\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|singlestore\\)"
-                          driver))
+         (catalog-direct (and (not (string-match-p "oceanbase_oracle" driver))
+                              (string-match-p
+                               "\\(?:mysql\\|mariadb\\|starrocks\\|tidb\\|doris\\|oceanbase\\|polardb\\|clickhouse\\|singlestore\\)"
+                               driver)))
          (catalog (if (and catalog-direct (null (nth 0 parts)) (nth 1 parts))
                       (nth 1 parts)
                     (nth 0 parts)))
@@ -2045,10 +2046,7 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
             (push (if done '(literal . "") '(unterminated . "E'")) tokens)))
          ;; Single-quoted string literal '...' (handles '' and dialect backslash escapes)
          ((= ch ?')
-          (let* ((drv (downcase (or (dbear-result--active-driver) "")))
-                 (backslash-esc (string-match-p
-                                 "mysql\\|mariadb\\|starrocks\\|tidb\\|clickhouse\\|snowflake\\|hive\\|spark"
-                                 drv))
+          (let* ((backslash-esc (dbear-result--mysql-backslash-dialect-p))
                  (done nil))
             (setq i (1+ i))
             (while (and (< i len) (not done))
