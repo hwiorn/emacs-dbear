@@ -2443,7 +2443,7 @@ or if the query involves JOIN / set operations / multiple tables."
                   (when with-end
                     (let ((with-header (substring cleaned with-start with-end))
                           (pos 0))
-                      (while (string-match "\\(\"?[A-Za-z_][A-Za-z0-9_$\"]*\\)[ \t\r\n]+AS\\b"
+                      (while (string-match "\\(\"?[A-Za-z_][A-Za-z0-9_$\"]*\\)[ \t\r\n]*\\(?:([ \t\r\n]*)[ \t\r\n]*\\)?AS\\b"
                                            with-header pos)
                         (push (downcase (replace-regexp-in-string "\"" "" (match-string 1 with-header)))
                               cte-names)

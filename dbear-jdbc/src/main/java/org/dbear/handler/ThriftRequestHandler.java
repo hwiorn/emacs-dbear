@@ -1153,6 +1153,17 @@ public class ThriftRequestHandler {
                             }
                         } catch (SQLException ignored) {}
                         row.add(encodeSqlCellString(intStr != null ? intStr : value.toString()));
+                    } else if (colTypeName != null && colTypeName.equalsIgnoreCase("BIT")) {
+                        // PostgreSQL BIT(1) returns Boolean from getObject(); serialize as "1"/"0"
+                        // so CAST(? AS varbit) succeeds on inline edit/delete.
+                        String bitStr = null;
+                        try {
+                            bitStr = rs.getString(i);
+                        } catch (SQLException ignored) {}
+                        if (bitStr == null || (!"0".equals(bitStr) && !"1".equals(bitStr))) {
+                            bitStr = Boolean.TRUE.equals(value) ? "1" : "0";
+                        }
+                        row.add(encodeSqlCellString(bitStr));
                     } else {
                         row.add(encodeSqlCellString(value.toString()));
                     }

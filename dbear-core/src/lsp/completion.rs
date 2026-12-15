@@ -46,6 +46,7 @@ impl CompletionProvider {
         dialect: DialectType,
         schema: Option<&SchemaContext>,
     ) -> Vec<CompletionItem> {
+        let stmt = Self::current_statement_slice(text, offset);
         let context = Self::determine_context(text, offset);
         let prefix = Self::get_word_prefix(text, offset);
         let table_alias = Self::get_table_alias_before_dot(text, offset);
@@ -71,7 +72,7 @@ impl CompletionProvider {
                 | CompletionContext::AfterSet => {
                     if let Some(alias) = &table_alias {
                         if let Some(table) =
-                            Self::resolve_table_alias_in_query(alias, text, &schema_ctx.tables)
+                            Self::resolve_table_alias_in_query(alias, stmt, &schema_ctx.tables)
                         {
                             items.extend(Self::column_completions(
                                 &table.columns,
@@ -80,7 +81,7 @@ impl CompletionProvider {
                             ));
                         }
                     } else {
-                        let referenced_tables = Self::find_tables_in_query(text);
+                        let referenced_tables = Self::find_tables_in_query(stmt);
                         for table_ref in &referenced_tables {
                             if let Some(table) = schema_ctx
                                 .tables
@@ -143,6 +144,47 @@ impl CompletionProvider {
     #[allow(dead_code)]
     fn is_after_from(tokens: &[&str]) -> bool {
         tokens.iter().any(|t| *t == "FROM")
+    }
+
+    /// Extract the single SQL statement containing `offset` (bounded by `;` outside quotes).
+    fn current_statement_slice(text: &str, offset: usize) -> &str {
+        let clamped = offset.min(text.len());
+        let bytes = text.as_bytes();
+        let mut stmt_start = 0usize;
+        let mut stmt_end = text.len();
+        let mut in_single = false;
+        let mut in_double = false;
+        let mut i = 0usize;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\'' if !in_double => {
+                    if in_single && i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                        i += 2;
+                        continue;
+                    }
+                    in_single = !in_single;
+                }
+                b'"' if !in_single => {
+                    if in_double && i + 1 < bytes.len() && bytes[i + 1] == b'"' {
+                        i += 2;
+                        continue;
+                    }
+                    in_double = !in_double;
+                }
+                b';' if !in_single && !in_double => {
+                    if i < clamped {
+                        stmt_start = i + 1;
+                    } else {
+                        stmt_end = i;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        let s = stmt_start.min(stmt_end);
+        &text[s..stmt_end]
     }
 
     fn is_after_group_by(tokens: &[&str]) -> bool {

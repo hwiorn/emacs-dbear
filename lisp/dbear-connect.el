@@ -1725,12 +1725,20 @@ or from transient args if called from a transient context."
                                  ,@data)
                                dbear-connect--active-connections)
                       (run-with-timer 0 nil (lambda () (run-hook-with-args 'dbear-connect--connection-added-hook conn-id)))
-                      (message "Connected to %s%s%s"
-                               display-name
-                               (cond (network-path (format " (via %d hops)" (length dbear-connect--network-hops)))
-                                     (ssh-config " (via SSH tunnel)")
-                                     (t ""))
-                               (if pool-props " (pooled)" ""))
+                      (let ((save-err (alist-get 'save_error data)))
+                        (if (and save-err (not (eq save-err :null)))
+                            (progn
+                              (display-warning 'dbear
+                                               (format "Connected to %s, but failed to save connection: %s"
+                                                       display-name save-err)
+                                               :warning)
+                              (message "Connected to %s (WARNING: save failed: %s)" display-name save-err))
+                          (message "Connected to %s%s%s"
+                                   display-name
+                                   (cond (network-path (format " (via %d hops)" (length dbear-connect--network-hops)))
+                                         (ssh-config " (via SSH tunnel)")
+                                         (t ""))
+                                   (if pool-props " (pooled)" ""))))
                       (when (fboundp 'dbear-notify-connection-established)
                         (dbear-notify-connection-established conn-id))
                       (require 'dbear-browser)

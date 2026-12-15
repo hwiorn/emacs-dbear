@@ -1356,7 +1356,7 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                                (or (> begin-depth 0)
                                    (let ((ucur (upcase current)))
                                      (and (string-match-p "\\bCREATE\\b" ucur)
-                                          (string-match-p "\\b\\(?:TRIGGER\\|PROCEDURE\\|FUNCTION\\)\\b" ucur)))))
+                                          (string-match-p "\\b\\(?:TRIGGER\\|PROCEDURE\\|FUNCTION\\|EVENT\\)\\b" ucur)))))
                       (cl-incf begin-depth))))
                  ((and (string= uword "CASE") (> begin-depth 0))
                   (cl-incf case-depth))

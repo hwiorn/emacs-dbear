@@ -1414,6 +1414,8 @@ async fn process_request(
                     Ok(info) => {
                         let mut state_guard = state.write().await;
                         // Persist connection config ONLY after JDBC connection succeeds
+                        let mut saved_ok = false;
+                        let mut save_error: Option<String> = None;
                         if should_save {
                             if let Some(ref store) = state_guard.config_store {
                                 let config = ConnectionConfig {
@@ -1431,9 +1433,16 @@ async fn process_request(
                                 } else {
                                     None
                                 };
-                                if let Err(e) = store.save_connection(&config, pwd_to_save) {
-                                    tracing::warn!("Failed to save connection: {}", e);
+                                match store.save_connection(&config, pwd_to_save) {
+                                    Ok(()) => saved_ok = true,
+                                    Err(e) => {
+                                        tracing::warn!("Failed to save connection: {}", e);
+                                        save_error = Some(e.to_string());
+                                    }
                                 }
+                            } else {
+                                tracing::warn!("Configuration store unavailable; cannot save connection");
+                                save_error = Some("Configuration store is not available".to_string());
                             }
                         }
                         let gen = state_guard
@@ -1461,6 +1470,8 @@ async fn process_request(
                                 "database": info.database,
                                 "database_product_name": info.database_product_name,
                                 "database_product_version": info.database_product_version,
+                                "saved": saved_ok,
+                                "save_error": save_error,
                             }),
                         }
                     }
