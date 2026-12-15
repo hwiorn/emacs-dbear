@@ -131,9 +131,6 @@ Supported headers: `:conn', `:format' (table|json|raw), `:timeout', `:var'."
          (timeout (max 1 (or (cdr (assq :timeout params)) 30)))
          (timeout-ms (* (round timeout) 1000))
          (vars (ob-dbear--extract-vars params))
-         (sql (if vars
-                  (dbear-query--substitute-parameters body vars)
-                body))
          (done nil)
          (result-data nil)
          (err-msg nil)
@@ -141,22 +138,26 @@ Supported headers: `:conn', `:format' (table|json|raw), `:timeout', `:var'."
          (deadline (+ (float-time) timeout)))
     (unless conn-id
       (user-error "Org-Babel dbear block requires :conn header argument"))
-    (dbear-query--ensure-tx-ready conn-id)
-    (let ((stmts (dbear-query--split-statements sql)))
-      (unless stmts
-        (user-error "Org-Babel dbear block contains no SQL statements"))
-      (dolist (stmt stmts)
-        (dbear-safety-check-execution conn-id stmt)))
-    (dbear-core-query
-     conn-id sql
-     :timeout-ms timeout-ms
-     :callback (lambda (resp)
-                 (let ((data (alist-get 'data resp)))
-                   (setq result-data (or (alist-get 'query_result data) data)
-                         done t)))
-     :error-callback (lambda (err)
-                       (setq err-msg err
-                             done t)))
+    (let* ((dbear-query--connection-id conn-id)
+           (sql (if vars
+                    (dbear-query--substitute-parameters body vars)
+                  body)))
+      (dbear-query--ensure-tx-ready conn-id)
+      (let ((stmts (dbear-query--split-statements sql)))
+        (unless stmts
+          (user-error "Org-Babel dbear block contains no SQL statements"))
+        (dolist (stmt stmts)
+          (dbear-safety-check-execution conn-id stmt)))
+      (dbear-core-query
+       conn-id sql
+       :timeout-ms timeout-ms
+       :callback (lambda (resp)
+                   (let ((data (alist-get 'data resp)))
+                     (setq result-data (or (alist-get 'query_result data) data)
+                           done t)))
+       :error-callback (lambda (err)
+                         (setq err-msg err
+                               done t))))
     (setq req-id (and (boundp 'dbear-core--last-request-id) dbear-core--last-request-id))
     (while (and (not done) (< (float-time) deadline))
       (accept-process-output nil 0.05))

@@ -41,17 +41,20 @@
                   "SELECT :ws FROM dual"
                   '(("ws" . "   ")))
                  "SELECT '   ' FROM dual"))
-  ;; Balanced quoted literals: standard SQL '' and MySQL \' / \\ escapes
-  (cl-letf (((symbol-function 'dbear-query--mysql-backslash-dialect-p) (lambda () nil)))
-    (should (equal (dbear-query--format-param-literal "'O''Brien'") "'O''Brien'"))
-    (should (equal (dbear-query--format-param-literal "'a' 'b'") "'''a'' ''b'''")))
-  (cl-letf (((symbol-function 'dbear-query--mysql-backslash-dialect-p) (lambda () t))
-            ((symbol-function 'dbear-connect-get-active)
-             (lambda (_) '((driver . "mysql")))))
+  ;; Balanced quoted literals: standard SQL '' and MySQL \' / \\ escapes via real dialect detection
+  (cl-letf (((symbol-function 'dbear-connect-get-active)
+             (lambda (cid)
+               (cond
+                ((equal cid "c-pg") '((driver . "postgresql")))
+                ((equal cid "c-mysql") '((driver . "mysql")))))))
+    (let ((dbear-query--connection-id "c-pg"))
+      (should (equal (dbear-query--format-param-literal "'O''Brien'") "'O''Brien'"))
+      (should (equal (dbear-query--format-param-literal "'a' 'b'") "'''a'' ''b'''")))
     (let ((dbear-query--connection-id "c-mysql"))
       (should (equal (dbear-query--format-param-literal "'O\\'Brien'") "'O\\'Brien'"))
       (should (equal (dbear-query--format-param-literal "'abc\\\\'") "'abc\\\\'"))
-      (should (equal (dbear-query--format-param-literal "'abc\\'") "'''abc\\\\'''")))))
+      (should (equal (dbear-query--format-param-literal "'abc\\'") "'''abc\\\\'''"))
+      (should (equal (dbear-query--format-param-literal "C:\\new\\test") "'C:\\\\new\\\\test'")))))
 
 (ert-deftest dbear-query-test-snippets-defined ()
   "Built-in DBeaver-style SQL snippets are non-empty."

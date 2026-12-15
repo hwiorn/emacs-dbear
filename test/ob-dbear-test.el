@@ -29,5 +29,26 @@
         (should (equal executed-sql "SELECT id, total FROM orders WHERE tenant_id = 7"))
         (should (equal res '(("id" "total") hline (10 99.5))))))))
 
+(ert-deftest ob-dbear-test-mysql-backslash-var-escaping ()
+  "Binds `:conn' as active connection so MySQL backslash escaping applies to `:var'."
+  (require 'dbear-core)
+  (require 'dbear-connect)
+  (let ((executed-sql nil))
+    (cl-letf (((symbol-function 'dbear-connect-get-active)
+               (lambda (cid)
+                 (when (equal cid "dev-mysql")
+                   '((driver . "mysql")))))
+              ((symbol-function 'dbear-core-query)
+               (lambda (_conn-id sql &rest args)
+                 (setq executed-sql sql)
+                 (funcall (plist-get args :callback)
+                          '((data . ((columns . (((name . "ok"))))
+                                     (rows . ((1))))))))))
+      (org-babel-execute:dbear
+       "INSERT INTO files (path) VALUES (:path)"
+       '((:conn . "dev-mysql") (:format . "table") (:var . (path . "C:\\new\\test"))))
+      (should (equal executed-sql
+                     "INSERT INTO files (path) VALUES ('C:\\\\new\\\\test')")))))
+
 (provide 'ob-dbear-test)
 ;;; ob-dbear-test.el ends here
