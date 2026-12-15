@@ -462,15 +462,67 @@ Returns alist: ((level . nodes-list) ...)."
 
 ;;; Edge Point Calculation
 
-(defun dbear-erd-layout--calculate-edge-points (graph)
-  "Calculate bend points for all edges in GRAPH."
-  (dolist (edge (dbear-erd-graph-edges graph))
-    (dbear-erd-layout--route-edge edge)))
+(defun dbear-erd-layout--edge-sides (source target)
+  "Return (SOURCE-SIDE . TARGET-SIDE) symbols (`right', `left', `bottom', `top') for SOURCE->TARGET."
+  (if (eq source target)
+      '(right . right)
+    (let ((sx (dbear-erd-node-x source))
+          (sy (dbear-erd-node-y source))
+          (sw (dbear-erd-node-width source))
+          (sh (dbear-erd-node-height source))
+          (tx (dbear-erd-node-x target))
+          (ty (dbear-erd-node-y target))
+          (tw (dbear-erd-node-width target))
+          (th (dbear-erd-node-height target)))
+      (cond
+       ((> tx (+ sx sw)) '(right . left))
+       ((< (+ tx tw) sx) '(left . right))
+       ((> ty (+ sy sh)) '(bottom . top))
+       ((< (+ ty th) sy) '(top . bottom))
+       (t '(right . left))))))
 
-(defun dbear-erd-layout--route-edge (edge)
+(defun dbear-erd-layout--calculate-edge-points (graph)
+  "Calculate orthogonal bend points for all edges in GRAPH with port staggering."
+  (let ((edges (dbear-erd-graph-edges graph))
+        (side-totals (make-hash-table :test 'equal))
+        (side-seen (make-hash-table :test 'equal)))
+    ;; Pass 1: count how many edges attach to each (node-name . side)
+    (dolist (edge edges)
+      (let* ((source (dbear-erd-edge-source edge))
+             (target (dbear-erd-edge-target edge))
+             (sides (dbear-erd-layout--edge-sides source target))
+             (sk (cons (dbear-erd-node-name source) (car sides)))
+             (tk (cons (dbear-erd-node-name target) (cdr sides))))
+        (puthash sk (1+ (gethash sk side-totals 0)) side-totals)
+        (unless (eq source target)
+          (puthash tk (1+ (gethash tk side-totals 0)) side-totals))))
+    ;; Pass 2: route each edge with evenly staggered ports and channel index
+    (let ((idx 0))
+      (dolist (edge edges)
+        (let* ((source (dbear-erd-edge-source edge))
+               (target (dbear-erd-edge-target edge))
+               (sides (dbear-erd-layout--edge-sides source target))
+               (sk (cons (dbear-erd-node-name source) (car sides)))
+               (tk (cons (dbear-erd-node-name target) (cdr sides)))
+               (s-idx (1+ (gethash sk side-seen 0)))
+               (s-tot (max 1 (gethash sk side-totals 1)))
+               (t-idx (if (eq source target) s-idx (1+ (gethash tk side-seen 0))))
+               (t-tot (max 1 (gethash tk side-totals 1))))
+          (puthash sk s-idx side-seen)
+          (unless (eq source target)
+            (puthash tk t-idx side-seen))
+          (dbear-erd-layout--route-edge
+           edge
+           (/ (float s-idx) (float (1+ s-tot)))
+           (/ (float t-idx) (float (1+ t-tot)))
+           idx)
+          (setq idx (1+ idx)))))))
+
+(defun dbear-erd-layout--route-edge (edge &optional source-frac target-frac edge-idx)
   "Calculate orthogonal route for a single EDGE.
 Updates the edge's points slot based on current source/target positions.
-This function can be called to recalculate edge routing after node movement."
+Optional SOURCE-FRAC and TARGET-FRAC (0.0..1.0, default 0.5) stagger port positions.
+Optional EDGE-IDX offsets parallel midpoint channels."
   (let* ((source (dbear-erd-edge-source edge))
          (target (dbear-erd-edge-target edge))
          (source-x (dbear-erd-node-x source))
@@ -481,68 +533,99 @@ This function can be called to recalculate edge routing after node movement."
          (target-y (dbear-erd-node-y target))
          (target-w (dbear-erd-node-width target))
          (target-h (dbear-erd-node-height target))
-         ;; Calculate center points
-         (source-cx (+ source-x (/ source-w 2)))
-         (source-cy (+ source-y (/ source-h 2)))
-         (target-cx (+ target-x (/ target-w 2)))
-         (target-cy (+ target-y (/ target-h 2))))
-    ;; Determine which sides to connect based on relative positions
-    (let (sx sy tx ty)
-      (cond
-       ;; Target is to the right of source
-       ((> target-x (+ source-x source-w))
-        (setq sx (+ source-x source-w)
-              sy source-cy
-              tx target-x
-              ty target-cy))
-       ;; Target is to the left of source
-       ((< (+ target-x target-w) source-x)
-        (setq sx source-x
-              sy source-cy
-              tx (+ target-x target-w)
-              ty target-cy))
-       ;; Target is below source (overlapping horizontally)
-       ((> target-y (+ source-y source-h))
-        (setq sx source-cx
-              sy (+ source-y source-h)
-              tx target-cx
-              ty target-y))
-       ;; Target is above source (overlapping horizontally)
-       ((< (+ target-y target-h) source-y)
-        (setq sx source-cx
-              sy source-y
-              tx target-cx
-              ty (+ target-y target-h)))
-       ;; Overlapping or same position - default to right-to-left
-       (t
-        (setq sx (+ source-x source-w)
-              sy source-cy
-              tx target-x
-              ty target-cy)))
-      ;; Create orthogonal path with midpoint bend
-      (let ((mid-x (/ (+ sx tx) 2))
-            (mid-y (/ (+ sy ty) 2)))
-        (if (or (= sx tx) (= sy ty))
-            ;; Straight line (horizontal or vertical)
-            (setf (dbear-erd-edge-points edge)
-                  (list (cons sx sy) (cons tx ty)))
-          ;; Orthogonal routing with bend
-          (if (or (> (abs (- tx sx)) (abs (- ty sy)))
-                  ;; Prefer horizontal-first for left/right connections
-                  (and (or (> target-x (+ source-x source-w))
-                           (< (+ target-x target-w) source-x))))
-              ;; Horizontal first, then vertical
+         (sf (or source-frac 0.5))
+         (tf (or target-frac 0.5))
+         (idx (or edge-idx 0))
+         (margin-y (min 18 (/ source-h 4)))
+         (margin-ty (min 18 (/ target-h 4)))
+         (margin-x (min 18 (/ source-w 4)))
+         (margin-tx (min 18 (/ target-w 4)))
+         (source-px (round (+ source-x margin-x (* sf (max 0 (- source-w (* 2 margin-x)))))))
+         (source-py (round (+ source-y margin-y (* sf (max 0 (- source-h (* 2 margin-y)))))))
+         (target-px (round (+ target-x margin-tx (* tf (max 0 (- target-w (* 2 margin-tx)))))))
+         (target-py (round (+ target-y margin-ty (* tf (max 0 (- target-h (* 2 margin-ty))))))))
+    (if (or (eq source target)
+            (equal (dbear-erd-node-name source) (dbear-erd-node-name target)))
+        ;; Clean right-side self-referencing loop outside the box
+        (let* ((right-x (+ source-x source-w))
+               (loop-x (+ right-x 36 (* (mod idx 3) 14)))
+               (y1 (round (+ source-y (max 24 (* 0.30 source-h)))))
+               (y2 (round (+ source-y (min (- source-h 12) (max (+ y1 20) (* 0.72 source-h)))))))
+          (setf (dbear-erd-edge-points edge)
+                (list (cons right-x y1)
+                      (cons loop-x y1)
+                      (cons loop-x y2)
+                      (cons right-x y2))))
+      ;; Determine which sides to connect based on relative positions
+      (let (sx sy tx ty horizontal-first)
+        (cond
+         ;; Target is to the right of source
+         ((> target-x (+ source-x source-w))
+          (setq sx (+ source-x source-w)
+                sy source-py
+                tx target-x
+                ty target-py
+                horizontal-first t))
+         ;; Target is to the left of source
+         ((< (+ target-x target-w) source-x)
+          (setq sx source-x
+                sy source-py
+                tx (+ target-x target-w)
+                ty target-py
+                horizontal-first t))
+         ;; Target is below source (overlapping horizontally)
+         ((> target-y (+ source-y source-h))
+          (setq sx source-px
+                sy (+ source-y source-h)
+                tx target-px
+                ty target-y
+                horizontal-first nil))
+         ;; Target is above source (overlapping horizontally)
+         ((< (+ target-y target-h) source-y)
+          (setq sx source-px
+                sy source-y
+                tx target-px
+                ty (+ target-y target-h)
+                horizontal-first nil))
+         ;; Overlapping or same position - default to right-to-left
+         (t
+          (setq sx (+ source-x source-w)
+                sy source-py
+                tx target-x
+                ty target-py
+                horizontal-first t)))
+        ;; Create orthogonal path with staggered midpoint channel
+        (let* ((gap-x (abs (- tx sx)))
+               (gap-y (abs (- ty sy)))
+               (channel-off (* (- (mod idx 5) 2) 10))
+               (mid-x (if (> gap-x 40)
+                          (max (+ (min sx tx) 16)
+                               (min (- (max sx tx) 16)
+                                    (+ (/ (+ sx tx) 2) channel-off)))
+                        (/ (+ sx tx) 2)))
+               (mid-y (if (> gap-y 40)
+                          (max (+ (min sy ty) 16)
+                               (min (- (max sy ty) 16)
+                                    (+ (/ (+ sy ty) 2) channel-off)))
+                        (/ (+ sy ty) 2))))
+          (if (or (= sx tx) (= sy ty))
+              ;; Straight line (horizontal or vertical)
+              (setf (dbear-erd-edge-points edge)
+                    (list (cons sx sy) (cons tx ty)))
+            ;; Orthogonal routing with bend
+            (if horizontal-first
+                ;; Horizontal first, then vertical
+                (setf (dbear-erd-edge-points edge)
+                      (list (cons sx sy)
+                            (cons mid-x sy)
+                            (cons mid-x ty)
+                            (cons tx ty)))
+              ;; Vertical first, then horizontal
               (setf (dbear-erd-edge-points edge)
                     (list (cons sx sy)
-                          (cons mid-x sy)
-                          (cons mid-x ty)
-                          (cons tx ty)))
-            ;; Vertical first, then horizontal
-            (setf (dbear-erd-edge-points edge)
-                  (list (cons sx sy)
-                        (cons sx mid-y)
-                        (cons tx mid-y)
-                        (cons tx ty)))))))))
+                          (cons sx mid-y)
+                          (cons tx mid-y)
+                          (cons tx ty))))))))))
 
 ;;; Helper Functions
 

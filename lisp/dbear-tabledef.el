@@ -137,8 +137,15 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
         ;; Fetch data
         (dbear-tabledef--fetch-data)))
     (require 'dbear-layout)
-    (dbear-layout-pop-to-buffer buf 'main)
+    (dbear-layout-pop-to-buffer buf 'main conn-id)
     buf))
+
+(defun dbear-tabledef--to-list (seq)
+  "Normalize MsgPack sequence SEQ (vector or list) to a proper list."
+  (cond
+   ((vectorp seq) (append seq nil))
+   ((listp seq) seq)
+   (t nil)))
 
 ;;; Data Fetching
 
@@ -180,53 +187,61 @@ Optional SOURCE-BUFFER is the buffer that originated this request."
 (defun dbear-tabledef--on-fetch-complete (results errors)
   "Process fetched RESULTS and report ERRORS from barrier."
   (dbear-async-barrier-report-errors errors "table-definition")
+  (setq dbear-tabledef--columns nil
+        dbear-tabledef--indexes nil
+        dbear-tabledef--constraints nil)
   ;; Process columns
   (when-let* ((resp (alist-get 'columns results)))
-    (let ((data (alist-get 'data resp)))
-      (setq dbear-tabledef--columns (or (alist-get 'columns data) data))))
+    (let* ((data (alist-get 'data resp))
+           (raw-cols (or (alist-get 'columns data)
+                         (and (or (vectorp data) (and (listp data) (not (consp (car-safe data)))))
+                              data))))
+      (setq dbear-tabledef--columns (dbear-tabledef--to-list raw-cols))))
   ;; Process indexes
   (when-let* ((resp (alist-get 'indexes results)))
-    (setq dbear-tabledef--indexes (alist-get 'indexes (alist-get 'data resp))))
+    (setq dbear-tabledef--indexes
+          (dbear-tabledef--to-list (alist-get 'indexes (alist-get 'data resp)))))
   ;; Process primary keys
   (when-let* ((resp (alist-get 'primary-keys results)))
     (let* ((data (alist-get 'data resp))
-           (pk-list (alist-get 'primary_keys data)))
+           (pk-list (dbear-tabledef--to-list (alist-get 'primary_keys data))))
       (when pk-list
         (let ((pk-name (alist-get 'pk_name (car pk-list)))
-              (pk-columns (mapcar (lambda (pk) (alist-get 'column pk))
-                                  pk-list)))
-          (push `((name . ,(or pk-name "PRIMARY"))
-                  (type . "PRIMARY KEY")
-                  (columns . ,(string-join pk-columns ", "))
-                  (columns-list . ,pk-columns))
-                dbear-tabledef--constraints)))))
+              (pk-columns (delq nil (mapcar (lambda (pk) (alist-get 'column pk))
+                                            pk-list))))
+          (when pk-columns
+            (push `((name . ,(or pk-name "PRIMARY"))
+                    (type . "PRIMARY KEY")
+                    (columns . ,(string-join pk-columns ", "))
+                    (columns-list . ,pk-columns))
+                  dbear-tabledef--constraints))))))
   ;; Process foreign keys
   (when-let* ((resp (alist-get 'foreign-keys results)))
     (let* ((data (alist-get 'data resp))
-           (fk-list (alist-get 'foreign_keys data))
+           (fk-list (dbear-tabledef--to-list (alist-get 'foreign_keys data)))
            (fk-groups (make-hash-table :test 'equal)))
       (dolist (fk fk-list)
-        (let ((fk-name (alist-get 'fk_name fk)))
+        (let ((fk-name (or (alist-get 'fk_name fk) "FOREIGN_KEY")))
           (push fk (gethash fk-name fk-groups))))
       (maphash
        (lambda (fk-name fks)
          (let* ((ordered-fks (nreverse fks))
                 (ref-table (alist-get 'pk_table (car ordered-fks)))
-                (columns (mapcar (lambda (fk) (alist-get 'fk_column fk))
-                                 ordered-fks)))
+                (columns (delq nil (mapcar (lambda (fk) (alist-get 'fk_column fk))
+                                           ordered-fks))))
            (push `((name . ,fk-name)
                    (type . "FOREIGN KEY")
                    (columns . ,(string-join columns ", "))
                    (ref-table . ,ref-table))
                  dbear-tabledef--constraints)))
        fk-groups)))
-  ;; Render
+  ;; Render unconditionally once barrier finishes (even if table has 0 columns)
   (setq dbear-tabledef--pending-fetches 0)
   (dbear-tabledef--maybe-render))
 
 (defun dbear-tabledef--maybe-render ()
-  "Render if we have all the data we need."
-  (when dbear-tabledef--columns
+  "Render table definition once pending fetches have completed."
+  (when (<= dbear-tabledef--pending-fetches 0)
     (dbear-tabledef--render)))
 
 ;;; Rendering

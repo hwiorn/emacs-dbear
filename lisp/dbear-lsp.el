@@ -299,7 +299,7 @@ the server's normalized `Url' keys."
 
 (defun dbear-lsp-register-eglot ()
   "Register DBear with eglot for TCP connection to Rust LSP server."
-  (when (featurep 'eglot)
+  (when (require 'eglot nil t)
     (add-to-list 'eglot-server-programs
                  '(dbear-query-mode . dbear-lsp--eglot-contact))))
 
@@ -496,17 +496,31 @@ Returns one of: table, column, keyword, function, alias."
       (_ nil))))
 
 (defun dbear-lsp--completion-at-point ()
-  "Completion-at-point function for DBear SQL with context awareness."
-  (let ((bounds (bounds-of-thing-at-point 'symbol)))
-    (when bounds
-      (let ((prefix (buffer-substring-no-properties (car bounds) (cdr bounds))))
-        (list (car bounds)
-              (cdr bounds)
-              (dbear-lsp--get-completions prefix)
-              :exclusive 'no
-              :annotation-function #'dbear-lsp--completion-annotation
-              :company-kind #'dbear-lsp--completion-kind
-              :company-docsig #'dbear-lsp--completion-docsig)))))
+  "Completion-at-point function for DBear SQL with context awareness.
+Supports both partial identifiers and empty prefixes right after `.' or SQL clauses."
+  (let* ((bounds (bounds-of-thing-at-point 'symbol))
+         (after-dot (save-excursion
+                      (when bounds (goto-char (car bounds)))
+                      (eq (char-before) ?.)))
+         (after-clause (and (not bounds)
+                            (save-excursion
+                              (skip-chars-backward " \t\n")
+                              (looking-back
+                               "\\b\\(?:SELECT\\|FROM\\|JOIN\\|WHERE\\|ON\\|AND\\|OR\\|BY\\|SET\\|INTO\\|UPDATE\\|TABLE\\)\\b\\|,"
+                               (max (point-min) (- (point) 24)) t)))))
+    (when (or bounds after-dot after-clause)
+      (let* ((start (if bounds (car bounds) (point)))
+             (end (if bounds (cdr bounds) (point)))
+             (prefix (if bounds (buffer-substring-no-properties start end) ""))
+             (cands (dbear-lsp--get-completions prefix)))
+        (when cands
+          (list start
+                end
+                cands
+                :exclusive 'no
+                :annotation-function #'dbear-lsp--completion-annotation
+                :company-kind #'dbear-lsp--completion-kind
+                :company-docsig #'dbear-lsp--completion-docsig))))))
 
 ;;; Public API
 
@@ -542,10 +556,16 @@ Returns one of: table, column, keyword, function, alias."
            (when (buffer-live-p buf)
              (with-current-buffer buf
                (dbear-lsp--maybe-auto-sync)))))))
-     ((featurep 'eglot)
+     ((require 'eglot nil t)
       (dbear-lsp-register-eglot)
+      (add-hook 'completion-at-point-functions
+                #'dbear-lsp--completion-at-point nil t)
       (add-hook 'eglot-managed-mode-hook #'dbear-lsp--maybe-auto-sync nil t)
-      (eglot-ensure)
+      (condition-case err
+          (eglot-ensure)
+        (error
+         (message "DBear LSP (eglot): %s — using schema completion fallback"
+                  (error-message-string err))))
       (when (and dbear-lsp-auto-sync-schema
                  (not dbear-lsp--schema-synced))
         (run-with-idle-timer

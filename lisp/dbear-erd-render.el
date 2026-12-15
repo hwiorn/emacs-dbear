@@ -662,30 +662,47 @@ SELECTED indicates if this edge is currently selected."
         
         ;; FK constraint label (at midpoint, with background for readability)
         (when (and label (not (string-empty-p label)))
-          (let* ((mid-idx (/ (length shortened-points) 2))
-                 (mid-point (nth mid-idx shortened-points))
-                 (mid-x (+ (car mid-point) offset-x))
-                 (mid-y (+ (cdr mid-point) offset-y -8))
+          (let* ((best-p1 (car shortened-points))
+                 (best-p2 (cadr shortened-points))
+                 (best-len -1)
+                 (_ (let ((pts shortened-points))
+                      (while (cdr pts)
+                        (let* ((a (car pts))
+                               (b (cadr pts))
+                               (seg-len (+ (abs (- (car b) (car a)))
+                                           (abs (- (cdr b) (cdr a))))))
+                          (when (> seg-len best-len)
+                            (setq best-len seg-len
+                                  best-p1 a
+                                  best-p2 b)))
+                        (setq pts (cdr pts)))))
+                 (mid-x (+ (/ (+ (car best-p1) (car best-p2)) 2) offset-x))
+                 (mid-y (+ (/ (+ (cdr best-p1) (cdr best-p2)) 2) offset-y -6))
                  (font-size (if selected 10 9))
                  ;; Estimate text width: ~6px per char for 9pt, ~7px for 10pt
                  (char-width (if selected 7 6))
                  (text-width (* (length label) char-width))
-                 (padding 8)
+                 (padding 10)
                  (bg-width (+ text-width padding))
-                 (bg-height 14)
+                 (bg-height 15)
                  (label-bg-color (if selected
-                                    dbear-erd-render-selection-color
-                                  "#888888")))
+                                     dbear-erd-render-selection-color
+                                   (dbear-erd-render--color :bg-color)))
+                 (label-border-color (if selected
+                                         dbear-erd-render-selection-color
+                                       (dbear-erd-render--color :border-color))))
             ;; Label background
             (dom-append-child
              svg
              (dom-node 'rect
                        `((x . ,(number-to-string (- mid-x (/ bg-width 2))))
-                         (y . ,(number-to-string (- mid-y 10)))
+                         (y . ,(number-to-string (- mid-y 11)))
                          (width . ,(number-to-string bg-width))
                          (height . ,(number-to-string bg-height))
                          (fill . ,label-bg-color)
-                         (fill-opacity . ,(if selected "0.9" "0.8"))
+                         (fill-opacity . "0.94")
+                         (stroke . ,label-border-color)
+                         (stroke-width . "0.75")
                          (rx . "3")
                          (ry . "3"))))
             ;; Label text
@@ -697,7 +714,7 @@ SELECTED indicates if this edge is currently selected."
                          (font-family . "Segoe UI, Arial, sans-serif")
                          (font-size . ,(number-to-string font-size))
                          (font-weight . ,(if selected "bold" "normal"))
-                         (fill . ,(if selected "#FFFFFF" (dbear-erd-render--color :attr-type-color)))
+                         (fill . ,(if selected "#FFFFFF" (dbear-erd-render--color :attr-color)))
                          (text-anchor . "middle"))
                        label))))))))
 

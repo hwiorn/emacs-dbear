@@ -254,5 +254,52 @@
         (should (equal (alist-get 'name (aref cols 0)) "id"))
         (should (equal (alist-get 'data_type (aref cols 0)) "BIGINT"))))))
 
+(ert-deftest dbear-lsp-test-empty-prefix-capf-and-eglot ()
+  "Completion-at-point returns schema candidates right after `.' and SQL clauses."
+  (with-temp-buffer
+    (setq-local dbear-query--connection-id "c-capf")
+    (let ((dbear-lsp--schema-cache
+           '(((name . "users")
+              (columns . (((name . "id") (data_type . "BIGINT"))
+                          ((name . "email") (data_type . "VARCHAR"))))))))
+      (insert "SELECT ")
+      (let ((res (dbear-lsp--completion-at-point)))
+        (should res)
+        (should (= (nth 0 res) (point)))
+        (should (member "id" (nth 2 res))))
+      (erase-buffer)
+      (insert "SELECT users.")
+      (let ((res (dbear-lsp--completion-at-point)))
+        (should res)
+        (should (= (nth 0 res) (point)))
+        (should (member "email" (nth 2 res))))))
+  (dbear-lsp-register-eglot)
+  (when (featurep 'eglot)
+    (should (assoc 'dbear-query-mode eglot-server-programs))))
+
+(ert-deftest dbear-tabledef-test-msgpack-vector-and-empty-render ()
+  "TableDef renders cleanly when MsgPack returns vectors or empty columns."
+  (require 'dbear-tabledef)
+  (with-temp-buffer
+    (dbear-tabledef-mode)
+    (setq-local dbear-tabledef--connection-id "c1")
+    (setq-local dbear-tabledef--schema-name "public")
+    (setq-local dbear-tabledef--table-name "orders")
+    (dbear-tabledef--on-fetch-complete
+     '((columns . ((data . ((columns . [((name . "id") (type . "BIGINT") (nullable . nil))])))))
+       (indexes . ((data . ((indexes . [((name . "orders_pkey") (columns . "id") (unique . t))])))))
+       (primary-keys . ((data . ((primary_keys . [((pk_name . "orders_pkey") (column . "id"))])))))
+       (foreign-keys . ((data . ((foreign_keys . [((fk_name . "fk_user") (fk_column . "user_id") (pk_table . "users"))]))))))
+     nil)
+    (should (= (length dbear-tabledef--columns) 1))
+    (should (= (length dbear-tabledef--indexes) 1))
+    (should (= (length dbear-tabledef--constraints) 2))
+    (should (string-match-p "orders_pkey" (buffer-string)))
+    ;; Empty columns still renders instead of staying stuck on Loading...
+    (dbear-tabledef--on-fetch-complete
+     '((columns . ((data . ((columns . []))))))
+     nil)
+    (should-not (string-match-p "Loading" (buffer-string)))))
+
 (provide 'dbear-lsp-test)
 ;;; dbear-lsp-test.el ends here

@@ -242,9 +242,11 @@ Saved on first M-p so the user can return to their in-progress SQL.")
   (add-hook 'kill-buffer-hook #'dbear-query--on-buffer-kill nil t)
   ;; Start auto-save
   (dbear-query--auto-save-start)
-  ;; Enable LSP if available (fboundp works with autoloads)
-  (when (fboundp 'dbear-lsp-maybe-enable)
-    (dbear-lsp-maybe-enable)))
+  ;; Enable SQL LSP (eglot/lsp-mode) and schema-aware completion fallback
+  (when (require 'dbear-lsp nil t)
+    (add-hook 'completion-at-point-functions #'dbear-lsp--completion-at-point nil t)
+    (when (fboundp 'dbear-lsp-maybe-enable)
+      (dbear-lsp-maybe-enable))))
 
 (defun dbear-query--mode-line ()
   "Generate mode-line for query buffer."
@@ -3000,10 +3002,16 @@ Skips keywords inside string literals, quoted identifiers, and comments."
 
 (defun dbear-query--completion-at-point ()
   "Completion at point function for SQL."
-  (let ((bounds (bounds-of-thing-at-point 'symbol)))
-    (when bounds
-      (list (car bounds)
-            (cdr bounds)
+  (let* ((bounds (bounds-of-thing-at-point 'symbol))
+         (start (if bounds (car bounds) (point)))
+         (end (if bounds (cdr bounds) (point))))
+    (when (or bounds
+              (save-excursion
+                (skip-chars-backward " \t\n")
+                (looking-back "\\b\\(?:SELECT\\|FROM\\|JOIN\\|WHERE\\|ON\\|AND\\|OR\\|BY\\|SET\\|INTO\\|UPDATE\\)\\b\\|,"
+                              (max (point-min) (- (point) 24)) t)))
+      (list start
+            end
             (dbear-query--get-completions)
             :exclusive 'no))))
 

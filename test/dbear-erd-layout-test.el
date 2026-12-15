@@ -467,5 +467,58 @@
       (should (>= (dbear-erd-node-x node) 0))
       (should (>= (dbear-erd-node-y node) 0)))))
 
+(ert-deftest dbear-erd-layout-test-port-staggering-and-self-loop ()
+  "Multiple edges on the same node side use distinct Y ports; self-loops route outside box."
+  (let* ((a (dbear-erd-node-create :name "a" :x 40 :y 40 :width 160 :height 120))
+         (b (dbear-erd-node-create :name "b" :x 320 :y 40 :width 160 :height 120))
+         (e1 (dbear-erd-edge-create :source a :target b :label "fk1"))
+         (e2 (dbear-erd-edge-create :source a :target b :label "fk2"))
+         (eself (dbear-erd-edge-create :source a :target a :label "parent_id"))
+         (graph (dbear-erd-graph-create :nodes (list a b) :edges (list e1 e2 eself))))
+    (dbear-erd-layout--calculate-edge-points graph)
+    ;; e1 and e2 must not share identical start Y coordinates
+    (should (/= (cdr (car (dbear-erd-edge-points e1)))
+                (cdr (car (dbear-erd-edge-points e2)))))
+    ;; Self-loop must extend strictly to the right of node a's right edge (40 + 160 = 200)
+    (let ((pts (dbear-erd-edge-points eself)))
+      (should (= (length pts) 4))
+      (should (> (car (nth 1 pts)) 200))
+      (should (/= (cdr (nth 0 pts)) (cdr (nth 3 pts)))))))
+
+(ert-deftest dbear-erd-ascii-test-reverse-and-two-row-edge ()
+  "ASCII edge routing handles right-to-left Z-paths and 2-row deltas without gaps."
+  (require 'dbear-erd)
+  (let* ((dbear-erd--ascii-grid-width 80)
+         (dbear-erd--ascii-grid-height 30)
+         (dbear-erd--ascii-node-char-bounds (make-hash-table :test 'equal))
+         (dbear-erd--ascii-edge-regions nil)
+         (dbear-erd--selected-edge nil)
+         (dbear-erd--selected-entity nil)
+         (grid (make-vector 30 nil))
+         (src (dbear-erd-node-create :name "right_tbl"))
+         (dst (dbear-erd-node-create :name "left_tbl"))
+         (edge (dbear-erd-edge-create :source src :target dst :data '(:cardinality "1:N"))))
+    (dotimes (y 30) (aset grid y (make-vector 80 ?\s)))
+    ;; Place right_tbl at x=45, y=4 and left_tbl at x=5, y=6 (R->L with 2-row delta)
+    (puthash "right_tbl" '(45 4 16 6) dbear-erd--ascii-node-char-bounds)
+    (puthash "left_tbl"  '(5  6 16 6) dbear-erd--ascii-node-char-bounds)
+    (dbear-erd--ascii-draw-edge-v2 grid edge 0)
+    ;; Verify arrow points left (?◀) at target right edge + 1 (x=21) and vertical bridge exists
+    (let ((pts (cdr (car dbear-erd--ascii-edge-regions))))
+      (should (= (length pts) 4))
+      (let* ((mid-x (car (nth 1 pts)))
+             (y1 (cdr (nth 1 pts)))
+             (y2 (cdr (nth 2 pts)))
+             (end-x (car (nth 3 pts)))
+             (end-y (cdr (nth 3 pts))))
+        (should (eql (dbear-erd--ascii-get-char grid end-x end-y) ?◀))
+        ;; Corner 1 (R->L going down) must be ?┌, NOT inverted ?┐
+        (should (eql (dbear-erd--ascii-get-char grid mid-x y1) ?┌))
+        ;; Corner 2 (coming down, going left) must be ?┘, NOT inverted ?└
+        (should (eql (dbear-erd--ascii-get-char grid mid-x y2) ?┘))
+        ;; Middle vertical cell between y1 and y2 (when diff=2) must be drawn (?│)
+        (when (= (abs (- y2 y1)) 2)
+          (should (eql (dbear-erd--ascii-get-char grid mid-x (/ (+ y1 y2) 2)) ?│)))))))
+
 (provide 'dbear-erd-layout-test)
 ;;; dbear-erd-layout-test.el ends here
