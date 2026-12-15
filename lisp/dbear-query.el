@@ -1207,13 +1207,16 @@ unterminated.  Returns nil if index I does not start an Oracle q-quote literal."
            (setq k (1+ k)))
          (and (< k len) (= (aref sql k) ?.)))))
 
-(defun dbear-query--strip-comments-to-spaces (str &optional nested-block)
-  "Replace SQL `--' line comments and `/* ... */' block comments in STR with spaces.
-When NESTED-BLOCK is non-nil, supports nested `/* /* */ */' comments."
+(defun dbear-query--strip-comments-to-spaces (str &optional nested-block mysql-cmt)
+  "Replace SQL `--'/`#' line comments and `/* ... */' block comments in STR with spaces.
+When NESTED-BLOCK is non-nil, supports nested `/* /* */ */' comments.
+When MYSQL-CMT is non-nil, honors MySQL `-- ' whitespace rule and `#' line comments."
   (let ((len (length str))
         (i 0)
         (out nil)
         (in-line nil)
+        (in-sq nil)
+        (in-dq nil)
         (block-depth 0))
     (while (< i len)
       (let ((ch (aref str i))
@@ -1235,8 +1238,33 @@ When NESTED-BLOCK is non-nil, supports nested `/* /* */ */' comments."
            (t
             (push ?\s out)
             (setq i (1+ i)))))
-         ((and (= ch ?-) (eql next ?-))
+         (in-sq
+          (push ch out)
+          (cond
+           ((and (= ch ?') (eql next ?'))
+            (push next out) (setq i (+ i 2)))
+           ((= ch ?')
+            (setq in-sq nil i (1+ i)))
+           (t (setq i (1+ i)))))
+         (in-dq
+          (push ch out)
+          (cond
+           ((and (= ch ?\") (eql next ?\"))
+            (push next out) (setq i (+ i 2)))
+           ((= ch ?\")
+            (setq in-dq nil i (1+ i)))
+           (t (setq i (1+ i)))))
+         ((= ch ?')
+          (setq in-sq t i (1+ i))
+          (push ch out))
+         ((= ch ?\")
+          (setq in-dq t i (1+ i))
+          (push ch out))
+         ((dbear-query--line-comment-start-p str i len mysql-cmt)
           (setq in-line t i (+ i 2))
+          (push ?\s out))
+         ((and mysql-cmt (= ch ?#))
+          (setq in-line t i (1+ i))
           (push ?\s out))
          ((and (= ch ?/) (eql next ?*))
           (setq block-depth 1 i (+ i 2))
@@ -1251,7 +1279,9 @@ When NESTED-BLOCK is non-nil, supports nested `/* /* */ */' comments."
   (let* ((prefix (substring sql stmt-start pos))
          (cleaned (string-trim
                    (dbear-query--strip-comments-to-spaces
-                    prefix (dbear-query--nested-block-comment-dialect-p))))
+                    prefix
+                    (dbear-query--nested-block-comment-dialect-p)
+                    (dbear-query--mysql-comment-dialect-p))))
          (case-fold-search t))
     (string-match-p "\\`PREPARE\\b" cleaned)))
 
@@ -1387,7 +1417,7 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                  (or block-ended
                      (string-empty-p
                       (string-trim
-                       (dbear-query--strip-comments-to-spaces current nested-block))))
+                       (dbear-query--strip-comments-to-spaces current nested-block mysql-cmt))))
                  (dbear-query--oracle-slash-line-end sql i len))
             (let ((line-end (dbear-query--oracle-slash-line-end sql i len))
                   (trimmed (string-trim current)))
@@ -1473,7 +1503,7 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                        (= begin-depth 0)
                        (= pending-begins 0)
                        (let* ((stripped (string-trim
-                                         (dbear-query--strip-comments-to-spaces current nested-block)))
+                                         (dbear-query--strip-comments-to-spaces current nested-block mysql-cmt)))
                               (ucur (upcase stripped)))
                          (or (string-empty-p ucur)
                              (string-match-p "\\`<<" ucur)
@@ -1485,7 +1515,7 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                        (member uword '("PROCEDURE" "FUNCTION"))
                        (or (> pending-begins 0)
                            (and oracle-q
-                                (let ((ucur (upcase (dbear-query--strip-comments-to-spaces current nested-block))))
+                                (let ((ucur (upcase (dbear-query--strip-comments-to-spaces current nested-block mysql-cmt))))
                                   (and (string-match-p "\\bCREATE\\b" ucur)
                                        (not (string-match-p "\\bPACKAGE\\b" ucur)))))))
                   (setq subprog-header t))
@@ -1561,7 +1591,7 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                                (or (> begin-depth 0)
                                    (> pending-begins 0)
                                    (let* ((stripped (string-trim
-                                                     (dbear-query--strip-comments-to-spaces current nested-block)))
+                                                     (dbear-query--strip-comments-to-spaces current nested-block mysql-cmt)))
                                           (ucur (upcase stripped)))
                                      (or (string-empty-p ucur)
                                          (string-match-p "\\`<<" ucur)
