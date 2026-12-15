@@ -5,287 +5,216 @@
 <h1 align="center">DBear</h1>
 
 <p align="center">
-  <strong>A Modern Database Manager for Emacs</strong>
+  <strong>A modern SQL &amp; NoSQL database IDE for Emacs</strong><br/>
+  Inspired by DBeaver and DataGrip — built with Emacs Lisp, Rust, and Java (PF4J).
 </p>
 
 <p align="center">
-  <em>Feature Complete - Active Development</em>
+  <a href="https://github.com/hwiorn/emacs-dbear/releases/latest"><img src="https://img.shields.io/github/v/release/hwiorn/emacs-dbear?style=flat-square&color=blue" alt="Latest Release"/></a>
+  <img src="https://img.shields.io/badge/Emacs-29%2B-7F5AB6?style=flat-square&logo=gnuemacs&logoColor=white" alt="Emacs 29+"/>
+  <img src="https://img.shields.io/badge/Rust-Core%20%2B%20LSP-DEA584?style=flat-square&logo=rust&logoColor=black" alt="Rust"/>
+  <img src="https://img.shields.io/badge/Java-21%20(PF4J)-ED8B00?style=flat-square&logo=openjdk&logoColor=white" alt="Java 21"/>
+  <img src="https://img.shields.io/badge/Plugins-65%20(49%20SQL%20%2B%2016%20NoSQL)-2ea44f?style=flat-square" alt="65 Plugins"/>
 </p>
 
 ---
 
-## Overview
+## Live Demo (3-Pane IDE Workspace)
 
-DBear (/diːˈbɛər/) is a modern database management tool for Emacs, inspired by DBeaver and emacs-edbi. It provides a powerful, extensible, and user-friendly interface for database operations within Emacs.
-
-### Workspace Layout & Navigation Demo
+Captured directly from GNU Emacs running `dbear-layout.el`, `dbear-erd.el`, and `vtable`:
 
 <p align="center">
-  <img src="assets/demo.gif" alt="DBear 3-Pane IDE Workspace Navigation & Session Tabs Demo" width="900"/>
+  <img src="assets/demo.gif" alt="DBear 3-Pane IDE Workspace Live Capture in GNU Emacs" width="960"/>
 </p>
 
-| Action | Keybinding / Command | Description |
-|--------|----------------------|-------------|
-| New SQL Script Tab | `C-c w n` (`dbear-layout-new-script`) | Open a new SQL script tab in the active session |
-| Next / Previous Tab | `C-c w ]` / `C-c w [` (`dbear-layout-next-tab` / `prev-tab`) | Cycle across SQL, TableDef, and ERD tabs in the header-line tab bar |
-| Close / Reopen Tab | `C-c w k` / `C-c w u` (`dbear-layout-close-tab` / `reopen-closed-tab`) | Close current tab and restore from per-session reopen history |
-| Focus Panes | `M-x dbear-layout-focus-sidebar` / `main` / `bottom` | Move focus across Sidebar (25%), Main Tabs, and Bottom Result Panel (35%) |
-| Toggle Panes | `M-x dbear-layout-toggle-sidebar` / `toggle-bottom` | Collapse or restore side/bottom panes for full-width grids |
-| Switch Session | `M-x dbear-layout-switch-session` | Switch between isolated per-connection workspaces (independent tabs & sidebar) |
+- **3-Pane IDE Layout:** Collapsible Database Browser Sidebar (`25%`), tabbed Main Workspace (`SQL` / `TableDef` / `ERD`), and Bottom Result Panel (`35%` `vtable`)
+- **Per-Connection Sessions:** Each database connection maintains its own independent tabs, sidebar state, and closed-tab reopen history (`C-c w u`)
 
-### Architecture
+---
 
+## Architecture
+
+DBear separates UI responsiveness, systems/LSP performance, and broad JDBC/NoSQL driver compatibility into three clean tiers:
+
+```mermaid
+flowchart TB
+    subgraph EMACS["Emacs UI Layer (lisp/ — Emacs 29+)"]
+        direction LR
+        UI_LAYOUT["dbear-layout.el<br/>3-Pane IDE &amp; Session Tabs"]
+        UI_BROWSER["dbear-browser / tree<br/>magit-section Object Tree"]
+        UI_QUERY["dbear-query / lsp<br/>SQL Editor, Params &amp; Eglot"]
+        UI_RESULT["dbear-result / explain<br/>vtable Grid, Inline DML &amp; EXPLAIN"]
+        UI_EXTRA["dbear-erd / nosql / ob-dbear<br/>ASCII &amp; SVG ERD, NoSQL, Org-Babel"]
+    end
+
+    subgraph RUST["Rust Core (dbear-core)"]
+        direction LR
+        R_CORE["Async Tokio Runtime<br/>Process &amp; Cursor Lifecycle"]
+        R_LSP["Built-in SQL LSP<br/>sqlparser + sqlformat"]
+        R_CFG["Encrypted Config Store<br/>DuckDB + AES-256-GCM"]
+        R_NET["NetworkPath Tunneling<br/>Multi-hop SSH &amp; SOCKS/HTTP Proxy"]
+    end
+
+    subgraph JAVA["Java Bridge (dbear-jdbc — JDK 21)"]
+        direction LR
+        J_PF4J["PF4J Plugin Manager<br/>Hot-Reload Lifecycle"]
+        J_MAVEN["Maven Driver Loader<br/>Auto-download to ~/.dbear/drivers/"]
+        J_EXEC["JDBC Pool &amp; NoSQL Registry<br/>Metadata, Streaming Cursors, CRUD"]
+    end
+
+    subgraph PLUGINS["Plugin Ecosystem (65 Plugins)"]
+        direction LR
+        P_SQL["49 SQL Plugins (140+ Drivers)<br/>PostgreSQL, MySQL, MariaDB, Oracle,<br/>MSSQL, SQLite, DuckDB, ClickHouse, ..."]
+        P_NOSQL["16 NoSQL Plugins<br/>MongoDB, Redis, Valkey, Neo4j, Cassandra,<br/>ScyllaDB, Milvus, Qdrant, Turso, DataStax"]
+    end
+
+    EMACS <-->|"Async MessagePack (stdin/stdout or SSH Remote)"| RUST
+    RUST <-->|"Apache Thrift RPC (Unix Socket / Loopback)"| JAVA
+    JAVA --> PLUGINS
 ```
-┌──────────────────┐      msgpack       ┌──────────────────┐      Thrift      ┌──────────────────┐
-│                  │  (stdin/stdout)     │                  │   (IPC socket)   │                  │
-│  Emacs (dbear.el)│◄──────────────────►│ dbear-core (Rust)│◄────────────────►│ Java Bridge      │
-│                  │                    │                  │                  │ (JDBC + Plugins) │
-└────────┬─────────┘                    └────────┬─────────┘                  └──────────────────┘
-         │                                       │
-         │  eglot (LSP)                          │ LSP Server
-         └──────────────────────────────────────►│ (TCP:9257)
-                                                 │ SQL Intelligence
-```
 
-Notes: Emacs requests include `request_id` for async correlation; Rust handles requests concurrently with per-connection serialization and uses a bounded socket pool for Thrift IPC. Concurrency and performance are configurable via environment variables: `DBEAR_SOCKET_CONCURRENCY` (max concurrent requests to Java Bridge), `DBEAR_SOCKET_POOL_SIZE` (Thrift socket pool size), `DBEAR_RESPONSE_CHANNEL_SIZE` (Rust-Emacs response queue buffer), `DBEAR_QUERY_TIMEOUT_MS` (query execution timeout), and `DBEAR_MSGPACK_CHUNK_ROWS` (rows per msgpack chunk for large result sets). Note that per-connection serialization in Rust prevents concurrent JDBC operations on the same connection. Thrift bindings are generated via `scripts/generate-thrift.sh` from `thrift/dbear.thrift`.
+### Layer Responsibilities
 
-Example configuration:
-```bash
-export DBEAR_SOCKET_CONCURRENCY=8
-export DBEAR_SOCKET_POOL_SIZE=8
-export DBEAR_RESPONSE_CHANNEL_SIZE=128
-export DBEAR_QUERY_TIMEOUT_MS=30000
-export DBEAR_MSGPACK_CHUNK_ROWS=1000
-export DBEAR_IPC_METRICS=1
-```
+| Layer | Technology | Responsibilities |
+|-------|------------|------------------|
+| **Emacs UI** (`lisp/`) | Emacs Lisp (29+), `vtable`, `magit-section`, `transient`, `eglot` | 3-pane IDE layout, per-connection tab sessions, SQL/NoSQL editors, inline table editing, live ERD, Org-Babel, safety guardrails |
+| **Rust Core** (`dbear-core/`) | Rust (Tokio, `sqlparser`, `sqlformat`, DuckDB, `rmp-serde`) | Async IPC broker, encrypted connection vault (AES-256-GCM), embedded SQL LSP server, multi-hop SSH & proxy chaining |
+| **Java Bridge** (`dbear-jdbc/`) | Java 21, Apache Thrift, PF4J, Maven Resolver | Dynamic JDBC driver downloads on demand, PF4J hot-reloadable plugin host, cursor-paginated query execution, native NoSQL providers |
+| **Plugins** (`dbear-plugins/`) | 49 SQL + 16 NoSQL PF4J JARs | Dialect metadata, driver descriptors, and native NoSQL protocol implementations |
 
-Manual cancel test:
-- `scripts/cancel-inflight/run.sh` starts a local Postgres container and runs the ignored `cancel_inflight` test.
+> See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PLUGINS.md](docs/PLUGINS.md) for deep technical details.
 
-### Key Features
+---
 
-- **Unified 3-Pane IDE Workspace & Session Tabs**: DBeaver-style sidebar/main/bottom layout (`dbear-layout.el`) with per-session multi-tab management, header-line tab bar, close & reopen history, and `M-x dbear-menu` transient command hub
-- **65 Database Plugins (49 SQL + 16 NoSQL)**: 140+ SQL drivers synced with DBeaver `devel` (PostgreSQL, MySQL, MariaDB, SQLite, DuckDB/MotherDuck, ClickHouse, BigQuery, Snowflake, Databricks, Cloudflare D1, GreptimeDB, Timeplus, Manticore, PolarDB-X, TiDB Lake, YashanDB, etc.) + 16 NoSQL plugins (MongoDB, Redis, Valkey, DragonflyDB, KeyDB, Garnet, Kvrocks, Hazelcast, Ignite, Neo4j, Cassandra, ScyllaDB, Milvus, Qdrant, DataStax Astra, Turso)
-- **Zero-Build Setup (`M-x dbear-setup`)**: Automatically downloads prebuilt `dbear` core binaries and `dbear-jdbc.jar` from GitHub Releases into `~/.dbear/`
-- **Interactive ERD Viewer**: Aligned ASCII/text-first diagrams (with SVG toggle & Mermaid/PlantUML/DBML export), live DB schema loader (`M-x dbear-erd-open`), and N-hop neighborhood filter
-- **Production Safety Guards**: Per-connection `dev`/`staging`/`prod` profiles, read-only enforcement, and destructive/unbounded SQL confirmation prompts
-- **SQL Intelligence & Static Linter**: Schema-aware autocompletion, Flymake real-time anti-pattern lint (`dbear-lint.el`), `:param`/`${var}` substitution, built-in snippets, persistent bookmarks (`dbear-bookmarks.el`), query history browser (`dbear-history.el`), and latency benchmarking
-- **Result Grid Power Tools**: Inline cell edit/insert/delete, FK follow (`G`), live watch mode (`T`), PII masking (`P`), column Calc stats (`=`), inline Unicode charts (`z`), in-memory pivot (`X`), JSONB viewer (`J`), and CSV/JSON/INSERT/Markdown export
-- **DBA & Developer Productivity**: Schema & row-level Data Diff + sync SQL, full schema DDL export, CSV/JSON/DBeaver `data-sources.json` importers, mock data generator, 5-language model codegen (Rust/Go/TS/Python/Java), native backup/restore (`pg_dump`/`mysqldump`/`sqlite3`/`mongodump`), storage & unused-index inspector, cloud IAM token helpers (AWS/GCP/Azure), Org-Mode Babel (`ob-dbear.el`), and Evil keymaps (`dbear-evil.el`)
-- **Network & Security**: Multi-hop SSH tunnels, SOCKS/HTTP proxies, SSL/TLS certs, and DuckDB + AES-256-GCM encrypted credential storage
+## Key Features
 
-## Supported Databases
+- **Unified 3-Pane IDE & Session Isolation:** Sidebar object browser, header-line tabbed main area (`Query`, `TableDef`, `ERD`), bottom `vtable` result panel, and per-connection workspaces with closed-tab reopen stack (`C-c w u`).
+- **SQL Intelligence (Built-in Rust LSP):** Schema-aware completion, syntax diagnostics, statement-scoped hover info, dialect hints (PostgreSQL, MySQL, Oracle PL/SQL, DB2, MSSQL, SQLite, DuckDB, ClickHouse), and SQL formatting via `eglot` (with automatic `capf` fallback).
+- **Interactive Data Grid & Safe Inline Editing:** Paginated `vtable` results with lazy fetch-more, column sorting/filtering, inline cell edit/insert/delete staging with SQL preview, BLOB inspection, lossless TSV/CSV/JSON/SQL-INSERT export, and safe read-only Watch mode.
+- **SQL & NoSQL Coverage (65 Plugins):** 140+ SQL drivers plus 16 native NoSQL providers (Document, Key-Value, Graph/Cypher, Wide-Column, Vector, Distributed SQL).
+- **Live ERD Diagrams:** Crisp ASCII/Unicode box-drawing and SVG ERD views with orthogonal FK routing (`M-x dbear-erd-open`, `M-x dbear-erd-demo`).
+- **Network Tunneling & Remote Mode:** Multi-hop SSH bastion chains (`SSH → SSH → DB`), SOCKS4/5 & HTTP proxy chaining, and Remote Execution mode (`dbear-remote.el`) running `dbear-core` + Java Bridge directly on a remote host over SSH/TRAMP.
+- **Safety Guardrails & Org-Babel:** Per-connection environment profiles (`DEV`/`STAGING`/`PROD`), read-only mode, destructive DML confirmation, and `#+begin_src dbear` Org-Babel execution (`ob-dbear.el`).
+- **Zero-Friction Binary Setup:** `M-x dbear-setup` downloads the direct native executable and `dbear-jdbc.jar` from GitHub Releases — no archive extraction tools required.
 
-| Category | Databases |
-|----------|-----------|
-| **Relational** | PostgreSQL, MySQL, MariaDB, SQLite, Oracle, SQL Server, DB2, Informix |
-| **Cloud** | Amazon Redshift, Google BigQuery, Snowflake, Azure SQL |
-| **Analytical** | ClickHouse, DuckDB, Trino, Presto, Apache Drill |
-| **Time Series** | TimescaleDB, QuestDB, InfluxDB (via SQL) |
-| **Embedded** | H2, HSQLDB, Derby, LibSQL |
-
-See [docs/PLUGINS.md](docs/PLUGINS.md) for the full list of 130+ supported drivers.
+---
 
 ## Installation
 
-### Prerequisites
+### Requirements
 
-- Emacs 29.1+
-- Rust 1.70+
-- Java 21+
-- Maven 3.9+
+- **Emacs 29.1+** (`vtable` and `eglot` built-in)
+- **Java 21+** (runtime for `dbear-jdbc` and database plugins)
+- Optional Emacs packages: `magit-section`, `transient`
 
-### Build Steps
-
-```bash
-# Clone the repository
-git clone https://github.com/hwiorn/emacs-dbear.git
-cd emacs-dbear
-
-# Build Rust core
-cd dbear-core && cargo build --release && cd ..
-
-# Build Java bridge
-cd dbear-jdbc && mvn package -DskipTests && cd ..
-
-# Build plugins
-cd dbear-plugins && mvn package -DskipTests && cd ..
-```
-
-### Emacs Configuration
+### Emacs Configuration (`elpaca` / `use-package`)
 
 ```elisp
-;; Add to your init.el
-(add-to-list 'load-path "/path/to/emacs-dbear/lisp")
-(require 'dbear)
-
-;; Optional: Set binary paths if not in PATH
-(setq dbear-core-binary-path "/path/to/emacs-dbear/dbear-core/target/release/dbear")
+(use-package dbear
+  :ensure (:host github
+           :repo "hwiorn/emacs-dbear"
+           :files ("lisp/*.el" "assets"))
+  :defer t
+  :commands (dbear dbear-home dbear-connect dbear-setup dbear-erd-demo)
+  :custom
+  (dbear-setup-auto-install t)
+  (dbear-erd-prefer-ascii t))
 ```
 
-## Quick Start
+### Automatic Binary Setup
 
-### Connect to a Database
+Run `M-x dbear-setup` inside Emacs (or let `dbear-setup-auto-install` run automatically on first launch). DBear detects your OS/CPU architecture and downloads the direct executable binary and `dbear-jdbc.jar` into `~/.dbear/`:
 
-```
-M-x dbear-connect
-```
+| Platform | Architecture | Release Binary Asset |
+|----------|--------------|----------------------|
+| **Linux** | x86_64 | `dbear-x86_64-unknown-linux-gnu` |
+| **Linux** | ARM64 | `dbear-aarch64-unknown-linux-gnu` |
+| **macOS** | Intel (x86_64) | `dbear-x86_64-apple-darwin` |
+| **macOS** | Apple Silicon (ARM64) | `dbear-aarch64-apple-darwin` |
+| **Windows** | x86_64 | `dbear-x86_64-pc-windows-msvc.exe` |
+| **Windows** | ARM64 | `dbear-aarch64-pc-windows-msvc.exe` |
 
-This opens the connection wizard (transient.el based):
-- Press `p` for PostgreSQL
-- Press `m` for MySQL/MariaDB
-- Press `s` for SQLite
-- Press `o` for other databases
+> All release binaries are compiled with Parallel ThinLTO (`lto = "thin"`, `opt-level = 3`) and stripped symbols (`strip = "symbols"`).
 
-### Query Editor
+### Building from Source
 
-Once connected, press `c` in the browser to open a query editor:
+```bash
+# 1. Build Rust core
+cd dbear-core && cargo build --release && cd ..
 
-| Keybinding | Action |
-|------------|--------|
-| `C-c C-c` | Execute query |
-| `C-c C-e` | EXPLAIN query |
-| `C-c C-a` | EXPLAIN ANALYZE |
-| `C-c C-r` | Execute region |
-| `C-c C-v` | Jump to result buffer |
-| `C-c C-f` | Format SQL |
-| `C-c C-k` | Clear buffer |
-| `M-p/M-n` | Query history |
-
-### Result Viewer
-
-| Keybinding | Action |
-|------------|--------|
-| `n/p`, `j/k` | Navigate rows |
-| `h/l`, `TAB/S-TAB` | Navigate columns |
-| `SPC/RET` | View cell (JSON pretty-print) |
-| `c` | Copy cell |
-| `C` | Copy row (TSV) |
-| `m` / `M` | Mark selection start / end |
-| `w` / `W` | Copy selection (TSV / with headers) |
-| `s` | Sort toggle (ASC→DESC→none) |
-| `S` | Clear sort |
-| `/` | Set local filter |
-| `F` | Clear filter |
-| `{` / `}`, `,` / `.` | Narrow / widen column |
-| `<` / `>` | Previous / next page |
-| `L` | Load more rows |
-| `e` | Export (CSV/TSV/JSON) |
-| `b` | Go to source (query editor/browser) |
-| `g` | Refresh query |
-| `?` | Help |
-| `q` | Quit |
-
-### Database Browser
-
-| Keybinding | Action |
-|------------|--------|
-| `TAB` | Expand/collapse |
-| `RET` | View table data |
-| `SPC` | View definition |
-| `g` | Refresh |
-
-## SQL Intelligence
-
-DBear includes a built-in LSP server for SQL intelligence:
-
-- **Autocompletion**: Schema-aware suggestions for tables, columns, functions
-- **Diagnostics**: Real-time SQL syntax validation
-- **Hover**: Table and column information on hover
-- **Formatting**: SQL beautification with configurable options
-
-Supports 14 SQL dialects including PostgreSQL, MySQL, Oracle, DB2, SQLite, and more.
-
-## Network Connectivity
-
-DBear supports complex network paths for secure database access:
-
-```
-[Your Machine] → [SSH Jump 1] → [SSH Jump 2] → [Proxy] → [Database]
+# 2. Build Plugin API, plugins, and Java Bridge (JDK 21 + Maven 3.9+)
+cd dbear-plugins
+mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests
+mvn -B -ntp package -pl '!dbear-plugin-api' -DskipTests
+cd ../dbear-jdbc
+mvn -B -ntp package -DskipTests
 ```
 
-Configure via the connection wizard:
-- Press `N` to configure network path
-- Add SSH hops with `+`
-- Add proxy hops with `p`
+---
 
-Supported:
-- SSH tunnels (password, public key, agent)
-- Multi-hop SSH (bastion chains)
-- SOCKS4/SOCKS5/HTTP proxies (empty port becomes 0, default port 1080; status shows disabled when host missing or type is none)
+## Supported Databases
 
-## Plugin Manager
+| Category | Databases (Examples) |
+|----------|----------------------|
+| **Relational SQL (49 plugins)** | PostgreSQL, TimescaleDB, CockroachDB, Redshift, Greenplum, MySQL, MariaDB, TiDB, StarRocks, Apache Doris, PolarDB-X, OceanBase, Oracle, SQL Server, Sybase/SAP ASE, SQLite, LibSQL, DuckDB, H2, ClickHouse, Snowflake, BigQuery, Databricks, Trino, Hive, Spark, DB2, SAP HANA, Firebird, Informix, Teradata, Cloudflare D1, GreptimeDB |
+| **Document NoSQL** | MongoDB, DataStax Astra (Document API) |
+| **Key-Value NoSQL** | Redis, Valkey, KeyDB, DragonflyDB, Garnet, Kvrocks, Hazelcast, Apache Ignite |
+| **Graph & Wide-Column** | Neo4j (Cypher), Apache Cassandra (incl. AWS SigV4), ScyllaDB (Alternator API) |
+| **Vector & Distributed SQL** | Milvus, Qdrant, Turso (Platform API) |
 
-DBear includes a plugin manager for installing database drivers from GitHub Releases:
+---
 
+## Quick Keybindings
+
+### Workspace & Tabs (`dbear-layout.el`)
+
+| Keybinding / Command | Action |
+|----------------------|--------|
+| `C-c w n` (`dbear-layout-new-script`) | Open a new SQL script tab in the active session |
+| `C-c w ]` / `C-c w [` (`dbear-layout-next-tab` / `prev-tab`) | Cycle across open tabs (`SQL`, `TableDef`, `ERD`) |
+| `C-c w k` / `C-c w u` (`dbear-layout-close-tab` / `reopen-closed-tab`) | Close tab / restore most recently closed tab |
+| `C-c w l` (`dbear-layout-list-tabs`) | Switch tab via completion |
+| `M-x dbear-layout-focus-sidebar` / `main` / `bottom` | Move focus between the 3 panes |
+| `M-x dbear-layout-toggle-sidebar` / `toggle-bottom` | Collapse or restore sidebar / bottom panel |
+| `M-x dbear-layout-switch-session` | Switch between isolated per-connection sessions |
+
+### Query Editor & Result Grid
+
+| Keybinding | Context | Action |
+|------------|---------|--------|
+| `C-c C-c` | Query Editor | Execute statement at point or active region |
+| `C-c C-b` | Query Editor | Execute entire buffer as sequential script |
+| `C-c C-e` | Query Editor | Run `EXPLAIN` plan visualization |
+| `C-c C-f` | Query Editor | Format SQL via Rust `sqlformat` |
+| `e` / `i` / `D` / `S` | Result Grid | Edit cell / Insert row / Stage delete / Submit staged DML |
+| `s` / `f` / `E` / `g` | Result Grid | Sort column / Filter rows / Export (CSV, JSON, SQL) / Refresh |
+
+---
+
+## Development & Verification
+
+```bash
+# Run full local CI (29 ERT suites, 52 Elisp syntax checks, 49 plugin.xml checks, Rust tests)
+./scripts/run-local-ci.sh
+
+# Rust core tests & clippy
+(cd dbear-core && cargo test --all-targets && cargo clippy --all-targets)
+
+# Java bridge unit tests
+mvn -B -ntp -f dbear-jdbc/pom.xml test
 ```
-M-x dbear-plugin-manager
-```
 
-| Keybinding | Action |
-|------------|--------|
-| `i` | Install plugin |
-| `d` | Uninstall plugin (creates backup) |
-| `r` | Reinstall plugin |
-| `U` | Update all plugins |
-| `R` | Rollback to previous version |
-| `b` | List available backups |
-| `g` | Refresh plugin list |
-| `?` | Show help menu |
-
-Features:
-- **Hot Reload**: Plugins load immediately without restarting the Java bridge
-- **Automatic Backups**: Uninstall/update operations create backups for rollback
-- **Version Management**: Track installed vs. available versions, update notifications
-
-## Project Structure
-
-```
-emacs-dbear/
-├── lisp/                        # Emacs Lisp
-│   ├── dbear.el                 # Main entry point
-│   ├── dbear-connect.el         # Connection wizard
-│   ├── dbear-browser.el         # Database tree view
-│   ├── dbear-query.el           # Query editor
-│   ├── dbear-result.el          # Result viewer
-│   ├── dbear-explain.el         # EXPLAIN visualization
-│   ├── dbear-lsp.el             # LSP integration
-│   └── dbear-error.el           # Error handling
-├── dbear-core/                  # Rust core
-│   └── src/
-│       ├── lsp/                 # LSP server
-│       ├── schema/              # Schema caching
-│       └── config/              # Encrypted config store
-├── dbear-jdbc/                  # Java JDBC bridge
-└── dbear-plugins/               # 65 database plugins (49 SQL + 16 NoSQL)
-```
+---
 
 ## Documentation
 
-| Document | Description |
-|----------|-------------|
-| [AGENTS.md](AGENTS.md) | Architecture & development roadmap |
-| [CHANGELOG.md](CHANGELOG.md) | Release notes (`v0.2.0`, `v0.1.0`) |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Detailed architecture |
-| [docs/PLUGINS.md](docs/PLUGINS.md) | Plugin system & driver list |
-| [docs/QUERY_LANGUAGES.md](docs/QUERY_LANGUAGES.md) | SQL dialect support |
-
-## Running Tests
-
-```bash
-# Full local CI (29 ERT suites + 52 Elisp syntax + 49 SQL XML + Rust Core)
-./scripts/run-local-ci.sh
-
-# Rust tests only
-cd dbear-core && cargo test
-```
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Plugin System & Driver Catalog](docs/PLUGINS.md)
+- [NoSQL Support Guide](docs/NOSQL_PLAN.md)
+- [SSH Tunnel & Proxy Chaining](docs/SSH_TUNNEL.md)
+- [SQL LSP & Semantic Analysis](docs/LSP_SEMANTIC_ANALYSIS.md)
+- [Changelog](CHANGELOG.md)
 
 ## License
 
-GPL-3.0
-
-## Acknowledgments
-
-- Inspired by [DBeaver](https://dbeaver.io/) and [emacs-edbi](https://github.com/kiwanami/emacs-edbi)
-- Uses [Apache Thrift](https://thrift.apache.org/) for efficient IPC with cursor-based pagination
-- Built with [Rust](https://www.rust-lang.org/), [Java](https://openjdk.org/), and [Emacs Lisp](https://www.gnu.org/software/emacs/)
+MIT License — see [LICENSE](LICENSE) for details.
