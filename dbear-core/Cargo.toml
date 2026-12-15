@@ -66,3 +66,9 @@ emacs-module = ["emacs"]
 [dependencies.emacs]
 version = "0.18"
 optional = true
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+codegen-units = 16
+opt-level = 3

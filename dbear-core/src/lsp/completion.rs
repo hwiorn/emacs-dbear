@@ -146,7 +146,7 @@ impl CompletionProvider {
         tokens.iter().any(|t| *t == "FROM")
     }
 
-    /// Extract the single SQL statement containing `offset` (bounded by `;` outside quotes).
+    /// Extract the single SQL statement containing `offset` (bounded by `;` outside quotes and comments).
     fn current_statement_slice(text: &str, offset: usize) -> &str {
         let clamped = offset.min(text.len());
         let bytes = text.as_bytes();
@@ -154,9 +154,42 @@ impl CompletionProvider {
         let mut stmt_end = text.len();
         let mut in_single = false;
         let mut in_double = false;
+        let mut in_line_comment = false;
+        let mut block_comment_depth = 0usize;
         let mut i = 0usize;
         while i < bytes.len() {
+            if in_line_comment {
+                if bytes[i] == b'\n' {
+                    in_line_comment = false;
+                }
+                i += 1;
+                continue;
+            }
+            if block_comment_depth > 0 {
+                if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+                    block_comment_depth += 1;
+                    i += 2;
+                    continue;
+                }
+                if i + 1 < bytes.len() && bytes[i] == b'*' && bytes[i + 1] == b'/' {
+                    block_comment_depth -= 1;
+                    i += 2;
+                    continue;
+                }
+                i += 1;
+                continue;
+            }
             match bytes[i] {
+                b'-' if !in_single && !in_double && i + 1 < bytes.len() && bytes[i + 1] == b'-' => {
+                    in_line_comment = true;
+                    i += 2;
+                    continue;
+                }
+                b'/' if !in_single && !in_double && i + 1 < bytes.len() && bytes[i + 1] == b'*' => {
+                    block_comment_depth = 1;
+                    i += 2;
+                    continue;
+                }
                 b'\'' if !in_double => {
                     if in_single && i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
                         i += 2;

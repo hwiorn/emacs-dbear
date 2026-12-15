@@ -595,10 +595,12 @@ public class PluginDownloader {
             && fileName.endsWith(".jar")
             && !fileName.equals("dbear-jdbc.jar")
             && !fileName.startsWith("dbear-jdbc-")
+            && !fileName.equals("dbear-plugin-api.jar")
             && !fileName.startsWith("dbear-plugin-api-")
             && !fileName.contains("-sources")
             && !fileName.contains("-javadoc")
-            && !fileName.contains("-tests");
+            && !fileName.contains("-tests")
+            && !fileName.endsWith("-original.jar");
     }
 
     private String stripBackupSuffix(String fileName) {

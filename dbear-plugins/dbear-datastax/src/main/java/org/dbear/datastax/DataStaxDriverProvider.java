@@ -185,7 +185,10 @@ public class DataStaxDriverProvider implements DataStaxProvider {
         String urlPath = collectionPath(namespace, collection);
         
         try {
-            Object document = dc.getMapper().readValue(documentJson, Object.class);
+            JsonNode document = dc.getMapper().readTree(documentJson);
+            if (document == null || !document.isObject()) {
+                throw new NoSqlException("INVALID_DOCUMENT", "Document JSON must be a JSON object");
+            }
             JsonNode response = dc.post(urlPath, document);
             
             if (response.has("documentId")) {
@@ -223,7 +226,10 @@ public class DataStaxDriverProvider implements DataStaxProvider {
         String urlPath = documentPath(namespace, collection, documentId);
         
         try {
-            Object document = dc.getMapper().readValue(documentJson, Object.class);
+            JsonNode document = dc.getMapper().readTree(documentJson);
+            if (document == null || !document.isObject()) {
+                throw new NoSqlException("INVALID_DOCUMENT", "Document JSON must be a JSON object");
+            }
             dc.put(urlPath, document);
         } catch (NoSqlException e) {
             throw e;
@@ -239,7 +245,10 @@ public class DataStaxDriverProvider implements DataStaxProvider {
         String urlPath = documentPath(namespace, collection, documentId);
         
         try {
-            Object patch = dc.getMapper().readValue(patchJson, Object.class);
+            JsonNode patch = dc.getMapper().readTree(patchJson);
+            if (patch == null || !patch.isObject()) {
+                throw new NoSqlException("INVALID_DOCUMENT", "Patch JSON must be a JSON object");
+            }
             dc.patch(urlPath, patch);
         } catch (NoSqlException e) {
             throw e;
@@ -318,7 +327,10 @@ public class DataStaxDriverProvider implements DataStaxProvider {
         String urlPath = collectionPath(namespace, collection) + "/json-schema";
         
         try {
-            Object schema = dc.getMapper().readValue(schemaJson, Object.class);
+            JsonNode schema = dc.getMapper().readTree(schemaJson);
+            if (schema == null || !schema.isObject()) {
+                throw new NoSqlException("INVALID_SCHEMA", "JSON schema must be a JSON object");
+            }
             Map<String, Object> body = new HashMap<>();
             body.put("schema", schema);
             dc.put(urlPath, body);

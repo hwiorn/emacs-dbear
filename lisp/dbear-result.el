@@ -2455,7 +2455,24 @@ or if the query involves JOIN / set operations / multiple tables."
                        (has-comma (match-string 2 search-from))
                        (norm (downcase (replace-regexp-in-string "\"" "" candidate))))
                   (unless (or has-comma (member norm cte-names))
-                    candidate)))))))))
+                    (let* ((drv (downcase (or (dbear-result--active-driver) "")))
+                           (fold-lower (string-match-p
+                                        "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
+                                        drv))
+                           (fold-upper (string-match-p
+                                        "\\`\\(?:oracle\\|db2\\|h2\\|snowflake\\|firebird\\)"
+                                        drv)))
+                      (if (or fold-lower fold-upper)
+                          (mapconcat
+                           (lambda (part)
+                             (if (and (>= (length part) 2)
+                                      (string-prefix-p "\"" part)
+                                      (string-suffix-p "\"" part))
+                                 part
+                               (if fold-lower (downcase part) (upcase part))))
+                           (split-string candidate "\\.")
+                           ".")
+                        candidate)))))))))))
 
 (defun dbear-result--sql-escape (str &optional driver)
   "Escape STR for SQL string literals using DRIVER dialect rules.
