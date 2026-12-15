@@ -2354,167 +2354,270 @@ Copies to the kill ring."
     (when (and col-idx row)
       (dbear-result--row-value row col-idx))))
 
-(defun dbear-result--strip-sql-comments-and-strings (sql)
-  "Replace SQL comments (`-- ...', `/* ... */') and single-quoted strings with spaces.
-Double-quoted (`\"...\"') and backtick-quoted (`` `...` '') identifiers are replaced
-with opaque placeholders so keywords/punctuation inside them are ignored during
-heuristic parsing.  Returns a cons cell (CLEANED-SQL . PLACEHOLDER-ALIST)."
+(defun dbear-result--tokenize-top-level-sql (sql)
+  "Tokenize top-level SQL into a list of (TYPE . VALUE) cons cells.
+Skips SQL comments (`-- ...', nested `/* ... */') and collapses parenthesized
+groups `(...)' into `(group . nil)'.  Distinguishes unquoted identifiers
+`(ident . STR)' from quoted identifiers `(qident . STR)' (`\"...\"', `` `...` '',
+`[...]'), string literals `(string . nil)', punctuation `(dot . \".\")',
+`(comma . \",\")', `(semi . \";\")', and `(other . STR)'.
+Returns nil (fail-closed) on unclosed quotes, comments, or parentheses."
   (let ((len (length sql))
         (i 0)
-        (out nil)
-        (in-sq nil)
-        (in-line-comment nil)
-        (block-depth 0)
-        (qid-count 0)
-        (qids nil))
-    (while (< i len)
-      (let ((ch (aref sql i))
-            (next (and (< (1+ i) len) (aref sql (1+ i)))))
-        (cond
-         (in-line-comment
-          (if (= ch ?\n)
-              (progn (setq in-line-comment nil) (push ?\n out))
-            (push ?\s out))
-          (setq i (1+ i)))
-         ((> block-depth 0)
-          (cond
-           ((and (= ch ?/) (eql next ?*))
-            (setq block-depth (1+ block-depth) i (+ i 2))
-            (push ?\s out))
-           ((and (= ch ?*) (eql next ?/))
-            (setq block-depth (1- block-depth) i (+ i 2))
-            (push ?\s out))
-           (t (push ?\s out) (setq i (1+ i)))))
-         (in-sq
-          (cond
-           ((and (= ch ?') (eql next ?'))
-            (push ?\s out) (setq i (+ i 2)))
-           ((= ch ?')
-            (setq in-sq nil i (1+ i)) (push ?\s out))
-           (t (push ?\s out) (setq i (1+ i)))))
-         ((and (= ch ?-) (eql next ?-))
-          (setq in-line-comment t i (+ i 2)) (push ?\s out))
-         ((and (= ch ?/) (eql next ?*))
-          (setq block-depth 1 i (+ i 2)) (push ?\s out))
-         ((= ch ?')
-          (setq in-sq t i (1+ i)) (push ?\s out))
-         ((or (= ch ?\") (= ch ?`))
-          (let* ((quote-ch ch)
-                 (start i)
+        (tokens nil)
+        (failed nil))
+    (cl-labels
+        ((ident-start-p (ch)
+           (or (and (>= ch ?a) (<= ch ?z))
+               (and (>= ch ?A) (<= ch ?Z))
+               (= ch ?_)))
+         (ident-cont-p (ch)
+           (or (ident-start-p ch)
+               (and (>= ch ?0) (<= ch ?9))
+               (= ch ?$)))
+         (skip-delimited (open-ch close-ch)
+           "Scan from current I (at OPEN-CH) to matching CLOSE-CH with doubled escape.
+Returns substring or sets FAILED."
+           (let ((start i)
                  (j (1+ i))
                  (done nil))
-            (while (and (< j len) (not done))
-              (if (= (aref sql j) quote-ch)
-                  (if (and (< (1+ j) len) (= (aref sql (1+ j)) quote-ch))
-                      (setq j (+ j 2))
-                    (setq j (1+ j) done t))
-                (setq j (1+ j))))
-            (let* ((orig (substring sql start j))
-                   (placeholder (format "__dbear_qid_%d__" qid-count)))
-              (setq qid-count (1+ qid-count))
-              (push (cons placeholder orig) qids)
-              (dolist (pch (string-to-list placeholder))
-                (push pch out))
-              (setq i j))))
-         (t
-          (push ch out) (setq i (1+ i))))))
-    (cons (apply #'string (nreverse out)) (nreverse qids))))
+             (while (and (< j len) (not done))
+               (if (= (aref sql j) close-ch)
+                   (if (and (< (1+ j) len) (= (aref sql (1+ j)) close-ch))
+                       (setq j (+ j 2))
+                     (setq j (1+ j) done t))
+                 (setq j (1+ j))))
+             (if done
+                 (prog1 (substring sql start j)
+                   (setq i j))
+               (setq failed t i len)
+               nil)))
+         (skip-block-comment ()
+           (let ((depth 1))
+             (setq i (+ i 2))
+             (while (and (< i len) (> depth 0))
+               (let ((ch (aref sql i))
+                     (next (and (< (1+ i) len) (aref sql (1+ i)))))
+                 (cond
+                  ((and (= ch ?/) (eql next ?*))
+                   (setq depth (1+ depth) i (+ i 2)))
+                  ((and (= ch ?*) (eql next ?/))
+                   (setq depth (1- depth) i (+ i 2)))
+                  (t (setq i (1+ i))))))
+             (when (> depth 0)
+               (setq failed t))))
+         (skip-paren-group ()
+           (let ((depth 1))
+             (setq i (1+ i))
+             (while (and (< i len) (> depth 0) (not failed))
+               (let ((ch (aref sql i))
+                     (next (and (< (1+ i) len) (aref sql (1+ i)))))
+                 (cond
+                  ((and (= ch ?-) (eql next ?-))
+                   (setq i (+ i 2))
+                   (while (and (< i len) (/= (aref sql i) ?\n))
+                     (setq i (1+ i))))
+                  ((and (= ch ?/) (eql next ?*))
+                   (skip-block-comment))
+                  ((= ch ?')
+                   (skip-delimited ?' ?'))
+                  ((= ch ?\")
+                   (skip-delimited ?\" ?\"))
+                  ((= ch ?`)
+                   (skip-delimited ?` ?`))
+                  ((= ch ?\[)
+                   (skip-delimited ?\[ ?\]))
+                  ((= ch ?\()
+                   (setq depth (1+ depth) i (1+ i)))
+                  ((= ch ?\))
+                   (setq depth (1- depth) i (1+ i)))
+                  (t (setq i (1+ i))))))
+             (when (> depth 0)
+               (setq failed t)))))
+      (while (and (< i len) (not failed))
+        (let ((ch (aref sql i))
+              (next (and (< (1+ i) len) (aref sql (1+ i)))))
+          (cond
+           ((memq ch '(?\s ?\t ?\n ?\r ?\f))
+            (setq i (1+ i)))
+           ((and (= ch ?-) (eql next ?-))
+            (setq i (+ i 2))
+            (while (and (< i len) (/= (aref sql i) ?\n))
+              (setq i (1+ i))))
+           ((and (= ch ?/) (eql next ?*))
+            (skip-block-comment))
+           ((= ch ?')
+            (when (skip-delimited ?' ?')
+              (push '(string . nil) tokens)))
+           ((= ch ?\")
+            (let ((q (skip-delimited ?\" ?\")))
+              (when q (push (cons 'qident q) tokens))))
+           ((= ch ?`)
+            (let ((q (skip-delimited ?` ?`)))
+              (when q (push (cons 'qident q) tokens))))
+           ((= ch ?\[)
+            (let ((q (skip-delimited ?\[ ?\])))
+              (when q (push (cons 'qident q) tokens))))
+           ((= ch ?\()
+            (skip-paren-group)
+            (unless failed (push '(group . nil) tokens)))
+           ((= ch ?\))
+            (setq failed t))
+           ((= ch ?.)
+            (push '(dot . ".") tokens)
+            (setq i (1+ i)))
+           ((= ch ?,)
+            (push '(comma . ",") tokens)
+            (setq i (1+ i)))
+           ((= ch ?\;)
+            (push '(semi . ";") tokens)
+            (setq i (1+ i)))
+           ((ident-start-p ch)
+            (let ((start i))
+              (setq i (1+ i))
+              (while (and (< i len) (ident-cont-p (aref sql i)))
+                (setq i (1+ i)))
+              (push (cons 'ident (substring sql start i)) tokens)))
+           (t
+            (push (cons 'other (char-to-string ch)) tokens)
+            (setq i (1+ i)))))))
+    (unless failed
+      (nreverse tokens))))
 
-(defun dbear-result--restore-quoted-ident (token qids)
-  "Restore any `__dbear_qid_N__' placeholder in TOKEN using QIDS alist."
-  (or (cdr (assoc token qids)) token))
-
-(defun dbear-result--strip-parenthesized-groups (sql)
-  "Collapse parenthesized subqueries/CTE bodies (`(...)') to `()' on cleaned SQL.
-Preserving empty `()' prevents derived table aliases (`FROM (SELECT ...) alias')
-from being mistaken for physical table names."
-  (let ((len (length sql))
-        (i 0)
-        (depth 0)
-        (out nil))
-    (while (< i len)
-      (let ((ch (aref sql i)))
-        (cond
-         ((= ch ?\()
-          (when (= depth 0) (push ?\( out))
-          (setq depth (1+ depth)))
-         ((= ch ?\))
-          (setq depth (max 0 (1- depth)))
-          (when (= depth 0) (push ?\) out)))
-         ((> depth 0)
-          nil)
-         (t
-          (push ch out))))
-      (setq i (1+ i)))
-    (apply #'string (nreverse out))))
+(defun dbear-result--unquote-ident-name (tok)
+  "Return the unquoted, downcased identifier name for token TOK."
+  (let ((val (cdr tok)))
+    (downcase
+     (if (eq (car tok) 'qident)
+         (let ((inner (substring val 1 (1- (length val)))))
+           (cond
+            ((string-prefix-p "\"" val)
+             (replace-regexp-in-string "\"\"" "\"" inner t t))
+            ((string-prefix-p "`" val)
+             (replace-regexp-in-string "``" "`" inner t t))
+            ((string-prefix-p "[" val)
+             (replace-regexp-in-string "\\]\\]" "]" inner t t))
+            (t inner)))
+       val))))
 
 (defun dbear-result--table-name ()
   "Heuristically extract the single physical table name from the current SQL query.
-Returns `dbear-result--source-table' if set.  Otherwise parses the top-level
+Returns `dbear-result--source-table' if set.  Otherwise tokenizes the top-level
 SELECT's FROM clause (ignoring comments, string literals, quoted aliases,
-CTE bodies, and parenthesized subqueries), returning nil if the FROM target
-matches a CTE name, is a table-returning function, or involves JOIN / comma
-join / set operations / multiple tables."
+CTE bodies, and parenthesized subqueries) and validates that the FROM clause
+targets a single physical table.  Returns nil (fail-closed) for CTEs,
+table-returning functions, JOINs, comma joins, set operations, multiple
+statements, or any unrecognized FROM clause structure."
   (or dbear-result--source-table
       (when dbear-result--sql
-        (let* ((case-fold-search t)
-               (stripped (dbear-result--strip-sql-comments-and-strings dbear-result--sql))
-               (qids (cdr stripped))
-               (cleaned (dbear-result--strip-parenthesized-groups (car stripped))))
-          (unless (string-match-p "\\b\\(?:JOIN\\|UNION\\|INTERSECT\\|EXCEPT\\)\\b" cleaned)
-            (let ((cte-names nil)
-                  (search-from cleaned))
-              ;; Collect CTE names from top-level WITH [RECURSIVE] clause
-              (when (string-match "\\`[ \t\r\n]*WITH\\b\\(?:[ \t\r\n]+RECURSIVE\\b\\)?" cleaned)
-                (let* ((with-start (match-end 0))
-                       (with-end (string-match "\\bSELECT\\b" cleaned with-start)))
-                  (when with-end
-                    (let ((with-header (substring cleaned with-start with-end))
-                          (pos 0))
-                      (while (string-match "\\([A-Za-z_][A-Za-z0-9_$]*\\)[ \t\r\n]*\\(?:([ \t\r\n]*)[ \t\r\n]*\\)?AS\\b"
-                                           with-header pos)
-                        (let ((cte-raw (dbear-result--restore-quoted-ident
-                                        (match-string 1 with-header) qids)))
-                          (push (downcase (replace-regexp-in-string "[\"`]" "" cte-raw))
-                                cte-names))
-                        (setq pos (match-end 0))))
-                    (setq search-from (substring cleaned with-end)))))
-              (when (string-match "\\bFROM\\s-+\\([A-Za-z_][A-Za-z0-9_$.]*\\)"
-                                  search-from)
-                (let* ((candidate-masked (match-string 1 search-from))
-                       (after-candidate (match-end 1))
-                       (rest-sql (substring search-from after-candidate))
-                       (is-func-call (string-match-p "\\`[ \t\r\n]*(" rest-sql))
-                       (clause-end (string-match
-                                    "\\b\\(?:WHERE\\|GROUP\\|HAVING\\|ORDER\\|LIMIT\\|OFFSET\\|FETCH\\|FOR\\|WINDOW\\|QUALIFY\\|RETURNING\\)\\b\\|;"
-                                    rest-sql))
-                       (from-tail (if clause-end (substring rest-sql 0 clause-end) rest-sql))
-                       (has-comma-join (string-match-p "," from-tail))
-                       (parts (mapcar (lambda (p) (dbear-result--restore-quoted-ident p qids))
-                                      (split-string candidate-masked "\\.")))
-                       (candidate (mapconcat #'identity parts "."))
-                       (norm (downcase (replace-regexp-in-string "[\"`]" "" candidate))))
-                  (unless (or is-func-call has-comma-join (member norm cte-names))
-                    (let* ((drv (downcase (or (dbear-result--active-driver) "")))
-                           (fold-lower (string-match-p
-                                        "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
-                                        drv))
-                           (fold-upper (string-match-p
-                                        "\\`\\(?:oracle\\|db2\\|h2\\|snowflake\\|firebird\\)"
-                                        drv)))
-                      (if (or fold-lower fold-upper)
-                          (mapconcat
-                           (lambda (part)
-                             (if (and (>= (length part) 2)
-                                      (or (and (string-prefix-p "\"" part)
-                                               (string-suffix-p "\"" part))
-                                          (and (string-prefix-p "`" part)
-                                               (string-suffix-p "`" part))))
-                                 part
-                               (if fold-lower (downcase part) (upcase part))))
-                           parts
-                           ".")
-                        candidate)))))))))))
+        (let* ((tokens (dbear-result--tokenize-top-level-sql dbear-result--sql))
+               (clause-end-kws '("WHERE" "GROUP" "HAVING" "ORDER" "LIMIT"
+                                 "OFFSET" "FETCH" "FOR" "WINDOW" "QUALIFY"
+                                 "RETURNING"))
+               (disallowed-kws '("JOIN" "UNION" "INTERSECT" "EXCEPT")))
+          (when tokens
+            ;; Reject multiple non-empty statements (anything after top-level `;')
+            (let ((semi-tail (cl-member 'semi tokens :key #'car)))
+              (unless (and semi-tail (cdr semi-tail))
+                ;; Strip trailing `;'
+                (when semi-tail
+                  (setq tokens (cl-subseq tokens 0 (- (length tokens) (length semi-tail)))))
+                ;; Reject top-level JOIN or set operations
+                (unless (cl-some (lambda (tok)
+                                   (and (eq (car tok) 'ident)
+                                        (member (upcase (cdr tok)) disallowed-kws)))
+                                 tokens)
+                  (let ((cte-names nil)
+                        (cur tokens))
+                    ;; Collect CTE names from top-level WITH [RECURSIVE] clause
+                    (when (and cur (eq (caar cur) 'ident)
+                               (string= (upcase (cdar cur)) "WITH"))
+                      (setq cur (cdr cur))
+                      (when (and cur (eq (caar cur) 'ident)
+                                 (string= (upcase (cdar cur)) "RECURSIVE"))
+                        (setq cur (cdr cur)))
+                      (while (and cur (not (and (eq (caar cur) 'ident)
+                                                (string= (upcase (cdar cur)) "SELECT"))))
+                        (let ((tok (car cur))
+                              (after (cdr cur)))
+                          (when (memq (car tok) '(ident qident))
+                            (when (and after (eq (caar after) 'group))
+                              (setq after (cdr after)))
+                            (when (and after (eq (caar after) 'ident)
+                                       (string= (upcase (cdar after)) "AS"))
+                              (push (dbear-result--unquote-ident-name tok) cte-names))))
+                        (setq cur (cdr cur))))
+                    ;; Must start main query with SELECT
+                    (when (and cur (eq (caar cur) 'ident)
+                               (string= (upcase (cdar cur)) "SELECT"))
+                      ;; Find first top-level FROM after SELECT
+                      (while (and cur (not (and (eq (caar cur) 'ident)
+                                                (string= (upcase (cdar cur)) "FROM"))))
+                        (setq cur (cdr cur)))
+                      (when (and cur (cdr cur))
+                        (setq cur (cdr cur))
+                        ;; Parse qualified table name: ident|qident (dot ident|qident)*
+                        (when (memq (caar cur) '(ident qident))
+                          (let ((parts (list (car cur)))
+                                (malformed nil))
+                            (setq cur (cdr cur))
+                            (while (and cur (eq (caar cur) 'dot) (not malformed))
+                              (setq cur (cdr cur))
+                              (if (and cur (memq (caar cur) '(ident qident)))
+                                  (progn
+                                    (push (car cur) parts)
+                                    (setq cur (cdr cur)))
+                                (setq malformed t)))
+                            (setq parts (nreverse parts))
+                            (unless (or malformed (> (length parts) 3))
+                              ;; Consume optional table alias: [AS] alias-ident
+                              (let ((after-table cur))
+                                (cond
+                                 ((and after-table
+                                       (eq (caar after-table) 'ident)
+                                       (string= (upcase (cdar after-table)) "AS"))
+                                  (if (and (cdr after-table)
+                                           (memq (caadr after-table) '(ident qident)))
+                                      (setq after-table (cddr after-table))
+                                    (setq malformed t)))
+                                 ((and after-table
+                                       (memq (caar after-table) '(ident qident))
+                                       (not (and (eq (caar after-table) 'ident)
+                                                 (member (upcase (cdar after-table))
+                                                         (append clause-end-kws
+                                                                 '("INNER" "LEFT" "RIGHT" "FULL"
+                                                                   "CROSS" "NATURAL" "OUTER" "LATERAL"
+                                                                   "STRAIGHT_JOIN" "APPLY" "PIVOT"
+                                                                   "UNPIVOT" "TABLESAMPLE"))))))
+                                  (setq after-table (cdr after-table))))
+                                ;; Fail closed unless next token is EOF or a valid clause terminator
+                                (when (and (not malformed)
+                                           (or (null after-table)
+                                               (and (eq (caar after-table) 'ident)
+                                                    (member (upcase (cdar after-table))
+                                                            clause-end-kws))))
+                                  (let* ((is-cte (and (= (length parts) 1)
+                                                      (member (dbear-result--unquote-ident-name
+                                                               (car parts))
+                                                              cte-names))))
+                                    (unless is-cte
+                                      (let* ((drv (downcase (or (dbear-result--active-driver) "")))
+                                             (fold-lower (string-match-p
+                                                          "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
+                                                          drv))
+                                             (fold-upper (string-match-p
+                                                          "\\`\\(?:oracle\\|db2\\|h2\\|snowflake\\|firebird\\)"
+                                                          drv)))
+                                        (mapconcat
+                                         (lambda (tok)
+                                           (if (eq (car tok) 'qident)
+                                               (cdr tok)
+                                             (cond
+                                              (fold-lower (downcase (cdr tok)))
+                                              (fold-upper (upcase (cdr tok)))
+                                              (t (cdr tok)))))
+                                         parts
+                                         "."))))))))))))))))))))
 
 (defun dbear-result--sql-escape (str &optional driver)
   "Escape STR for SQL string literals using DRIVER dialect rules.
