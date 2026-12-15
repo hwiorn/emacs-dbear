@@ -405,7 +405,7 @@ Copies dbear-core binary and dbear-jdbc.jar to remote ~/.dbear/."
                         (if (file-exists-p cand)
                             cand
                           (expand-file-name "dbear-core/target/release/dbear-core" source-dir))))
-         (jdbc-jar (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.3.0.jar" source-dir))
+         (jdbc-jar (expand-file-name "dbear-jdbc/target/dbear-jdbc-0.3.1.jar" source-dir))
          (target (dbear-remote--resolve-target host))
          (remote-base dbear-remote-dbear-path))
     ;; Verify local files exist

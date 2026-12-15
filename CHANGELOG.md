@@ -2,6 +2,11 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.3.1] - 2026-12-15
+
+### Changed
+- **Direct Binary Release Assets**: Publish platform Rust core executables directly (`dbear-<target>` / `dbear-<target>.exe`) without `.tar.gz` or `.zip` archive wrapping, and download them directly in `dbear-setup.el` without requiring `tar`/`unzip`/`powershell` extraction.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added
