@@ -94,12 +94,12 @@
      (t
       (user-error "Unsupported platform for prebuilt DBear binaries: %s (%s)" st sc)))))
 
-(defun dbear-setup--archive-name (&optional target)
-  "Return the release archive filename for TARGET."
+(defun dbear-setup--binary-asset-name (&optional target)
+  "Return the release binary asset filename for TARGET."
   (let ((tgt (or target (dbear-setup--detect-target))))
     (if (string-suffix-p "windows-msvc" tgt)
-        (format "dbear-%s.zip" tgt)
-      (format "dbear-%s.tar.gz" tgt))))
+        (format "dbear-%s.exe" tgt)
+      (format "dbear-%s" tgt))))
 
 (defun dbear-setup--asset-url (asset &optional version)
   "Build the GitHub Releases download URL for ASSET and VERSION."
@@ -110,7 +110,7 @@
       (format "https://github.com/%s/releases/download/%s/%s"
               dbear-setup-github-repo ver asset))))
 
-;;; Download & Extraction
+;;; Download
 
 (defun dbear-setup--download-file (url dest)
   "Download URL to DEST, preferring `curl' for reliable redirect handling."
@@ -128,32 +128,6 @@
           (rename-file tmp dest t))
       (when (file-exists-p tmp)
         (delete-file tmp)))))
-
-(defun dbear-setup--extract-binary (archive dest-dir)
-  "Extract the DBear core binary from ARCHIVE into DEST-DIR."
-  (make-directory dest-dir t)
-  (let ((exit-code
-         (if (string-suffix-p ".zip" archive)
-             (let ((rc nil))
-               (when (and (or (null rc) (not (zerop rc))) (executable-find "unzip"))
-                 (setq rc (call-process "unzip" nil nil nil "-o" archive "-d" dest-dir)))
-               (when (and (or (null rc) (not (zerop rc))) (executable-find "tar"))
-                 (setq rc (call-process "tar" nil nil nil "-xf" archive "-C" dest-dir)))
-               (when (and (or (null rc) (not (zerop rc))) (executable-find "powershell"))
-                 (setq rc (call-process "powershell" nil nil nil "-NoProfile" "-Command"
-                                        (format "Expand-Archive -Force -Path '%s' -DestinationPath '%s'"
-                                                (replace-regexp-in-string "'" "''" archive t t)
-                                                (replace-regexp-in-string "'" "''" dest-dir t t)))))
-               (or rc (error "No zip extractor found (need unzip, tar, or powershell)")))
-           (call-process "tar" nil nil nil "-xzf" archive "-C" dest-dir))))
-    (unless (zerop exit-code)
-      (error "Failed to extract %s (exit code %d)" archive exit-code)))
-  (let ((bin (expand-file-name (file-name-nondirectory (dbear-setup-binary-path)) dest-dir)))
-    (unless (file-exists-p bin)
-      (error "Extracted archive %s did not contain expected binary %s" archive bin))
-    (when (not (eq system-type 'windows-nt))
-      (set-file-modes bin #o755))
-    bin))
 
 (defun dbear-setup--version-file ()
   "Return path to the installed version marker file."
@@ -315,8 +289,8 @@ With prefix argument FORCE, re-download even if files already exist."
          (bin-dir (file-name-directory bin-path))
          (jar-dir (file-name-directory jar-path))
          (target (dbear-setup--detect-target))
-         (archive (dbear-setup--archive-name target))
-         (archive-url (dbear-setup--asset-url archive ver))
+         (bin-asset (dbear-setup--binary-asset-name target))
+         (bin-url (dbear-setup--asset-url bin-asset ver))
          (jar-url (dbear-setup--asset-url "dbear-jdbc.jar" ver))
          (lock-dir (expand-file-name ".setup.lock" jar-dir))
          (lock-acquired nil))
@@ -354,10 +328,15 @@ With prefix argument FORCE, re-download even if files already exist."
                    (completed nil))
               (unwind-protect
                   (progn
-                    (let ((tmp-archive (expand-file-name archive stage-dir)))
-                      (message "DBear Setup: downloading %s (%s)..." archive ver)
-                      (dbear-setup--download-file archive-url tmp-archive)
-                      (setq staged-bin (dbear-setup--extract-binary tmp-archive stage-dir)))
+                    (let ((tmp-bin (expand-file-name (file-name-nondirectory bin-path) stage-dir)))
+                      (message "DBear Setup: downloading %s (%s)..." bin-asset ver)
+                      (dbear-setup--download-file bin-url tmp-bin)
+                      (unless (and (file-exists-p tmp-bin)
+                                   (> (file-attribute-size (file-attributes tmp-bin)) 0))
+                        (error "Downloaded %s is missing or empty" bin-asset))
+                      (unless (eq system-type 'windows-nt)
+                        (set-file-modes tmp-bin #o755))
+                      (setq staged-bin tmp-bin))
                     (let ((tmp-jar (expand-file-name "dbear-jdbc.jar" stage-dir)))
                       (message "DBear Setup: downloading dbear-jdbc.jar (%s)..." ver)
                       (dbear-setup--download-file jar-url tmp-jar)

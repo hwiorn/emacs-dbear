@@ -271,27 +271,27 @@ jobs:
           # Copy JDBC bridge
           cp artifacts/jdbc-bridge/*.jar release/
           
-          # Package core binaries
+          # Copy core binaries directly (no archive wrapping)
           for dir in artifacts/dbear-*; do
             target=$(basename "$dir" | sed 's/dbear-//')
             if [ -f "$dir/dbear" ]; then
-              chmod +x "$dir/dbear"
-              tar -czvf "release/dbear-${target}.tar.gz" -C "$dir" dbear
+              cp "$dir/dbear" "release/dbear-${target}"
+              chmod +x "release/dbear-${target}"
             elif [ -f "$dir/dbear.exe" ]; then
-              zip -j "release/dbear-${target}.zip" "$dir/dbear.exe"
+              cp "$dir/dbear.exe" "release/dbear-${target}.exe"
             fi
           done
           
-          # Verify all expected platform archives exist before publishing
+          # Verify all expected platform binaries exist before publishing
           for expected in \
-            release/dbear-x86_64-unknown-linux-gnu.tar.gz \
-            release/dbear-aarch64-unknown-linux-gnu.tar.gz \
-            release/dbear-x86_64-apple-darwin.tar.gz \
-            release/dbear-aarch64-apple-darwin.tar.gz \
-            release/dbear-x86_64-pc-windows-msvc.zip \
-            release/dbear-aarch64-pc-windows-msvc.zip; do
+            release/dbear-x86_64-unknown-linux-gnu \
+            release/dbear-aarch64-unknown-linux-gnu \
+            release/dbear-x86_64-apple-darwin \
+            release/dbear-aarch64-apple-darwin \
+            release/dbear-x86_64-pc-windows-msvc.exe \
+            release/dbear-aarch64-pc-windows-msvc.exe; do
             if [ ! -s "$expected" ]; then
-              echo "ERROR: Required release archive missing or empty: $expected" >&2
+              echo "ERROR: Required release binary missing or empty: $expected" >&2
               exit 1
             fi
           done
@@ -341,12 +341,12 @@ jobs:
             ### Downloads
             
             #### Core Binary
-            - Linux (x86_64): `dbear-x86_64-unknown-linux-gnu.tar.gz`
-            - Linux (ARM64): `dbear-aarch64-unknown-linux-gnu.tar.gz`
-            - macOS (Intel): `dbear-x86_64-apple-darwin.tar.gz`
-            - macOS (Apple Silicon): `dbear-aarch64-apple-darwin.tar.gz`
-            - Windows (x86_64): `dbear-x86_64-pc-windows-msvc.zip`
-            - Windows (ARM64): `dbear-aarch64-pc-windows-msvc.zip`
+            - Linux (x86_64): `dbear-x86_64-unknown-linux-gnu`
+            - Linux (ARM64): `dbear-aarch64-unknown-linux-gnu`
+            - macOS (Intel): `dbear-x86_64-apple-darwin`
+            - macOS (Apple Silicon): `dbear-aarch64-apple-darwin`
+            - Windows (x86_64): `dbear-x86_64-pc-windows-msvc.exe`
+            - Windows (ARM64): `dbear-aarch64-pc-windows-msvc.exe`
             
             #### JDBC Bridge
             - `dbear-jdbc-*.jar`
