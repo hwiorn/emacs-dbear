@@ -2449,12 +2449,12 @@ or if the query involves JOIN / set operations / multiple tables."
                               cte-names)
                         (setq pos (match-end 0))))
                     (setq search-from (substring cleaned with-end)))))
-              (when (string-match "\\bFROM\\s-+\\(\"?[A-Za-z_][A-Za-z0-9_\"$.]*\\)\\([ \t\r\n]*,\\)?"
+              (when (string-match "\\bFROM\\s-+\\(\"?[A-Za-z_][A-Za-z0-9_\"$.]*\\)\\([ \t\r\n]*\\(?:,\\|(\\)\\)?"
                                   search-from)
                 (let* ((candidate (match-string 1 search-from))
-                       (has-comma (match-string 2 search-from))
+                       (has-disqualifying-tail (match-string 2 search-from))
                        (norm (downcase (replace-regexp-in-string "\"" "" candidate))))
-                  (unless (or has-comma (member norm cte-names))
+                  (unless (or has-disqualifying-tail (member norm cte-names))
                     (let* ((drv (downcase (or (dbear-result--active-driver) "")))
                            (fold-lower (string-match-p
                                         "\\`\\(?:postgres\\|postgresql\\|timescaledb\\|cockroachdb\\|redshift\\|greenplum\\)"
@@ -2470,7 +2470,7 @@ or if the query involves JOIN / set operations / multiple tables."
                                       (string-suffix-p "\"" part))
                                  part
                                (if fold-lower (downcase part) (upcase part))))
-                           (split-string candidate "\\.")
+                           (dbear-result--split-qualified-name candidate)
                            ".")
                         candidate)))))))))))
 

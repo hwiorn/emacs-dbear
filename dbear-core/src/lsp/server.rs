@@ -243,7 +243,9 @@ impl LanguageServer for DbearLanguageServer {
         };
 
         let offset = doc.position_to_char_offset(position);
+        let byte_offset = doc.position_to_offset(position);
         let text = doc.text();
+        let stmt = CompletionProvider::current_statement_slice(&text, byte_offset);
         let dialect = doc.dialect();
 
         let word = Self::get_word_at_offset(&text, offset);
@@ -257,7 +259,7 @@ impl LanguageServer for DbearLanguageServer {
             if let Some(schema) = self.get_schema_for_uri(uri.as_str()).await {
                 let table = CompletionProvider::resolve_table_alias_in_query(
                     &table_part,
-                    &text,
+                    stmt,
                     &schema.tables,
                 )
                 .or_else(|| {
@@ -300,7 +302,7 @@ impl LanguageServer for DbearLanguageServer {
                 }));
             }
 
-            let referenced_tables = CompletionProvider::find_tables_in_query(&text);
+            let referenced_tables = CompletionProvider::find_tables_in_query(stmt);
             for table_ref in &referenced_tables {
                 if let Some(table) = schema
                     .tables

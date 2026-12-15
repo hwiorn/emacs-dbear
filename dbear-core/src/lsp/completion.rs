@@ -105,8 +105,10 @@ impl CompletionProvider {
     }
 
     fn determine_context(text: &str, offset: usize) -> CompletionContext {
-        let text_before = &text[..offset.min(text.len())];
-        let upper = text_before.to_uppercase();
+        let clamped = offset.min(text.len());
+        let text_before = Self::current_statement_slice(&text[..clamped], clamped);
+        let cleaned = Self::strip_sql_comments_and_strings(text_before);
+        let upper = cleaned.to_uppercase();
         let tokens: Vec<&str> = upper.split_whitespace().collect();
 
         if tokens.is_empty() {
@@ -147,7 +149,7 @@ impl CompletionProvider {
     }
 
     /// Extract the single SQL statement containing `offset` (bounded by `;` outside quotes and comments).
-    fn current_statement_slice(text: &str, offset: usize) -> &str {
+    pub fn current_statement_slice(text: &str, offset: usize) -> &str {
         let clamped = offset.min(text.len());
         let bytes = text.as_bytes();
         let mut stmt_start = 0usize;
@@ -218,6 +220,109 @@ impl CompletionProvider {
         }
         let s = stmt_start.min(stmt_end);
         &text[s..stmt_end]
+    }
+
+    /// Strip SQL line comments (`--`), block comments (`/* ... */`, nested), and single-quoted
+    /// string literals (`'...'`) by replacing them with spaces (preserving newlines).
+    /// Double-quoted (`"..."`) and backtick-quoted (`` `...` ``) identifiers are preserved.
+    pub fn strip_sql_comments_and_strings(text: &str) -> String {
+        let bytes = text.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut in_single = false;
+        let mut in_double = false;
+        let mut in_backtick = false;
+        let mut in_line_comment = false;
+        let mut block_comment_depth = 0usize;
+        let mut i = 0usize;
+        while i < bytes.len() {
+            if in_line_comment {
+                if bytes[i] == b'\n' {
+                    in_line_comment = false;
+                    out.push(b'\n');
+                }
+                i += 1;
+                continue;
+            }
+            if block_comment_depth > 0 {
+                if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+                    block_comment_depth += 1;
+                    i += 2;
+                    continue;
+                }
+                if i + 1 < bytes.len() && bytes[i] == b'*' && bytes[i + 1] == b'/' {
+                    block_comment_depth -= 1;
+                    if block_comment_depth == 0 {
+                        out.push(b' ');
+                    }
+                    i += 2;
+                    continue;
+                }
+                if bytes[i] == b'\n' {
+                    out.push(b'\n');
+                }
+                i += 1;
+                continue;
+            }
+            if in_single {
+                if bytes[i] == b'\'' {
+                    if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                        i += 2;
+                        continue;
+                    }
+                    in_single = false;
+                    out.push(b' ');
+                }
+                i += 1;
+                continue;
+            }
+            if !in_double && !in_backtick {
+                if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'-' {
+                    in_line_comment = true;
+                    out.push(b' ');
+                    i += 2;
+                    continue;
+                }
+                if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+                    block_comment_depth = 1;
+                    out.push(b' ');
+                    i += 2;
+                    continue;
+                }
+                if bytes[i] == b'\'' {
+                    in_single = true;
+                    out.push(b' ');
+                    i += 1;
+                    continue;
+                }
+            }
+            if bytes[i] == b'"' && !in_backtick {
+                if in_double && i + 1 < bytes.len() && bytes[i + 1] == b'"' {
+                    out.push(b'"');
+                    out.push(b'"');
+                    i += 2;
+                    continue;
+                }
+                in_double = !in_double;
+                out.push(b'"');
+                i += 1;
+                continue;
+            }
+            if bytes[i] == b'`' && !in_double {
+                if in_backtick && i + 1 < bytes.len() && bytes[i + 1] == b'`' {
+                    out.push(b'`');
+                    out.push(b'`');
+                    i += 2;
+                    continue;
+                }
+                in_backtick = !in_backtick;
+                out.push(b'`');
+                i += 1;
+                continue;
+            }
+            out.push(bytes[i]);
+            i += 1;
+        }
+        String::from_utf8(out).unwrap_or_else(|_| text.to_string())
     }
 
     fn is_after_group_by(tokens: &[&str]) -> bool {
@@ -460,7 +565,8 @@ impl CompletionProvider {
     }
 
     pub fn find_tables_in_query(text: &str) -> Vec<String> {
-        let upper = text.to_ascii_uppercase();
+        let cleaned = Self::strip_sql_comments_and_strings(text);
+        let upper = cleaned.to_ascii_uppercase();
         let mut tables = Vec::new();
 
         let patterns = ["FROM ", "JOIN ", "UPDATE ", "INTO "];
@@ -468,7 +574,7 @@ impl CompletionProvider {
             let mut search_start = 0;
             while let Some(pos) = upper[search_start..].find(pattern) {
                 let start = search_start + pos + pattern.len();
-                let remaining = &text[start..];
+                let remaining = &cleaned[start..];
 
                 let table_name: String = remaining
                     .chars()
@@ -488,7 +594,8 @@ impl CompletionProvider {
     }
 
     pub fn find_table_aliases(text: &str) -> std::collections::HashMap<String, String> {
-        let upper = text.to_ascii_uppercase();
+        let cleaned = Self::strip_sql_comments_and_strings(text);
+        let upper = cleaned.to_ascii_uppercase();
         let mut aliases = std::collections::HashMap::new();
         let clause_keywords = [
             "ON", "WHERE", "SET", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "CROSS",
@@ -502,7 +609,7 @@ impl CompletionProvider {
             let mut search_start = 0;
             while let Some(pos) = upper[search_start..].find(pattern) {
                 let start = search_start + pos + pattern.len();
-                let remaining = &text[start..];
+                let remaining = &cleaned[start..];
                 let trimmed = remaining.trim_start();
                 let table_token: String = trimmed
                     .chars()
@@ -812,5 +919,39 @@ mod tests {
 
         let alias = CompletionProvider::get_table_alias_before_dot("SELECT ", 7);
         assert_eq!(alias, None);
+    }
+
+    #[test]
+    fn test_comments_and_strings_ignored_in_aliases_and_context() {
+        let schema = make_test_schema();
+        let sql = "SELECT u.\nFROM users u\n/* FROM orders u */\n-- FROM orders u\n";
+        let items = CompletionProvider::get_completions_with_schema(
+            sql,
+            9,
+            DialectType::PostgreSql,
+            Some(&schema),
+        );
+        assert!(items.iter().any(|i| i.label == "email"));
+        assert!(!items.iter().any(|i| i.label == "total"));
+
+        let ctx_sql = "SELECT /* FROM orders */ ";
+        assert_eq!(
+            CompletionProvider::determine_context(ctx_sql, ctx_sql.len()),
+            CompletionContext::AfterSelect
+        );
+
+        let multi = "SELECT u.id FROM users u;\nSELECT u.id FROM orders u;";
+        let stmt1 = CompletionProvider::current_statement_slice(multi, 9);
+        let stmt2 = CompletionProvider::current_statement_slice(multi, 35);
+        assert_eq!(
+            CompletionProvider::resolve_table_alias_in_query("u", stmt1, &schema.tables)
+                .map(|t| t.name.as_str()),
+            Some("users")
+        );
+        assert_eq!(
+            CompletionProvider::resolve_table_alias_in_query("u", stmt2, &schema.tables)
+                .map(|t| t.name.as_str()),
+            Some("orders")
+        );
     }
 }
