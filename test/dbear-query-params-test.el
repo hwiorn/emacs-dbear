@@ -31,7 +31,16 @@
   (should (equal (dbear-query--substitute-parameters
                   "SELECT balance-${amount} FROM accounts"
                   '(("amount" . "-5.25")))
-                 "SELECT balance-(-5.25) FROM accounts")))
+                 "SELECT balance-(-5.25) FROM accounts"))
+  ;; Leading/trailing spaces in string parameters must be preserved verbatim
+  (should (equal (dbear-query--substitute-parameters
+                  "UPDATE customers SET active = 0 WHERE customer_code = :code"
+                  '(("code" . " A123")))
+                 "UPDATE customers SET active = 0 WHERE customer_code = ' A123'"))
+  (should (equal (dbear-query--substitute-parameters
+                  "SELECT :ws FROM dual"
+                  '(("ws" . "   ")))
+                 "SELECT '   ' FROM dual")))
 
 (ert-deftest dbear-query-test-snippets-defined ()
   "Built-in DBeaver-style SQL snippets are non-empty."

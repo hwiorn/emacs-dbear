@@ -1943,28 +1943,30 @@ Ignores parameters inside string literals, comments, dollar-quoted strings, and 
     (nreverse params)))
 
 (defun dbear-query--format-param-literal (raw)
-  "Format RAW parameter string as an SQL literal unless numeric, NULL, or quoted."
-  (let ((trimmed (string-trim (or raw ""))))
+  "Format RAW parameter string as an SQL literal unless numeric, NULL/BOOL, or quoted.
+Preserves leading and trailing whitespace for general string values."
+  (let ((val (or raw "")))
     (cond
-     ((string-empty-p trimmed) "''")
-     ((string-match-p "\\`\\(NULL\\|TRUE\\|FALSE\\)\\'" (upcase trimmed))
-      (upcase trimmed))
+     ((string-empty-p val) "''")
+     ((string-match-p "\\`\\(NULL\\|TRUE\\|FALSE\\)\\'" (upcase val))
+      (upcase val))
      ;; Only treat canonical numbers (no leading zeros like "00123") as unquoted numeric literals.
      ;; Wrap negative literals in parens so `balance-:amount` with `-5` becomes `balance-(-5)` instead of `--5`.
-     ((string-match-p "\\`-?\\(?:0\\|[1-9][0-9]*\\)\\(\\.[0-9]+\\)?\\'" trimmed)
-      (if (string-prefix-p "-" trimmed)
-          (format "(%s)" trimmed)
-        trimmed))
-     ((and (>= (length trimmed) 2)
-           (= (aref trimmed 0) ?')
-           (= (aref trimmed (1- (length trimmed))) ?'))
-      trimmed)
+     ((string-match-p "\\`-?\\(?:0\\|[1-9][0-9]*\\)\\(\\.[0-9]+\\)?\\'" val)
+      (if (string-prefix-p "-" val)
+          (format "(%s)" val)
+        val))
+     ((and (>= (length val) 2)
+           (= (aref val 0) ?')
+           (= (aref val (1- (length val))) ?')
+           (string-match-p "\\`'\\(?:[^']\\|''\\)*'\\'" val))
+      val)
      (t
       (let ((driver (when (and (bound-and-true-p dbear-query--connection-id)
                                (fboundp 'dbear-connect-get-active))
                       (alist-get 'driver (dbear-connect-get-active dbear-query--connection-id)))))
         (require 'dbear-result)
-        (format "'%s'" (dbear-result--sql-escape trimmed driver)))))))
+        (format "'%s'" (dbear-result--sql-escape val driver)))))))
 
 (defun dbear-query--substitute-parameters (sql values)
   "Substitute `:name' and `${name}' in SQL using VALUES alist `(NAME . RAW)'.
