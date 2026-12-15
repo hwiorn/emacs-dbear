@@ -1211,6 +1211,8 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
         (block-comment-depth 0)
         (begin-depth 0)
         (case-depth 0)
+        (in-declare nil)
+        (block-ended nil)
         (mysql-bs (dbear-query--mysql-backslash-dialect-p))
         (bracket-id (dbear-query--bracket-ident-dialect-p))
         (nested-block (dbear-query--nested-block-comment-dialect-p))
@@ -1340,13 +1342,17 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
             (setq current (concat current "/*"))
             (cl-incf i))
            ((= ch ?\;)
-            (if (> begin-depth 0)
+            (if (or (> begin-depth 0) in-declare)
                 (setq current (concat current ";"))
-              (let ((trimmed (string-trim current)))
+              (let ((trimmed (string-trim
+                              (if (and oracle-q block-ended)
+                                  (concat current ";")
+                                current))))
                 (unless (string-empty-p trimmed)
                   (push trimmed statements)))
               (setq current ""
-                    case-depth 0)))
+                    case-depth 0
+                    block-ended nil)))
            ((and (or (and (>= ch ?A) (<= ch ?Z))
                      (and (>= ch ?a) (<= ch ?z))
                      (= ch ?_))
@@ -1367,6 +1373,15 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
               (let* ((word (substring sql wstart i))
                      (uword (upcase word)))
                 (cond
+                 ((and oracle-q
+                       (string= uword "DECLARE")
+                       (= begin-depth 0)
+                       (not in-declare)
+                       (string-empty-p
+                        (string-trim
+                         (replace-regexp-in-string
+                          "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" "" current))))
+                  (setq in-declare t))
                  ((string= uword "BEGIN")
                   (let* ((k i)
                          ;; Skip whitespace and SQL comments (-- / /* ... */)
@@ -1403,11 +1418,18 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                                         (cl-incf k))
                                       (upcase (substring sql ks k))))))
                     (when (and (not next-is-semi)
-                               (not (member next-kw '("TRANSACTION" "WORK" "DEFERRED" "IMMEDIATE" "EXCLUSIVE" "ISOLATION")))
+                               (not (member next-kw '("TRANSACTION" "WORK" "DEFERRED" "IMMEDIATE" "EXCLUSIVE" "ISOLATION" "READ" "DEFERRABLE" "NOT" "DISTRIBUTED" "TRAN")))
                                (or (> begin-depth 0)
-                                   (let ((ucur (upcase current)))
-                                     (and (string-match-p "\\bCREATE\\b" ucur)
-                                          (string-match-p "\\b\\(?:TRIGGER\\|PROCEDURE\\|FUNCTION\\|EVENT\\)\\b" ucur)))))
+                                   in-declare
+                                   (let* ((stripped (string-trim
+                                                     (replace-regexp-in-string
+                                                      "/\\*\\(?:.\\|\n\\)*?\\*/\\|--[^\n]*" "" current)))
+                                          (ucur (upcase stripped)))
+                                     (or (string-empty-p ucur)
+                                         (string-match-p "\\`<<" ucur)
+                                         (and (string-match-p "\\bCREATE\\b" ucur)
+                                              (string-match-p "\\b\\(?:TRIGGER\\|PROCEDURE\\|FUNCTION\\|EVENT\\|PACKAGE\\|TYPE\\)\\b" ucur))))))
+                      (setq in-declare nil)
                       (cl-incf begin-depth))))
                  ((and (string= uword "CASE") (> begin-depth 0))
                   (cl-incf case-depth))
@@ -1459,7 +1481,9 @@ line comments (-- / #), and block comments (/* */, nested when supported)."
                      ((> case-depth 0)
                       (cl-decf case-depth))
                      ((> begin-depth 0)
-                      (cl-decf begin-depth))))))
+                      (cl-decf begin-depth)
+                      (when (= begin-depth 0)
+                        (setq block-ended t)))))))
                 (setq current (concat current word))
                 (cl-decf i))))
            (t
@@ -2070,7 +2094,10 @@ Aborts if the buffer/connection batch was aborted, exec-gen changed, or SOURCE-B
     (dbear-query--ensure-tx-ready conn-id)
     (when (dbear-query--conn-op-busy-p conn-id)
       (user-error "Another operation is already running on connection %s" conn-id))
-    (let ((stmts (dbear-query--split-statements (buffer-substring-no-properties (point-min) (point-max)))))
+    (let* ((raw-sql (buffer-substring-no-properties (point-min) (point-max)))
+           (resolved-sql (dbear-query--prompt-params
+                          (dbear-query--resolve-parameters raw-sql)))
+           (stmts (dbear-query--split-statements resolved-sql)))
       (unless stmts
         (user-error "No SQL statements in buffer"))
       (require 'dbear-safety)
