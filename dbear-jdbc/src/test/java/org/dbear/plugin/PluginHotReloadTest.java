@@ -43,14 +43,15 @@ public class PluginHotReloadTest {
             writeFixture(tempPluginDir.resolve("test-hot-reload.jar"), "test-hot-reload");
         }
         
-        System.out.println("Test plugin dir: " + tempPluginDir);
+        // A previous suite can leave PF4J bound to its own plugin directory.
+        PluginManagerFactory.shutdown();
+        PluginManagerFactory.initialize(tempPluginDir);
+        assertEquals(tempPluginDir, PluginManagerFactory.getPluginPath());
     }
 
     @Test
     @Order(1)
     void testInitializeAndLoadPlugins() {
-        PluginManagerFactory.initialize(tempPluginDir);
-        
         List<PluginWrapper> wrappers = PluginManagerFactory.getInstance().getPlugins();
         System.out.println("Loaded " + wrappers.size() + " plugin wrappers:");
         for (PluginWrapper w : wrappers) {
@@ -139,7 +140,6 @@ public class PluginHotReloadTest {
     @Test
     @Order(5)
     void siblingPluginNamesCannotMatchAnAbsentPlugin() throws IOException {
-        PluginManagerFactory.initialize(tempPluginDir);
         writeFixture(tempPluginDir.resolve("dbear-redis-search-1.0.0.jar"), "redis-search");
         assertTrue(PluginManagerFactory.enablePlugin("redis"));
         assertNull(PluginManagerFactory.getInstance().getPlugin("redis-search"));
@@ -153,7 +153,6 @@ public class PluginHotReloadTest {
     @Test
     @Order(6)
     void rejectMismatchedManifestBeforeStartingPlugin() throws IOException {
-        PluginManagerFactory.initialize(tempPluginDir);
         writeFixture(tempPluginDir.resolve("dbear-redis-vectorset-1.0.0.jar"), "unexpected-id");
         assertFalse(PluginManagerFactory.enablePlugin("redis-vectorset"));
         assertNull(PluginManagerFactory.getInstance().getPlugin("unexpected-id"));
