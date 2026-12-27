@@ -1,0 +1,12 @@
+rule ReleaseVerification {
+    when: ReleaseTagBuilt(tag)
+    ensures: release_runs_every_top_level_ert_suite_like_ci()
+    ensures: release_uses_matching_core_emacs_jdbc_and_plugin_project_versions(tag)
+    ensures: release_includes_all_runtime_plugins_without_shared_api(tag)
+}
+
+rule PublishCompleteArtifacts {
+    when: ReleasePrepared(tag)
+    ensures: reject_missing_empty_extra_or_wrong_version_jars(tag)
+    ensures: jdbc_bridge_alias_is_identical_to_versioned_jar(tag)
+}

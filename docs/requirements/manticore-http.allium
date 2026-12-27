@@ -1,0 +1,10 @@
+rule OperateManticoreHttp {
+    when: ConnectNoSql(driver = "manticore-http")
+    ensures: expose_document_provider_on_port_9308_only_for_database_default()
+    ensures: validate_origin_table_and_positive_numeric_document_id()
+    ensures: send_basic_credentials_only_over_https_without_redirects_or_error_leaks()
+    ensures: use_only_document_rest_endpoints_and_never_execute_sql_or_replace_existing_rows()
+    ensures: preserve_other_fields_and_documents_during_exact_id_mutations()
+    ensures: verify_mutation_acknowledgments_and_read_back_the_document_after_writes()
+    ensures: bound_json_and_http_and_reject_unsupported_filters_and_bulk_writes()
+}

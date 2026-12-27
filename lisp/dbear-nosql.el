@@ -21,6 +21,7 @@
 (require 'json)
 (require 'dbear-core)
 (require 'dbear-faces)
+(require 'dbear-safety)
 
 (declare-function dbear-nosql-connect-form-open "dbear-nosql-connect-form")
 
@@ -79,6 +80,62 @@
 
 (defvar dbear-nosql--connections (make-hash-table :test 'equal)
   "Hash table of active NoSQL connections.")
+
+(defun dbear-nosql--read-only-p (connection-id)
+  "Return non-nil if safety guards CONNECTION-ID against writes."
+  (and dbear-safety-enabled
+       (plist-get (dbear-safety-get-profile connection-id) :read-only)))
+
+(defun dbear-nosql--ensure-writable (connection-id)
+  "Reject mutations on CONNECTION-ID when its read-only guard is active."
+  (when (dbear-nosql--read-only-p connection-id)
+    (user-error "Connection %s is read-only" connection-id)))
+
+(defun dbear-nosql--check-raw-read (connection-id query language)
+  "Restrict read-only CONNECTION-ID to simple reads in QUERY's LANGUAGE.
+This conservative token check also rejects ambiguous literals and comments.
+It is not a parser or a substitute for database permissions."
+  (when (dbear-nosql--read-only-p connection-id)
+    (let* ((text (and (stringp query) (string-remove-suffix ";" (string-trim query))))
+           (words (and text (split-string (upcase text) "[^A-Z0-9_]+" t))))
+      (unless (and words (string-match-p "\\`[a-zA-Z]" text)
+                   (not (cl-some (lambda (marker) (string-search marker text))
+                                 '(";" "//" "/*" "\\")))
+                   (pcase language
+                     ('cypher (and (member (car words) '("MATCH" "OPTIONAL" "RETURN" "WITH" "UNWIND"))
+                                   (member "RETURN" words)))
+                     ('cql (and (equal (car words) "SELECT") (not (string-search "--" text)))))
+                   (not (cl-intersection
+                         words '("CREATE" "INSERT" "MERGE" "SET" "DELETE" "REMOVE" "UPDATE"
+                                 "DROP" "TRUNCATE" "ALTER" "GRANT" "REVOKE" "CALL" "APOC"
+                                 "FOREACH" "LOAD" "INTO" "BATCH" "UNION")
+                         :test #'equal)))
+        (user-error "Read-only connection %s permits only simple %s reads" connection-id language)))))
+
+(defun dbear-nosql--read-pipeline-p (pipeline)
+  "Accept only known read stages and reject nested writes in JSON PIPELINE."
+  (let ((stages (and (stringp pipeline)
+                     (condition-case nil (json-parse-string pipeline)
+                       (json-parse-error nil)))))
+    (cl-labels ((safe (value)
+                  (cond
+                   ((hash-table-p value)
+                    (cl-every (lambda (key)
+                                (and (not (member key '("$out" "$merge" "$function"
+                                                        "$accumulator" "$where")))
+                                     (safe (gethash key value))))
+                              (hash-table-keys value)))
+                   ((vectorp value) (cl-every #'safe value))
+                   (t t))))
+      (and (vectorp stages)
+           (cl-every (lambda (stage)
+                       (and (hash-table-p stage) (= 1 (hash-table-count stage))
+                            (member (car (hash-table-keys stage))
+                                    '("$match" "$project" "$group" "$sort" "$limit" "$skip"
+                                      "$count" "$unwind" "$lookup" "$facet" "$sample"
+                                      "$addFields" "$set" "$unset" "$sortByCount" "$replaceRoot"))
+                            (safe stage)))
+                     stages)))))
 
 (defun dbear-nosql--unwrap (response)
   "Unwrap Rust `((type . \"success\") (data . PAYLOAD))' envelope if present."
@@ -193,8 +250,9 @@ CALLBACK is called with the list of database names."
    `((connectionId . ,connection-id))
    :callback (lambda (response)
                (let* ((resp (dbear-nosql--unwrap response))
-                      (dbs (or (and (listp resp) (assq 'databases resp) (alist-get 'databases resp))
-                               resp)))
+                      (dbs (if (and (listp resp) (assq 'databases resp))
+                               (alist-get 'databases resp)
+                             resp)))
                  (when callback
                    (funcall callback (if (vectorp dbs) (append dbs nil) dbs)))))
    :error-callback (lambda (err)
@@ -276,6 +334,7 @@ DATABASE is the database name.
 COLLECTION is the collection name.
 DOCUMENTS is a list of JSON strings.
 CALLBACK is called with the insert result."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_document_insert"
    `((connectionId . ,connection-id)
@@ -302,6 +361,7 @@ FILTER is a JSON string for matching documents.
 UPDATE is a JSON string with update operations.
 MULTI if non-nil, update all matching documents.
 CALLBACK is called with the update result."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_document_update"
    `((connectionId . ,connection-id)
@@ -329,6 +389,7 @@ COLLECTION is the collection name.
 FILTER is a JSON string for matching documents.
 MULTI if non-nil, delete all matching documents.
 CALLBACK is called with the delete result."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_document_delete"
    `((connectionId . ,connection-id)
@@ -349,6 +410,9 @@ CALLBACK is called with the delete result."
 (defun dbear-nosql-aggregate (connection-id database collection pipeline &optional callback)
   "Run an aggregation PIPELINE on COLLECTION in DATABASE.
 PIPELINE should be a JSON string representing the aggregation stages array."
+  (when (and (dbear-nosql--read-only-p connection-id)
+             (not (dbear-nosql--read-pipeline-p pipeline)))
+    (user-error "Read-only connection %s requires a read-only aggregation pipeline" connection-id))
   (dbear-core-request
    "nosql_document_aggregate"
    `((connectionId . ,connection-id)
@@ -403,8 +467,10 @@ CALLBACK is called with the value."
 CONNECTION-ID is the connection identifier.
 KEY is the key to set.
 VALUE is the value to store.
-TTL is optional time-to-live in seconds.
+TTL is an optional positive duration in seconds.  The bridge also accepts
+-3 for create-only and -2 for updates to existing strings preserving expiry.
 CALLBACK is called on success."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_kv_set"
    `((connectionId . ,connection-id)
@@ -423,6 +489,7 @@ CALLBACK is called on success."
 CONNECTION-ID is the connection identifier.
 KEYS is a list of keys to delete.
 CALLBACK is called with the number of deleted keys."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_kv_delete"
    `((connectionId . ,connection-id)
@@ -487,6 +554,7 @@ CONNECTION-ID is the connection identifier.
 KEY is the key to expire.
 SECONDS is the TTL in seconds.
 CALLBACK is called with t on success."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_kv_expire"
    `((connectionId . ,connection-id)
@@ -539,6 +607,7 @@ CONNECTION-ID is the connection identifier.
 QUERY is the Cypher query string.
 PARAMETERS is an optional alist of query parameters.
 CALLBACK is called with the result."
+  (dbear-nosql--check-raw-read connection-id query 'cypher)
   (dbear-core-request
    "nosql_graph_query"
    `((connectionId . ,connection-id)
@@ -620,6 +689,7 @@ CONNECTION-ID is the connection identifier.
 LABELS is a list of label strings.
 PROPERTIES is an alist of properties.
 CALLBACK is called with the created node."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_graph_create_node"
    `((connectionId . ,connection-id)
@@ -649,6 +719,7 @@ END-NODE-ID is the target node ID.
 TYPE is the relationship type.
 PROPERTIES is an alist of properties.
 CALLBACK is called with the created relationship."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_graph_create_relationship"
    `((connectionId . ,connection-id)
@@ -695,6 +766,7 @@ CONNECTION-ID is the connection identifier.
 NODE-ID is the node ID.
 PROPERTIES is an alist of properties to update.
 CALLBACK is called with the updated node."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_graph_update_node"
    `((connectionId . ,connection-id)
@@ -714,6 +786,7 @@ CONNECTION-ID is the connection identifier.
 RELATIONSHIP-ID is the relationship ID.
 PROPERTIES is an alist of properties to update.
 CALLBACK is called with the updated relationship."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_graph_update_relationship"
    `((connectionId . ,connection-id)
@@ -731,6 +804,7 @@ CALLBACK is called with the updated relationship."
 CONNECTION-ID is the connection identifier.
 NODE-ID is the node ID.
 CALLBACK is called on success."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_graph_delete_node"
    `((connectionId . ,connection-id)
@@ -747,6 +821,7 @@ CALLBACK is called on success."
 CONNECTION-ID is the connection identifier.
 RELATIONSHIP-ID is the relationship ID.
 CALLBACK is called on success."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_graph_delete_relationship"
    `((connectionId . ,connection-id)
@@ -849,6 +924,7 @@ CALLBACK is called with the result data."
 (defun dbear-nosql-vector-upsert (connection-id collection-name vectors
                                                 &optional callback error-callback)
   "Upsert VECTORS (JSON string of [{id, vector, metadata}]) into COLLECTION-NAME on CONNECTION-ID."
+  (dbear-nosql--ensure-writable connection-id)
   (dbear-core-request
    "nosql_vector_upsert"
    `((connectionId . ,connection-id)
@@ -865,6 +941,7 @@ CALLBACK is called with the result data."
 (defun dbear-nosql-wide-column-query (connection-id cql
                                                     &optional callback error-callback)
   "Execute CQL query on Wide-Column CONNECTION-ID."
+  (dbear-nosql--check-raw-read connection-id cql 'cql)
   (dbear-core-request
    "nosql_wide_column_query"
    `((connectionId . ,connection-id)
@@ -913,6 +990,139 @@ CALLBACK is called with the result data."
   (interactive)
   (require 'dbear-nosql-connect-form)
   (dbear-nosql-connect-form-open "milvus"))
+
+;;;###autoload
+(defun dbear-nosql-connect-chroma ()
+  "Connect to a Chroma vector database."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "chroma"))
+
+;;;###autoload
+(defun dbear-nosql-connect-surrealdb ()
+  "Connect to a SurrealDB document database."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "surrealdb"))
+
+;;;###autoload
+(defun dbear-nosql-connect-couchdb ()
+  "Connect to CouchDB via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "couchdb"))
+
+;;;###autoload
+(defun dbear-nosql-connect-arangodb ()
+  "Connect to ArangoDB via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "arangodb"))
+
+;;;###autoload
+(defun dbear-nosql-connect-opensearch-doc ()
+  "Connect to OpenSearch (Documents) via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "opensearch-doc"))
+
+;;;###autoload
+(defun dbear-nosql-connect-elasticsearch-doc ()
+  "Connect to Elasticsearch (Documents) via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "elasticsearch-doc"))
+
+(defun dbear-nosql-connect-cratedb-http ()
+  "Connect to CrateDB (HTTP) via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "cratedb-http"))
+
+;;;###autoload
+(defun dbear-nosql-connect-duckdb-http ()
+  "Connect to DuckDB (HTTP) via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "duckdb-http"))
+
+;;;###autoload
+(defun dbear-nosql-connect-manticore-http ()
+  "Connect to Manticore Search (HTTP) via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "manticore-http"))
+
+;;;###autoload
+(defun dbear-nosql-connect-redis-vectorset ()
+  "Connect to Redis Vector Set via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "redis-vectorset"))
+
+;;;###autoload
+(defun dbear-nosql-connect-redis-search ()
+  "Connect to Redis Search via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "redis-search"))
+
+;;;###autoload
+(defun dbear-nosql-connect-falkordb ()
+  "Connect to FalkorDB via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "falkordb"))
+
+;;;###autoload
+;;;###autoload
+(defun dbear-nosql-connect-meilisearch ()
+  "Connect to Meilisearch via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "meilisearch"))
+
+;;;###autoload
+(defun dbear-nosql-connect-typesense ()
+  "Connect to Typesense via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "typesense"))
+
+;;;###autoload
+(defun dbear-nosql-connect-influxdb2 ()
+  "Connect to InfluxDB 2 via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "influxdb2"))
+
+;;;###autoload
+(defun dbear-nosql-connect-vespa ()
+  "Connect to Vespa via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "vespa"))
+
+;;;###autoload
+(defun dbear-nosql-connect-weaviate ()
+  "Connect to Weaviate via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "weaviate"))
+
+;;;###autoload
+(defun dbear-nosql-connect-vearch ()
+  "Connect to Vearch via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "vearch"))
+
+;;;###autoload
+(defun dbear-nosql-connect-infinity ()
+  "Connect to Infinity via the NoSQL form."
+  (interactive)
+  (require 'dbear-nosql-connect-form)
+  (dbear-nosql-connect-form-open "infinity"))
 
 ;;;###autoload
 (defun dbear-nosql-connect-qdrant ()

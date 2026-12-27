@@ -1,6 +1,7 @@
 package org.dbear.plugin;
 
 import org.pf4j.DefaultPluginManager;
+import org.pf4j.ManifestPluginDescriptorFinder;
 import org.pf4j.PluginManager;
 import org.pf4j.PluginState;
 import org.pf4j.PluginWrapper;
@@ -216,10 +217,14 @@ public class PluginManagerFactory {
      */
     public static synchronized String reloadPlugin(Path pluginPath) {
         try {
-            // Extract plugin ID from filename (dbear-plugin-{id}-{version}.jar or dbear-{id}-{version}.jar)
-            String fileName = pluginPath.getFileName().toString();
-            String pluginId = extractPluginIdFromFilename(fileName);
-            
+            // Installed JARs may be renamed; use PF4J's ID before guessing from a new version's filename.
+            Path target = pluginPath.toAbsolutePath().normalize();
+            String pluginId = getInstance().getPlugins().stream()
+                    .filter(wrapper -> wrapper.getPluginPath().toAbsolutePath().normalize().equals(target))
+                    .map(PluginWrapper::getPluginId)
+                    .findFirst()
+                    .orElseGet(() -> extractPluginIdFromFilename(pluginPath.getFileName().toString()));
+
             if (pluginId != null) {
                 // Try to unload existing plugin first
                 unloadPlugin(pluginId);
@@ -369,12 +374,21 @@ public class PluginManagerFactory {
             return false;
         }
         try {
+            PluginManager manager = getInstance();
+            PluginWrapper existing = manager.getPlugin(pluginId);
+            Path jarPath = existing == null ? findPluginJar(pluginId) : null;
+            if (jarPath != null) {
+                String declaredId = new ManifestPluginDescriptorFinder().find(jarPath).getPluginId();
+                if (!pluginId.equals(declaredId)) {
+                    log.warn("Refusing to enable {}: {} declares a different plugin ID", pluginId, jarPath);
+                    return false;
+                }
+            }
+
             Set<String> disabled = getDisabledPlugins();
             disabled.remove(pluginId);
             saveDisabledPlugins(disabled);
 
-            PluginManager manager = getInstance();
-            PluginWrapper existing = manager.getPlugin(pluginId);
             if (existing != null) {
                 manager.enablePlugin(pluginId);
                 manager.startPlugin(pluginId);
@@ -382,12 +396,15 @@ public class PluginManagerFactory {
                 return true;
             }
 
-            Path jarPath = findPluginJar(pluginId);
             if (jarPath != null) {
                 String loadedId = loadPlugin(jarPath);
+                if (!pluginId.equals(loadedId)) {
+                    log.warn("Failed to enable the requested plugin: {}", pluginId);
+                    return false;
+                }
                 notifyReloadListeners();
                 log.info("Enabled and hot-loaded plugin: {} ({})", loadedId, jarPath);
-                return loadedId != null;
+                return true;
             }
             log.warn("Enabled plugin {} in disabled.txt, but no JAR found in {}", pluginId, getPluginPath());
             return true;
@@ -472,10 +489,7 @@ public class PluginManagerFactory {
             return stream
                 .filter(Files::isRegularFile)
                 .filter(p -> p.getFileName().toString().endsWith(".jar"))
-                .filter(p -> {
-                    String extracted = extractPluginIdFromFilename(p.getFileName().toString());
-                    return pluginId.equals(extracted) || p.getFileName().toString().contains(pluginId);
-                })
+                .filter(p -> pluginId.equals(extractPluginIdFromFilename(p.getFileName().toString())))
                 .findFirst()
                 .orElse(null);
         } catch (IOException e) {

@@ -1,0 +1,10 @@
+entity ResultView {
+    column_count: Integer
+    query: String
+}
+
+rule LiteralFilter {
+    when: FilterApplied(view, rows)
+    ensures: matches_preserve_row_identity_and_order_before_sort(rows)
+    ensures: only_present_declared_cells_searched_as_case_insensitive_literals(view, rows)
+}

@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/Emacs-29%2B-7F5AB6?style=flat-square&logo=gnuemacs&logoColor=white" alt="Emacs 29+"/>
   <img src="https://img.shields.io/badge/Rust-Core%20%2B%20LSP-DEA584?style=flat-square&logo=rust&logoColor=black" alt="Rust"/>
   <img src="https://img.shields.io/badge/Java-21%20(PF4J)-ED8B00?style=flat-square&logo=openjdk&logoColor=white" alt="Java 21"/>
-  <img src="https://img.shields.io/badge/Plugins-65%20(49%20SQL%20%2B%2016%20NoSQL)-2ea44f?style=flat-square" alt="65 Plugins"/>
+  <img src="https://img.shields.io/badge/Plugins-83%20(50%20SQL%20%2B%2033%20NoSQL)-2ea44f?style=flat-square" alt="83 Plugins"/>
 </p>
 
 ---
@@ -64,10 +64,10 @@ flowchart TB
         J_EXEC["JDBC Pool &amp; NoSQL Registry<br/>Metadata, Streaming Cursors, CRUD"]
     end
 
-    subgraph PLUGINS["Plugin Ecosystem (65 Plugins)"]
+    subgraph PLUGINS["Plugin Ecosystem (83 Plugins)"]
         direction LR
-        P_SQL["49 SQL Plugins (140+ Drivers)<br/>PostgreSQL, MySQL, MariaDB, Oracle,<br/>MSSQL, SQLite, DuckDB, ClickHouse, ..."]
-        P_NOSQL["16 NoSQL Plugins<br/>MongoDB, Redis, Valkey, Neo4j, Cassandra,<br/>ScyllaDB, Milvus, Qdrant, Turso, DataStax"]
+        P_SQL["50 SQL Plugins (149 driver IDs)<br/>PostgreSQL, MySQL, MariaDB, Oracle,<br/>MSSQL, SQLite, DuckDB, ClickHouse, ..."]
+        P_NOSQL["33 NoSQL Plugins<br/>MongoDB, Redis, Valkey, Neo4j, Cassandra,<br/>ScyllaDB, Milvus, Qdrant, Turso, DataStax"]
     end
 
     EMACS <-->|"Async MessagePack (stdin/stdout or SSH Remote)"| RUST
@@ -82,7 +82,7 @@ flowchart TB
 | **Emacs UI** (`lisp/`) | Emacs Lisp (29+), `vtable`, `magit-section`, `transient`, `eglot` | 3-pane IDE layout, per-connection tab sessions, SQL/NoSQL editors, inline table editing, live ERD, Org-Babel, safety guardrails |
 | **Rust Core** (`dbear-core/`) | Rust (Tokio, `sqlparser`, `sqlformat`, DuckDB, `rmp-serde`) | Async IPC broker, encrypted connection vault (AES-256-GCM), embedded SQL LSP server, multi-hop SSH & proxy chaining |
 | **Java Bridge** (`dbear-jdbc/`) | Java 21, Apache Thrift, PF4J, Maven Resolver | Dynamic JDBC driver downloads on demand, PF4J hot-reloadable plugin host, cursor-paginated query execution, native NoSQL providers |
-| **Plugins** (`dbear-plugins/`) | 49 SQL + 16 NoSQL PF4J JARs | Dialect metadata, driver descriptors, and native NoSQL protocol implementations |
+| **Plugins** (`dbear-plugins/`) | 50 SQL + 33 NoSQL PF4J JARs | Dialect metadata, driver descriptors, and native NoSQL protocol implementations |
 
 > See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PLUGINS.md](docs/PLUGINS.md) for deep technical details.
 
@@ -93,7 +93,7 @@ flowchart TB
 - **Unified 3-Pane IDE & Session Isolation:** Sidebar object browser, header-line tabbed main area (`Query`, `TableDef`, `ERD`), bottom `vtable` result panel, and per-connection workspaces with closed-tab reopen stack (`C-c w u`).
 - **SQL Intelligence (Built-in Rust LSP):** Schema-aware completion, syntax diagnostics, statement-scoped hover info, dialect hints (PostgreSQL, MySQL, Oracle PL/SQL, DB2, MSSQL, SQLite, DuckDB, ClickHouse), and SQL formatting via `eglot` (with automatic `capf` fallback).
 - **Interactive Data Grid & Safe Inline Editing:** Paginated `vtable` results with lazy fetch-more, column sorting/filtering, inline cell edit/insert/delete staging with SQL preview, BLOB inspection, lossless TSV/CSV/JSON/SQL-INSERT export, and safe read-only Watch mode.
-- **SQL & NoSQL Coverage (65 Plugins):** 140+ SQL drivers plus 16 native NoSQL providers (Document, Key-Value, Graph/Cypher, Wide-Column, Vector, Distributed SQL).
+- **SQL & NoSQL Coverage (83 Plugins):** 149 SQL driver IDs plus 35 NoSQL driver IDs (Document, Key-Value, Graph/Cypher, Wide-Column, Vector, Distributed SQL).
 - **Live ERD Diagrams:** Crisp ASCII/Unicode box-drawing and SVG ERD views with orthogonal FK routing (`M-x dbear-erd-open`, `M-x dbear-erd-demo`).
 - **Network Tunneling & Remote Mode:** Multi-hop SSH bastion chains (`SSH → SSH → DB`), SOCKS4/5 & HTTP proxy chaining, and Remote Execution mode (`dbear-remote.el`) running `dbear-core` + Java Bridge directly on a remote host over SSH/TRAMP.
 - **Safety Guardrails & Org-Babel:** Per-connection environment profiles (`DEV`/`STAGING`/`PROD`), read-only mode, destructive DML confirmation, and `#+begin_src dbear` Org-Babel execution (`ob-dbear.el`).
@@ -107,7 +107,7 @@ flowchart TB
 
 - **Emacs 29.1+** (`vtable` and `eglot` built-in)
 - **Java 21+** (runtime for `dbear-jdbc` and database plugins)
-- Optional Emacs packages: `magit-section`, `transient`
+- Emacs packages: `magit-section` 3.3.0+ and `transient` 0.5.0+
 
 ### Emacs Configuration (`elpaca` / `use-package`)
 
@@ -158,11 +158,15 @@ mvn -B -ntp package -DskipTests
 
 | Category | Databases (Examples) |
 |----------|----------------------|
-| **Relational SQL (49 plugins)** | PostgreSQL, TimescaleDB, CockroachDB, Redshift, Greenplum, MySQL, MariaDB, TiDB, StarRocks, Apache Doris, PolarDB-X, OceanBase, Oracle, SQL Server, Sybase/SAP ASE, SQLite, LibSQL, DuckDB, H2, ClickHouse, Snowflake, BigQuery, Databricks, Trino, Hive, Spark, DB2, SAP HANA, Firebird, Informix, Teradata, Cloudflare D1, GreptimeDB |
-| **Document NoSQL** | MongoDB, DataStax Astra (Document API) |
+| **SQL (50 plugins)** | PostgreSQL, TimescaleDB, CockroachDB, Redshift, Greenplum, MySQL, MariaDB, TiDB, StarRocks, Apache Doris, PolarDB-X, OceanBase, Oracle, SQL Server, Sybase/SAP ASE, SQLite, LibSQL, DuckDB, H2, ClickHouse, Snowflake, BigQuery, Databricks, Trino, Hive, Spark, DB2, SAP HANA, Firebird, Informix, Teradata, Cloudflare D1, GreptimeDB, GizmoSQL |
+| **Document NoSQL** | MongoDB, DataStax Astra, CouchDB, ArangoDB, SurrealDB, OpenSearch, Elasticsearch, Meilisearch, Typesense, Vespa, CrateDB, Manticore Search, InfluxDB 2, DuckDB HTTP |
 | **Key-Value NoSQL** | Redis, Valkey, KeyDB, DragonflyDB, Garnet, Kvrocks, Hazelcast, Apache Ignite |
-| **Graph & Wide-Column** | Neo4j (Cypher), Apache Cassandra (incl. AWS SigV4), ScyllaDB (Alternator API) |
-| **Vector & Distributed SQL** | Milvus, Qdrant, Turso (Platform API) |
+| **Graph & Wide-Column** | Neo4j and FalkorDB (Cypher), Apache Cassandra (incl. AWS SigV4), ScyllaDB (Alternator API) |
+| **Vector & Distributed SQL** | Milvus, Qdrant, Chroma, Weaviate, Vearch, Infinity, Redis Vector Sets, Redis/Valkey Search, Turso (Platform API) |
+
+After `M-x dbear-setup`, run `M-x dbear-plugin-manager` and press `i` to install the plugin for your database. For example, install `http-search` for Meilisearch or Typesense.
+
+Use `M-x dbear-nosql-connect-<driver>` for the NoSQL drivers. For example, `dbear-nosql-connect-redis-vectorset` uses Redis Vector Sets; `dbear-nosql-connect-redis-search` requires a Search module. These are not interchangeable. See [driver IDs, prerequisites, and write limits](docs/PLUGINS.md#additional-provider-contracts).
 
 ---
 
@@ -188,22 +192,40 @@ mvn -B -ntp package -DskipTests
 | `C-c C-b` | Query Editor | Execute entire buffer as sequential script |
 | `C-c C-e` | Query Editor | Run `EXPLAIN` plan visualization |
 | `C-c C-f` | Query Editor | Format SQL via Rust `sqlformat` |
-| `e` / `i` / `D` / `S` | Result Grid | Edit cell / Insert row / Stage delete / Submit staged DML |
-| `s` / `f` / `E` / `g` | Result Grid | Sort column / Filter rows / Export (CSV, JSON, SQL) / Refresh |
+| `e` / `C-c i` / `C-c d` | Result Grid | Stage a cell edit / insert / delete |
+| `C-c p` / `C-c C-c` / `C-c C-k` | Result Grid | Preview staged SQL / submit changes / discard changes |
+| `i` / `M-d` | Result Grid | Insert / delete immediately after confirmation (not staged) |
+| `s` / `S` / `/` / `F` | Result Grid | Sort / clear sort / filter / clear filter |
+| `x` / `g` | Result Grid | Export loaded rows (CSV, TSV, JSON, SQL) / refresh |
+
+For SQL export, choose **x → SQL**. Select the current view or original rows when
+filtered or sorted. If the source table cannot be inferred, enter the target
+table name. Export writes UTF-8 INSERT statements; it never runs them.
+
+The **Turso** NoSQL connection uses the management API. Run `SHOW DATABASES;`
+in its editor to list database names. It does not forward arbitrary SQL to a database.
 
 ---
 
 ## Development & Verification
 
 ```bash
-# Run full local CI (29 ERT suites, 52 Elisp syntax checks, 49 plugin.xml checks, Rust tests)
+# Run full local CI (test/*.el suites, Elisp syntax, plugin XML, Rust tests)
 ./scripts/run-local-ci.sh
 
 # Rust core tests & clippy
 (cd dbear-core && cargo test --all-targets && cargo clippy --all-targets)
 
-# Java bridge unit tests
+# Java bridge unit tests (JUnit 5)
+(cd dbear-plugins && mvn -B -ntp -pl dbear-plugin-api -am install -DskipTests)
 mvn -B -ntp -f dbear-jdbc/pom.xml test
+
+# Optional SQLite roundtrip, after building the core, bridge and SQLite plugin.
+# Place the SQLite JDBC driver in drivers/ and the SQLite plugin JAR in plugins/.
+DBEAR_CORE_BIN="$PWD/dbear-core/target/release/dbear" \
+DBEAR_JDBC_JAR="$PWD/dbear-jdbc/target/dbear-jdbc-0.4.0.jar" \
+DBEAR_PLUGIN_PATH="$PWD/plugins" DBEAR_DRIVER_PATH="$PWD/drivers" \
+emacs --batch -L lisp -l test/integration/dbear-sqlite-grid-test.el -f ert-run-tests-batch-and-exit
 ```
 
 ---

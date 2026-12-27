@@ -475,6 +475,8 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             
             return convertDocumentResult(result);
             
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
         } catch (Exception e) {
             throw createException("QUERY_ERROR", e.getMessage());
         }
@@ -500,6 +502,8 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 return convertInsertResult(result);
             }
             
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
         } catch (Exception e) {
             throw createException("INSERT_ERROR", e.getMessage());
         }
@@ -531,6 +535,8 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             thriftResult.setModifiedCount(result.modifiedCount());
             return thriftResult;
             
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
         } catch (Exception e) {
             throw createException("UPDATE_ERROR", e.getMessage());
         }
@@ -571,6 +577,8 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
                 return new org.dbear.thrift.DeleteResult().setDeletedCount(1L);
             } catch (DBearException e) {
                 throw e;
+            } catch (NoSqlException e) {
+                throw createException(e.getErrorCode(), e.getMessage());
             } catch (Exception e) {
                 throw createException("DELETE_ERROR", e.getMessage());
             }
@@ -591,6 +599,8 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
             
             return convertDeleteResult(result);
             
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
         } catch (Exception e) {
             throw createException("DELETE_ERROR", e.getMessage());
         }
@@ -624,6 +634,90 @@ public class NoSqlRequestHandler implements NoSqlService.Iface {
         }
     }
     
+    // Opcode 137 reuses the MGET envelope with [command, key, ...arguments].
+    // Never pass a client-supplied command through to an untyped driver API.
+    public org.dbear.thrift.KeyValue kvExecute(KeyValueDeleteRequest request) throws DBearException {
+        if (request == null || request.getConnectionId() == null || request.getConnectionId().isBlank()) {
+            throw createException("INVALID_ARGUMENT", "A connection ID is required");
+        }
+        List<String> args = request.getKeys();
+        if (args == null || args.size() < 2 || args.stream().anyMatch(Objects::isNull)) {
+            throw createException("INVALID_ARGUMENT", "Expected a command, key and non-null arguments");
+        }
+        String command = args.get(0);
+        String key = args.get(1);
+        try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
+            NoSqlSession session = getSession(request.getConnectionId());
+            if (!(session.provider() instanceof KeyValueProvider provider)) {
+                throw createException("INVALID_PROVIDER",
+                    "Provider does not support key-value operations: " + session.provider().getDriverId());
+            }
+            NoSqlConnection connection = session.connection();
+            Object result = switch (command) {
+                case "HSET" -> {
+                    requireKvArity(args, 4);
+                    provider.hset(connection, key, args.get(2), args.get(3));
+                    yield "OK";
+                }
+                case "HGETALL" -> {
+                    requireKvArity(args, 2);
+                    yield provider.hgetall(connection, key).entrySet().stream()
+                        .sorted(Map.Entry.comparingByKey())
+                        .map(entry -> List.of(entry.getKey(), entry.getValue()))
+                        .toList();
+                }
+                case "LPUSH", "SADD" -> {
+                    if (args.size() < 3) {
+                        throw createException("INVALID_ARGUMENT", command + " requires at least one value");
+                    }
+                    String[] values = args.subList(2, args.size()).toArray(String[]::new);
+                    yield command.equals("LPUSH") ? provider.lpush(connection, key, values)
+                        : provider.sadd(connection, key, values);
+                }
+                case "LRANGE" -> {
+                    requireKvArity(args, 4);
+                    long start = parseListIndex(args.get(2));
+                    long stop = parseListIndex(args.get(3));
+                    yield List.copyOf(provider.lrange(connection, key, start, stop));
+                }
+                case "SMEMBERS" -> {
+                    requireKvArity(args, 2);
+                    yield List.copyOf(provider.smembers(connection, key));
+                }
+                default -> throw createException("UNSUPPORTED_COMMAND", "Unsupported key collection operation");
+            };
+            var reply = new org.dbear.thrift.KeyValue();
+            reply.setKey(command);
+            reply.setValue(objectMapper.writeValueAsString(result));
+            reply.setType("json");
+            reply.setTtl(-1L);
+            return reply;
+        } catch (DBearException e) {
+            throw e;
+        } catch (NoSqlException e) {
+            throw createException(e.getErrorCode(), e.getMessage());
+        } catch (Exception e) {
+            throw createException("KV_EXECUTE_FAILED", e.getMessage());
+        }
+    }
+
+    private void requireKvArity(List<String> args, int size) throws DBearException {
+        if (args.size() != size) {
+            throw createException("INVALID_ARGUMENT", "Wrong number of arguments for " + args.get(0));
+        }
+    }
+
+    private long parseListIndex(String index) throws DBearException {
+        try {
+            if (index.matches("[+-]?[0-9]+")) {
+                return Long.parseLong(index);
+            }
+        } catch (NumberFormatException e) {
+            throw createException("INVALID_ARGUMENT", "LRANGE index is outside signed 64-bit range");
+        }
+        throw createException("INVALID_ARGUMENT", "LRANGE requires signed decimal integer indexes");
+    }
+
     public org.dbear.thrift.KeyValue kvMget(KeyValueDeleteRequest request) throws DBearException, TException {
         try (ReadLockGuard _rl = acquireReadLock(request.getConnectionId())) {
             NoSqlSession session = getSession(request.getConnectionId());

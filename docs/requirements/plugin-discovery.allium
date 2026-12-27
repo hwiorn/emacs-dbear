@@ -1,0 +1,7 @@
+rule ExposeNewDatabaseDrivers {
+    when: DiscoverDatabaseDrivers()
+    ensures: maven_reactor_contains_all_three_new_modules_once()
+    ensures: chroma_and_surrealdb_forms_pass_http_origin_scopes_and_private_credentials_separately()
+    ensures: enable_tls_and_handle_ipv6_without_userinfo_or_query_injection()
+    ensures: interactive_entrypoints_reach_real_driver_forms()
+}

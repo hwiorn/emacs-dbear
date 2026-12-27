@@ -1,0 +1,39 @@
+entity CoreSession {
+    process_id: String
+    pending_request_ids: List<Integer>
+}
+
+rule SendRequest {
+    when: RequestDispatched(session, request)
+    ensures: synchronous_response_during_send_is_delivered_once(request)
+    ensures: no_timer_or_partial_data_survives_completed_request(request)
+    ensures: cancellation_only_targets_an_outstanding_request(request)
+}
+
+rule RetireSession {
+    when: ProcessTerminated(session)
+    ensures: old_events_cannot_modify_current_session(session)
+    ensures: callbacks_observe_retired_state_and_run_independently(session)
+    ensures: new_requests_created_by_callbacks_are_not_drained(session)
+}
+
+rule ReceiveQueryChunks {
+    when: ChunkArrives(request, chunk)
+    ensures: only_contiguous_zero_based_chunks_with_constant_total_succeed(request)
+    ensures: terminal_errors_release_accumulated_rows_and_timer(request)
+    ensures: assembled_binary_offsets_follow_row_order(request)
+}
+
+rule ReceiveFrame {
+    when: BytesReceived(session, bytes)
+    ensures: avoid_recopying_partial_payload_per_fragment(session)
+    ensures: complete_frames_dispatched_once_before_waiting_for_input(session)
+    ensures: partial_frames_discarded_on_reset(session)
+}
+
+rule DecodeFrame {
+    when: DecodeCalled(bytes)
+    ensures: nested_values_share_one_input_buffer(bytes)
+    ensures: returns_exact_trailing_bytes_after_first_value(bytes)
+    ensures: truncated_values_and_excess_depth_raise_errors(bytes)
+}

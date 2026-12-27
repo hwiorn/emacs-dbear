@@ -1,0 +1,25 @@
+entity RenderedPage {
+    number: Integer
+    size: Integer
+    rows: List<Row>
+}
+
+rule IndexRenderedPage {
+    when: ResultTableRendered(page)
+    ensures: indexed_rows_are_exactly_displayed_rows(page)
+    ensures: zero_based_indices_start_at(page.number * page.size)
+    ensures: no_off_page_sort_or_full_export_materialization(page)
+}
+
+rule RefreshRenderedPage {
+    when: PageOrViewChanged(page)
+    ensures: no_stale_row_indices_or_numbers(page)
+    ensures: export_order_unchanged(page)
+}
+
+rule ReadDisplayedRange {
+    when: SelectionCopiedOrCellRead(view, start, end)
+    ensures: same_order_as_full_export_slice(view, start, end)
+    ensures: only_intersecting_pages_sorted(view, start, end)
+    ensures: no_phantom_rows_beyond_filtered_view(view)
+}

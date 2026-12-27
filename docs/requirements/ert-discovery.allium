@@ -1,0 +1,6 @@
+rule RunUnitSuites {
+    when: RunEmacsTests(target)
+    ensures: every_top_level_ert_suite_runs_once(target)
+    ensures: external_integration_suites_are_opt_in(target)
+    ensures: dependency_or_test_failures_are_visible(target)
+}

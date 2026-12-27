@@ -1,0 +1,10 @@
+rule ServehttpsearchData {
+    when: UseNoSqlProvider(module = "dbear-http-search")
+    ensures: discover_driver_and_validate_scope_with_bounded_http()
+    ensures: roundtrip_created_document_read_edit_reread_delete_and_confirm_absence()
+    ensures: refuse_ambiguous_mutations_or_unsupported_features_without_fake_success()
+    ensures: honor_authentication_and_protect_tokens_from_logs_and_redirects()
+    ensures: typesense_insert_uses_create_only_and_reports_duplicate_id_conflicts()
+    ensures: meilisearch_insert_preflights_exact_id_and_refuses_existing_documents()
+    ensures: meilisearch_insert_never_treats_uncertain_reads_as_absence()
+}

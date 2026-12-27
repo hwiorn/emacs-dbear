@@ -19,12 +19,8 @@
   "Timestamp of the cached schema.")
 
 (defconst dbear-nosql-completion--redis-commands
-  '("GET" "SET" "DEL" "EXISTS" "RENAME" "TYPE" "TTL" "EXPIRE" "PERSIST" "KEYS"
-    "HGET" "HSET" "HGETALL" "HDEL" "HKEYS" "HLEN"
-    "LPUSH" "RPUSH" "LRANGE" "LPOP" "RPOP" "LLEN"
-    "SADD" "SMEMBERS" "SREM" "SCARD" "SISMEMBER"
-    "ZADD" "ZRANGE" "ZREM" "ZCARD" "ZSCORE" "ZRANK"
-    "DBSIZE" "INFO" "PING")
+  '("GET" "SET" "MGET" "DEL" "EXISTS" "RENAME" "TYPE" "TTL" "EXPIRE" "KEYS" "SCAN" "PING"
+    "HSET" "HGETALL" "LPUSH" "LRANGE" "SADD" "SMEMBERS")
   "Redis commands supported by the DBear KV query editor.")
 
 (defconst dbear-nosql-completion--mql-operators

@@ -2,6 +2,22 @@
 
 All notable changes to DBear are documented in this file.
 
+## [0.4.0] - 2026-12-27
+
+### Added
+- **18 new plugins** (83 runtime plugins in total): GizmoSQL, ArangoDB, Chroma, CouchDB, CrateDB, DuckDB HTTP, FalkorDB, Infinity, InfluxDB 2, Manticore, Redis Search, Redis Vector Set, SurrealDB, Vearch, Vespa, Weaviate, document search (Elasticsearch/OpenSearch), and HTTP search (Meilisearch/Typesense). See [plugin details](docs/PLUGINS.md) for supported operations.
+- **Database operations**: Added a native ClickHouse JDBC option, collection lifecycle operations for vector providers, and expanded key-value and document workflows.
+
+### Fixed
+- **Data integrity**: Enforced read-only restrictions for NoSQL writes, guarded document deletion, and kept result edits, BLOBs, and exports tied to the correct rows during paging, sorting, and filtering.
+- **Connections**: Honored the selected JDBC driver in both pooled and direct connections, avoided logging raw JDBC URLs, and corrected Milvus and Qdrant transport handling.
+- **Performance**: Reduced repeated work when handling fragmented MessagePack input and displaying pages of large results.
+- **Plugin activation**: Re-enabling Redis no longer selects a similarly named Redis Search or Vector Set JAR.
+- **Release testing**: Run all top-level ERT suites and check that every plugin and both matching bridge artifacts are present before publishing.
+
+### Known limitation
+- Managed Vespa returned HTTP 502 at the health endpoint before document operations could be verified ([#1](https://github.com/hwiorn/emacs-dbear/issues/1)). Standalone Vespa 8.806.16 passed document create, read, update, and delete checks.
+
 ## [0.3.2] - 2026-12-15
 
 ### Added

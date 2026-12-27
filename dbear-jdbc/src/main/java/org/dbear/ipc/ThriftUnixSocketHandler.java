@@ -1391,8 +1391,16 @@ public class ThriftUnixSocketHandler implements AutoCloseable {
         byte[] check = checkNoSqlHandler();
         if (check != null) return check;
 
-        return wrapError(ThriftTransport.serialize(ThriftTransport.createError(
-            "NOT_IMPLEMENTED", "kvExecute (raw Redis command passthrough) is not yet implemented", null)));
+        KeyValueDeleteRequest request = ThriftTransport.deserialize(requestBytes, KeyValueDeleteRequest.class);
+        try {
+            KeyValue response = noSqlHandler.kvExecute(request);
+            return wrapSuccess(ThriftTransport.serialize(response));
+        } catch (DBearException e) {
+            return wrapError(ThriftTransport.serialize(e.getError()));
+        } catch (Exception e) {
+            log.error("NoSQL kvExecute error", e);
+            return wrapError(ThriftTransport.serialize(ThriftTransport.createError("NOSQL_ERROR", e.getMessage(), null)));
+        }
     }
 
     private byte[] handleNoSqlGraphListPropertyKeys(byte[] requestBytes) throws TException {

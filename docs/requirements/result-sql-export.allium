@@ -1,0 +1,9 @@
+rule ExportInsertFile {
+    when: ResultExportSelected(format = "SQL")
+    ensures: uses_existing_filtered_or_original_row_choice()
+    ensures: missing_target_prompts_for_table_before_write()
+    ensures: preserve_null_empty_text_and_binary_in_utf8()
+    ensures: reject_empty_or_ambiguous_target_and_confirm_overwrite()
+    ensures: reject_missing_or_duplicate_target_columns_before_file_selection()
+    ensures: require_consent_before_exporting_partial_results()
+}

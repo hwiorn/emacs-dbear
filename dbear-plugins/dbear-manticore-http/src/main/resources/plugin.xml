@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="manticore-http" version="0.4.0">
+    <name>Manticore Search (HTTP)</name>
+    <description>Document access to existing Manticore real-time tables over HTTP JSON</description>
+    <drivers>
+        <driver id="manticore-http" name="Manticore Search (HTTP)" category="document"
+                url-template="http://{host}:{port}" default-port="9308"
+                description="Manticore HTTP JSON document driver"/>
+    </drivers>
+</dbear-plugin>

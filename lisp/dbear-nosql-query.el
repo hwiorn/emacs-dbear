@@ -179,12 +179,24 @@ Optional DATABASE, COLLECTION, and DRIVER customize completions and templates."
     ("KEY_VALUE"
      (insert "// Redis Commands\n")
      (insert "// Press C-c C-c to execute\n\n")
-     (insert "// String:  GET key | SET key value | DEL key | EXISTS key | RENAME key newkey\n")
-     (insert "// Hash:    HGET key field | HSET key field value | HGETALL key | HKEYS key | HLEN key | HDEL key field\n")
-     (insert "// List:    LPUSH key val | RPUSH key val | LRANGE key 0 -1 | LPOP key | RPOP key | LLEN key\n")
-     (insert "// Set:     SADD key member | SMEMBERS key | SREM key member | SCARD key | SISMEMBER key member\n")
-     (insert "// ZSet:    ZADD key score member | ZRANGE key 0 -1 | ZREM key member | ZCARD key | ZSCORE key member | ZRANK key member\n")
-     (insert "// Util:    KEYS pattern | TTL key | EXPIRE key secs | PERSIST key | TYPE key | DBSIZE | INFO | PING\n\n"))
+     (insert "// Read:    GET key | MGET key ... | EXISTS key ... | TYPE key | TTL key\n")
+     (insert "// Write:   SET key value [EX seconds | PX ms | NX | XX KEEPTTL]\n")
+     (insert "//          DEL key ... | RENAME key newkey | EXPIRE key seconds\n")
+     (insert "// Hash:    HSET key field value | HGETALL key\n")
+     (insert "// List:    LPUSH key value ... | LRANGE key 0 -1\n")
+     (insert "// Set:     SADD key member ... | SMEMBERS key\n")
+     (insert "// Browse:  SCAN 0 MATCH pattern COUNT 100 | KEYS pattern | PING\n\n"))
+    ("DISTRIBUTED_SQL"
+     (insert "// Management connection: list databases with C-c C-c.\n")
+     (insert "// Use a SQL connection to run queries against a database.\n\n")
+     (insert "SHOW DATABASES;\n"))
+    ("VECTOR"
+     (insert "// Run one JSON object with C-c C-c. Select an example without //.\n")
+     (insert "// {\"action\":\"create\",\"collection\":\"books\",\"dimension\":2,\"metric\":\"COSINE\"}\n")
+     (insert "// {\"action\":\"upsert\",\"collection\":\"books\",\"vectors\":[{\"id\":\"a\",\"vector\":[1,0]}]}\n")
+     (insert "// {\"collection\":\"books\",\"vector\":[1,0],\"top_k\":5}\n")
+     (insert "// {\"action\":\"delete\",\"collection\":\"books\",\"ids\":[\"a\"]}\n")
+     (insert "// {\"action\":\"drop\",\"collection\":\"books\"}\n\n"))
     ("GRAPH"
      (insert "// Cypher Query (Neo4j)\n")
      (insert "// Press C-c C-c to execute\n\n")
@@ -271,21 +283,77 @@ valid subnormals like 1e-45 are accepted while 1e-50 and 1e-400 are rejected."
               (user-error "Vector coordinate %s underflows 32-bit float to 0" tok)))
           (setq pos (match-end 0)))))))
 
+(defun dbear-nosql-query--vector-write (conn-id collection action parsed query)
+  "Validate ACTION in PARSED vector QUERY and update COLLECTION on CONN-ID."
+  (dbear-nosql--ensure-writable conn-id)
+  (let* ((done (lambda (_data)
+                 (message "Vector %s succeeded for %s" action collection)
+                 (when (fboundp 'dbear-nosql-browser-refresh)
+                   (dolist (buf (buffer-list))
+                     (with-current-buffer buf
+                       (when (and (derived-mode-p 'dbear-nosql-browser-mode)
+                                  (equal conn-id (bound-and-true-p dbear-nosql-browser--connection-id)))
+                         (dbear-nosql-browser-refresh)))))))
+         (send (lambda (op args)
+                 (dbear-core-request
+                  op (append `((connectionId . ,conn-id) (collectionName . ,collection)) args)
+                  :callback done
+                  :error-callback (lambda (err) (message "Vector %s failed: %s" action err))))))
+    (pcase action
+      ("create"
+       (let* ((dimension (alist-get 'dimension parsed))
+              (metric (or (alist-get 'metric parsed) "COSINE")))
+         (unless (and (integerp dimension) (<= 1 dimension #x7fffffff))
+           (user-error "Specify a positive 32-bit vector dimension"))
+         (unless (and (stringp metric)
+                      (member (upcase metric) '("L2" "COSINE" "INNER_PRODUCT" "HAMMING" "JACCARD")))
+           (user-error "Unknown vector metric"))
+         (funcall send "nosql_vector_create_collection"
+                  `((dimension . ,dimension) (metricType . ,(upcase metric))))))
+      ((or "insert" "upsert")
+       (let ((vectors (alist-get 'vectors parsed))
+             (raw (dbear-nosql-query--extract-top-level-json-field query "vectors")))
+         (unless (and (vectorp vectors) (> (length vectors) 0) (stringp raw))
+           (user-error "Specify a non-empty vectors array"))
+         (if (equal action "upsert")
+             (dbear-nosql-vector-upsert conn-id collection raw done)
+           (funcall send "nosql_vector_insert" `((vectors . ,raw))))))
+      ("delete"
+       (let ((ids (alist-get 'ids parsed)))
+         (unless (and (vectorp ids) (> (length ids) 0)
+                      (cl-every (lambda (id) (and (stringp id) (not (string-blank-p id)))) ids))
+           (user-error "Specify a non-empty array of string ids"))
+         (when (yes-or-no-p (format "Delete %d vector(s) from %s on %s? "
+                                    (length ids) collection conn-id))
+           (funcall send "nosql_vector_delete" `((ids . ,ids))))))
+      ("drop"
+       (when (yes-or-no-p (format "Drop collection %s and all its vectors on %s? "
+                                  collection conn-id))
+         (funcall send "nosql_vector_drop_collection" nil)))
+      (_ (user-error "Unknown vector action: %s" action)))))
+
 (defun dbear-nosql-query--execute-vector-query (query)
-  "Execute a JSON vector search QUERY ({\"collection\", \"vector\", \"top_k\", \"filter\"})."
-  (dbear-nosql-query--validate-vector-json-tokens query)
-  (let* ((conn-id dbear-nosql-query--connection-id)
-         (raw-filter-json (dbear-nosql-query--extract-top-level-json-field query "filter"))
-         (parsed (condition-case err
-                     (let ((json-object-type 'alist)
-                           (json-array-type 'list))
-                       (json-read-from-string query))
-                   (error
-                    (user-error "Invalid Vector search JSON: %s" (error-message-string err)))))
-         (action (alist-get 'action parsed))
+  "Execute one vector QUERY.  Only searches may use the ambient collection."
+  (let* ((parsed (condition-case err
+                     (json-parse-string query :object-type 'alist)
+                   (json-parse-error
+                    (user-error "Invalid vector JSON: %s" (error-message-string err)))))
+         (_ (unless (listp parsed) (user-error "Expected a JSON object")))
+         (action (downcase (format "%s" (or (alist-get 'action parsed) "search"))))
          (collection (or (alist-get 'collection parsed)
                          (alist-get 'collectionName parsed)
-                         dbear-nosql-query--collection))
+                         (and (equal action "search") dbear-nosql-query--collection)))
+         (conn-id dbear-nosql-query--connection-id))
+    (unless (and (stringp collection) (not (string-blank-p collection)))
+      (user-error "Specify a non-empty collection name"))
+    (if (equal action "search")
+        (dbear-nosql-query--vector-search conn-id collection parsed query)
+      (dbear-nosql-query--vector-write conn-id collection action parsed query))))
+
+(defun dbear-nosql-query--vector-search (conn-id collection parsed query)
+  "Search COLLECTION on CONN-ID with the PARSED vector QUERY."
+  (dbear-nosql-query--validate-vector-json-tokens query)
+  (let* ((raw-filter-json (dbear-nosql-query--extract-top-level-json-field query "filter"))
          (vector (alist-get 'vector parsed))
          (top-k (or (alist-get 'top_k parsed)
                     (alist-get 'topK parsed)
@@ -298,12 +366,10 @@ valid subnormals like 1e-45 are accepted while 1e-50 and 1e-400 are rejected."
                        nil)
                       ((stringp raw-filter) raw-filter)
                       (t raw-filter-json))))
-    (when (and action (not (equal (downcase (format "%s" action)) "search")))
-      (user-error "Vector action \"%s\" is not supported by vector search; omit \"action\" or use \"search\"" action))
-    (unless (and (stringp collection) (not (string-empty-p collection)))
-      (user-error "Vector search JSON requires a non-empty \"collection\" field"))
-    (unless (and (listp vector) vector)
-      (user-error "Vector search JSON requires a non-empty \"vector\" array"))
+    (unless (and (vectorp vector) (> (length vector) 0) (cl-every #'numberp vector))
+      (user-error "Specify a non-empty numeric vector array"))
+    (unless (and (integerp top-k) (<= 1 top-k #x7fffffff))
+      (user-error "Specify a positive 32-bit top_k"))
     (message "Executing vector search on %s..." collection)
     (dbear-nosql-vector-search
      conn-id collection vector top-k
@@ -337,6 +403,16 @@ valid subnormals like 1e-45 are accepted while 1e-50 and 1e-400 are rejected."
     ("KEY_VALUE" (dbear-nosql-query--execute-kv-command query))
     ("GRAPH" (dbear-nosql-query--execute-graph-query query))
     ("VECTOR" (dbear-nosql-query--execute-vector-query query))
+    ("DISTRIBUTED_SQL"
+     (let ((case-fold-search t))
+       (unless (string-match-p "\\`show[[:space:]]+databases[[:space:]]*;?\\'" (string-trim query))
+         (user-error "Management connection supports SHOW DATABASES only; use a SQL connection for queries")))
+     (require 'dbear-result)
+     (dbear-nosql-list-databases
+      dbear-nosql-query--connection-id
+      (lambda (names)
+        (dbear-result-display '(((name . "database"))) (mapcar #'list names)
+                              :title "Databases"))))
     ("WIDE_COLUMN" (dbear-nosql-query--execute-wide-column-query query))
     (_ (message "Query execution not supported for category: %s"
                 dbear-nosql-query--category))))
@@ -564,6 +640,9 @@ preceded by an odd number of backslashes are preserved."
 
 (defun dbear-nosql-query--kv-raw (conn-id command args callback)
   "Send a raw Redis COMMAND with ARGS to CONN-ID, calling CALLBACK with response."
+  (unless (member (upcase command) '("GET" "TTL" "TYPE" "SCAN" "KEYS" "PING" "EXISTS" "MGET"
+                                     "HGETALL" "LRANGE" "SMEMBERS"))
+    (dbear-nosql--ensure-writable conn-id))
   (dbear-core-request
    "nosql_kv_execute"
    `((connectionId . ,conn-id)
@@ -614,6 +693,54 @@ Signals `user-error' on unterminated quotes."
       (push (apply #'string (nreverse cur)) tokens))
     (nreverse tokens)))
 
+(defun dbear-nosql-query--expiry-seconds (value unit)
+  "Parse VALUE as a nonnegative EXPIRE or positive SET EX/PX duration in UNIT."
+  (let* ((n (and (string-match-p "\\`[0-9]+\\'" value) (string-to-number value)))
+         (scale (if (equal unit "PX") 1000 1)))
+    (unless (and n (or (> n 0) (equal unit "EXPIRE"))
+                 (zerop (% n scale)) (<= (/ n scale) #x7fffffffffffffff))
+      (user-error "%s requires %s whole seconds within the supported range%s"
+                  unit (if (equal unit "EXPIRE") "non-negative" "positive")
+                  (if (equal unit "PX") " (multiples of 1000 ms)" "")))
+    (/ n scale)))
+
+(defun dbear-nosql-query--set-mode (options)
+  "Translate SET OPTIONS to the bridge's atomic modes or a TTL in seconds."
+  (pcase (mapcar #'upcase options)
+    ('nil nil)
+    ('("NX") -3)
+    ((or '("XX" "KEEPTTL") '("KEEPTTL" "XX")) -2)
+    (`(,(and unit (or "EX" "PX")) ,_)
+     (dbear-nosql-query--expiry-seconds (cadr options) unit))
+    (_ (user-error "SET supports EX seconds, PX ms, NX or XX KEEPTTL; quote multi-word values"))))
+
+(defun dbear-nosql-query--list-index-p (text)
+  "Return non-nil for a signed 64-bit integer TEXT accepted by LRANGE."
+  (and (string-match-p "\\`[-+]?[0-9]+\\'" text)
+       (<= (- #x8000000000000000) (string-to-number text) #x7fffffffffffffff)))
+
+(defun dbear-nosql-query--kv-collection (conn-id cmd args)
+  "Validate collection CMD and ARGS and execute once on CONN-ID."
+  (unless (pcase cmd
+            ("HSET" (= (length args) 3))
+            ((or "LPUSH" "SADD") (cdr args))
+            ((or "HGETALL" "SMEMBERS") (= (length args) 1))
+            ("LRANGE" (and (= (length args) 3)
+                           (cl-every #'dbear-nosql-query--list-index-p (cdr args)))))
+    (user-error "Invalid arguments for %s; see the KV command help" cmd))
+  (dbear-nosql-query--kv-raw
+   conn-id cmd args
+   (lambda (response)
+     (let ((result (alist-get 'result (alist-get 'data response))))
+       (if (member cmd '("HGETALL" "LRANGE" "SMEMBERS"))
+           (let ((hash-p (equal cmd "HGETALL")))
+             (require 'dbear-result)
+             (dbear-result-display
+              (if hash-p '(((name . "field")) ((name . "value"))) '(((name . "value"))))
+              (if hash-p result (mapcar #'list result))
+              :title (format "%s %s" cmd (car args))))
+         (message "%s: %s" cmd result))))))
+
 (defun dbear-nosql-query--execute-kv-command (command)
   "Execute a single Redis-style COMMAND line.
 Rejects multi-line input and parses quoted arguments properly."
@@ -627,6 +754,10 @@ Rejects multi-line input and parses quoted arguments properly."
          (cmd (upcase (or (car parts) "")))
          (args (cdr parts))
          (conn-id dbear-nosql-query--connection-id))
+    (when (and (member cmd '("DEL" "MGET" "EXISTS")) (null args))
+      (user-error "%s requires at least one key" cmd))
+    (when (and (equal cmd "RENAME") (/= (length args) 2))
+      (user-error "RENAME requires a key and a new name"))
     (pcase cmd
       ;; String / core operations
       ("GET"
@@ -638,36 +769,9 @@ Rejects multi-line input and parses quoted arguments properly."
       ("SET"
        (unless (>= (length args) 2)
          (user-error "SET requires key and value"))
-       (let* ((key (car args))
-              (val (cadr args))
-              (opts (cddr args))
-              (ttl nil))
-         (while opts
-           (let ((opt (upcase (car opts))))
-             (cond
-              ((equal opt "EX")
-               (when ttl
-                 (user-error "SET accepts at most one EX or PX option"))
-               (let ((secs (cadr opts)))
-                 (unless (and secs (string-match-p "\\`[0-9]+\\'" secs) (> (string-to-number secs) 0))
-                   (user-error "SET EX requires a positive integer seconds value (> 0)"))
-                 (setq ttl (string-to-number secs)
-                       opts (cddr opts))))
-              ((equal opt "PX")
-               (when ttl
-                 (user-error "SET accepts at most one EX or PX option"))
-               (let* ((ms-str (cadr opts))
-                      (ms (and ms-str (string-match-p "\\`[0-9]+\\'" ms-str) (string-to-number ms-str))))
-                 (unless (and ms (> ms 0) (zerop (% ms 1000)))
-                   (user-error "SET PX requires a positive whole-second multiple of 1000ms (generic KV backend has 1s TTL resolution)"))
-                 (setq ttl (/ ms 1000)
-                       opts (cddr opts))))
-              ((member opt '("NX" "XX" "GET" "KEEPTTL" "EXAT" "PXAT"))
-               (user-error "SET option '%s' is not supported by the generic KV backend" opt))
-              (t
-               (user-error "Unexpected extra SET argument '%s'; quote multi-word values or use EX <seconds>" (car opts))))))
-         (dbear-nosql-kv-set conn-id key val ttl
-          (lambda () (message "OK")))))
+       (dbear-nosql-kv-set conn-id (car args) (cadr args)
+                           (dbear-nosql-query--set-mode (cddr args))
+                           (lambda () (message "OK"))))
       ("DEL"
        (dbear-nosql-kv-delete conn-id args
         (lambda (count) (message "Deleted %d key(s)" count))))
@@ -702,12 +806,10 @@ Rejects multi-line input and parses quoted arguments properly."
                                    ((= ttl -1) "No expiration")
                                    (t (format "%d seconds" ttl)))))))
       ("EXPIRE"
-       (unless (and (= (length args) 2)
-                    (car args) (cadr args)
-                    (string-match-p "\\`[0-9]+\\'" (cadr args)))
-         (user-error "EXPIRE requires exactly <key> <non-negative integer seconds> (conditional NX/XX/GT/LT flags are not supported)"))
+       (unless (= (length args) 2)
+         (user-error "EXPIRE requires a key and a duration in seconds"))
        (dbear-nosql-kv-expire conn-id (car args)
-        (string-to-number (cadr args))
+        (dbear-nosql-query--expiry-seconds (cadr args) "EXPIRE")
         (lambda (success)
           (message (if (eq success t) "OK" "Key not found")))))
       ("TYPE"
@@ -743,6 +845,8 @@ Rejects multi-line input and parses quoted arguments properly."
        (dbear-nosql-query--kv-raw conn-id "PING" args
         (lambda (res)
           (message "PING: %s" (or (alist-get 'result (alist-get 'data res)) "PONG")))))
+      ((or "HSET" "HGETALL" "LPUSH" "LRANGE" "SADD" "SMEMBERS")
+       (dbear-nosql-query--kv-collection conn-id cmd args))
       ("MGET"
        (dbear-nosql-query--kv-raw conn-id "MGET" args
         (lambda (res)
@@ -754,14 +858,8 @@ Rejects multi-line input and parses quoted arguments properly."
                              (cl-mapcar #'cons args vals)
                              "\n")))
             (dbear-nosql-result-show-value (string-join args ", ") formatted)))))
-      ((or "PERSIST" "DBSIZE" "INFO"
-           "HGET" "HSET" "HGETALL" "HDEL" "HKEYS" "HLEN"
-           "LPUSH" "RPUSH" "LRANGE" "LPOP" "RPOP" "LLEN"
-           "SADD" "SMEMBERS" "SREM" "SCARD" "SISMEMBER"
-           "ZADD" "ZRANGE" "ZREM" "ZCARD" "ZSCORE" "ZRANK")
-       (user-error "Command '%s' is not yet supported by the generic KV backend (supported: GET, SET, DEL, KEYS, TTL, EXPIRE, TYPE, EXISTS, RENAME, MGET, PING)" cmd))
-      (_
-       (user-error "Unknown command: %s (supported: GET, SET, DEL, KEYS, TTL, EXPIRE, TYPE, EXISTS, RENAME, MGET, PING)" cmd)))))
+      (_ (user-error "Unsupported KV command %s (supported: %s)" cmd
+                     (string-join dbear-nosql-completion--redis-commands ", "))))))
 
 (defun dbear-nosql-query--execute-graph-query (query)
   "Execute Cypher QUERY."
@@ -928,53 +1026,26 @@ Rejects multi-line input and parses quoted arguments properly."
         (insert "  C-c C-q    Quit query editor\n")
         (insert "\n")
         (insert (propertize "Redis Commands (KEY_VALUE mode)\n" 'face 'underline))
-        (insert (propertize "  Strings\n" 'face 'italic))
         (insert "  GET key                   Get value\n")
-        (insert "  SET key value             Set value\n")
+        (insert "  MGET key [key ...]        Get multiple values\n")
+        (insert "  SET key value             Set value; quote multi-word values\n")
+        (insert "    EX seconds | PX ms      Use positive whole seconds\n")
+        (insert "    NX | XX KEEPTTL         Create only | update existing string, keeping expiry\n")
         (insert "  DEL key [key ...]         Delete key(s)\n")
-        (insert "  EXISTS key                Check if key exists\n")
+        (insert "  EXISTS key [key ...]      Count existing keys\n")
         (insert "  RENAME key newkey         Rename a key\n")
         (insert "  TYPE key                  Get key type\n")
         (insert "  TTL key                   Get time-to-live\n")
-        (insert "  EXPIRE key seconds        Set expiration\n")
-        (insert "  PERSIST key               Remove expiration\n")
-        (insert "  KEYS pattern              List matching keys\n")
-        (insert "\n")
-        (insert (propertize "  Hashes\n" 'face 'italic))
-        (insert "  HGET key field            Get hash field\n")
-        (insert "  HSET key field value      Set hash field\n")
-        (insert "  HGETALL key               Get all fields+values\n")
-        (insert "  HDEL key field            Delete hash field\n")
-        (insert "  HKEYS key                 List hash fields\n")
-        (insert "  HLEN key                  Hash field count\n")
-        (insert "\n")
-        (insert (propertize "  Lists\n" 'face 'italic))
-        (insert "  LPUSH key value           Push to list head\n")
-        (insert "  RPUSH key value           Push to list tail\n")
-        (insert "  LRANGE key start stop     Get list range\n")
-        (insert "  LPOP key                  Pop from list head\n")
-        (insert "  RPOP key                  Pop from list tail\n")
-        (insert "  LLEN key                  List length\n")
-        (insert "\n")
-        (insert (propertize "  Sets\n" 'face 'italic))
-        (insert "  SADD key member           Add to set\n")
-        (insert "  SMEMBERS key              Get all members\n")
-        (insert "  SREM key member           Remove from set\n")
-        (insert "  SCARD key                 Set cardinality\n")
-        (insert "  SISMEMBER key member      Check membership\n")
-        (insert "\n")
-        (insert (propertize "  Sorted Sets\n" 'face 'italic))
-        (insert "  ZADD key score member     Add with score\n")
-        (insert "  ZRANGE key start stop     Get range\n")
-        (insert "  ZREM key member           Remove member\n")
-        (insert "  ZCARD key                 Sorted set size\n")
-        (insert "  ZSCORE key member         Get member score\n")
-        (insert "  ZRANK key member          Get member rank\n")
-        (insert "\n")
-        (insert (propertize "  Server\n" 'face 'italic))
-        (insert "  DBSIZE                    Number of keys\n")
-        (insert "  INFO [section]            Server info\n")
-        (insert "  PING                      Test connection\n")
+        (insert "  EXPIRE key seconds        Set expiration (zero expires immediately)\n")
+        (insert "  KEYS pattern              List matching keys (bounded)\n")
+        (insert "  SCAN cursor [MATCH pattern] [COUNT n]  Read one page, starting at 0\n")
+        (insert "  HSET key field value      Write one hash field\n")
+        (insert "  HGETALL key               List hash fields and values\n")
+        (insert "  LPUSH key value ...       Push one or more values at the head\n")
+        (insert "  LRANGE key start stop     List a range (0 -1 for all)\n")
+        (insert "  SADD key member ...       Add one or more set members\n")
+        (insert "  SMEMBERS key              List all members of a set\n")
+        (insert "  PING [message]            Test connection\n")
         (goto-char (point-min)))
       (special-mode))
     (pop-to-buffer buf)))

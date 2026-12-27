@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="surrealdb" version="0.4.0">
+    <name>SurrealDB</name>
+    <description>SurrealDB document database over HTTP RPC</description>
+    <drivers>
+        <driver id="surrealdb"
+                name="SurrealDB"
+                category="document"
+                url-template="http://{host}:{port}"
+                default-port="8000"
+                default-database="test"
+                description="SurrealDB HTTP RPC document driver"/>
+    </drivers>
+</dbear-plugin>

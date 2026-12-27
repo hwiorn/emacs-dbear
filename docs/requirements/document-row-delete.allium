@@ -1,0 +1,8 @@
+rule DeleteSelectedDocument {
+    when: DeleteRequested(result_buffer, selected_document)
+    ensures: require_unchanged_writable_connection_and_selected_row_before_confirmation_and_dispatch()
+    ensures: build_exact_single_document_filter_from_verified_provider_identity()
+    ensures: preserve_mongodb_typed_id_influx_timestamp_and_couch_revision()
+    ensures: reject_unknown_driver_ambiguous_or_missing_identity_without_dispatch()
+    ensures: release_pending_delete_and_remove_row_only_on_confirmed_single_deletion()
+}

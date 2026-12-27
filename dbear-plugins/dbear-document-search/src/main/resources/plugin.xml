@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="document-search" version="0.4.0">
+    <name>Document Search</name>
+    <description>OpenSearch and Elasticsearch document APIs over HTTP(S)</description>
+    <drivers>
+        <driver id="opensearch-doc" name="OpenSearch (Documents)" category="document"
+                url-template="http://{host}:{port}" default-port="9200" default-database="default"
+                description="OpenSearch JSON document driver"/>
+        <driver id="elasticsearch-doc" name="Elasticsearch (Documents)" category="document"
+                url-template="http://{host}:{port}" default-port="9200" default-database="default"
+                description="Elasticsearch JSON document driver"/>
+    </drivers>
+</dbear-plugin>

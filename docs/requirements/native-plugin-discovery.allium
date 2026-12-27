@@ -1,0 +1,12 @@
+rule DiscoverDataProviders {
+    when: BuildPluginsAndOpenNoSqlConnectionForm()
+    ensures: every_advertised_http_plugin_is_built_and_reachable_without_phantom_commands()
+    ensures: exact_driver_ids_and_ports_and_optional_database_scope_are_transmitted()
+    ensures: credentials_are_masked_and_absent_from_urls_and_plaintext_is_not_default_for_credentials()
+    ensures: vespa_supports_anonymous_and_paired_credentials_over_https_without_url_secrets()
+    ensures: support_chroma_basic_or_token_and_require_explicit_qdrant_tls_for_gui_api_keys()
+    ensures: existing_native_database_and_redis_urls_preserve_behavior()
+    ensures: expose_cratedb_duckdb_and_manticore_http_drivers_with_separate_database_and_optional_table()
+    ensures: redis_search_redis_vectorset_and_falkordb_use_native_redis_or_rediss_with_separate_auth_and_tls_properties()
+    ensures: require_falkordb_graph_and_refuse_credentialed_plaintext_for_new_forms()
+}

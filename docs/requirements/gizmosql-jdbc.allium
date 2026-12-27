@@ -1,0 +1,9 @@
+rule OperateGizmoSql {
+    when: ConnectJdbc(driver = "gizmosql")
+    ensures: discover_pf4j_driver_with_pinned_maven_coordinates()
+    ensures: supply_default_port_and_optional_catalog_without_credentials_in_url()
+    ensures: encode_literal_catalog_utf8_once_as_one_query_value_without_injecting_options()
+    ensures: preserve_empty_catalog_omission_and_non_catalog_path_templates()
+    ensures: enable_tls_and_certificate_verification_by_default()
+    ensures: validate_real_jdbc_url_acceptance_and_propagate_errors()
+}

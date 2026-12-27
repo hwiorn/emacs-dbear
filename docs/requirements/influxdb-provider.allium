@@ -1,0 +1,10 @@
+rule ServeinfluxdbData {
+    when: UseNoSqlProvider(module = "dbear-influxdb")
+    ensures: discover_driver_and_validate_scope_with_bounded_http()
+    ensures: roundtrip_created_document_read_edit_reread_delete_and_confirm_absence()
+    ensures: refuse_ambiguous_mutations_or_unsupported_features_without_fake_success()
+    ensures: honor_authentication_and_protect_tokens_from_logs_and_redirects()
+    ensures: deleting_one_point_preserves_same_id_neighbors_one_nanosecond_apart_even_with_inclusive_stop()
+    ensures: preserve_existing_point_identity_without_rewriting_or_migrating_legacy_data()
+    ensures: confirm_absence_after_deletion_without_retrying_a_wider_time_window()
+}

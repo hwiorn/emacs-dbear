@@ -1,0 +1,10 @@
+rule OperateRedisSearch {
+    when: ConnectNoSql(driver = "redis-search")
+    ensures: connect_with_bounded_deadlines_and_authenticate_without_leaking_secrets()
+    ensures: run_real_redis_or_valkey_search_module_commands_or_report_unavailable_capabilities()
+    ensures: create_and_discover_only_owned_vector_indexes_with_safe_tagged_keys()
+    ensures: validate_ownership_before_access_and_never_destroy_unknown_keys_or_indexes()
+    ensures: encode_finite_little_endian_float32_vectors_and_round_trip_exact_ids_and_metadata_json()
+    ensures: support_insert_upsert_knn_search_delete_and_drop_without_automatic_document_deletion()
+    ensures: reject_unsupported_filters_metrics_and_inconsistent_provider_responses()
+}

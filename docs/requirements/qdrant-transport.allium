@@ -1,0 +1,7 @@
+rule ConnectQdrantGrpc {
+    when: ConnectNoSql(driver = "qdrant")
+    ensures: load_packaged_pf4j_driver_with_merged_dns_and_unix_grpc_services()
+    ensures: apply_positive_timeout_ms_for_each_rpc_and_honor_explicit_tls()
+    ensures: reject_plaintext_credentials_without_explicit_ssl_false_and_allow_insecure_auth_true()
+    ensures: warn_without_disclosing_credentials_and_sanitize_transport_failures()
+}

@@ -1,0 +1,24 @@
+rule InsertDocumentFromBrowser {
+    when: InsertRequested(active_collection)
+    ensures: only_valid_confirmed_single_object_sent_to_unchanged_writable_collection()
+    ensures: preserve_original_json_and_refresh_only_live_origin_on_success()
+}
+
+rule SearchBrowserKeys {
+    when: SearchRequested(key_pattern)
+    ensures: show_key_sections_and_continue_with_response_cursor_and_pattern()
+    ensures: latest_search_owns_results_and_completed_cursor_disappears()
+}
+
+rule BrowserSectionOwnership {
+    when: MetadataArrives(origin, section, generation)
+    ensures: append_only_to_live_origin_and_original_section()
+    ensures: preserve_browser_root_and_item_identity_across_async_expansion()
+}
+
+rule BrowserKeyWrites {
+    when: KeyWriteRequested(connection, operation)
+    ensures: refuse_read_only_before_prompt_and_revalidate_before_dispatch()
+    ensures: create_only_with_nx_and_edit_only_with_xx_keep_ttl()
+    ensures: asynchronous_callbacks_only_touch_live_origin()
+}

@@ -62,11 +62,15 @@ public class PooledConnectionContext implements AutoCloseable {
                                                   DriverDescriptor driver, String host, int port,
                                                   String database, PoolConfig poolConfig,
                                                   java.util.Properties jdbcProperties) {
+        return create(id, jdbcUrl, user, password, driver, host, port, database, poolConfig, jdbcProperties, null);
+    }
+
+    public static PooledConnectionContext create(String id, String jdbcUrl, String user, String password,
+                                                  DriverDescriptor driver, String host, int port,
+                                                  String database, PoolConfig poolConfig,
+                                                  java.util.Properties jdbcProperties, Driver selectedDriver) {
         HikariConfig config = new HikariConfig();
         config.setPoolName("dbear-pool-" + id);
-        config.setJdbcUrl(jdbcUrl);
-        if (user != null) config.setUsername(user);
-        if (password != null) config.setPassword(password);
 
         if (jdbcProperties != null) {
             for (String propName : jdbcProperties.stringPropertyNames()) {
@@ -77,6 +81,15 @@ public class PooledConnectionContext implements AutoCloseable {
                     config.addDataSourceProperty(propName, jdbcProperties.getProperty(propName));
                 }
             }
+        }
+
+        if (selectedDriver != null) {
+            config.setDataSource(new SelectedDriverDataSource(
+                selectedDriver, jdbcUrl, config.getDataSourceProperties(), user, password));
+        } else {
+            config.setJdbcUrl(jdbcUrl);
+            if (user != null) config.setUsername(user);
+            if (password != null) config.setPassword(password);
         }
 
         config.setMinimumIdle(poolConfig.minimumIdle());

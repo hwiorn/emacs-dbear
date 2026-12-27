@@ -1,0 +1,14 @@
+rule ResolveMilvusGrpcTransport {
+    when: ConnectNoSql(driver = "milvus")
+    ensures: discover_milvus_provider_through_pf4j_from_packaged_plugin()
+    ensures: retain_dns_and_netty_grpc_services_in_the_shaded_jar()
+    ensures: resolve_tcp_targets_with_dns_and_bound_connection_and_rpc_time()
+    ensures: preserve_existing_collection_and_vector_semantics()
+}
+
+rule PreserveMilvusSearchMetadata {
+    when: SearchVectors(driver = "milvus")
+    ensures: preserve_dynamic_json_values_as_top_level_serializable_metadata()
+    ensures: prefer_declared_schema_fields_on_dynamic_name_collision()
+    ensures: preserve_result_ids_scores_and_order_without_embedding_or_reserved_metadata_key()
+}

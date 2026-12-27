@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="http-search" version="0.4.0">
+    <name>HTTP Search</name>
+    <description>Meilisearch and Typesense document databases over HTTP</description>
+    <drivers>
+        <driver id="meilisearch"
+                name="Meilisearch"
+                category="document"
+                url-template="http://{host}:{port}"
+                default-port="7700"
+                default-database="default"
+                description="Meilisearch indexes and documents"/>
+        <driver id="typesense"
+                name="Typesense"
+                category="document"
+                url-template="http://{host}:{port}"
+                default-port="8108"
+                default-database="default"
+                description="Typesense collections and documents"/>
+    </drivers>
+</dbear-plugin>

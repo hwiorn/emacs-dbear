@@ -79,6 +79,9 @@
 (defvar-local dbear-nosql-result--connection-id nil
   "Connection ID for loading more results.")
 
+(defvar-local dbear-nosql-result--origin-connection nil
+  "Connection object that supplied these documents; IDs can be reused.")
+
 (defvar-local dbear-nosql-result--database nil
   "Database name for loading more results.")
 
@@ -148,6 +151,7 @@ CONN-ID, DATABASE, COLLECTION, and FILTER are for loading more."
         (setq dbear-nosql-result--total-count total-count)
         (setq dbear-nosql-result--has-more has-more)
         (setq dbear-nosql-result--connection-id conn-id)
+        (setq dbear-nosql-result--origin-connection (dbear-nosql-result--delete-source conn-id))
         (setq dbear-nosql-result--database database)
         (setq dbear-nosql-result--collection collection)
         (setq dbear-nosql-result--current-filter (or filter "{}"))
@@ -883,130 +887,144 @@ In table view, uses the vtable row at point rather than the stale single-view in
          (< dbear-nosql-result--current-index (length dbear-nosql-result--documents)))
     (nth dbear-nosql-result--current-index dbear-nosql-result--documents))))
 
-(defun dbear-nosql-result--current-document-id ()
-  "Return the `:id' of the currently selected NoSQL document, or nil."
-  (when-let* ((doc (dbear-nosql-result--current-document)))
-    (when (fboundp 'dbear-nosql-document-id)
-      (dbear-nosql-document-id doc))))
+(defun dbear-nosql-result--delete-source (conn-id)
+  "Return the live connection object or connection info for CONN-ID."
+  (or (gethash conn-id dbear-nosql--connections)
+      (and (boundp 'dbear-connect--active-connections)
+           (hash-table-p dbear-connect--active-connections)
+           (gethash conn-id dbear-connect--active-connections))))
 
-(defun dbear-nosql-result--datastax-connection-p (conn-id)
-  "Return non-nil if CONN-ID refers to a DataStax Document API connection."
-  (let ((driver
-         (or (and conn-id (boundp 'dbear-nosql--connections)
-                  (hash-table-p dbear-nosql--connections)
-                  (let ((conn (gethash conn-id dbear-nosql--connections)))
-                    (and conn (fboundp 'dbear-nosql-connection-driver)
-                         (dbear-nosql-connection-driver conn))))
-             (and conn-id (boundp 'dbear-connect--active-connections)
-                  (hash-table-p dbear-connect--active-connections)
-                  (let ((info (gethash conn-id dbear-connect--active-connections)))
-                    (and (listp info) (alist-get 'driver info)))))))
-    (and (stringp driver)
-         (string-match-p "datastax" (downcase driver)))))
+(defun dbear-nosql-result--delete-body (doc)
+  "Read typed identity fields from DOC, refusing malformed documents."
+  (let ((body (condition-case nil
+                  (dbear-nosql-result--parse-json-lossless (dbear-nosql-document-json doc))
+                (error nil))))
+    (unless (hash-table-p body)
+      (user-error "Cannot verify document identity"))
+    body))
 
-(defun dbear-nosql-result--document-filter-id (doc)
-  "Extract the authoritative `_id' value for deleting DOC.
-For DataStax Document API, uses the Stargate document ID (`doc.id') rather than
-any arbitrary `_id' field inside the document body.  For MongoDB, extracts the
-lossless typed `_id' from DOC's JSON to preserve BSON types.
-Returns `:dbear-missing' when DOC has no usable ID."
-  (let ((doc-id (and doc (fboundp 'dbear-nosql-document-id)
-                     (dbear-nosql-document-id doc))))
-    (if (dbear-nosql-result--datastax-connection-p dbear-nosql-result--connection-id)
-        (if (and (stringp doc-id) (not (string-empty-p doc-id)))
-            doc-id
-          :dbear-missing)
-      (let* ((json-str (and doc (fboundp 'dbear-nosql-document-json)
-                            (dbear-nosql-document-json doc)))
-             (parsed (when (stringp json-str)
-                       (condition-case nil
-                           (dbear-nosql-result--parse-json-lossless json-str)
-                         (error nil)))))
-        (let ((fallback-id (if (and (stringp doc-id) (not (string-empty-p doc-id)))
-                               doc-id
-                             :dbear-missing)))
-          (if (hash-table-p parsed)
-              (let ((val (gethash "_id" parsed :dbear-missing)))
-                (if (not (eq val :dbear-missing))
-                    val
-                  fallback-id))
-            fallback-id))))))
+(defun dbear-nosql-result--mongo-id (doc id)
+  "Preserve a MongoDB typed ID only when it agrees with DOC's canonical ID."
+  (let ((value (gethash "_id" (dbear-nosql-result--delete-body doc))))
+    (unless (equal id
+                   (cond ((stringp value) value)
+                         ((integerp value) (number-to-string value))
+                         ((eq value t) "true")
+                         ((eq value :false) "false")
+                         ;; Arbitrary objects could be MongoDB query operators.
+                         ((and (hash-table-p value) (= (hash-table-count value) 1)
+                               (string-match-p "\\`[[:xdigit:]]\\{24\\}\\'" id))
+                          (gethash "$oid" value))))
+      (user-error "Cannot verify typed MongoDB _id"))
+    value))
 
-(defun dbear-nosql-result--encode-id-filter (typed-id)
-  "Encode a MongoDB `_id' filter for TYPED-ID without losing empty objects/arrays/null."
-  (let ((obj (make-hash-table :test 'equal)))
-    (puthash "_id" typed-id obj)
-    (json-serialize obj :null-object :null :false-object :false)))
+(defun dbear-nosql-result--delete-filter (doc id driver)
+  "Return a single-row selector for DOC using the canonical ID and DRIVER."
+  (let ((selector
+         (pcase driver
+           ("mongodb" `((_id . ,(dbear-nosql-result--mongo-id doc id))))
+           ("couchdb"
+            (let* ((body (dbear-nosql-result--delete-body doc))
+                   (rev (gethash "_rev" body)))
+              (unless (and (equal id (gethash "_id" body))
+                           (stringp rev) (not (string-blank-p rev)))
+                (user-error "Cannot verify CouchDB document revision"))
+              `((_id . ,id) (_rev . ,rev))))
+           ("influxdb2"
+            (unless (string-match "\\`\\([^@]+\\)@\\([^@]+Z\\)\\'" id)
+              (user-error "Expected an InfluxDB id@timestamp key"))
+            `((id . ,(match-string 1 id)) (timestamp . ,(match-string 2 id))))
+           ("manticore-http"
+            (unless (and (string-match-p "\\`[1-9][0-9]*\\'" id)
+                         (<= (string-to-number id) 9223372036854775807))
+              (user-error "Expected a positive Manticore integer ID"))
+            `((_id . ,(string-to-number id))))
+           ("arangodb" `((_key . ,id)))
+           ((or "surrealdb" "cratedb-http" "duckdb-http" "meilisearch" "typesense")
+            `((id . ,id)))
+           ((or "datastax" "elasticsearch-doc" "opensearch-doc" "vespa") `((_id . ,id)))
+           (_ (user-error "Cannot verify single-document deletes for driver %s" driver)))))
+    (json-serialize selector :null-object :null :false-object :false)))
+
+(defun dbear-nosql-result--finish-delete (buffer generation &optional doc)
+  "Release the pending delete in BUFFER at GENERATION, removing DOC on success."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when (= dbear-nosql-result--generation generation)
+        (setq dbear-nosql-result--pending-deletes 0)
+        (when doc
+          ;; Invalidate any in-flight load-more whose skip offset is now stale.
+          (cl-incf dbear-nosql-result--generation)
+          (setq dbear-nosql-result--loading nil
+                dbear-nosql-result--documents (delq doc dbear-nosql-result--documents)
+                dbear-nosql-result--current-index
+                (max 0 (min dbear-nosql-result--current-index
+                            (1- (length dbear-nosql-result--documents)))))
+          (when (and (numberp dbear-nosql-result--total-count)
+                     (> dbear-nosql-result--total-count 0))
+            (cl-decf dbear-nosql-result--total-count))
+          (dbear-nosql-result--render))))))
 
 (defun dbear-nosql-result-delete-current ()
-  "Delete the currently viewed NoSQL document via the active connection."
+  "Delete the selected document by verified provider identity."
   (interactive)
   (when (> dbear-nosql-result--pending-deletes 0)
     (user-error "A NoSQL document delete is already in progress; please wait"))
   (let* ((doc (dbear-nosql-result--current-document))
+         (id (and doc (dbear-nosql-document-id doc)))
          (conn-id dbear-nosql-result--connection-id)
          (database dbear-nosql-result--database)
          (collection dbear-nosql-result--collection)
-         (typed-id (dbear-nosql-result--document-filter-id doc))
-         (display-id (unless (eq typed-id :dbear-missing)
-                       (if (stringp typed-id)
-                           typed-id
-                         (json-serialize typed-id :null-object :null :false-object :false))))
-         (result-buf (current-buffer))
-         (expected-gen dbear-nosql-result--generation))
-    (unless (and doc (not (eq typed-id :dbear-missing)) conn-id)
-      (user-error "No active NoSQL document/connection to delete"))
-    (when (yes-or-no-p (format "Delete document %s from %s.%s? "
-                               display-id database collection))
-      (unless (buffer-live-p result-buf)
-        (user-error "Result buffer was closed while confirming delete; aborted"))
-      (with-current-buffer result-buf
-        (unless (= dbear-nosql-result--generation expected-gen)
-          (user-error "Result buffer changed while confirming delete; aborted"))
-        (when (> dbear-nosql-result--pending-deletes 0)
-          (user-error "Another NoSQL document delete started while confirming; aborted"))
-        (cl-incf dbear-nosql-result--pending-deletes))
-      (require 'dbear-nosql)
-      (dbear-core-request
-       "nosql_document_delete"
-       `((connectionId . ,conn-id)
-         (database . ,database)
-         (collection . ,collection)
-         (filter . ,(dbear-nosql-result--encode-id-filter typed-id)))
-       :callback (lambda (resp)
-                   (let* ((data (alist-get 'data resp))
-                          (deleted (or (alist-get 'deletedCount data)
-                                       (alist-get 'deleted_count data)
-                                       (alist-get 'deleted data))))
-                     (when (buffer-live-p result-buf)
-                       (with-current-buffer result-buf
-                         (when (= dbear-nosql-result--generation expected-gen)
-                           (setq dbear-nosql-result--pending-deletes
-                                 (max 0 (1- dbear-nosql-result--pending-deletes)))
-                           (unless (and (numberp deleted) (= deleted 0))
-                             ;; Invalidate any in-flight load-more whose skip offset is now stale.
-                             (cl-incf dbear-nosql-result--generation)
-                             (setq dbear-nosql-result--loading nil)
-                             (setq dbear-nosql-result--documents
-                                   (delq doc dbear-nosql-result--documents))
-                             (when (and (numberp dbear-nosql-result--total-count)
-                                        (> dbear-nosql-result--total-count 0))
-                               (setq dbear-nosql-result--total-count
-                                     (1- dbear-nosql-result--total-count)))
-                             (setq dbear-nosql-result--current-index
-                                   (max 0 (min dbear-nosql-result--current-index
-                                               (max 0 (1- (length dbear-nosql-result--documents))))))
-                             (dbear-nosql-result--render)))))
-                     (if (and (numberp deleted) (= deleted 0))
-                         (message "No matching NoSQL document deleted (0 affected) for %s" display-id)
-                       (message "Deleted NoSQL document %s" display-id))))
-       :error-callback (lambda (err)
-                         (when (buffer-live-p result-buf)
-                           (with-current-buffer result-buf
-                             (when (= dbear-nosql-result--generation expected-gen)
-                               (setq dbear-nosql-result--pending-deletes
-                                     (max 0 (1- dbear-nosql-result--pending-deletes))))))
-                         (message "NoSQL delete failed: %s" err))))))
+         (source (dbear-nosql-result--delete-source conn-id))
+         (driver (if (dbear-nosql-connection-p source)
+                     (dbear-nosql-connection-driver source)
+                   (alist-get 'driver source)))
+         (buffer (current-buffer))
+         (generation dbear-nosql-result--generation))
+    (unless (and source (eq source dbear-nosql-result--origin-connection)
+                 (stringp database)
+                 (cl-every (lambda (v) (and (stringp v) (not (string-blank-p v))))
+                           (list conn-id collection id)))
+      (user-error "No verified NoSQL document/connection to delete"))
+    (dbear-nosql--ensure-writable conn-id)
+    (let ((filter (dbear-nosql-result--delete-filter doc id driver)))
+      (when (yes-or-no-p (format "Delete document %s from %s / %s.%s? "
+                                 id conn-id database collection))
+        (unless (and (eq buffer (current-buffer))
+                     (= generation dbear-nosql-result--generation)
+                     (zerop dbear-nosql-result--pending-deletes)
+                     (equal conn-id dbear-nosql-result--connection-id)
+                     (eq source (dbear-nosql-result--delete-source conn-id))
+                     (equal database dbear-nosql-result--database)
+                     (equal collection dbear-nosql-result--collection)
+                     (eq doc (dbear-nosql-result--current-document)))
+          (user-error "Result or connection changed while confirming delete; aborted"))
+        (dbear-nosql--ensure-writable conn-id)
+        (cl-incf dbear-nosql-result--pending-deletes)
+        ;; The typed delete wrapper cannot release our pending state on errors.
+        (condition-case err
+            (dbear-core-request
+             "nosql_document_delete"
+             `((connectionId . ,conn-id) (database . ,database) (collection . ,collection)
+               (filter . ,filter) (multi . :false))
+             :callback
+             (lambda (resp)
+               (let* ((data (dbear-nosql--unwrap resp))
+                      (deleted (and (listp data)
+                                    (or (alist-get 'deletedCount data)
+                                        (alist-get 'deleted_count data)
+                                        (alist-get 'deleted data)))))
+                 (dbear-nosql-result--finish-delete buffer generation (and (eql deleted 1) doc))
+                 (if (eql deleted 1)
+                     (message "Deleted NoSQL document %s" id)
+                   (message "No confirmed single deletion for %s; refresh to verify" id))))
+             :error-callback
+             (lambda (failure)
+               (dbear-nosql-result--finish-delete buffer generation)
+               (message "NoSQL delete failed: %s" failure)))
+          ((error quit)
+           (dbear-nosql-result--finish-delete buffer generation)
+           (signal (car err) (cdr err))))))))
 
 (provide 'dbear-nosql-result)
 

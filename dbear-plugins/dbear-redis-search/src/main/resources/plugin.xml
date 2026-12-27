@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="redis-search" version="0.4.0">
+    <name>Redis Search</name>
+    <description>Redis and Valkey Search vector database plugin</description>
+    <drivers>
+        <driver id="redis-search" name="Redis Search" category="vector"
+                url-template="redis://{host}:{port}" default-port="6379"
+                description="Redis and Valkey Search vector database driver"/>
+    </drivers>
+</dbear-plugin>

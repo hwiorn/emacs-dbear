@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="arangodb" version="0.4.0">
+    <name>ArangoDB</name>
+    <description>ArangoDB document database over HTTP AQL</description>
+    <drivers>
+        <driver id="arangodb"
+                name="ArangoDB"
+                category="document"
+                url-template="http://{host}:{port}"
+                default-port="8529"
+                default-database="_system"
+                description="ArangoDB HTTP AQL document driver"/>
+    </drivers>
+</dbear-plugin>

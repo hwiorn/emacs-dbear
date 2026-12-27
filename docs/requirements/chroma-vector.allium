@@ -1,0 +1,11 @@
+rule OperateChromaV2 {
+    when: ConnectNoSql(driver = "chroma")
+    ensures: discover_pf4j_vector_driver_and_validate_http_endpoint_and_database()
+    ensures: support_list_create_info_drop_insert_batch_upsert_search_filter_and_delete()
+    ensures: resolve_collection_uuid_preserve_metadata_and_explicit_distance_semantics()
+    ensures: handle_timeout_closed_connection_and_provider_errors_without_leaking_credentials()
+    ensures: use_https_basic_auth_only_for_username_and_password_and_reject_incomplete_or_invalid_pairs()
+    ensures: keep_https_token_auth_for_password_only_and_send_no_auth_headers_for_anonymous_requests()
+    ensures: never_mix_auth_schemes_send_credentials_over_http_or_follow_redirects()
+    ensures: identify_unsupported_operations_without_silent_fallback()
+}

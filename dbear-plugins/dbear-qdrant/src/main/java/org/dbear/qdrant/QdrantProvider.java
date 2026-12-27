@@ -11,8 +11,9 @@ import org.dbear.plugin.api.nosql.model.*;
 import org.dbear.plugin.api.nosql.qdrant.QdrantExtendedProvider;
 import org.pf4j.Extension;
 
+import java.net.URI;
+import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
 import static io.qdrant.client.PointIdFactory.id;
@@ -33,29 +34,61 @@ public class QdrantProvider implements QdrantExtendedProvider {
     
     @Override
     public NoSqlConnection connect(String url, String user, String password, Map<String, String> properties) throws NoSqlException {
+        Map<String, String> options = properties == null ? Map.of() : properties;
+        URI endpoint;
         try {
-            String cleanUrl = url.replace("qdrant://", "");
-            String[] parts = cleanUrl.split(":");
-            String host = parts[0];
-            int port = parts.length > 1 ? Integer.parseInt(parts[1]) : 6334;
-            
-            QdrantGrpcClient.Builder builder = QdrantGrpcClient.newBuilder(host, port, false);
-            String apiKey = (properties != null && properties.get("apiKey") != null && !properties.get("apiKey").isBlank())
-                ? properties.get("apiKey").trim()
-                : (properties != null && properties.get("api-key") != null && !properties.get("api-key").isBlank()
-                    ? properties.get("api-key").trim()
-                    : password);
-            if (apiKey != null && !apiKey.isEmpty()) {
-                builder.withApiKey(apiKey);
+            endpoint = URI.create(url == null ? "" : url);
+            if (!"qdrant".equalsIgnoreCase(endpoint.getScheme()) || endpoint.getHost() == null
+                    || endpoint.getRawUserInfo() != null || endpoint.getRawQuery() != null
+                    || endpoint.getRawFragment() != null || !endpoint.getRawPath().matches("/?")
+                    || endpoint.getRawAuthority().endsWith(":") || endpoint.getPort() == 0 || endpoint.getPort() > 65535) {
+                throw new IllegalArgumentException();
             }
-            
-            QdrantClient client = new QdrantClient(builder.build());
+        } catch (IllegalArgumentException e) {
+            throw new NoSqlException("INVALID_URL", "Qdrant requires qdrant://host:port without credentials or path");
+        }
+
+        boolean ssl = option(options, "ssl");
+        boolean allowInsecure = option(options, "allowInsecureAuth");
+        int timeoutMs;
+        try {
+            timeoutMs = Integer.parseInt(options.getOrDefault("timeoutMs", "10000"));
+            if (timeoutMs <= 0) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            throw new NoSqlException("INVALID_CONFIG", "Qdrant timeoutMs must be a positive integer");
+        }
+
+        String apiKey = options.get("apiKey");
+        if (apiKey == null || apiKey.isBlank()) apiKey = options.get("api-key");
+        if (apiKey == null || apiKey.isBlank()) apiKey = password;
+        boolean authenticated = apiKey != null && !apiKey.isBlank();
+        if (authenticated && !ssl) {
+            if (!allowInsecure || !"false".equalsIgnoreCase(options.get("ssl"))) {
+                throw new NoSqlException("TLS_REQUIRED", "Qdrant API keys require TLS unless explicitly overridden");
+            }
+            System.getLogger(QdrantProvider.class.getName()).log(System.Logger.Level.WARNING,
+                    "Qdrant plaintext authentication explicitly enabled; use only on isolated networks");
+        }
+
+        int port = endpoint.getPort() < 0 ? getDefaultPort() : endpoint.getPort();
+        try {
+            var builder = QdrantGrpcClient.newBuilder(endpoint.getHost(), port, ssl)
+                    .withTimeout(Duration.ofMillis(timeoutMs));
+            if (authenticated) builder.withApiKey(apiKey.trim());
+            var client = new QdrantClient(builder.build());
             return new QdrantConnection(UUID.randomUUID().toString(), getDriverId(), client);
-        } catch (Exception e) {
-            throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to Qdrant: " + e.getMessage());
+        } catch (RuntimeException e) {
+            throw new NoSqlException("CONNECTION_FAILED", "Failed to initialize Qdrant gRPC transport");
         }
     }
-    
+
+    private static boolean option(Map<String, String> options, String key) throws NoSqlException {
+        String value = options.getOrDefault(key, "false");
+        if ("true".equalsIgnoreCase(value)) return true;
+        if ("false".equalsIgnoreCase(value)) return false;
+        throw new NoSqlException("INVALID_CONFIG", "Qdrant " + key + " must be true or false");
+    }
+
     private QdrantClient getClient(NoSqlConnection conn) {
         return ((QdrantConnection) conn).getClient();
     }
@@ -74,7 +107,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 })
                 .collect(Collectors.toList());
         } catch (Exception e) {
-            throw new NoSqlException("LIST_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("LIST_FAILED", e);
         }
     }
     
@@ -100,7 +133,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
                     .build()
             ).get();
         } catch (Exception e) {
-            throw new NoSqlException("CREATE_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("CREATE_FAILED", e);
         }
     }
     
@@ -109,7 +142,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
         try {
             getClient(conn).deleteCollectionAsync(name).get();
         } catch (Exception e) {
-            throw new NoSqlException("DROP_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("DROP_FAILED", e);
         }
     }
     
@@ -122,7 +155,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
             long count = info.getPointsCount();
             return VectorCollectionInfo.of(name, dimension, metric, count, "HNSW");
         } catch (Exception e) {
-            throw new NoSqlException("DESCRIBE_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("DESCRIBE_FAILED", e);
         }
     }
     
@@ -164,7 +197,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
         } catch (NoSqlException e) {
             throw e;
         } catch (Exception e) {
-            throw new NoSqlException("UPSERT_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("UPSERT_FAILED", e);
         }
     }
     
@@ -252,7 +285,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
         } catch (NoSqlException e) {
             throw e;
         } catch (Exception e) {
-            throw new NoSqlException("SEARCH_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("SEARCH_FAILED", e);
         }
     }
     
@@ -273,7 +306,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
         } catch (NoSqlException e) {
             throw e;
         } catch (Exception e) {
-            throw new NoSqlException("DELETE_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("DELETE_FAILED", e);
         }
     }
     
@@ -303,7 +336,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
             
             getClient(conn).createPayloadIndexAsync(collection, field, schemaType, null, null, null, null).get();
         } catch (Exception e) {
-            throw new NoSqlException("CREATE_INDEX_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("CREATE_INDEX_FAILED", e);
         }
     }
     
@@ -313,7 +346,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
         try {
             getClient(conn).deletePayloadIndexAsync(collection, field, null, null, null).get();
         } catch (Exception e) {
-            throw new NoSqlException("DELETE_INDEX_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("DELETE_INDEX_FAILED", e);
         }
     }
     
@@ -356,7 +389,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
         } catch (NoSqlException e) {
             throw e;
         } catch (Exception e) {
-            throw new NoSqlException("SCROLL_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("SCROLL_FAILED", e);
         }
     }
     
@@ -415,7 +448,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
         } catch (NoSqlException e) {
             throw e;
         } catch (Exception e) {
-            throw new NoSqlException("RECOMMEND_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("RECOMMEND_FAILED", e);
         }
     }
     
@@ -425,7 +458,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
             var response = getClient(conn).createSnapshotAsync(collection).get();
             return response.getName();
         } catch (Exception e) {
-            throw new NoSqlException("CREATE_SNAPSHOT_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("CREATE_SNAPSHOT_FAILED", e);
         }
     }
     
@@ -437,7 +470,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
                 .map(s -> new SnapshotInfo(s.getName(), s.getCreationTime().getSeconds(), s.getSize()))
                 .collect(Collectors.toList());
         } catch (Exception e) {
-            throw new NoSqlException("LIST_SNAPSHOTS_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("LIST_SNAPSHOTS_FAILED", e);
         }
     }
     
@@ -447,7 +480,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
         try {
             getClient(conn).deleteSnapshotAsync(collection, snapshotName).get();
         } catch (Exception e) {
-            throw new NoSqlException("DELETE_SNAPSHOT_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("DELETE_SNAPSHOT_FAILED", e);
         }
     }
     
@@ -460,7 +493,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
         } catch (NoSqlException e) {
             throw e;
         } catch (Exception e) {
-            throw new NoSqlException("COUNT_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("COUNT_FAILED", e);
         }
     }
 
@@ -985,7 +1018,7 @@ public class QdrantProvider implements QdrantExtendedProvider {
         } catch (NoSqlException e) {
             throw e;
         } catch (Exception e) {
-            throw new NoSqlException("GET_POINTS_FAILED", e.getMessage());
+            throw QdrantConnection.rpcError("GET_POINTS_FAILED", e);
         }
     }
 }

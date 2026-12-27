@@ -1,0 +1,10 @@
+rule OperateRedisVectorSet {
+    when: ConnectNoSql(driver = "redis-vectorset")
+    ensures: verify_vector_set_module_without_search_or_ft_commands_and_bound_authenticated_transport()
+    ensures: require_tls_for_credentials_unless_ssl_false_and_allowInsecureAuth_true_are_both_explicit()
+    ensures: create_list_and_inspect_only_private_cosine_vector_sets_with_persistent_dimension_markers()
+    ensures: insert_only_when_absent_and_support_explicit_upsert_with_verified_json_attributes()
+    ensures: roundtrip_exact_ids_and_metadata_using_vadd_vsim_vgetattr_and_vrem()
+    ensures: compare_owner_in_atomic_mutations_and_drop_only_empty_owned_collections_without_deleting_foreign_keys()
+    ensures: reject_invalid_dimensions_nonfinite_or_zero_vectors_unsupported_filters_and_malformed_replies()
+}

@@ -143,8 +143,14 @@ Only effective when `dbear-result-auto-load-enabled' is non-nil."
 (defvar-local dbear-result--has-more nil
   "Whether there are more rows available from the backend.")
 
+(defvar-local dbear-result--resultsets nil
+  "List of resultset plists (`:label', `:columns', `:rows') for multi-result tabs.")
+
+(defvar-local dbear-result--active-resultset-index 0
+  "Zero-based index of the currently displayed resultset.")
+
 (defvar-local dbear-result--loading nil
-  "Whether we are currently loading more rows.")
+  "Identity of the current fetch-more request, or nil when idle.")
 
 (defvar-local dbear-result--total-available nil
   "Total number of rows available (if known).")
@@ -176,11 +182,7 @@ COLUMN is a zero-based column index and DIRECTION is one of
   "Debounce timer for auto-load scroll checks.")
 
 (defvar-local dbear-result--row-index-cache nil
-  "Hash table mapping row object (by eq) to index in `dbear-result--rows'.
-Rebuilt when rows change.  Provides O(1) row index lookup.")
-
-(defvar-local dbear-result--page-rows-cache nil
-  "Cached page rows as (PAGE-NUMBER . ROWS) to avoid repeated `cl-subseq'.")
+  "Map displayed row objects by identity to zero-based positions across pages.")
 
 ;;; Execution statistics
 
@@ -194,7 +196,7 @@ Rebuilt when rows change.  Provides O(1) row index lookup.")
 
 (defvar-local dbear-result--pending-edits nil
   "List of pending edits.
-Each entry is (row-index column-name old-value new-value).")
+Each entry is (row-index column-name old-value new-value row-snapshot).")
 
 (defvar-local dbear-result--edit-mode nil
   "Non-nil when edit mode is active.")
@@ -427,6 +429,9 @@ Debounced with idle timer to avoid excessive calls."
 (defvar-local dbear-result--cursor-id nil
   "Backend cursor ID associated with this result buffer.")
 
+(defvar-local dbear-result--refresh-token nil
+  "Identity of the latest outstanding refresh in this result buffer.")
+
 (defvar-local dbear-result--generation 0
   "Monotonic query generation counter for this result buffer.")
 
@@ -544,7 +549,7 @@ SOURCE-TABLE is the table name if viewing table data."
         (setq dbear-result--columns columns)
         (setq dbear-result--all-rows (copy-sequence rows))
         (setq dbear-result--rows rows)
-        (dbear-result--invalidate-caches)
+        (setq dbear-result--row-index-cache nil)
         (setq dbear-result--sql sql)
         (setq dbear-result--table-type table-type)
         (setq dbear-result--connection-id connection-id)
@@ -619,10 +624,11 @@ Uses quote-aware dot splitting so dots inside quoted identifiers are preserved."
   (when (and dbear-result--connection-id (fboundp 'dbear-connect-get-active))
     (alist-get 'driver (dbear-connect-get-active dbear-result--connection-id))))
 
-(defun dbear-result--split-qualified-name (name)
+(defun dbear-result--split-qualified-name (name &optional strict)
   "Split SQL qualified NAME on dots outside quoted identifiers.
 Respects double-quoted \"...\", backtick `...`, and bracketed [...] segments
-including doubled escape quotes."
+including doubled escape quotes.  With STRICT, reject incomplete components
+or unclosed quotes instead of silently rewriting the requested target."
   (let ((len (length name))
         (i 0)
         (start 0)
@@ -648,7 +654,15 @@ including doubled escape quotes."
     (let ((tail (substring name start len)))
       (unless (string-empty-p tail)
         (push tail parts)))
-    (nreverse parts)))
+    (setq parts (nreverse parts))
+    (when (and strict
+               (or quote-char (null parts)
+                   (not (equal name (string-join parts ".")))
+                   (seq-some (lambda (part)
+                               (string-blank-p (dbear-result--unquote-ident part)))
+                             parts)))
+      (user-error "A complete target table name is required for SQL export"))
+    parts))
 
 (defun dbear-result--quote-column (col)
   "Always SQL-quote raw column name COL using the active connection's dialect.
@@ -683,9 +697,31 @@ Always quotes unquoted identifiers so SQL reserved words (e.g. `order',
                (dbear-result--split-qualified-name table)
                ".")))
 
+(defun dbear-result--metadata-primary-keys (data)
+  "Read a complete key from structured or legacy JDBC metadata DATA.
+Dropping one unreadable column could broaden an UPDATE or DELETE."
+  (let* ((structured (alist-get 'primary_keys data))
+         (entries (or structured (alist-get 'rows data)))
+         (names
+          (when (or (vectorp entries) (proper-list-p entries))
+            (mapcar (lambda (entry)
+                      (if structured
+                          (and (proper-list-p entry)
+                               (or (alist-get 'column entry)
+                                   (alist-get 'column_name entry)))
+                        (and (or (vectorp entry) (proper-list-p entry))
+                             (> (length entry) 3)
+                             (elt entry 3))))
+                    entries))))
+    (when (cl-every (lambda (name)
+                      (and (stringp name) (not (string-blank-p name))))
+                    names)
+      names)))
+
 (defun dbear-result--fetch-primary-keys (conn-id table-name)
   "Fetch primary keys for TABLE-NAME and set `dbear-result--primary-keys'."
   (let* ((buf (current-buffer))
+         (generation dbear-result--generation)
          (parts (dbear-result--split-catalog-schema-table table-name))
          (driver (downcase (or (dbear-result--active-driver) "")))
          (catalog-direct (and (not (string-match-p "oceanbase_oracle" driver))
@@ -704,35 +740,27 @@ Always quotes unquoted identifiers so SQL reserved words (e.g. `order',
      :catalog catalog
      :schema schema
      :table tbl
-     :callback (lambda (response)
-                 (when (buffer-live-p buf)
-                   (with-current-buffer buf
-                     (let* ((data (alist-get 'data response))
-                            (structured-pks (alist-get 'primary_keys data))
-                            (rows (alist-get 'rows data))
-                            (pk-names
-                             (cond
-                              (structured-pks
-                               (delq nil
-                                     (mapcar (lambda (pk)
-                                               (or (alist-get 'column pk)
-                                                   (alist-get 'column_name pk)))
-                                             (if (vectorp structured-pks)
-                                                 (append structured-pks nil)
-                                               structured-pks))))
-                              (rows
-                               (delq nil
-                                     (mapcar (lambda (row)
-                                               (if (vectorp row) (aref row 3) (nth 3 row)))
-                                             (if (vectorp rows) (append rows nil) rows))))
-                              (t nil))))
-                       (when (and (equal (dbear-result--table-name) table-name)
-                                  (equal dbear-result--connection-id conn-id))
-                         (setq dbear-result--primary-keys pk-names)
-                         (when pk-names
-                           (message "DBear: Primary keys detected: %s"
-                                    (string-join pk-names ", "))))))))
-     :error-callback (lambda (_err) nil))))
+     :callback
+     (lambda (response)
+       (when (buffer-live-p buf)
+         (with-current-buffer buf
+           (when (and (= generation dbear-result--generation)
+                      (equal dbear-result--connection-id conn-id)
+                      (equal (dbear-result--table-name) table-name))
+             (setq dbear-result--primary-keys
+                   (dbear-result--metadata-primary-keys (alist-get 'data response)))
+             (when dbear-result--primary-keys
+               (message "DBear: Primary keys detected: %s"
+                        (string-join dbear-result--primary-keys ", ")))))))
+     :error-callback
+     (lambda (_err)
+       (when (buffer-live-p buf)
+         (with-current-buffer buf
+           (when (and (= generation dbear-result--generation)
+                      (equal dbear-result--connection-id conn-id)
+                      (equal (dbear-result--table-name) table-name))
+             (setq dbear-result--primary-keys nil)
+             (message "DBear: Primary key lookup failed; updates and deletes unavailable"))))))))
 
 (defun dbear-result--capture-cursor ()
   "Capture current vtable object/column cursor."
@@ -854,37 +882,18 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
     ('dotted "dotted")
     (_ "solid")))
 
-(defun dbear-result--rebuild-row-index-cache ()
-  "Rebuild the row index cache from the current displayed view rows."
-  (let* ((view-rows (dbear-result--current-view-rows))
-         (ht (make-hash-table :test 'eq
-                              :size (max 16 (length view-rows)))))
-    (cl-loop for row in view-rows
-             for i from 0
-             do (puthash row i ht))
-    (setq dbear-result--row-index-cache ht)))
+(defun dbear-result--index-page (page-rows)
+  "Index PAGE-ROWS in display order without sorting or visiting other pages."
+  (let ((index (make-hash-table :test 'eq :size (max 1 (length page-rows)))))
+    (cl-loop for row in page-rows
+             for i from (* dbear-result--current-page dbear-result-page-size)
+             do (puthash row i index))
+    (setq dbear-result--row-index-cache index)))
 
 (defun dbear-result--row-index (row)
-  "Return the index of ROW in `dbear-result--rows' using cached O(1) lookup."
-  (when row
-    (unless dbear-result--row-index-cache
-      (dbear-result--rebuild-row-index-cache))
-    (gethash row dbear-result--row-index-cache)))
-
-(defun dbear-result--get-page-rows-cached ()
-  "Return current page rows, using cache when possible."
-  (let ((page dbear-result--current-page))
-    (if (and dbear-result--page-rows-cache
-             (= (car dbear-result--page-rows-cache) page))
-        (cdr dbear-result--page-rows-cache)
-      (let ((rows (dbear-result--get-page-rows)))
-        (setq dbear-result--page-rows-cache (cons page rows))
-        rows))))
-
-(defun dbear-result--invalidate-caches ()
-  "Invalidate row index and page rows caches."
-  (setq dbear-result--row-index-cache nil)
-  (setq dbear-result--page-rows-cache nil))
+  "Return the global view index of ROW, or nil if it is not displayed."
+  (and row dbear-result--row-index-cache
+       (gethash row dbear-result--row-index-cache)))
 
 (defun dbear-result--row-value (row idx)
   "Get value from ROW at IDX for both list/vector rows."
@@ -906,12 +915,15 @@ Checks `sql_type' (JDBC type codes) and `type_name' heuristics."
      (t (equal (format "%s" a) (format "%s" b))))))
 
 (defun dbear-result--row-matches-filter-p (row query)
-  "Return non-nil if ROW matches QUERY." 
-  (let ((q (downcase query)))
+  "Return non-nil if a declared cell in ROW contains lowercased QUERY."
+  (let ((vector-row (vectorp row)))
     (cl-loop for i from 0 below (length dbear-result--columns)
-             thereis (string-match-p
-                      (regexp-quote q)
-                      (downcase (format "%s" (or (dbear-result--row-value row i) "")))))))
+             while (if vector-row (< i (length row)) row)
+             for value = (if vector-row (aref row i) (pop row))
+             thereis (and value
+                          (string-search query
+                                         (downcase (if (stringp value) value
+                                                     (format "%s" value))))))))
 
 (defun dbear-result--apply-view ()
   "Apply local filter/sort to `dbear-result--all-rows'.
@@ -933,17 +945,17 @@ sorting is deferred to page level for performance."
     ;; Apply free-text substring filter
     (when (and dbear-result--filter-query
                (> (length dbear-result--filter-query) 0))
-      (setq rows
-            (cl-remove-if-not
-             (lambda (row)
-               (dbear-result--row-matches-filter-p row dbear-result--filter-query))
-             rows)))
+      (let ((query (downcase dbear-result--filter-query)))
+        (setq rows
+              (cl-remove-if-not
+               (lambda (row) (dbear-result--row-matches-filter-p row query))
+               rows))))
     (setq is-large (> (length rows) dbear-result-large-dataset-threshold))
     ;; Apply sort — full sort for normal datasets, skip for large (deferred to page)
     (when (and dbear-result--sort-state (not is-large))
       (setq rows (dbear-result--sort-rows rows)))
     (setq dbear-result--rows rows)
-    (dbear-result--invalidate-caches)
+    (setq dbear-result--row-index-cache nil)
     (let* ((total-pages (max 1 (ceiling (/ (float (max 1 (length dbear-result--rows)))
                                            dbear-result-page-size))))
            (max-page (1- total-pages)))
@@ -1064,7 +1076,10 @@ Preserves full precision for arbitrary-length NUMERIC/DECIMAL/BIGINT strings."
     (insert "\n\n")
     ;; Table
     (if (null dbear-result--rows)
-        (insert (propertize "No results.\n" 'face 'dbear-info))
+        (progn
+          (setq dbear-result--vtable nil
+                dbear-result--row-index-cache nil)
+          (insert (propertize "No results.\n" 'face 'dbear-info)))
       (dbear-result--insert-vtable))
     ;; Footer
     (insert "\n")
@@ -1085,6 +1100,7 @@ Applies grid style settings for row faces and column dividers."
   (let* ((columns (dbear-result--make-vtable-columns))
          (page-rows (dbear-result--get-page-rows))
          (row-faces (dbear-result--make-row-faces)))
+    (dbear-result--index-page page-rows)
     (setq dbear-result--vtable
           (make-vtable
            :columns columns
@@ -1136,18 +1152,44 @@ Applies grid style settings for row faces and column dividers."
               data-cols)
       data-cols)))
 
+(defun dbear-result--current-view-rows (&optional start end)
+  "Return displayed rows from START (inclusive) to END (exclusive).
+Defaults to the full view.  Sort complete intersecting pages before
+slicing so a selection has exactly the same order as an export."
+  (let* ((rows dbear-result--rows)
+         (total (length rows))
+         (from (or start 0))
+         (to (min (or end total) total)))
+    (cond
+     ((>= from to) nil)
+     ((or (not dbear-result--sort-state)
+          (<= total dbear-result-large-dataset-threshold))
+      (if (or start end) (cl-subseq rows from to) rows))
+     (t
+      (let* ((size (max 1 dbear-result-page-size))
+             (base (- from (% from size)))
+             (cursor (nthcdr base rows))
+             (chunks nil))
+        (while (< base to)
+          ;; Sort a fresh list spine; preserve row identity and source order.
+          (let* ((page (cl-loop repeat size while cursor collect (pop cursor)))
+                 (sorted (dbear-result--sort-rows page))
+                 (limit (min (+ base size) total)))
+            (push (if (and (<= from base) (>= to limit))
+                      sorted
+                    (cl-subseq sorted (max 0 (- from base)) (- (min limit to) base)))
+                  chunks))
+          (setq base (+ base size)))
+        (apply #'nconc (nreverse chunks)))))))
+
 (defun dbear-result--get-page-rows ()
-  "Get rows for the current page.
-For large datasets with active sort, sorting is applied per-page only."
-  (let* ((start (* dbear-result--current-page dbear-result-page-size))
-         (end (min (+ start dbear-result-page-size)
-                   (length dbear-result--rows)))
-         (page-rows (cl-subseq dbear-result--rows start end))
-         (is-large (> (length dbear-result--rows) dbear-result-large-dataset-threshold)))
-    ;; For large datasets, sort only the current page
-    (if (and is-large dbear-result--sort-state)
-        (dbear-result--sort-rows (copy-sequence page-rows))
-      page-rows)))
+  "Return the rows displayed on the current page."
+  (let ((start (* dbear-result--current-page dbear-result-page-size)))
+    (dbear-result--current-view-rows start (+ start dbear-result-page-size))))
+
+(defun dbear-result--view-row (index)
+  "Return the row at zero-based display INDEX, or nil if absent."
+  (car (dbear-result--current-view-rows index (1+ index))))
 
 (defun dbear-result--vtable-getter (row column _vtable)
   "Get value from ROW at COLUMN index for VTABLE.
@@ -1251,7 +1293,7 @@ If on the last page and more rows are available, auto-loads them first."
            (not dbear-result--loading)
            dbear-result--connection-id)
       (message "Loading more rows...")
-      (dbear-result-load-more))
+      (dbear-result-load-more t))
      (t
       (message "Last page")))))
 
@@ -1411,24 +1453,22 @@ Detects JSON, XML, and binary data for appropriate rendering."
   "Build TSV string for BOUNDS.
 BOUNDS is (R1 C1 R2 C2). If INCLUDE-HEADER is non-nil, prepend headers."
   (pcase-let ((`(,r1 ,c1 ,r2 ,c2) bounds))
-    (let ((lines '())
-          (view-rows (dbear-result--current-view-rows)))
+    (let ((columns (number-sequence c1 c2))
+          (rows (dbear-result--current-view-rows r1 (1+ r2)))
+          lines)
       (when include-header
         (push (mapconcat (lambda (col-idx)
                            (dbear-result--tsv-escape
                             (format "%s" (or (dbear-result--column-name col-idx) ""))))
-                         (number-sequence c1 c2)
-                         "\t")
+                         columns "\t")
               lines))
-      (cl-loop for row-idx from r1 to r2 do
-               (let ((row (nth row-idx view-rows)))
-                 (push (mapconcat (lambda (col-idx)
-                                    (let ((v (dbear-result--row-value row col-idx)))
-                                      (dbear-result--tsv-escape
-                                       (if (or (null v) (eq v :null)) "" (format "%s" v)))))
-                                  (number-sequence c1 c2)
-                                  "\t")
-                       lines)))
+      (dolist (row rows)
+        (push (mapconcat (lambda (col-idx)
+                           (let ((v (dbear-result--row-value row col-idx)))
+                             (dbear-result--tsv-escape
+                              (if (or (null v) (eq v :null)) "" (format "%s" v)))))
+                         columns "\t")
+              lines))
       (mapconcat #'identity (nreverse lines) "\n"))))
 
 (defun dbear-result-copy-selection ()
@@ -1557,29 +1597,14 @@ Empty QUERY clears the filter."
 
 ;;; Export
 
-(defun dbear-result--current-view-rows ()
-  "Return rows matching the current view, including page-scoped sort on large datasets."
-  (let* ((rows dbear-result--rows)
-         (total (length rows))
-         (is-large (> total dbear-result-large-dataset-threshold)))
-    (if (and is-large dbear-result--sort-state (> total 0))
-        (let ((page-size (max 1 dbear-result-page-size))
-              (start 0)
-              (chunks nil))
-          (while (< start total)
-            (let* ((end (min (+ start page-size) total))
-                   (slice (cl-subseq rows start end)))
-              (push (dbear-result--sort-rows (copy-sequence slice)) chunks))
-            (setq start (+ start page-size)))
-          (apply #'nconc (nreverse chunks)))
-      rows)))
-
 (defun dbear-result--export-rows ()
   "Return the rows to export, respecting filter/sort state.
 When a filter or sort is active, ask the user which rows to export."
-  (when dbear-result--has-more
-    (message "Note: exporting %d loaded rows (more rows remain unloaded on server)"
-             (length dbear-result--all-rows)))
+  (when (and dbear-result--has-more
+             (not (yes-or-no-p
+                   (format "More rows remain on the server. Export from %d loaded rows only? "
+                           (length dbear-result--all-rows)))))
+    (user-error "Partial export cancelled"))
   (if (or dbear-result--filter-query dbear-result--cell-filter dbear-result--sort-state)
       (let* ((all-label (if dbear-result--has-more
                             "All loaded rows (original, partial)"
@@ -1598,11 +1623,38 @@ When a filter or sort is active, ask the user which rows to export."
 When a filter or sort is active, asks whether to export the
 current view or all original rows."
   (interactive)
-  (let ((format (completing-read "Export format: " '("CSV" "TSV" "JSON") nil t)))
+  (let ((format (completing-read "Export format: " '("CSV" "TSV" "JSON" "SQL") nil t)))
     (cond
      ((string= format "CSV") (dbear-result-export-csv))
      ((string= format "TSV") (dbear-result-export-tsv))
-     ((string= format "JSON") (dbear-result-export-json)))))
+     ((string= format "JSON") (dbear-result-export-json))
+     ((string= format "SQL") (dbear-result-export-sql)))))
+
+(defun dbear-result-export-sql ()
+  "Write the selected result view as UTF-8 INSERT statements, without executing them."
+  (interactive)
+  (require 'dbear-core)
+  (let* ((rows (dbear-result--export-rows))
+         (table (or (dbear-result--table-name)
+                    (string-trim (read-string "Target table for INSERT: ")))))
+    (dbear-result--split-qualified-name table t)
+    (unless dbear-result--columns
+      (user-error "No columns to export"))
+    (let ((seen (make-hash-table :test 'equal)))
+      (dolist (column dbear-result--columns)
+        (let ((name (if (stringp column) column (alist-get 'name column))))
+          (when (or (not (stringp name)) (string-blank-p name) (gethash name seen))
+            (user-error "SQL export requires distinct non-empty target column names"))
+          (puthash name t seen))))
+    (let ((file (read-file-name "Export to SQL: " nil nil nil "results.sql")))
+      (when (and (file-exists-p file)
+                 (not (yes-or-no-p (format "Overwrite %s? " file))))
+        (user-error "SQL export cancelled"))
+      ;; Generate in the result buffer so column metadata and dialect are available.
+      (let ((sql (dbear-result--rows-as-insert rows table))
+            (coding-system-for-write 'utf-8-unix))
+        (write-region sql nil file nil 'silent))
+      (message "Exported %d rows to %s" (length rows) file))))
 
 (defun dbear-result-export-csv ()
   "Export results to CSV."
@@ -1724,8 +1776,42 @@ current view or all original rows."
 
 ;;; Lazy Loading
 
-(defun dbear-result-load-more ()
-  "Load more rows from the backend."
+(defun dbear-result--append-page (resultset cursor data &optional advance)
+  "Append DATA to RESULTSET, optionally ADVANCE to the next visible page.
+CURSOR may be nil on several tabs, so compare resultset identity too."
+  (let* ((active (eq resultset (nth dbear-result--active-resultset-index
+                                    dbear-result--resultsets)))
+         (rows (alist-get 'rows data))
+         (new-rows (if (vectorp rows) (append rows nil) rows))
+         (more (eq t (alist-get 'has_more data)))
+         (binary (alist-get 'binary_cells data)))
+    (when (if active
+              (equal cursor dbear-result--cursor-id)
+            (and (memq resultset dbear-result--resultsets)
+                 (equal cursor (plist-get resultset :cursor-id))))
+      (when binary
+        (dbear-result--tag-binary-cells new-rows binary))
+      (let ((combined (append (if active dbear-result--all-rows
+                                (plist-get resultset :rows))
+                              new-rows)))
+        (when resultset
+          (setf (plist-get resultset :rows) combined
+                (plist-get resultset :has-more) more
+                (plist-get resultset :cursor-id) (and more cursor)))
+        (when active
+          (setq dbear-result--all-rows combined
+                dbear-result--has-more more
+                dbear-result--cursor-id (and more cursor))
+          (dbear-result--apply-view)
+          (when (and advance
+                     (< (* (1+ dbear-result--current-page) dbear-result-page-size)
+                        (length dbear-result--rows)))
+            (cl-incf dbear-result--current-page))
+          (message "Loaded %d more rows (total: %d)"
+                   (length new-rows) (length combined)))))))
+
+(defun dbear-result-load-more (&optional advance)
+  "Load more rows, optionally ADVANCE if still on the requesting page."
   (interactive)
   (cond
    ((not dbear-result--has-more)
@@ -1735,63 +1821,41 @@ current view or all original rows."
    ((not dbear-result--connection-id)
     (message "No connection available"))
    (t
-    (setq dbear-result--loading t)
-    (dbear-result--render)
     (require 'dbear-core)
-    (let ((result-buf (current-buffer))
-          (expected-gen dbear-result--generation)
-          (expected-cursor dbear-result--cursor-id))
-      (dbear-core-fetch-more
-       dbear-result--connection-id
-       :cursor-id expected-cursor
-       :fetch-size dbear-result-page-size
-       :callback (lambda (response)
-                   (let* ((data (alist-get 'data response))
-                          (new-rows (alist-get 'rows data))
-                          (bin-cells (alist-get 'binary_cells data))
-                          (has-more (alist-get 'has_more data)))
-                     (when (buffer-live-p result-buf)
-                       (with-current-buffer result-buf
-                         (when (= dbear-result--generation expected-gen)
-                           (let ((more-flag (eq has-more t))
-                                 (new-list (if (vectorp new-rows) (append new-rows nil) new-rows)))
-                             (when bin-cells
-                               (dbear-result--tag-binary-cells new-list bin-cells))
-                             (setq dbear-result--loading nil)
-                             (if (equal dbear-result--cursor-id expected-cursor)
-                                 (progn
-                                   (setq dbear-result--all-rows
-                                         (append dbear-result--all-rows new-list))
-                                   (setq dbear-result--has-more more-flag)
-                                   (when (and dbear-result--resultsets
-                                              (>= dbear-result--active-resultset-index 0)
-                                              (< dbear-result--active-resultset-index
-                                                 (length dbear-result--resultsets)))
-                                     (let ((rs (nth dbear-result--active-resultset-index dbear-result--resultsets)))
-                                       (plist-put rs :rows dbear-result--all-rows)
-                                       (plist-put rs :has-more more-flag)
-                                       (unless more-flag
-                                         (plist-put rs :cursor-id nil))))
-                                   (dbear-result--apply-view)
-                                   (dbear-result--render)
-                                   (message "Loaded %d more rows (total: %d)"
-                                            (length new-list)
-                                            (length dbear-result--all-rows)))
-                               ;; User switched resultset tabs mid-fetch: route rows to the matching resultset
-                               (dolist (rs dbear-result--resultsets)
-                                 (when (equal (plist-get rs :cursor-id) expected-cursor)
-                                   (plist-put rs :rows (append (plist-get rs :rows) new-list))
-                                   (plist-put rs :has-more more-flag)
-                                   (unless more-flag
-                                     (plist-put rs :cursor-id nil))))
-                               (dbear-result--render))))))))
-       :error-callback (lambda (err)
-                          (when (buffer-live-p result-buf)
-                            (with-current-buffer result-buf
-                              (when (= dbear-result--generation expected-gen)
-                                (setq dbear-result--loading nil)
-                                (dbear-result--render)
-                                (dbear-error-handle err "Loading more rows"))))))))))
+    (let ((buf (current-buffer))
+          (generation dbear-result--generation)
+          (token (make-symbol "fetch-more"))
+          (page dbear-result--current-page)
+          (view dbear-result--rows)
+          (resultset (nth dbear-result--active-resultset-index dbear-result--resultsets))
+          (cursor dbear-result--cursor-id))
+      (cl-labels ((finish (response failure)
+                    (when (buffer-live-p buf)
+                      (with-current-buffer buf
+                        (when (and (= generation dbear-result--generation)
+                                   (eq dbear-result--loading token))
+                          (setq dbear-result--loading nil)
+                          (when response
+                            (dbear-result--append-page
+                             resultset cursor (alist-get 'data response)
+                             (and advance (= page dbear-result--current-page)
+                                  (eq view dbear-result--rows))))
+                          (dbear-result--render)
+                          (when failure
+                            (dbear-error-handle failure "Loading more rows")))))))
+        (setq dbear-result--loading token)
+        (condition-case err
+            (progn
+              (dbear-result--render)
+              (dbear-core-fetch-more
+               dbear-result--connection-id
+               :cursor-id cursor
+               :fetch-size dbear-result-page-size
+               :callback (lambda (response) (finish response nil))
+               :error-callback (lambda (failure) (finish nil failure))))
+          ((error quit)
+           (finish nil nil)
+           (signal (car err) (cdr err)))))))))
 
 (defun dbear-result-goto-source ()
   "Jump back to the source buffer (query editor or browser)."
@@ -1832,7 +1896,7 @@ current view or all original rows."
     (princ "  V                Copy as CSV (with headers)\n")
     (princ "  m / M            Mark selection start/end\n")
     (princ "  w / W            Copy selection (TSV / +header)\n")
-    (princ "  x                Export (CSV/TSV/JSON)\n")
+    (princ "  x                Export (CSV/TSV/JSON/SQL)\n")
     (princ "  L                Load more rows (auto-loads on scroll)\n")
     (princ "  b                Go to source (query editor/browser)\n")
     (princ "  H                Go to DBear home screen\n")
@@ -1843,7 +1907,9 @@ current view or all original rows."
     (princ "  E                Toggle edit mode reminder\n")
     (princ "  i                Insert new row\n")
     (princ "  M-d              Delete row at point\n")
-    (princ "  C-c C-c          Submit pending edits (generates UPDATE SQL)\n")
+    (princ "  C-c i / C-c d    Stage insert / delete\n")
+    (princ "  C-c p            Preview pending SQL\n")
+    (princ "  C-c C-c          Submit pending changes\n")
     (princ "  C-c C-k          Discard all pending edits\n")))
 
 (defun dbear-result-go-home ()
@@ -2198,6 +2264,29 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
          (not (string-match-p "\\bFOR\\s-+\\(?:UPDATE\\|NO\\s-+KEY\\s-+UPDATE\\|SHARE\\)\\b" cleaned))
          (not (string-match-p "\\b\\(?:INSERT\\|UPDATE\\|DELETE\\|MERGE\\|CREATE\\|DROP\\|ALTER\\|TRUNCATE\\)\\b" cleaned)))))
 
+(defun dbear-result--request-refresh (conn-id sql callback)
+  "Run SQL on CONN-ID and pass the response and its freshness to CALLBACK.
+A superseded response still needs to release any cursor it returned."
+  (let ((buf (current-buffer))
+        (token (make-symbol "refresh")))
+    (setq dbear-result--refresh-token token)
+    (cl-labels ((finish ()
+                  (when (buffer-live-p buf)
+                    (with-current-buffer buf
+                      (when (eq token dbear-result--refresh-token)
+                        (setq dbear-result--refresh-token nil)
+                        t)))))
+      (condition-case err
+          (dbear-core-query
+           conn-id sql
+           :callback (lambda (response) (funcall callback response (finish)))
+           :error-callback (lambda (failure)
+                             (when (finish)
+                               (message "Refresh failed: %s" failure))))
+        ((error quit)
+         (finish)
+         (signal (car err) (cdr err)))))))
+
 (defun dbear-result-refresh ()
   "Re-execute the query and refresh results in place (read-only queries only)."
   (interactive)
@@ -2232,10 +2321,9 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
               (expected-gen dbear-result--generation)
               (src-tt dbear-result--table-type))
           (message "Refreshing results...")
-          (dbear-core-query
+          (dbear-result--request-refresh
            conn-id sql
-           :callback
-           (lambda (response)
+           (lambda (response current)
              (let* ((data (alist-get 'data response))
                     (qr (or (alist-get 'query_result data) data))
                     (cols (alist-get 'columns qr))
@@ -2245,7 +2333,7 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
                     (cid (alist-get 'cursor_id qr))
                     (hm (eq (alist-get 'has_more qr) t))
                     (applied nil))
-               (when (buffer-live-p buf)
+               (when (and current (buffer-live-p buf))
                  (with-current-buffer buf
                    (when (and (eql dbear-result--generation expected-gen)
                               (not (dbear-result--has-unsaved-changes-p)))
@@ -2271,10 +2359,7 @@ literals before classifying quoted identifiers, bare identifiers, dots, and `('.
                                          (cursor_id . ,cid))
                                        :callback #'ignore
                                        :error-callback #'ignore
-                                       :timeout 5)))))
-           :error-callback
-           (lambda (err)
-             (message "Refresh failed: %s" err))))))))
+                                       :timeout 5)))))))))))
 
 ;;; Copy-As Commands (DBeaver/DataGrip style)
 
@@ -2399,10 +2484,7 @@ SEPARATOR defaults to \",\"."
   "Return rows for copy-as commands.
 Uses selection if set, otherwise uses current row."
   (if-let* ((bounds (dbear-result--selection-bounds)))
-      (let ((view-rows (dbear-result--current-view-rows)))
-        (cl-subseq view-rows
-                   (car bounds)
-                   (min (length view-rows) (1+ (nth 2 bounds)))))
+      (dbear-result--current-view-rows (car bounds) (1+ (nth 2 bounds)))
     (when-let* ((vtable dbear-result--vtable)
                 (row (vtable-current-object)))
       (list row))))
@@ -2458,7 +2540,7 @@ Copies to the kill ring."
   "Return the value at ROW-IDX for COL-NAME in the current displayed view, or nil."
   (let* ((col-idx (cl-position col-name (dbear-result--column-names)
                                :test #'equal))
-         (row (nth row-idx (dbear-result--current-view-rows))))
+         (row (dbear-result--view-row row-idx)))
     (when (and col-idx row)
       (dbear-result--row-value row col-idx))))
 
@@ -2833,13 +2915,13 @@ Doubles backslashes for MySQL-family dialects and doubles single quotes for all 
       (setq s (replace-regexp-in-string "\\\\" "\\\\" s t t)))
     (replace-regexp-in-string "'" "''" s t t)))
 
-(defun dbear-result--mark-cell-edited (row-idx col-name)
-  "Add a visual overlay on the cell at ROW-IDX / COL-NAME.
+(defun dbear-result--mark-cell-edited (row-idx col-name &optional displayed-row)
+  "Mark COL-NAME in DISPLAYED-ROW or the row at ROW-IDX.
 Indicates a pending edit; falls back silently if the cell cannot be located."
   (when-let* ((col-idx (cl-position col-name (dbear-result--column-names)
                                     :test #'equal))
               (vtable-col (+ col-idx (dbear-result--row-number-offset)))
-              (row (nth row-idx (dbear-result--current-view-rows)))
+              (row (or displayed-row (dbear-result--view-row row-idx)))
               (pos (and row (save-excursion
                               (vtable-goto-object row)
                               (vtable-goto-column vtable-col)
@@ -2866,17 +2948,20 @@ to send the UPDATE statement to the database."
          (col-name (dbear-result--current-column-name)))
     (unless row-idx (user-error "No row at point"))
     (unless col-name (user-error "Not on a data column"))
-    (let* ((old-value (dbear-result--cell-value row-idx col-name))
-           (row-snapshot (mapcar (lambda (col)
-                                   (let ((cname (if (stringp col) col (alist-get 'name col))))
-                                     (cons cname (dbear-result--cell-value row-idx cname))))
-                                 dbear-result--columns))
+    (let* ((generation dbear-result--generation)
+           (row (vtable-current-object))
+           (row-snapshot (cl-mapcar #'cons (dbear-result--column-names) row))
+           (old-value (alist-get col-name row-snapshot nil nil #'equal))
            (new-value (read-string
                        (format "Edit %s [%s]: " col-name
                                (if old-value
                                    (truncate-string-to-width (format "%s" old-value) 30)
                                  "NULL"))
                        (when old-value (format "%s" old-value)))))
+      (unless (and (= generation dbear-result--generation)
+                   (eql row-idx (dbear-result--row-index row))
+                   (eq row (vtable-current-object)))
+        (user-error "Results changed while editing; select the cell again"))
       (when dbear-result--stale-after-partial-submit
         (user-error "Result buffer is stale after a partial submit; press g to refresh before editing"))
       (when dbear-result--submitting
@@ -2904,15 +2989,9 @@ to send the UPDATE statement to the database."
           (when existing
             (setq dbear-result--pending-edits (delq existing dbear-result--pending-edits)))
           (push (list row-idx col-name orig-old new-value row-snapshot) dbear-result--pending-edits)
-          (dbear-result--mark-cell-edited row-idx col-name)
+          (dbear-result--mark-cell-edited row-idx col-name row)
           (message "Edit recorded: %s.%s = '%s' (C-c C-c to submit, C-c C-k to discard)"
                    (or (dbear-result--table-name) "?") col-name new-value))))))
-
-(defvar-local dbear-result--resultsets nil
-  "List of resultset plists (`:label', `:columns', `:rows') for multi-result tabs.")
-
-(defvar-local dbear-result--active-resultset-index 0
-  "Zero-based index of the currently displayed resultset.")
 
 (defun dbear-result-register-resultset (label columns rows &optional cursor-id has-more binary-cells binary-cells-present)
   "Register an additional resultset with LABEL, COLUMNS, ROWS, CURSOR-ID, and HAS-MORE."
@@ -2993,8 +3072,6 @@ to send the UPDATE statement to the database."
           dbear-result--filter-query nil
           dbear-result--cell-filter nil
           dbear-result--sort-state nil)
-    (when (fboundp 'dbear-result--invalidate-caches)
-      (dbear-result--invalidate-caches))
     (when (fboundp 'dbear-result--apply-view)
       (dbear-result--apply-view))
     (let ((hdr (dbear-result--resultset-header-line)))
@@ -3999,8 +4076,11 @@ Uses dialect-appropriate row-limit syntax for MSSQL and Oracle."
                (if (buffer-live-p buf)
                    (with-current-buffer buf
                      (if (dbear-result--watch-safe-sql-p dbear-result--sql)
-                         (when (fboundp 'dbear-result-refresh)
-                           (ignore-errors (dbear-result-refresh)))
+                         (unless (or dbear-result--refresh-token dbear-result--submitting)
+                           (condition-case err
+                               (dbear-result-refresh)
+                             (error (message "DBear watch refresh failed: %s"
+                                             (error-message-string err)))))
                        (dbear-result--stop-watch)))
                  (cancel-timer dbear-result--watch-timer)))))
       (message "DBear watch mode started (every %ds)" interval))))

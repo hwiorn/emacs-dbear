@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="chroma" version="0.4.0">
+    <name>Chroma</name>
+    <description>Chroma v2 vector database plugin</description>
+    <drivers>
+        <driver id="chroma" name="Chroma" category="vector"
+                url-template="http://{host}:{port}" default-port="8000"
+                description="Chroma v2 HTTP vector database driver"/>
+    </drivers>
+</dbear-plugin>

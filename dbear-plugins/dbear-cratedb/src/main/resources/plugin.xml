@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="cratedb" version="0.4.0">
+    <name>CrateDB</name>
+    <description>CrateDB HTTP SQL document driver</description>
+    <drivers>
+        <driver id="cratedb-http" name="CrateDB (HTTP)" category="document"
+                url-template="http://{host}:{port}" default-port="4200" default-database="doc"
+                description="Existing CrateDB doc tables with a text id primary key and text title"/>
+    </drivers>
+</dbear-plugin>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin id="dbear-plugin-gizmosql" name="GizmoSQL" version="0.4.0">
+    <drivers>
+        <driver id="gizmosql" label="GizmoSQL"
+                class="org.apache.arrow.driver.jdbc.ArrowFlightJdbcDriver"
+                sampleURL="jdbc:gizmosql://{host}:{port}[?catalog={database}]"
+                defaultPort="31337" categories="sql,analytic">
+            <maven group="com.gizmodata" artifact="gizmosql-jdbc-driver" version="1.8.0"/>
+            <properties>
+                <property name="useEncryption" value="true"/>
+                <property name="disableCertificateVerification" value="false"/>
+            </properties>
+        </driver>
+    </drivers>
+</plugin>

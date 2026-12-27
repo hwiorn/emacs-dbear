@@ -31,7 +31,7 @@
 (declare-function dbear-nosql-query-open "dbear-nosql-query")
 (declare-function dbear-nosql-result-show-value "dbear-nosql-result")
 (declare-function dbear-nosql-result-show "dbear-nosql-result")
-(declare-function dbear-nosql-browser--view-document "dbear-nosql-browser")
+(declare-function dbear-layout-pop-to-buffer "dbear-layout")
 (declare-function dbear-home "dbear-home")
 
 ;;; Customization
@@ -150,6 +150,9 @@
 (defvar-local dbear-nosql-browser--connection-id nil
   "The NoSQL connection ID for this browser buffer.")
 
+(defvar dbear-nosql-browser--next-generation 0
+  "Shared render counter; re-opening a buffer resets its local variables.")
+
 (defvar-local dbear-nosql-browser--render-generation 0
   "Monotonically increasing counter incremented on each render start.
 Async callbacks compare against this to avoid inserting stale content.")
@@ -160,6 +163,9 @@ Async callbacks compare against this to avoid inserting stale content.")
 (defvar-local dbear-nosql-browser--category nil
   "The NoSQL category (document, key-value, etc.) for this buffer.")
 
+(defvar-local dbear-nosql-browser--key-pattern "*"
+  "Current SCAN pattern, preserved across refreshes.")
+
 ;;; Helper Macros
 
 (defmacro dbear-nosql-browser--with-buffer (buf gen &rest body)
@@ -169,6 +175,23 @@ Async callbacks compare against this to avoid inserting stale content.")
      (with-current-buffer ,buf
        (when (= dbear-nosql-browser--render-generation ,gen)
          ,@body))))
+
+(defun dbear-nosql-browser--append-to-section (section insert-fn)
+  "Run INSERT-FN at the end of SECTION without replacing the Magit root.
+Synchronous replies can arrive while SECTION is still being constructed."
+  (let ((inhibit-read-only t)
+        (magit-insert-section--parent section))
+    (if (not (markerp (oref section end)))
+        (funcall insert-fn)
+      (save-excursion
+        (goto-char (oref section end))
+        (funcall insert-fn)
+        (set-marker (oref section end) (point))
+        (when (and (= (point) (point-max))
+                   (markerp (oref magit-root-section end)))
+          (set-marker (oref magit-root-section end) (point)))
+        (when (oref section hidden)
+          (magit-section-hide section))))))
 
 ;;; Mode Definition
 
@@ -242,15 +265,18 @@ Async callbacks compare against this to avoid inserting stale content.")
 
 (defun dbear-nosql-browser--render ()
   "Render the NoSQL browser content."
-  (cl-incf dbear-nosql-browser--render-generation)
+  (setq dbear-nosql-browser--render-generation
+        (cl-incf dbear-nosql-browser--next-generation))
   (let ((inhibit-read-only t))
     (erase-buffer)
     (magit-insert-section (root)
       (dbear-nosql-browser--insert-header)
       (pcase dbear-nosql-browser--category
-        ("DOCUMENT" (dbear-nosql-browser--render-document-store))
+        ("DOCUMENT"
+         (dbear-nosql-browser--render-databases "Databases" #'dbear-nosql-browser--insert-database))
         ("KEY_VALUE" (dbear-nosql-browser--render-key-value-store))
-        ("WIDE_COLUMN" (dbear-nosql-browser--render-wide-column-store))
+        ("WIDE_COLUMN"
+         (dbear-nosql-browser--render-databases "Keyspaces" #'dbear-nosql-browser--insert-keyspace))
         ("GRAPH" (dbear-nosql-browser--render-graph-store))
         ("VECTOR" (dbear-nosql-browser--render-vector-store))
         ("DISTRIBUTED_SQL" (dbear-nosql-browser--render-distributed-sql-store))
@@ -300,63 +326,61 @@ Async callbacks compare against this to avoid inserting stale content.")
 
 ;;; Document Store Rendering
 
-(defun dbear-nosql-browser--render-document-store ()
-  "Render document store (MongoDB, etc.) content."
-  (insert (propertize "Databases\n" 'face 'magit-section-heading))
+(defun dbear-nosql-browser--render-databases (heading insert-fn)
+  "List databases or keyspaces below HEADING using INSERT-FN."
+  (insert (propertize (concat heading "\n") 'face 'magit-section-heading))
   (let ((gen dbear-nosql-browser--render-generation)
-        (buf (current-buffer)))
+        (buf (current-buffer))
+        (root magit-root-section))
     (dbear-nosql-list-databases
      dbear-nosql-browser--connection-id
      (lambda (databases)
-       (when (and (buffer-live-p buf)
-                  (= gen (buffer-local-value 'dbear-nosql-browser--render-generation buf)))
-         (with-current-buffer buf
-           (let ((inhibit-read-only t))
-             (save-excursion
-               (goto-char (point-max))
-               (dolist (db databases)
-                 (dbear-nosql-browser--insert-database db))))))))))
+       (dbear-nosql-browser--with-buffer buf gen
+         (dbear-nosql-browser--append-to-section
+          root (lambda () (mapc insert-fn databases))))))))
 
 (defun dbear-nosql-browser--insert-database (db-name)
   "Insert a database section for DB-NAME."
-  (magit-insert-section (dbear-nosql-database-section
+  (magit-insert-section (dbear-nosql-database-section db-name t
                          :database-name db-name
                          :connection-id dbear-nosql-browser--connection-id)
     (insert (propertize (format "  📁 %s" db-name) 'face 'dbear-nosql-database-face))
     (insert "\n")
     (magit-insert-heading)
-    (when (oref magit-insert-section--current washer)
-      (funcall (oref magit-insert-section--current washer)))
     (oset magit-insert-section--current washer
           (lambda ()
-            (dbear-nosql-browser--load-collections db-name)))))
+            (dbear-nosql-browser--load-collections
+             db-name #'dbear-nosql-browser--insert-collection)))))
 
-(defun dbear-nosql-browser--load-collections (db-name)
-  "Load collections for database DB-NAME."
+(defun dbear-nosql-browser--load-collections (db-name insert-fn)
+  "List collections or tables for DB-NAME using INSERT-FN."
   (let ((buf (current-buffer))
+        (parent magit-insert-section--current)
         (gen dbear-nosql-browser--render-generation))
     (dbear-nosql-list-collections
      dbear-nosql-browser--connection-id
      db-name
      (lambda (collections)
        (dbear-nosql-browser--with-buffer buf gen
-         (let ((inhibit-read-only t))
-           (dolist (coll collections)
-             (dbear-nosql-browser--insert-collection db-name coll))))))))
+         (dbear-nosql-browser--append-to-section
+          parent
+          (lambda ()
+            (dolist (coll collections)
+              (funcall insert-fn db-name coll)))))))))
 
 (defun dbear-nosql-browser--insert-collection (db-name collection)
   "Insert a collection section for COLLECTION in DB-NAME."
   (let ((name (dbear-nosql-collection-name collection))
         (count (dbear-nosql-collection-document-count collection))
         (size (dbear-nosql-collection-size-bytes collection)))
-    (magit-insert-section (dbear-nosql-collection-section
+    (magit-insert-section (dbear-nosql-collection-section name nil
                            :collection collection
                            :database-name db-name
                            :connection-id dbear-nosql-browser--connection-id)
       (insert (format "    📄 %s" (propertize name 'face 'dbear-nosql-collection-face)))
-      (when (and dbear-nosql-browser-show-counts (>= count 0))
+      (when (and dbear-nosql-browser-show-counts (numberp count) (>= count 0))
         (insert (propertize (format " (%d docs" count) 'face 'dbear-nosql-count-face))
-        (when (> size 0)
+        (when (and (numberp size) (> size 0))
           (insert (propertize (format ", %s" (dbear-nosql-format-size size))
                               'face 'dbear-nosql-count-face)))
         (insert (propertize ")" 'face 'dbear-nosql-count-face)))
@@ -365,35 +389,14 @@ Async callbacks compare against this to avoid inserting stale content.")
 ;;; Key-Value Store Rendering
 
 (defun dbear-nosql-browser--render-key-value-store ()
-  "Render key-value store (Redis, etc.) content."
-  (insert (propertize "Keys\n" 'face 'magit-section-heading))
-  (magit-insert-section (dbear-nosql-keys-section
-                         :pattern "*"
-                         :connection-id dbear-nosql-browser--connection-id)
-    (insert "  ")
-    (insert (propertize "🔑 All Keys (*)" 'face 'dbear-nosql-key-face))
-    (insert "\n")
-    (magit-insert-heading)
-    (oset magit-insert-section--current washer
-          (lambda ()
-            (dbear-nosql-browser--load-keys "*")))))
-
-(defun dbear-nosql-browser--load-keys (pattern)
-  "Load keys matching PATTERN."
-  (let ((buf (current-buffer))
-        (gen dbear-nosql-browser--render-generation))
-    (dbear-nosql-kv-scan
-     dbear-nosql-browser--connection-id
-     pattern
-     dbear-nosql-browser-key-scan-count
-     "0"
-     (lambda (keys cursor has-more)
-       (dbear-nosql-browser--with-buffer buf gen
-         (let ((inhibit-read-only t))
-           (dolist (key keys)
-             (dbear-nosql-browser--insert-key key))
-           (when has-more
-             (dbear-nosql-browser--insert-load-more-button cursor pattern))))))))
+  "List keys matching the active SCAN pattern."
+  (let ((pattern dbear-nosql-browser--key-pattern))
+    (magit-insert-section (dbear-nosql-keys-section pattern nil
+                           :pattern pattern
+                           :connection-id dbear-nosql-browser--connection-id)
+      (insert (propertize (format "Keys (%s)\n" pattern) 'face 'magit-section-heading))
+      (magit-insert-heading)
+      (dbear-nosql-browser--load-more-keys "0" pattern))))
 
 (defun dbear-nosql-browser--format-ttl (ttl)
   "Format TTL value as a human-readable string.
@@ -404,56 +407,41 @@ Returns empty string when TTL is unavailable or not set."
    ((numberp ttl) (format "  TTL: %ds" ttl))
    (t "")))
 
+(defun dbear-nosql-browser--annotate-key (section text face)
+  "Append TEXT with FACE to the same selectable key SECTION."
+  (unless (string-empty-p text)
+    (let ((inhibit-read-only t))
+      (save-excursion
+        (goto-char (1- (oref section end)))
+        (insert (propertize text 'face face 'magit-section section))))))
+
 (defun dbear-nosql-browser--insert-key (key)
   "Insert a key section for KEY, then async-fetch type and TTL."
   (let* ((conn-id dbear-nosql-browser--connection-id)
          (gen dbear-nosql-browser--render-generation)
          (buf (current-buffer))
-         type-marker)
-    (magit-insert-section (dbear-nosql-key-section
-                           :key key
-                           :connection-id conn-id)
-      (insert "    ")
-      (insert (propertize key 'face 'dbear-nosql-key-face))
-      ;; Capture insertion point for async type/TTL suffix
-      (setq type-marker (point-marker))
-      (insert "\n"))
-    ;; Async: fetch type, then TTL on success
-    (condition-case nil
+         (section
+          (magit-insert-section (dbear-nosql-key-section key nil
+                                 :key key :connection-id conn-id)
+            (insert "    " (propertize key 'face 'dbear-nosql-key-face) "\n"))))
+    (condition-case err
         (dbear-nosql-kv-type
          conn-id key
-         (lambda (type-val)
-           (when (and (buffer-live-p buf)
-                      (= gen (buffer-local-value
-                              'dbear-nosql-browser--render-generation buf)))
-             (with-current-buffer buf
-               (let ((inhibit-read-only t)
-                     (type-str (when (and type-val
-                                          (not (string-empty-p
-                                                (format "%s" type-val))))
-                                 (format "%s" type-val))))
-                 (when type-str
-                   (save-excursion
-                     (goto-char (marker-position type-marker))
-                     (insert (propertize (format "  [%s]" type-str)
-                                         'face 'dbear-nosql-type-face)))))
-               (condition-case nil
-                   (dbear-nosql-kv-ttl
-                    conn-id key
-                    (lambda (ttl-val)
-                      (when (and (buffer-live-p buf)
-                                 (= gen (buffer-local-value
-                                         'dbear-nosql-browser--render-generation buf)))
-                        (with-current-buffer buf
-                          (let* ((inhibit-read-only t)
-                                 (ttl-str (dbear-nosql-browser--format-ttl ttl-val)))
-                            (unless (string-empty-p ttl-str)
-                              (save-excursion
-                                (goto-char (marker-position type-marker))
-                                (insert (propertize ttl-str
-                                                    'face 'dbear-nosql-count-face)))))))))
-                 (error nil))))))
-      (error nil))))
+         (lambda (type)
+           (dbear-nosql-browser--with-buffer buf gen
+             (when (and type (not (equal type "")))
+               (dbear-nosql-browser--annotate-key
+                section (format "  [%s]" type) 'dbear-nosql-type-face))
+             (condition-case ttl-err
+                 (dbear-nosql-kv-ttl
+                  conn-id key
+                  (lambda (ttl)
+                    (dbear-nosql-browser--with-buffer buf gen
+                      (dbear-nosql-browser--annotate-key
+                       section (dbear-nosql-browser--format-ttl ttl)
+                       'dbear-nosql-count-face))))
+               (error (message "DBear: TTL unavailable: %s" (error-message-string ttl-err)))))))
+      (error (message "DBear: key type unavailable: %s" (error-message-string err))))))
 
 (defun dbear-nosql-browser--insert-load-more-button (cursor pattern)
   "Insert a Load More button with CURSOR and PATTERN."
@@ -465,144 +453,110 @@ Returns empty string when TTL is unavailable or not set."
     (put-text-property start (point) 'dbear-load-more-pattern pattern)))
 
 (defun dbear-nosql-browser--load-more-keys (cursor pattern)
-  "Load more keys from CURSOR matching PATTERN."
+  "Append the next batch of keys for CURSOR and PATTERN."
   (let ((buf (current-buffer))
-        (gen dbear-nosql-browser--render-generation))
+        (gen dbear-nosql-browser--render-generation)
+        (parent (or magit-insert-section--current
+                    (car (oref magit-root-section children))))
+        (button (text-property-any (point-min) (point-max) 'dbear-load-more t)))
     (dbear-nosql-kv-scan
-     dbear-nosql-browser--connection-id
-     pattern
-     dbear-nosql-browser-key-scan-count
-     cursor
+     dbear-nosql-browser--connection-id pattern dbear-nosql-browser-key-scan-count cursor
      (lambda (keys next-cursor has-more)
        (dbear-nosql-browser--with-buffer buf gen
-         (let ((inhibit-read-only t))
-        (save-excursion
-          (goto-char (point-min))
-          (let ((btn-start (text-property-any (point-min) (point-max) 'dbear-load-more t)))
-            (when btn-start
-              (let ((btn-end (or (next-single-property-change btn-start 'dbear-load-more)
-                                 (point-max))))
-                (delete-region btn-start btn-end))))
-          (goto-char (point-max))
-          (dolist (key keys)
-            (dbear-nosql-browser--insert-key key))
-          (when has-more
-            (dbear-nosql-browser--insert-load-more-button next-cursor pattern)))))))))
+         (let ((start (text-property-any (point-min) (point-max) 'dbear-load-more t)))
+           (when (or (not button)
+                     (and start (equal cursor (get-text-property start 'dbear-load-more-cursor))))
+             (dbear-nosql-browser--append-to-section
+              parent
+              (lambda ()
+                (when start (delete-region (1- start) (point)))
+                (dolist (key keys)
+                  (dbear-nosql-browser--insert-key key))
+                (when (and has-more next-cursor (not (equal next-cursor "0")))
+                  (dbear-nosql-browser--insert-load-more-button next-cursor pattern))
+                (when (and (not has-more) (not (oref parent children)))
+                  (insert "  No matching keys.\n")))))))))))
 
 ;;; Graph Store Rendering
 
 (defun dbear-nosql-browser--render-graph-store ()
   "Render graph store (Neo4j, etc.) content."
   (let* ((conn dbear-nosql-browser--connection)
-         (conn-name (or (dbear-nosql-connection-driver conn) "Graph"))
-         (gen dbear-nosql-browser--render-generation)
-         (buf (current-buffer)))
+         (conn-name (or (dbear-nosql-connection-driver conn) "Graph")))
     (insert (propertize (format "Graph Database: %s\n\n" conn-name)
                         'face 'magit-section-heading))
     ;; Node Labels section
-    (magit-insert-section (dbear-nosql-graph-labels-section
+    (magit-insert-section (dbear-nosql-graph-labels-section dbear-nosql-browser--connection-id t
                            :connection-id dbear-nosql-browser--connection-id)
       (insert (propertize "Node Labels" 'face 'magit-section-heading))
       (insert " (...)\n")
       (magit-insert-heading)
       (oset magit-insert-section--current washer
             (lambda ()
-              (dbear-nosql-browser--load-graph-labels gen buf))))
+              (dbear-nosql-browser--load-graph-items
+               #'dbear-nosql-graph-list-labels
+               (lambda (items) (mapc #'dbear-nosql-browser--insert-graph-label items))))))
     ;; Relationship Types section
-    (magit-insert-section (dbear-nosql-graph-reltypes-section
+    (magit-insert-section (dbear-nosql-graph-reltypes-section dbear-nosql-browser--connection-id t
                            :connection-id dbear-nosql-browser--connection-id)
       (insert (propertize "Relationship Types" 'face 'magit-section-heading))
       (insert " (...)\n")
       (magit-insert-heading)
       (oset magit-insert-section--current washer
             (lambda ()
-              (dbear-nosql-browser--load-graph-reltypes gen buf))))
+              (dbear-nosql-browser--load-graph-items
+               #'dbear-nosql-graph-list-relationship-types
+               (lambda (items) (mapc #'dbear-nosql-browser--insert-graph-reltype items))))))
     ;; Property Keys section
-    (magit-insert-section (dbear-nosql-graph-propkeys-section
+    (magit-insert-section (dbear-nosql-graph-propkeys-section dbear-nosql-browser--connection-id t
                            :connection-id dbear-nosql-browser--connection-id)
       (insert (propertize "Property Keys" 'face 'magit-section-heading))
       (insert " (...)\n")
       (magit-insert-heading)
       (oset magit-insert-section--current washer
             (lambda ()
-              (dbear-nosql-browser--load-graph-propkeys gen buf))))))
+              (dbear-nosql-browser--load-graph-items
+               #'dbear-nosql-graph-list-property-keys
+               #'dbear-nosql-browser--insert-graph-propkeys))))))
 
-(defun dbear-nosql-browser--load-graph-labels (gen buf)
-  "Load graph node labels for render generation GEN into BUF."
-  (dbear-nosql-graph-list-labels
-   (buffer-local-value 'dbear-nosql-browser--connection-id buf)
-   (lambda (labels)
-     (when (and (buffer-live-p buf)
-                (= gen (buffer-local-value
-                        'dbear-nosql-browser--render-generation buf)))
-       (with-current-buffer buf
-         (let ((inhibit-read-only t))
-           ;; Update the heading count
-           (save-excursion
-             (goto-char (point-min))
-             (when (re-search-forward "Node Labels (\\.\\.\\.)" nil t)
-               (replace-match
-                (concat "Node Labels "
-                        (propertize (format "(%d)" (length labels))
-                                    'face 'dbear-nosql-count-face)))))
-           (dolist (label labels)
-             (dbear-nosql-browser--insert-graph-label label))))))))
+(defun dbear-nosql-browser--load-graph-items (list-fn insert-fn)
+  "Fetch graph metadata using LIST-FN and render with INSERT-FN."
+  (let ((buf (current-buffer))
+        (section magit-insert-section--current)
+        (gen dbear-nosql-browser--render-generation))
+    (funcall
+     list-fn dbear-nosql-browser--connection-id
+     (lambda (items)
+       (dbear-nosql-browser--with-buffer buf gen
+         (dbear-nosql-browser--append-to-section
+          section
+          (lambda ()
+            (save-excursion
+              (goto-char (oref section start))
+              (when (search-forward "(...)" (oref section content) t)
+                (replace-match
+                 (propertize (format "(%d)" (length items))
+                             'face 'dbear-nosql-count-face
+                             'magit-section section)
+                 t t)))
+            (funcall insert-fn items))))))))
 
 (defun dbear-nosql-browser--insert-graph-label (label)
   "Insert a graph label section for LABEL."
-  (magit-insert-section (dbear-nosql-graph-label-section
+  (magit-insert-section (dbear-nosql-graph-label-section label nil
                          :label label
                          :connection-id dbear-nosql-browser--connection-id)
     (insert (format "    %s\n"
                     (propertize (format ":%s" label)
                                 'face 'dbear-nosql-collection-face)))))
 
-(defun dbear-nosql-browser--load-graph-reltypes (gen buf)
-  "Load graph relationship types for render generation GEN into BUF."
-  (dbear-nosql-graph-list-relationship-types
-   (buffer-local-value 'dbear-nosql-browser--connection-id buf)
-   (lambda (types)
-     (when (and (buffer-live-p buf)
-                (= gen (buffer-local-value
-                        'dbear-nosql-browser--render-generation buf)))
-       (with-current-buffer buf
-         (let ((inhibit-read-only t))
-           (save-excursion
-             (goto-char (point-min))
-             (when (re-search-forward "Relationship Types (\\.\\.\\.)" nil t)
-               (replace-match
-                (concat "Relationship Types "
-                        (propertize (format "(%d)" (length types))
-                                    'face 'dbear-nosql-count-face)))))
-           (dolist (reltype types)
-             (dbear-nosql-browser--insert-graph-reltype reltype))))))))
-
 (defun dbear-nosql-browser--insert-graph-reltype (reltype)
   "Insert a graph relationship type section for RELTYPE."
-  (magit-insert-section (dbear-nosql-graph-reltype-section
+  (magit-insert-section (dbear-nosql-graph-reltype-section reltype nil
                          :reltype reltype
                          :connection-id dbear-nosql-browser--connection-id)
     (insert (format "    %s\n"
                     (propertize reltype 'face 'dbear-nosql-type-face)))))
-
-(defun dbear-nosql-browser--load-graph-propkeys (gen buf)
-  "Load graph property keys for render generation GEN into BUF."
-  (dbear-nosql-graph-list-property-keys
-   (buffer-local-value 'dbear-nosql-browser--connection-id buf)
-   (lambda (keys)
-     (when (and (buffer-live-p buf)
-                (= gen (buffer-local-value
-                        'dbear-nosql-browser--render-generation buf)))
-       (with-current-buffer buf
-         (let ((inhibit-read-only t))
-           (save-excursion
-             (goto-char (point-min))
-             (when (re-search-forward "Property Keys (\\.\\.\\.)" nil t)
-               (replace-match
-                (concat "Property Keys "
-                        (propertize (format "(%d)" (length keys))
-                                    'face 'dbear-nosql-count-face)))))
-           (dbear-nosql-browser--insert-graph-propkeys keys))))))  )
 
 (defun dbear-nosql-browser--insert-graph-propkeys (keys)
   "Insert property KEYS as wrapped lines inside a propkeys section."
@@ -631,26 +585,9 @@ Returns empty string when TTL is unavailable or not set."
 
 ;;; Wide-Column Store Rendering
 
-(defun dbear-nosql-browser--render-wide-column-store ()
-  "Render wide-column store (Cassandra, etc.) content."
-  (insert (propertize "Keyspaces\n" 'face 'magit-section-heading))
-  (let ((gen dbear-nosql-browser--render-generation)
-        (buf (current-buffer)))
-    (dbear-nosql-list-databases
-     dbear-nosql-browser--connection-id
-     (lambda (keyspaces)
-       (when (and (buffer-live-p buf)
-                  (= gen (buffer-local-value 'dbear-nosql-browser--render-generation buf)))
-         (with-current-buffer buf
-           (let ((inhibit-read-only t))
-             (save-excursion
-               (goto-char (point-max))
-               (dolist (ks keyspaces)
-                 (dbear-nosql-browser--insert-keyspace ks))))))))))
-
 (defun dbear-nosql-browser--insert-keyspace (keyspace-name)
   "Insert a keyspace section for KEYSPACE-NAME."
-  (magit-insert-section (dbear-nosql-database-section
+  (magit-insert-section (dbear-nosql-database-section keyspace-name t
                          :database-name keyspace-name
                          :connection-id dbear-nosql-browser--connection-id)
     (insert (propertize (format "  %s" keyspace-name) 'face 'dbear-nosql-database-face))
@@ -658,25 +595,13 @@ Returns empty string when TTL is unavailable or not set."
     (magit-insert-heading)
     (oset magit-insert-section--current washer
           (lambda ()
-            (dbear-nosql-browser--load-tables keyspace-name)))))
-
-(defun dbear-nosql-browser--load-tables (keyspace-name)
-  "Load tables for KEYSPACE-NAME."
-  (let ((buf (current-buffer))
-        (gen dbear-nosql-browser--render-generation))
-    (dbear-nosql-list-collections
-     dbear-nosql-browser--connection-id
-     keyspace-name
-     (lambda (tables)
-       (dbear-nosql-browser--with-buffer buf gen
-         (let ((inhibit-read-only t))
-           (dolist (tbl tables)
-             (dbear-nosql-browser--insert-table keyspace-name tbl))))))))
+            (dbear-nosql-browser--load-collections
+             keyspace-name #'dbear-nosql-browser--insert-table)))))
 
 (defun dbear-nosql-browser--insert-table (keyspace-name table)
   "Insert a table entry for TABLE in KEYSPACE-NAME."
   (let ((name (dbear-nosql-collection-name table)))
-    (magit-insert-section (dbear-nosql-collection-section
+    (magit-insert-section (dbear-nosql-collection-section name nil
                            :collection table
                            :database-name keyspace-name
                            :connection-id dbear-nosql-browser--connection-id)
@@ -689,20 +614,18 @@ Returns empty string when TTL is unavailable or not set."
   "Render vector store (Milvus, Qdrant, etc.) content."
   (insert (propertize "Collections\n" 'face 'magit-section-heading))
   (let ((gen dbear-nosql-browser--render-generation)
-        (buf (current-buffer)))
+        (buf (current-buffer))
+        (root magit-root-section))
     (dbear-nosql-vector-list-collections
      dbear-nosql-browser--connection-id
      (lambda (collections)
-       (when (and (buffer-live-p buf)
-                  (= gen (buffer-local-value 'dbear-nosql-browser--render-generation buf)))
-         (with-current-buffer buf
-           (let ((inhibit-read-only t))
-             (save-excursion
-               (goto-char (point-max))
-               (if collections
-                   (dolist (coll collections)
-                     (dbear-nosql-browser--insert-vector-collection coll))
-                 (insert "  (no collections found)\n"))))))))))
+       (dbear-nosql-browser--with-buffer buf gen
+         (dbear-nosql-browser--append-to-section
+          root
+          (lambda ()
+            (if (length> collections 0)
+                (mapc #'dbear-nosql-browser--insert-vector-collection collections)
+              (insert "  (no collections found)\n")))))))))
 
 (defun dbear-nosql-browser--insert-vector-collection (coll)
   "Insert a vector collection section for COLL alist."
@@ -710,8 +633,8 @@ Returns empty string when TTL is unavailable or not set."
                    (alist-get 'collectionName coll)
                    "unknown"))
          (dim  (alist-get 'dimension coll))
-         (cnt  (alist-get 'count coll)))
-    (magit-insert-section (dbear-nosql-vector-collection-section
+         (cnt  (or (alist-get 'vectorCount coll) (alist-get 'count coll))))
+    (magit-insert-section (dbear-nosql-vector-collection-section name nil
                            :collection-name name
                            :connection-id dbear-nosql-browser--connection-id)
       (insert (format "  %s" (propertize name 'face 'dbear-nosql-collection-face)))
@@ -864,20 +787,37 @@ Returns empty string when TTL is unavailable or not set."
   (interactive)
   (quit-window))
 
+(defun dbear-nosql-browser--check-write (id buf gen &optional section)
+  "Verify the target ID, BUF, GEN and optional SECTION before writing."
+  (unless (and (stringp id) (not (string-empty-p id))
+               (eq (current-buffer) buf)
+               (equal id dbear-nosql-browser--connection-id)
+               (= gen dbear-nosql-browser--render-generation)
+               (or (null section) (eq section (magit-current-section))))
+    (user-error "Selection or connection changed; select the target again"))
+  (dbear-nosql--ensure-writable id))
+
+(defun dbear-nosql-browser--refresh-callback (buf gen)
+  "Return a success callback that refreshes only BUF at generation GEN."
+  (lambda (&rest _)
+    (dbear-nosql-browser--with-buffer buf gen
+      (dbear-nosql-browser-refresh))))
+
 (defun dbear-nosql-browser-delete-item ()
   "Delete the item at point."
   (interactive)
   (let ((section (magit-current-section)))
-    (cond
-     ((dbear-nosql-key-section-p section)
+    (if (not (dbear-nosql-key-section-p section))
+        (message "Cannot delete this item")
       (let ((key (oref section key))
-            (conn-id (oref section connection-id)))
+            (conn-id (oref section connection-id))
+            (buf (current-buffer))
+            (gen dbear-nosql-browser--render-generation))
+        (dbear-nosql-browser--check-write conn-id buf gen section)
         (when (yes-or-no-p (format "Delete key '%s'? " key))
+          (dbear-nosql-browser--check-write conn-id buf gen section)
           (dbear-nosql-kv-delete
-           conn-id (list key)
-           (lambda (_)
-             (dbear-nosql-browser-refresh))))))
-     (t (message "Cannot delete this item")))))
+           conn-id (list key) (dbear-nosql-browser--refresh-callback buf gen)))))))
 
 (defun dbear-nosql-browser-edit-item ()
   "Edit the item at point."
@@ -891,29 +831,67 @@ Returns empty string when TTL is unavailable or not set."
 (defun dbear-nosql-browser--edit-key (section)
   "Edit the existing key in SECTION atomically (SET ... XX KEEPTTL)."
   (let ((key (oref section key))
-        (conn-id (oref section connection-id)))
+        (conn-id (oref section connection-id))
+        (buf (current-buffer))
+        (gen dbear-nosql-browser--render-generation))
+    (dbear-nosql-browser--check-write conn-id buf gen section)
     (dbear-nosql-kv-get
      conn-id key
      (lambda (value)
-       (let ((new-value (read-string (format "Value for %s: " key) value)))
-         ;; Sentinel TTL -2 instructs backend to update existing key atomically with XX KEEPTTL
-         (dbear-nosql-kv-set conn-id key new-value -2))))))
+       (dbear-nosql-browser--with-buffer buf gen
+         (dbear-nosql-browser--check-write conn-id buf gen section)
+         (let ((new-value (read-string (format "Value for %s: " key) value)))
+           (dbear-nosql-browser--check-write conn-id buf gen section)
+           ;; -2 is the backend's atomic XX KEEPTTL sentinel.
+           (dbear-nosql-kv-set conn-id key new-value -2
+                               (dbear-nosql-browser--refresh-callback buf gen))))))))
+
+(defun dbear-nosql-browser--insert-document (section)
+  "Insert one JSON document into the collection represented by SECTION."
+  (let* ((collection
+          (cond ((dbear-nosql-collection-section-p section)
+                 (dbear-nosql-collection-name (oref section collection)))
+                ((dbear-nosql-document-section-p section) (oref section collection-name))
+                (t (user-error "Select a document collection first"))))
+         (db (oref section database-name))
+         (id (oref section connection-id))
+         (buf (current-buffer))
+         (gen dbear-nosql-browser--render-generation))
+    (unless (and (stringp db) (stringp collection)
+                 (not (string-empty-p db)) (not (string-empty-p collection)))
+      (user-error "Select a collection on the active connection"))
+    (dbear-nosql-browser--check-write id buf gen section)
+    (let ((text (read-string "Document (JSON object): ")))
+      (unless (condition-case nil
+                  (hash-table-p (json-parse-string text :object-type 'hash-table))
+                (json-parse-error nil))
+        (user-error "Expected a single JSON object"))
+      (when (yes-or-no-p (format "Insert one document into %s / %s.%s? " id db collection))
+        (dbear-nosql-browser--check-write id buf gen section)
+        (dbear-nosql-insert
+         id db collection (list text)
+         (lambda (count _ids)
+           (when (> count 0)
+             (dbear-nosql-browser--with-buffer buf gen
+               (dbear-nosql-browser-refresh)))))))))
 
 (defun dbear-nosql-browser-insert-item ()
   "Insert a new item."
   (interactive)
   (pcase dbear-nosql-browser--category
     ("KEY_VALUE"
-     (let ((key (read-string "Key: "))
-           (value (read-string "Value: ")))
-       ;; Pass sentinel TTL -3 so backend uses atomic NX (create-if-absent)
-       ;; and never overwrites an existing key or strips its TTL/type.
-       (dbear-nosql-kv-set dbear-nosql-browser--connection-id key value
-                           -3
-                           (lambda ()
-                             (dbear-nosql-browser-refresh)))))
+     (let ((id dbear-nosql-browser--connection-id)
+           (buf (current-buffer))
+           (gen dbear-nosql-browser--render-generation))
+       (dbear-nosql-browser--check-write id buf gen)
+       (let ((key (read-string "Key: "))
+             (value (read-string "Value: ")))
+         (dbear-nosql-browser--check-write id buf gen)
+         ;; -3 is the backend's atomic NX (create-if-absent) sentinel.
+         (dbear-nosql-kv-set id key value -3
+                             (dbear-nosql-browser--refresh-callback buf gen)))))
     ("DOCUMENT"
-     (message "Use 'c' to open query editor for document insertion"))
+     (dbear-nosql-browser--insert-document (magit-current-section)))
     (_ (message "Insert not supported for this database type"))))
 
 (defun dbear-nosql-browser-search ()
@@ -921,15 +899,9 @@ Returns empty string when TTL is unavailable or not set."
   (interactive)
   (pcase dbear-nosql-browser--category
     ("KEY_VALUE"
-     (let ((pattern (read-string "Key pattern (e.g., user:*): " "*")))
-       (dbear-nosql-kv-scan
-        dbear-nosql-browser--connection-id
-        pattern
-        dbear-nosql-browser-key-scan-count
-        "0"
-        (lambda (keys _cursor has-more)
-          (message "Found %d keys%s" (length keys)
-                   (if has-more " (more available)" ""))))))
+     (let ((pattern (read-string "Key pattern (e.g., user:*): " nil nil "*")))
+       (setq dbear-nosql-browser--key-pattern (if (string-empty-p pattern) "*" pattern))
+       (dbear-nosql-browser--render)))
     ("DOCUMENT"
      (let ((filter (read-string "MongoDB JSON filter (e.g., {\"status\":\"active\"}): " "{}")))
        (dbear-nosql-browser-open-query)

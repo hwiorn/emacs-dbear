@@ -1,0 +1,7 @@
+rule RunKeyCommand {
+    when: ExecuteKeyCommand(text)
+    ensures: preserve_quoted_keys_and_empty_values(text)
+    ensures: nx_and_xx_keepttl_use_atomic_provider_modes_only()
+    ensures: reject_ambiguous_expiry_overflow_and_wrong_arity_before_ipc()
+    ensures: templates_and_help_only_offer_supported_commands()
+}

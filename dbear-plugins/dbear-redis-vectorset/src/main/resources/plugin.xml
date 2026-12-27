@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="redis-vectorset" version="0.4.0">
+    <name>Redis Vector Set</name>
+    <description>Native Redis Vector Set cosine similarity driver</description>
+    <drivers>
+        <driver id="redis-vectorset" name="Redis Vector Set" category="vector"
+                url-template="redis://{host}:{port}" default-port="6379"
+                description="Redis Vector Set cosine similarity using VADD and VSIM"/>
+    </drivers>
+</dbear-plugin>

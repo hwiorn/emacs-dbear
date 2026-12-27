@@ -1,0 +1,7 @@
+rule OperateVearch {
+    when: ConnectNoSql(driver = "vearch")
+    ensures: register_pf4j_provider_and_validate_endpoint_and_scope()
+    ensures: create_or_resolve_collection_and_support_vector_round_trip_and_drop()
+    ensures: read_back_after_successful_create_edit_and_delete_without_mutating_unrelated_data()
+    ensures: reject_unsupported_operations_no_false_success_limit_requests_and_preserve_secrets()
+}

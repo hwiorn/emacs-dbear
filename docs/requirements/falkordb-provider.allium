@@ -1,0 +1,8 @@
+rule RunFalkorDBCypher {
+    when: ExecuteGraphQuery(driver = "falkordb", graph, query)
+    ensures: accept_redis_and_verified_rediss_endpoints_with_explicit_graph_and_separate_auth()
+    ensures: submit_cypher_to_one_graph_only_without_generic_redis_passthrough_or_retries()
+    ensures: decode_compact_columns_rows_utf8_scalars_and_empty_mutation_responses()
+    ensures: expose_label_relationship_type_and_property_key_metadata()
+    ensures: propagate_provider_errors_and_reject_unsupported_commands_and_parameters()
+}

@@ -1,0 +1,7 @@
+rule UseWeaviateVectors {
+    when: ConnectNoSql(driver = "weaviate")
+    ensures: pf4j_registration_and_scoped_http_access()
+    ensures: create_collection_insert_upsert_search_delete_and_drop()
+    ensures: preserve_uuid_mapping_and_report_provider_failures_without_credentials()
+    ensures: reject_unsupported_metrics_or_filters_explicitly()
+}

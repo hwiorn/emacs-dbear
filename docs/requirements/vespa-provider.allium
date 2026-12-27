@@ -1,0 +1,10 @@
+rule OperateVespa {
+    when: ConnectNoSql(driver = "vespa")
+    ensures: register_pf4j_provider_and_validate_endpoint_and_scope()
+    ensures: keep_http_and_https_anonymous_when_no_credentials_supplied()
+    ensures: send_optional_basic_auth_to_https_origin_only_for_health_and_document_requests()
+    ensures: reject_partial_credentials_unsafe_usernames_and_redirects_without_leaking_secrets()
+    ensures: operate_existing_deployed_schema_and_document_ids_without_redeployment()
+    ensures: read_back_after_successful_create_edit_and_delete_without_mutating_unrelated_data()
+    ensures: reject_unsupported_operations_no_false_success_limit_requests_and_preserve_secrets()
+}

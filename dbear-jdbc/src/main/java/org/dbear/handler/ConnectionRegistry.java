@@ -4,6 +4,7 @@ import org.dbear.connection.ConnectionContext;
 import org.dbear.connection.ConnectionContext.ConnectionInfo;
 import org.dbear.connection.PoolConfig;
 import org.dbear.connection.PooledConnectionContext;
+import org.dbear.connection.SelectedDriverDataSource;
 import org.dbear.driver.DriverDescriptor;
 import org.dbear.driver.DriverRegistry;
 import org.dbear.ssh.NetworkPath;
@@ -104,8 +105,7 @@ public class ConnectionRegistry {
                 effectivePort = tunnel.getLocalPort();
                 effectiveUrl = replaceHostPort(url, effectiveHost, effectivePort);
 
-                log.info("Using network path ({} hops): localhost:{} -> {}:{}",
-                        networkPath.hopCount(), tunnel.getLocalPort(), remoteHost, remotePort);
+                log.info("Using network path ({} hops) on local port {}", networkPath.hopCount(), tunnel.getLocalPort());
             } catch (Exception e) {
                 throw new SQLException("Failed to create network tunnel: " + e.getMessage(), e);
             }
@@ -122,7 +122,7 @@ public class ConnectionRegistry {
                     effectivePort = tunnel.getLocalPort();
                     effectiveUrl = replaceHostPort(url, effectiveHost, effectivePort);
 
-                    log.info("Using SSH tunnel: {} -> {}:{}", tunnel.getLocalAddress(), remoteHost, remotePort);
+                    log.info("Using SSH tunnel on local port {}", tunnel.getLocalPort());
                 } catch (Exception e) {
                     throw new SQLException("Failed to create SSH tunnel: " + e.getMessage(), e);
                 }
@@ -130,8 +130,6 @@ public class ConnectionRegistry {
         }
         
         Properties props = new Properties();
-        if (user != null) props.setProperty("user", user);
-        if (password != null) props.setProperty("password", password);
         if (properties != null) {
             for (Map.Entry<String, String> entry : properties.entrySet()) {
                 if (!entry.getKey().startsWith("ssh.")) {
@@ -140,8 +138,13 @@ public class ConnectionRegistry {
             }
         }
         
+        if (user != null) props.setProperty("user", user);
+        if (password != null) props.setProperty("password", password);
+        String effectiveUser = props.getProperty("user");
+
+        Driver selectedDriver;
         try {
-            driverRegistry.loadDriver(driverId);
+            selectedDriver = Objects.requireNonNull(driverRegistry.loadDriver(driverId), "Missing JDBC driver");
         } catch (Exception e) {
             sshTunnelManager.closeTunnel(id);
             networkPathManager.closeTunnel(id);
@@ -154,17 +157,17 @@ public class ConnectionRegistry {
             PooledConnectionContext pooledCtx = null;
             try {
                 pooledCtx = PooledConnectionContext.create(
-                    id, effectiveUrl, user, password, descriptor,
-                    effectiveHost, effectivePort, database, poolConfig, props
+                    id, effectiveUrl, effectiveUser, props.getProperty("password"), descriptor,
+                    effectiveHost, effectivePort, database, poolConfig, props, selectedDriver
                 );
                 pooledCtx.markIdle();
                 Connection primaryConn = pooledCtx.getConnection();
-                ConnectionContext ctx = new ConnectionContext(id, primaryConn, descriptor, effectiveHost, effectivePort, database, user);
+                ConnectionContext ctx = new ConnectionContext(id, primaryConn, descriptor, effectiveHost, effectivePort, database, effectiveUser);
                 ctx.markIdle();
                 pooledConnections.put(id, pooledCtx);
                 connections.put(id, ctx);
-                log.info("Connected (pooled): {} -> {} (driver: {}, pool: {}-{})",
-                    id, effectiveUrl, driverId, poolConfig.minimumIdle(), poolConfig.maximumPoolSize());
+                log.info("Connected (pooled): {} (driver: {}, pool: {}-{})",
+                    id, driverId, poolConfig.minimumIdle(), poolConfig.maximumPoolSize());
             } catch (Exception e) {
                 if (pooledCtx != null) {
                     try { pooledCtx.close(); } catch (Exception ignored) {}
@@ -176,17 +179,17 @@ public class ConnectionRegistry {
         } else {
             Connection conn;
             try {
-                conn = DriverManager.getConnection(effectiveUrl, props);
-            } catch (SQLException e) {
+                conn = SelectedDriverDataSource.open(selectedDriver, effectiveUrl, props);
+            } catch (SQLException | RuntimeException e) {
                 sshTunnelManager.closeTunnel(id);
                 networkPathManager.closeTunnel(id);
                 throw e;
             }
 
-            ConnectionContext ctx = new ConnectionContext(id, conn, descriptor, effectiveHost, effectivePort, database, user);
+            ConnectionContext ctx = new ConnectionContext(id, conn, descriptor, effectiveHost, effectivePort, database, effectiveUser);
             ctx.markIdle();
             connections.put(id, ctx);
-            log.info("Connected: {} -> {} (driver: {})", id, effectiveUrl, driverId);
+            log.info("Connected: {} (driver: {})", id, driverId);
         }
     }
     
@@ -334,7 +337,6 @@ public class ConnectionRegistry {
         } else {
             result = url;
         }
-        log.debug("URL rewritten: {} -> {}", url, result);
         return result;
     }
 }

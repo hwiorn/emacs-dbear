@@ -5,10 +5,10 @@
 DBear uses a PF4J-based plugin architecture inspired by DBeaver, where **one plugin can support multiple database drivers**. This design reduces maintenance overhead and allows related databases to share common code.
 
 **Current Status**:
-- **Total Plugins**: 65 (49 SQL + 16 NoSQL)
-- **Total SQL Drivers**: 130+
-- **Total NoSQL Drivers**: 16
-- **Successfully Building**: 58/58 (100%)
+- **Total Plugins**: 83 (50 SQL + 33 NoSQL; excludes the shared API)
+- **SQL driver IDs**: 149 distinct (153 descriptors; four IDs also occur in a second plugin)
+- **NoSQL driver IDs**: 35
+- The counts describe the Maven reactor and plugin descriptors, not certification against every server version.
 
 > **Note**: Following DBeaver's approach, JDBC drivers are NOT included as Maven dependencies.
 > They are defined in `plugin.xml` and downloaded at runtime when needed.
@@ -26,7 +26,7 @@ Before (1:1 mapping - inefficient):
   dbear-plugin-timescaledb/    → TimescaleDB only
 
 After (1:N mapping - DBeaver-style):
-  42 plugins → 130 drivers
+  50 SQL plugins → 149 distinct JDBC driver IDs
   dbear-plugin-postgresql/     → PostgreSQL, TimescaleDB, YugabyteDB, 
                                   CockroachDB, Redshift, etc. (13 drivers)
   dbear-plugin-mysql/          → MySQL, MariaDB, StarRocks (5 drivers)
@@ -47,14 +47,14 @@ dbear-plugins/
 ├── dbear-plugin-postgresql/          # PostgreSQL (13 drivers)
 ├── dbear-plugin-mysql/               # MySQL (5 drivers)
 ├── dbear-plugin-generic/             # Generic (54 drivers)
-└── ... (42 plugins total)
+└── ... (83 runtime plugins total)
 ```
 
 ---
 
 ## Build Status
 
-**All 49 SQL plugins build successfully.** (See also: [NoSQL Plugins](#nosql-plugins) below)
+Run `mvn -B -ntp clean verify` in `dbear-plugins/` with JDK 21. SQL drivers such as `gizmosql` (Arrow JDBC, encrypted by default), `com_clickhouse` (HTTP, 8123), and `clickhouse_native` (TCP, 9000) are selected by ID. Two drivers may accept the same JDBC URL. DBear uses the selected driver for direct and pooled connections.
 
 Following DBeaver's architecture:
 - JDBC drivers are **NOT** Maven dependencies
@@ -73,7 +73,7 @@ Following DBeaver's architecture:
 | dbear-plugin-sqlite | 2 | SQLite, LibSQL |
 | dbear-plugin-oracle | 1 | Oracle Database |
 | dbear-plugin-snowflake | 1 | Snowflake |
-| dbear-plugin-clickhouse | 2 | ClickHouse |
+| dbear-plugin-clickhouse | 3 | ClickHouse (legacy, HTTP, native TCP) |
 | dbear-plugin-duckdb | 1 | DuckDB |
 | ... | ... | 33 more plugins |
 
@@ -81,9 +81,9 @@ Following DBeaver's architecture:
 
 ## NoSQL Plugins
 
-**16 NoSQL plugins** supporting Document, Key-Value, Graph, Wide-Column, Vector, and Distributed SQL databases. Unlike SQL plugins which use JDBC, NoSQL plugins use native Java drivers via the PF4J plugin system.
+**33 NoSQL plugins** support Document, Key-Value, Graph, Wide-Column, Vector, and Distributed SQL databases. Unlike SQL plugins which use JDBC, NoSQL plugins use native clients or HTTP APIs via the PF4J plugin system.
 
-**All 16 NoSQL plugins build successfully.**
+Drivers expose different subsets of their provider interfaces. Unsupported operations should return an error, not silently fall back to another protocol.
 
 ### NoSQL Plugin List
 
@@ -105,6 +105,32 @@ Following DBeaver's architecture:
 | dbear-milvus | Vector | milvus-sdk-java 2.4.8 | Milvus |
 | dbear-qdrant | Vector | qdrant-client 1.12.0 | Qdrant |
 | dbear-turso | Distributed SQL | OkHttp 4.12.0 | Turso (Platform API) |
+
+### Additional provider contracts
+
+Open `M-x dbear-nosql-connect-<driver>` using the driver ID below, not the module name. HTTP credentials belong in the credential fields, never in the URL. Use HTTPS or a trusted TLS terminator; for keyed gRPC/Redis connections enable TLS. Each service must have its required schema or module before writes. These document adapters are not general-purpose SQL drivers.
+
+| Module | Driver ID | Scope and write semantics |
+|---|---|---|
+| dbear-surrealdb | `surrealdb` | HTTP RPC, namespace and database. Use ordinary document fields as filters. |
+| dbear-couchdb | `couchdb` | Existing database, collection `documents`. Writes respect revisions; bulk writes are bounded and may partially succeed. |
+| dbear-arangodb | `arangodb` | Existing database and document collection; use `_key`. |
+| dbear-document-search | `elasticsearch-doc`, `opensearch-doc` | Concrete index, not an alias, in logical database `default`. Exact `_id` and access to index alias metadata are required for mutations. |
+| dbear-http-search | `meilisearch`, `typesense` | One ID per operation. Typesense requires a collection schema. Meilisearch checks for duplicate IDs before writing; concurrent clients can still race. |
+| dbear-influxdb | `influxdb2` | Organization, token and bucket. Only DBear-managed numeric points: `id`, UTC `timestamp` and `value`. Edits and deletions target one ID and timestamp. |
+| dbear-cratedb | `cratedb-http` | HTTP SQL on `doc`, existing two-column table: `id TEXT PRIMARY KEY, title TEXT`. |
+| dbear-duckdb-http | `duckdb-http` | Neb-specific HTTPS `POST /query` with a bearer token, not a DuckDB file. Existing table in `main`: `id VARCHAR PRIMARY KEY, title VARCHAR`. |
+| dbear-manticore-http | `manticore-http` | Existing table; positive numeric `_id`. Edit integer attributes, not full-text fields. |
+| dbear-vespa | `vespa` | Use an anonymous endpoint or an HTTPS Basic gateway for a deployed document type and namespace. Exact `_id` only; no schema deployment. |
+| dbear-falkordb | `falkordb` | Graph name required. Use Cypher with scalar return fields; no nested node values or parameter binding. |
+| dbear-chroma | `chroma` | Chroma v2 tenant and database. Username plus password selects Basic; token alone selects Chroma token authentication. Smaller distance is closer. |
+| dbear-weaviate | `weaviate` | REST vector search, class name starting uppercase, UUID IDs, native distance score. |
+| dbear-vearch | `vearch` | Existing database. FLAT index with L2 or inner product; regular inserts pre-check IDs but do not lock other writers. |
+| dbear-infinity | `infinity` | Existing database and DBear-managed vector table. Insert first; upsert edits existing IDs without deleting and reinserting. |
+| dbear-redis-search | `redis-search` | Requires Redis/Valkey Search and scripting. Remove all members before dropping a DBear-owned collection. |
+| dbear-redis-vectorset | `redis-vectorset` | Requires the Vector Set commands, not Search. Use cosine vectors. Remove all members before dropping a DBear-owned collection. |
+
+Qdrant uses the gRPC port (normally 6334), not HTTP 6333. Use explicit `upsert` on this driver: it does not claim atomic insert-only support. For ScyllaDB CQL, use the Cassandra driver; the dedicated ScyllaDB plugin targets the Alternator API.
 
 ### NoSQL Provider Interfaces
 
@@ -208,7 +234,7 @@ List<DriverInfo> pgDrivers = registry.getDriversForPlugin("postgresql");
 
 // Get all registered drivers
 Collection<DriverInfo> allDrivers = registry.getAllDrivers();
-// Returns: 130 drivers from 42 plugins
+// Returns: 149 distinct SQL driver IDs from 50 SQL plugins
 ```
 
 ---
@@ -223,7 +249,7 @@ Collection<DriverInfo> allDrivers = registry.getAllDrivers();
 | **mysql** | 5 | MySQL, MariaDB, StarRocks, NDB Cluster |
 | **sqlserver** | 4 | SQL Server, Azure SQL, Babelfish, jTDS |
 | **h2** | 3 | H2 Server, H2 Embedded, H2 Embedded V.2 |
-| **clickhouse** | 2 | ClickHouse (Legacy), ClickHouse (New) |
+| **clickhouse** | 3 | ClickHouse (legacy, HTTP, native TCP) |
 | **sqlite** | 2 | SQLite, LibSQL |
 
 ---

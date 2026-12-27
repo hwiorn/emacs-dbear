@@ -1,0 +1,38 @@
+entity ResultIdentity {
+    generation: Integer
+    connection: String
+    source_table: String
+}
+
+rule AcceptPrimaryKeyMetadata {
+    when: MetadataReturned(request, response)
+    ensures: keys_change_only_for_current_result(request)
+    ensures: incomplete_keys_never_authorize_writes(response)
+}
+
+rule CaptureEditedRow {
+    when: CellEditConfirmed(view, row, column)
+    ensures: snapshot_matches_row_at_prompt_open(view, row)
+    ensures: selection_invalidated_by_result_replacement_never_staged(view)
+}
+
+rule RefreshInFlight {
+    when: ResultRefreshRequested(view)
+    ensures: automatic_ticks_never_overlap_in_flight_refresh(view)
+    ensures: only_latest_explicit_refresh_may_replace_results(view)
+    ensures: stale_open_cursors_released(view)
+    ensures: failed_requests_allow_retry(view)
+}
+
+rule LoadResultPage {
+    when: PageRequested(result, cursor)
+    ensures: synchronous_failure_restores_retry_state(result)
+    ensures: response_updates_only_requesting_resultset(result, cursor)
+    ensures: exhausted_cursor_cleared(result)
+}
+
+rule ContinueNavigation {
+    when: NextPageRequestedOnLoadedBoundary(view)
+    ensures: advance_once_if_requesting_view_unchanged_and_next_page_available(view)
+    ensures: passive_fetch_and_late_callbacks_never_move_the_user(view)
+}

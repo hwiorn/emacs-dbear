@@ -43,5 +43,16 @@
             </parameters>
         </driver>
 
+        <driver id="clickhouse_native"
+                name="ClickHouse (Native TCP)"
+                class="com.github.housepower.jdbc.ClickHouseDriver"
+                url-template="jdbc:clickhouse://{host}:{port}/{database}"
+                default-port="9000"
+                default-database="default"
+                categories="sql,analytic,columns"
+                description="Housepower JDBC for ClickHouse native TCP endpoints">
+            <maven group="com.github.housepower" artifact="clickhouse-native-jdbc-shaded" version="2.7.1"/>
+        </driver>
+
     </drivers>
 </dbear-plugin>

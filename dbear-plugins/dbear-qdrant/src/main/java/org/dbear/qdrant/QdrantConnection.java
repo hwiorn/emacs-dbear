@@ -1,5 +1,6 @@
 package org.dbear.qdrant;
 
+import io.grpc.Status;
 import io.qdrant.client.QdrantClient;
 import org.dbear.plugin.api.nosql.NoSqlConnection;
 import org.dbear.plugin.api.nosql.NoSqlException;
@@ -26,10 +27,20 @@ public class QdrantConnection implements NoSqlConnection {
         try {
             client.listCollectionsAsync().get();
         } catch (Exception e) {
-            throw new NoSqlException("PING_FAILED", "Qdrant not available: " + e.getMessage());
+            throw rpcError("PING_FAILED", e);
         }
     }
     
+    static NoSqlException rpcError(String code, Exception failure) {
+        if (failure instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+            return new NoSqlException("INTERRUPTED", "Qdrant request interrupted");
+        }
+        // Never forward descriptions: a server or intermediary may echo authentication metadata.
+        Status.Code status = Status.fromThrowable(failure).getCode();
+        return new NoSqlException(code, "Qdrant request failed (" + status + ")");
+    }
+
     @Override
     public void close() {
         if (connected) {

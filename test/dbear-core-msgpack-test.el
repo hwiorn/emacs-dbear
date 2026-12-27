@@ -9,6 +9,34 @@
          (decoded (dbear-core--msgpack-decode encoded)))
     (car decoded)))
 
+(ert-deftest dbear-core-msgpack-nested-values-share-input ()
+  "Only the outer decode should materialize the remaining bytes."
+  (let* ((bytes (concat (dbear-core--msgpack-encode [1 ["서울" 2] ((x . -5))])
+                        (unibyte-string #x00 #xff)))
+         (decode (symbol-function 'dbear-core--msgpack-decode))
+         (calls 0))
+    (cl-letf (((symbol-function 'dbear-core--msgpack-decode)
+               (lambda (input)
+                 (cl-incf calls)
+                 (funcall decode input))))
+      (should (equal (dbear-core--msgpack-decode bytes)
+                     (cons '(1 ("서울" 2) ((x . -5))) (unibyte-string #x00 #xff))))
+      (should (= 1 calls)))))
+
+(ert-deftest dbear-core-msgpack-boundaries-and-truncation ()
+  "Decode signed and unsigned extremes and reject incomplete nested values."
+  (let ((bytes (unibyte-string #x95
+                               #xd3 128 0 0 0 0 0 0 0
+                               #xcf 255 255 255 255 255 255 255 255
+                               #xc5 0 2 0 255 #xdc 0 0 #xdf 0 0 0 0)))
+    (should (equal (car (dbear-core--msgpack-decode bytes))
+                   (list -9223372036854775808 18446744073709551615
+                         (unibyte-string 0 255) nil nil)))
+    (dotimes (size (length bytes))
+      (should-error (dbear-core--msgpack-decode (substring bytes 0 size)))))
+  (let ((dbear-core--msgpack-max-depth 1))
+    (should-error (dbear-core--msgpack-decode (unibyte-string #x91 #x91 1)))))
+
 (ert-deftest dbear-core-msgpack-roundtrip-scalars ()
   "Test msgpack encode/decode for nil, booleans, ints, floats, strings."
   (should (eq (dbear-test--roundtrip nil) nil))

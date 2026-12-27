@@ -1,0 +1,8 @@
+rule GuardNoSqlMutations {
+    when: DispatchNoSqlMutation(connection_id, operation)
+    ensures: readonly_profile_rejects_typed_mutations_before_ipc(connection_id)
+    ensures: raw_key_commands_allow_reads_but_not_mutations(connection_id)
+    ensures: readonly_raw_graph_and_cql_accept_only_conservative_single_reads()
+    ensures: readonly_aggregation_rejects_malformed_stages_and_nested_output_writes()
+    ensures: writable_connections_and_explicit_safety_opt_out_retain_existing_behavior()
+}

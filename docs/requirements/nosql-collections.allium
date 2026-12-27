@@ -1,0 +1,9 @@
+rule ExecuteKeyCollections {
+    when: RunKeyCollectionCommand(connection_id, command, arguments)
+    ensures: whitelist_hset_hgetall_lpush_lrange_sadd_smembers_only()
+    ensures: validate_arity_and_signed_64_bit_list_indexes_before_provider_calls()
+    ensures: reject_mutations_on_read_only_connections_before_ipc(connection_id)
+    ensures: preserve_empty_strings_utf8_whitespace_fields_and_list_order()
+    ensures: propagate_provider_and_transport_errors_instead_of_fake_success()
+    ensures: editor_template_completion_and_help_advertise_wired_commands()
+}

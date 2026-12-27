@@ -1,0 +1,17 @@
+rule RunJdbcTests {
+    when: MavenTestPhaseInvoked(project)
+    ensures: junit_jupiter_tests_are_executed(project)
+    ensures: zero_discovered_tests_fail_the_test_phase(project)
+}
+
+rule ReloadInstalledJar {
+    when: ReloadRequested(path)
+    ensures: installed_path_resolves_registered_plugin_identity(path)
+    ensures: unregistered_new_version_preserves_filename_fallback(path)
+}
+
+rule EnableExactPlugin {
+    when: PluginEnabled(plugin_id)
+    ensures: sibling_plugin_names_cannot_match_an_absent_plugin(plugin_id)
+    ensures: reject_mismatched_manifest_before_starting_plugin(plugin_id)
+}

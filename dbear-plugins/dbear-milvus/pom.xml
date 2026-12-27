@@ -8,7 +8,7 @@
     <parent>
         <groupId>org.dbear</groupId>
         <artifactId>dbear-plugins</artifactId>
-        <version>0.3.2</version>
+        <version>0.4.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -36,6 +36,11 @@
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
@@ -71,6 +76,9 @@
                         </goals>
                         <configuration>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
                             <artifactSet>
                                 <excludes>
                                     <exclude>org.dbear:dbear-plugin-api</exclude>
@@ -88,6 +96,26 @@
                                     </excludes>
                                 </filter>
                             </filters>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
+                <executions>
+                    <execution>
+                        <id>verify-shaded-transport</id>
+                        <phase>package</phase>
+                        <goals><goal>test</goal></goals>
+                        <configuration>
+                            <includes>
+                                <include>**/MilvusTransportIT.java</include>
+                            </includes>
+                            <systemPropertyVariables>
+                                <milvus.jar>${project.build.directory}/${project.build.finalName}.jar</milvus.jar>
+                            </systemPropertyVariables>
                         </configuration>
                     </execution>
                 </executions>

@@ -1,0 +1,10 @@
+rule ServeNebDuckDbDocuments {
+    when: UseNoSqlProvider(module = "dbear-duckdb-http", driver = "duckdb-http")
+    ensures: use_neb_observed_query_contract_not_standard_duckdb_http(method = "POST", path = "/query", input = "sql", output = "columns,rows")
+    ensures: require_verified_https_bearer_password_and_bounded_requests_without_redirects_or_secret_echo()
+    ensures: discover_existing_regular_main_tables_with_only_varchar_id_primary_key_and_varchar_title()
+    ensures: verify_table_scope_and_encode_user_text_as_utf8_hex_never_as_sql()
+    ensures: require_a_single_explicit_key_for_create_update_delete_and_reject_bulk_or_projection()
+    ensures: require_returned_values_to_match_each_affected_row_without_replaying_writes()
+    ensures: roundtrip_create_read_edit_reread_delete_and_verify_absence()
+}

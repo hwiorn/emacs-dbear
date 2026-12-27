@@ -1,0 +1,12 @@
+rule PreserveDocumentProviderFailure {
+    when: DocumentOperationFailed(operation, provider_error)
+    requires: provider_error_is_typed_nosql_exception()
+    ensures: thrift_error_preserves_provider_code_and_message()
+    ensures: include_find_insert_update_delete_single_and_bulk_and_datastax_delete()
+}
+
+rule PreserveDocumentFallback {
+    when: DocumentOperationFailed(operation, unexpected_failure)
+    requires: failure_is_not_a_typed_provider_or_bridge_error()
+    ensures: thrift_error_keeps_operation_specific_fallback_and_message()
+}

@@ -2,7 +2,10 @@ use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use thrift::protocol::TSerializable;
+use thrift::protocol::{
+    TBinaryOutputProtocol, TFieldIdentifier, TListIdentifier, TOutputProtocol, TSerializable,
+    TStructIdentifier, TType,
+};
 use tokio::sync::{Mutex, RwLock, Semaphore};
 
 use super::process::JavaBridge;
@@ -19,6 +22,77 @@ use crate::generated::{
     RollbackPluginResponse, RollbackRequest, SqlParameter, UninstallPluginRequest,
     UninstallPluginResponse, UpdateAllPluginsRequest, UpdateAllPluginsResponse,
 };
+
+/// Validated frames matching the private generated NoSqlService vector *_args types.
+pub(crate) struct VectorLifecycleRequest(Vec<u8>);
+
+impl VectorLifecycleRequest {
+    fn encode(
+        opcode: u8,
+        connection_id: &str,
+        collection: &str,
+        write_fields: impl FnOnce(&mut dyn TOutputProtocol) -> thrift::Result<()>,
+    ) -> Result<Self> {
+        anyhow::ensure!(!connection_id.trim().is_empty(), "connectionId is required");
+        anyhow::ensure!(!collection.trim().is_empty(), "collectionName is required");
+        let mut bytes = vec![opcode];
+        let mut out = TBinaryOutputProtocol::new(&mut bytes, true);
+        out.write_struct_begin(&TStructIdentifier::new("vector_args"))?;
+        out.write_field_begin(&TFieldIdentifier::new("connectionId", TType::String, 1))?;
+        out.write_string(connection_id)?;
+        out.write_field_end()?;
+        out.write_field_begin(&TFieldIdentifier::new("collection", TType::String, 2))?;
+        out.write_string(collection)?;
+        out.write_field_end()?;
+        write_fields(&mut out)?;
+        out.write_field_stop()?;
+        out.write_struct_end()?;
+        Ok(Self(bytes))
+    }
+
+    pub(crate) fn create(
+        connection_id: &str,
+        collection: &str,
+        dimension: i32,
+        metric_type: &str,
+    ) -> Result<Self> {
+        anyhow::ensure!(dimension > 0, "dimension must be a positive i32");
+        let metric = metric_type.to_ascii_uppercase();
+        anyhow::ensure!(
+            matches!(metric.as_str(), "L2" | "COSINE" | "INNER_PRODUCT" | "HAMMING" | "JACCARD"),
+            "metricType must be L2, COSINE, INNER_PRODUCT, HAMMING or JACCARD"
+        );
+        Self::encode(151, connection_id, collection, |out| {
+            out.write_field_begin(&TFieldIdentifier::new("dimension", TType::I32, 3))?;
+            out.write_i32(dimension)?;
+            out.write_field_end()?;
+            out.write_field_begin(&TFieldIdentifier::new("metricType", TType::String, 4))?;
+            out.write_string(&metric)?;
+            out.write_field_end()
+        })
+    }
+
+    pub(crate) fn drop_collection(connection_id: &str, collection: &str) -> Result<Self> {
+        Self::encode(152, connection_id, collection, |_| Ok(()))
+    }
+
+    pub(crate) fn delete(connection_id: &str, collection: &str, ids: &[String]) -> Result<Self> {
+        anyhow::ensure!(
+            !ids.is_empty() && ids.iter().all(|id| !id.trim().is_empty()),
+            "ids must contain one or more non-blank vector IDs"
+        );
+        let count = i32::try_from(ids.len())?;
+        Self::encode(155, connection_id, collection, |out| {
+            out.write_field_begin(&TFieldIdentifier::new("ids", TType::List, 3))?;
+            out.write_list_begin(&TListIdentifier::new(TType::String, count))?;
+            for id in ids {
+                out.write_string(id)?;
+            }
+            out.write_list_end()?;
+            out.write_field_end()
+        })
+    }
+}
 
 pub struct ThriftBridgeManager {
     bridge: Arc<RwLock<Option<JavaBridge>>>,
@@ -902,6 +976,21 @@ impl ThriftBridgeManager {
         parse_void_response(&response_bytes)
     }
 
+    /// Send a validated collection operation as [OP, key, ...args], using
+    /// the same list-of-strings envelope as MGET (no command-line re-parsing).
+    pub(crate) async fn nosql_kv_collection(
+        &self,
+        connection_id: &str,
+        parts: Vec<String>,
+    ) -> Result<serde_json::Value> {
+        self.ensure_started().await?;
+        let request = crate::generated::KeyValueDeleteRequest::new(connection_id.to_string(), parts);
+        let bytes = serialize_thrift_with_type(137, &request)?;
+        let response = self.send_database_request(&bytes).await?;
+        let value: crate::generated::KeyValue = parse_response(&response)?;
+        Ok(serde_json::from_str(&value.value)?)
+    }
+
     pub async fn nosql_kv_scan(
         &self,
         connection_id: &str,
@@ -1256,6 +1345,13 @@ impl ThriftBridgeManager {
         let request_bytes = serialize_thrift_with_type(150, &request)?;
         let response_bytes = self.send_database_request(&request_bytes).await?;
         parse_nosql_response_with(&response_bytes, parse_struct_list_result)
+    }
+
+    pub(crate) async fn nosql_vector_lifecycle(&self, request: VectorLifecycleRequest) -> Result<()> {
+        use super::nosql_thrift_helpers::{parse_nosql_response_with, parse_void_result};
+        self.ensure_started().await?;
+        let response = self.send_database_request(&request.0).await?;
+        parse_nosql_response_with(&response, parse_void_result)
     }
 
     pub async fn nosql_vector_search(
@@ -1614,6 +1710,25 @@ fn build_jdbc_url(driver: &str, host: &str, port: i32, database: &str) -> String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vector_lifecycle_matches_java_argument_fields() {
+        // Binary protocol: string fields 1 = connectionId and 2 = name/collection.
+        let names = b"\x0b\x00\x01\x00\x00\x00\x01c\x0b\x00\x02\x00\x00\x00\x01v";
+        let create = VectorLifecycleRequest::create("c", "v", 256, "cosine").unwrap();
+        let dimension = b"\x08\x00\x03\x00\x00\x01\x00";
+        let metric = b"\x0b\x00\x04\x00\x00\x00\x06COSINE\x00";
+        assert_eq!(create.0, [&[151][..], names, dimension, metric].concat());
+
+        let drop = VectorLifecycleRequest::drop_collection("c", "v").unwrap();
+        assert_eq!(drop.0, [&[152][..], names, &[0]].concat());
+
+        let ids = ["a b".to_string(), "한".to_string()];
+        let delete = VectorLifecycleRequest::delete("c", "v", &ids).unwrap();
+        let list = b"\x0f\x00\x03\x0b\x00\x00\x00\x02";
+        let items = b"\x00\x00\x00\x03a b\x00\x00\x00\x03\xed\x95\x9c\x00";
+        assert_eq!(delete.0, [&[155][..], names, list, items].concat());
+    }
 
     #[tokio::test]
     #[ignore]

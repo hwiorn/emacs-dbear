@@ -240,7 +240,7 @@ jobs:
       - name: Run ERT suites
         run: |
           set -e
-          for f in test/dbear-test.el test/test-entity-model.el test/dbear-core-request-id-test.el test/dbear-core-msgpack-test.el test/dbear-async-error-test.el test/dbear-connect-transient-test.el test/dbear-lsp-test.el test/dbear-query-params-test.el test/dbear-result-test.el test/dbear-nosql-result-test.el test/dbear-nosql-connect-test.el test/dbear-explain-test.el test/dbear-layout-test.el test/dbear-setup-test.el test/dbear-safety-test.el test/dbear-tools-test.el test/ob-dbear-test.el test/dbear-monitor-test.el test/dbear-backup-test.el test/dbear-bookmarks-test.el test/dbear-history-test.el test/dbear-pro-features-test.el test/dbear-storage-test.el test/dbear-m14-m16-test.el test/dbear-final-parity-test.el test/dbear-deep-gaps-test.el test/dbear-erd-layout-test.el test/dbear-erd-render-test.el test/dbear-erd-test.el; do
+          for f in test/*.el; do
             emacs --batch \
               --eval '(progn (require '\''package) (package-initialize))' \
               -L lisp -L test -l ert -l "$f" -f ert-run-tests-batch-and-exit
@@ -255,13 +255,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        
+        with:
+          ref: ${{ needs.verify-tag.outputs.sha }}
+
       - name: Download All Artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
           
       - name: Prepare Release Assets
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           mkdir -p release
           
@@ -295,6 +299,8 @@ jobs:
               exit 1
             fi
           done
+
+          python3 scripts/verify-release-jars.py release "$RELEASE_TAG"
 
           # Generate checksums
           (cd release && sha256sum * > SHA256SUMS.txt)

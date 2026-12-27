@@ -1,0 +1,20 @@
+rule SelectJdbcDriver {
+    when: ConnectJdbc(driver_id, url, properties, pool)
+    ensures: every_physical_connection_uses_the_driver_instance_loaded_for(driver_id)
+    ensures: other_registered_drivers_accepting_the_same_url_are_never_called()
+    ensures: preserve_effective_url_and_connection_properties_for_the_selected_driver()
+    ensures: pooled_connections_receive_independent_properties_without_pool_or_ssh_options()
+}
+
+rule RejectMismatchedJdbcUrl {
+    when: SelectedJdbcDriverRejectsUrl(driver_id, url)
+    ensures: report_sql_error_without_falling_back_to_another_driver()
+    ensures: no_single_or_pooled_connection_is_registered_on_failure()
+}
+
+rule ProtectJdbcConnectionDetails {
+    when: ConnectJdbc(driver_id, url, properties, pool)
+    ensures: neither_original_nor_rewritten_jdbc_url_is_logged()
+    ensures: explicit_user_and_password_override_matching_properties_independently()
+    ensures: property_only_credentials_work_for_single_and_pooled_connections()
+}

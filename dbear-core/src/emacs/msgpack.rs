@@ -6,7 +6,7 @@ use std::sync::Arc;
 use tokio::sync::{Mutex, Notify, RwLock};
 
 use crate::config::{ConfigStore, ConnectionConfig};
-use crate::ipc::thrift_bridge::ThriftBridgeManager;
+use crate::ipc::thrift_bridge::{ThriftBridgeManager, VectorLifecycleRequest};
 use crate::generated::ConnectionInfo as ThriftConnectionInfo;
 use crate::schema::provider::SchemaProvider;
 
@@ -484,6 +484,24 @@ pub enum Request {
         #[serde(rename = "connectionId")]
         connection_id: String,
     },
+    #[serde(rename = "nosql_vector_create_collection", rename_all = "camelCase")]
+    NoSqlVectorCreateCollection {
+        connection_id: String,
+        collection_name: String,
+        dimension: i32,
+        metric_type: String,
+    },
+    #[serde(rename = "nosql_vector_drop_collection", rename_all = "camelCase")]
+    NoSqlVectorDropCollection {
+        connection_id: String,
+        collection_name: String,
+    },
+    #[serde(rename = "nosql_vector_delete", rename_all = "camelCase")]
+    NoSqlVectorDelete {
+        connection_id: String,
+        collection_name: String,
+        ids: Vec<String>,
+    },
     #[serde(rename = "nosql_vector_search")]
     NoSqlVectorSearch {
         #[serde(rename = "connectionId")]
@@ -641,7 +659,7 @@ pub async fn run_message_loop() -> Result<()> {
         }
 
         let jar_path = std::env::var("DBEAR_JDBC_JAR")
-            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.3.2.jar".to_string());
+            .unwrap_or_else(|_| "dbear-jdbc/target/dbear-jdbc-0.4.0.jar".to_string());
         let driver_path = std::env::var("DBEAR_DRIVER_PATH")
             .unwrap_or_else(|_| "drivers/".to_string());
         let dbeaver_plugins_path = std::env::var("DBEAR_DBEAVER_PLUGINS").ok();
@@ -1212,6 +1230,21 @@ fn default_cancel_queued() -> bool {
     true
 }
 
+fn validate_kv_collection(command: &str, args: &[String]) -> std::result::Result<(), &'static str> {
+    match (command, args) {
+        ("HSET", [_, _, _]) | ("HGETALL" | "SMEMBERS", [_]) => Ok(()),
+        ("LPUSH" | "SADD", [_, _, ..]) => Ok(()),
+        ("LRANGE", [_, start, stop]) => {
+            if start.parse::<i64>().is_ok() && stop.parse::<i64>().is_ok() {
+                Ok(())
+            } else {
+                Err("LRANGE requires signed 64-bit start and stop indexes")
+            }
+        }
+        _ => Err("Unsupported collection command or incorrect number of arguments"),
+    }
+}
+
 fn tokenize_kv_command(input: &str) -> std::result::Result<Vec<String>, String> {
     let mut tokens = Vec::new();
     let mut current = String::new();
@@ -1303,6 +1336,41 @@ async fn handle_ack(state: &Arc<RwLock<AppState>>, target_request_id: u64, chunk
 
     if let Some(notify) = notify {
         notify.notify_one();
+    }
+}
+
+async fn process_vector_lifecycle(
+    state: &Arc<RwLock<AppState>>,
+    request: Result<VectorLifecycleRequest>,
+) -> Response {
+    let request = match request {
+        Ok(request) => request,
+        Err(e) => {
+            return Response::Error {
+                id: None,
+                code: "INVALID_ARGUMENT".to_string(),
+                message: e.to_string(),
+            };
+        }
+    };
+    let bridge = state.read().await.bridge.clone();
+    let Some(bridge) = bridge else {
+        return Response::Error {
+            id: None,
+            code: "NO_BRIDGE".to_string(),
+            message: "Java bridge not initialized".to_string(),
+        };
+    };
+    match bridge.nosql_vector_lifecycle(request).await {
+        Ok(()) => Response::Success {
+            id: None,
+            data: serde_json::json!({ "success": true }),
+        },
+        Err(e) => Response::Error {
+            id: None,
+            code: "NOSQL_VECTOR_LIFECYCLE_ERROR".to_string(),
+            message: e.to_string(),
+        },
     }
 }
 
@@ -5402,10 +5470,31 @@ async fn process_request(
                             }
                         }
                     }
+                    op @ ("HSET" | "HGETALL" | "LPUSH" | "LRANGE" | "SADD" | "SMEMBERS") => {
+                        if let Err(reason) = validate_kv_collection(op, &parts[1..]) {
+                            return Response::Error {
+                                id: None,
+                                code: "INVALID_COMMAND".to_string(),
+                                message: format!("{op}: {reason}"),
+                            };
+                        }
+                        parts[0].make_ascii_uppercase();
+                        match bridge.nosql_kv_collection(&connection_id, parts).await {
+                            Ok(result) => Response::Success {
+                                id: None,
+                                data: serde_json::json!({ "result": result }),
+                            },
+                            Err(e) => Response::Error {
+                                id: None,
+                                code: "NOSQL_KV_ERROR".to_string(),
+                                message: e.to_string(),
+                            },
+                        }
+                    }
                     other => Response::Error {
                         id: None,
                         code: "UNSUPPORTED_KV_COMMAND".to_string(),
-                        message: format!("Unsupported KV command '{}'; supported: GET, SET, DEL, TTL, TYPE, EXPIRE, SCAN, KEYS, PING, EXISTS, MGET, RENAME", other),
+                        message: format!("Unsupported KV command '{}'; supported: GET, SET, DEL, TTL, TYPE, EXPIRE, SCAN, KEYS, PING, EXISTS, MGET, RENAME, HSET, HGETALL, LPUSH, LRANGE, SADD, SMEMBERS", other),
                     },
                 }
             } else {
@@ -5615,6 +5704,47 @@ async fn process_request(
                     message: "Java bridge not initialized".to_string(),
                 }
             }
+        }
+
+        Request::NoSqlVectorCreateCollection {
+            connection_id,
+            collection_name,
+            dimension,
+            metric_type,
+        } => {
+            process_vector_lifecycle(
+                state,
+                VectorLifecycleRequest::create(
+                    &connection_id,
+                    &collection_name,
+                    dimension,
+                    &metric_type,
+                ),
+            )
+            .await
+        }
+
+        Request::NoSqlVectorDropCollection {
+            connection_id,
+            collection_name,
+        } => {
+            process_vector_lifecycle(
+                state,
+                VectorLifecycleRequest::drop_collection(&connection_id, &collection_name),
+            )
+            .await
+        }
+
+        Request::NoSqlVectorDelete {
+            connection_id,
+            collection_name,
+            ids,
+        } => {
+            process_vector_lifecycle(
+                state,
+                VectorLifecycleRequest::delete(&connection_id, &collection_name, &ids),
+            )
+            .await
         }
 
         Request::NoSqlVectorSearch {
@@ -6170,6 +6300,21 @@ async fn resolve_jdbc_url(
     Ok(build_jdbc_url(driver, host, port, database))
 }
 
+fn encode_jdbc_query_value(value: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push('%');
+            encoded.push(char::from(HEX[(byte >> 4) as usize]));
+            encoded.push(char::from(HEX[(byte & 15) as usize]));
+        }
+    }
+    encoded
+}
+
 fn render_jdbc_url_template(
     template: &str,
     host: Option<&str>,
@@ -6211,6 +6356,12 @@ fn render_jdbc_url_template(
         }
         expanded.push(chars[i]);
         i += 1;
+    }
+
+    // The catalog is a literal name, not a pre-encoded URL or a JDBC path.
+    if expanded.starts_with("jdbc:gizmosql:") && expanded.contains("?catalog={database}") {
+        let catalog = encode_jdbc_query_value(database);
+        expanded = expanded.replace("?catalog={database}", &format!("?catalog={catalog}"));
     }
 
     let mut url = expanded
@@ -6332,6 +6483,80 @@ fn filter_completions(data: &CompletionData, prefix: Option<&str>) -> Completion
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn vector_lifecycle_validates_before_bridge_dispatch() {
+        let state = Arc::new(RwLock::new(AppState::new()));
+        let (tx, _rx) = tokio::sync::mpsc::channel(4);
+        let create = serde_json::json!({
+            "type": "nosql_vector_create_collection", "connectionId": "c",
+            "collectionName": "items", "dimension": 4, "metricType": "COSINE"
+        });
+        let drop = serde_json::json!({
+            "type": "nosql_vector_drop_collection", "connectionId": "c", "collectionName": "items"
+        });
+        let delete = serde_json::json!({
+            "type": "nosql_vector_delete", "connectionId": "c",
+            "collectionName": "items", "ids": ["id-1"]
+        });
+        let mut cases = vec![(drop.clone(), "NO_BRIDGE"), (delete.clone(), "NO_BRIDGE")];
+        for metric in ["L2", "cosine", "INNER_PRODUCT", "HAMMING", "JACCARD"] {
+            let mut valid = create.clone();
+            valid["metricType"] = metric.into();
+            cases.push((valid, "NO_BRIDGE"));
+        }
+        for (mut invalid, field, value) in [
+            (create.clone(), "dimension", serde_json::json!(0)),
+            (create.clone(), "dimension", serde_json::json!(-1)),
+            (create.clone(), "metricType", serde_json::json!("INVALID")),
+            (drop.clone(), "connectionId", serde_json::json!("")),
+            (drop, "collectionName", serde_json::json!(" ")),
+            (delete.clone(), "ids", serde_json::json!([])),
+            (delete.clone(), "ids", serde_json::json!(["ok", " "])),
+        ] {
+            invalid[field] = value;
+            cases.push((invalid, "INVALID_ARGUMENT"));
+        }
+        for (payload, expected) in cases {
+            let bytes = rmp_serde::to_vec_named(&payload).unwrap();
+            let envelope: RequestEnvelope = rmp_serde::from_slice(&bytes).unwrap();
+            let reply = process_request(&state, envelope.request, None, tx.clone()).await;
+            match reply {
+                Response::Error { code, .. } => assert_eq!(code, expected, "{payload}"),
+                other => panic!("unexpected vector response: {other:?}"),
+            }
+        }
+        let mut missing_ids = delete;
+        missing_ids.as_object_mut().unwrap().remove("ids");
+        assert!(serde_json::from_value::<Request>(missing_ids).is_err());
+        let mut overflow = create;
+        overflow["dimension"] = serde_json::json!(2147483648_i64);
+        assert!(serde_json::from_value::<Request>(overflow).is_err());
+    }
+
+    #[test]
+    fn kv_collections_validate_before_bridge_dispatch() {
+        let check = |op: &str, args: &[&str]| {
+            let args: Vec<_> = args.iter().map(|s| s.to_string()).collect();
+            validate_kv_collection(op, &args)
+        };
+        assert!(check("HSET", &["hash", "field", ""]).is_ok());
+        assert!(check("HGETALL", &["한 글"]).is_ok());
+        assert!(check("LPUSH", &["list", "a", "b"]).is_ok());
+        assert!(check("LRANGE", &["list", "-2", "-1"]).is_ok());
+        assert!(check("SADD", &["set", ""]).is_ok());
+        assert!(check("SMEMBERS", &["set"]).is_ok());
+        for op in ["HSET", "HGETALL", "LPUSH", "LRANGE", "SADD", "SMEMBERS"] {
+            assert!(check(op, &[]).is_err());
+        }
+        assert!(check("LPUSH", &["list"]).is_err());
+        assert!(check("SADD", &["set"]).is_err());
+        assert!(check("HSET", &["h", "partial"]).is_err());
+        assert!(check("SMEMBERS", &["set", "extra"]).is_err());
+        assert!(check("LRANGE", &["list", "bad", "0"]).is_err());
+        assert!(check("LRANGE", &["list", "0", "9223372036854775808"]).is_err());
+        assert!(check("OTHER", &["key"]).is_err());
+    }
 
     #[test]
     fn test_request_serialization() {
@@ -6536,6 +6761,37 @@ mod format_tests {
         assert!(matches!(begin, Request::BeginTransaction { connection_id } if connection_id == "c1"));
         assert!(matches!(commit, Request::CommitTransaction { connection_id } if connection_id == "c1"));
         assert!(matches!(rollback, Request::RollbackTransaction { connection_id } if connection_id == "c1"));
+    }
+
+    #[test]
+    fn jdbc_template_gizmosql_escapes_literal_catalog_once() {
+        let template = "jdbc:gizmosql://{host}:{port}[?catalog={database}]";
+        let props = std::collections::BTreeMap::from([("region".to_string(), "other".to_string())]);
+        let render = |db| render_jdbc_url_template(template, Some("db"), Some(31337), db, &props);
+        assert_eq!(render("").unwrap(), "jdbc:gizmosql://db:31337");
+        assert_eq!(
+            render("a.b-0_~").unwrap(),
+            "jdbc:gizmosql://db:31337?catalog=a.b-0_~"
+        );
+        assert_eq!(
+            render("a b&useEncryption=false#?+/%한{region}").unwrap(),
+            "jdbc:gizmosql://db:31337?catalog=a%20b%26useEncryption%3Dfalse%23%3F%2B%2F%25%ED%95%9C%7Bregion%7D"
+        );
+        assert_eq!(render("%2F").unwrap(), "jdbc:gizmosql://db:31337?catalog=%252F");
+    }
+
+    #[test]
+    fn jdbc_template_non_catalog_paths_remain_literal() {
+        let props = std::collections::BTreeMap::new();
+        let path = "local dir/a+b&c%20";
+        for (template, prefix) in [
+            ("jdbc:postgresql://{host}[/{database}]", "jdbc:postgresql://db/"),
+            ("jdbc:sqlite:{file}", "jdbc:sqlite:"),
+            ("jdbc:gizmosql://{host}/{database}", "jdbc:gizmosql://db/"),
+        ] {
+            let url = render_jdbc_url_template(template, Some("db"), None, path, &props).unwrap();
+            assert_eq!(url, format!("{prefix}{path}"));
+        }
     }
 
     #[test]

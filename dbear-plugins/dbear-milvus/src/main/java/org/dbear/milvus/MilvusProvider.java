@@ -1,5 +1,9 @@
 package org.dbear.milvus;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.ToNumberPolicy;
 import io.milvus.v2.client.ConnectConfig;
 import io.milvus.v2.client.MilvusClientV2;
 import io.milvus.v2.common.DataType;
@@ -27,6 +31,9 @@ import java.util.stream.Collectors;
 
 @Extension
 public class MilvusProvider implements MilvusExtendedProvider {
+    private static final Gson METADATA_JSON = new GsonBuilder()
+        .setObjectToNumberStrategy(ToNumberPolicy.BIG_DECIMAL).create();
+
     @Override public String getDriverId() { return "milvus"; }
     @Override public String getDriverName() { return "Milvus"; }
     @Override public int getDefaultPort() { return 19530; }
@@ -37,18 +44,22 @@ public class MilvusProvider implements MilvusExtendedProvider {
         return List.of(new MavenArtifact("io.milvus", "milvus-sdk-java", "2.4.8"));
     }
     
+    static ConnectConfig connectionConfig(String url, String user, String password, Map<String, String> properties) {
+        String uri = url.replace("milvus://", "http://");
+        var builder = ConnectConfig.builder().uri(uri).connectTimeoutMs(10_000).rpcDeadlineMs(30_000);
+        String tokenProp = properties != null ? properties.get("token") : null;
+        if (tokenProp != null && !tokenProp.isBlank()) {
+            builder.token(tokenProp.trim());
+        } else if ((user != null && !user.isBlank()) || (password != null && !password.isBlank())) {
+            builder.token((user != null ? user : "") + ":" + (password != null ? password : ""));
+        }
+        return builder.build();
+    }
+
     @Override
     public NoSqlConnection connect(String url, String user, String password, Map<String, String> properties) throws NoSqlException {
         try {
-            String uri = url.replace("milvus://", "http://");
-            ConnectConfig.ConnectConfigBuilder builder = ConnectConfig.builder().uri(uri);
-            String tokenProp = properties != null ? properties.get("token") : null;
-            if (tokenProp != null && !tokenProp.isBlank()) {
-                builder.token(tokenProp.trim());
-            } else if ((user != null && !user.isBlank()) || (password != null && !password.isBlank())) {
-                builder.token((user != null ? user : "") + ":" + (password != null ? password : ""));
-            }
-            MilvusClientV2 client = new MilvusClientV2(builder.build());
+            MilvusClientV2 client = new MilvusClientV2(connectionConfig(url, user, password, properties));
             return new MilvusConnection(UUID.randomUUID().toString(), getDriverId(), client);
         } catch (Exception e) {
             throw new NoSqlException("CONNECTION_FAILED", "Failed to connect to Milvus: " + e.getMessage());
@@ -333,6 +344,36 @@ public class MilvusProvider implements MilvusExtendedProvider {
         }
     }
     
+    private static Object metadataValue(Object value) {
+        return value instanceof JsonElement json ? METADATA_JSON.fromJson(json, Object.class) : value;
+    }
+
+    private static Map<String, Object> searchMetadata(Map<String, Object> entity, String vectorField)
+            throws NoSqlException {
+        var metadata = new LinkedHashMap<String, Object>();
+        if (entity == null) return metadata;
+        // The SDK returns Gson trees. The bridge's Jackson serializer needs plain Java values.
+        Object dynamic = metadataValue(entity.get("$meta"));
+        if (dynamic != null) {
+            if (!(dynamic instanceof Map<?, ?> fields)) {
+                throw new NoSqlException("INVALID_METADATA", "Milvus dynamic metadata is not an object");
+            }
+            for (var entry : fields.entrySet()) {
+                if (!(entry.getKey() instanceof String name)) {
+                    throw new NoSqlException("INVALID_METADATA", "Invalid Milvus dynamic field name");
+                }
+                metadata.put(name, metadataValue(entry.getValue()));
+            }
+        }
+        // Declared fields take precedence, including explicit nulls.
+        entity.forEach((name, value) -> {
+            if (!"$meta".equals(name)) metadata.put(name, metadataValue(value));
+        });
+        metadata.remove("$meta");
+        metadata.remove(vectorField);
+        return metadata;
+    }
+
     @Override
     public VectorSearchResult search(NoSqlConnection conn, String collection, float[] queryVector, int topK) throws NoSqlException {
         return search(conn, collection, queryVector, topK, null);
@@ -363,9 +404,7 @@ public class MilvusProvider implements MilvusExtendedProvider {
             List<VectorSearchResult.VectorMatch> matches = new ArrayList<>();
             for (List<SearchResp.SearchResult> results : resp.getSearchResults()) {
                 for (SearchResp.SearchResult result : results) {
-                    Map<String, Object> entity = result.getEntity();
-                    Map<String, Object> meta = entity != null ? new HashMap<>(entity) : new HashMap<>();
-                    meta.remove(vectorField);
+                    Map<String, Object> meta = searchMetadata(result.getEntity(), vectorField);
                     matches.add(VectorSearchResult.VectorMatch.of(
                         result.getId().toString(),
                         result.getScore(),

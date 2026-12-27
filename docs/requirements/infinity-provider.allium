@@ -1,0 +1,19 @@
+rule OperateInfinity {
+    when: ConnectNoSql(driver = "infinity")
+    ensures: register_pf4j_provider_and_validate_endpoint_and_scope()
+    ensures: create_or_resolve_collection_and_support_vector_round_trip_and_drop()
+    ensures: read_back_after_successful_create_edit_and_delete_without_mutating_unrelated_data()
+    ensures: reject_unsupported_operations_no_false_success_limit_requests_and_preserve_secrets()
+}
+
+rule RecognizeInfinityColumnShapes {
+    when: InspectInfinityCollection()
+    ensures: accept_native_name_type_and_legacy_column_name_column_type()
+    ensures: reject_conflicting_aliases_and_unrelated_table_layouts_before_mutation()
+}
+
+rule ScopeInfinityHttpUpdate {
+    when: EditExistingInfinityVector()
+    ensures: serialize_update_before_the_required_id_filter_for_forward_only_parsers()
+    ensures: issue_single_native_put_and_verify_scoped_readback_without_delete_or_fallback()
+}

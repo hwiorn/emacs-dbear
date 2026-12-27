@@ -1,0 +1,7 @@
+rule UseCouchDocuments {
+    when: ConnectNoSql(driver = "couchdb")
+    ensures: map_databases_to_document_collections_and_discover_actual_databases()
+    ensures: create_document_read_edit_delete_and_verify_revision_conflicts()
+    ensures: reject_unbounded_mutations_invalid_inputs_and_unhandled_features()
+    ensures: preserve_connection_scope_and_protect_secrets_on_errors()
+}

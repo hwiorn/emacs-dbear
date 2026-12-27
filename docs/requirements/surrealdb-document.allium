@@ -1,0 +1,8 @@
+rule OperateSurrealDocuments {
+    when: ConnectNoSql(driver = "surrealdb")
+    ensures: discover_pf4j_document_driver_and_honor_namespace_and_database()
+    ensures: support_catalog_paginated_find_insert_and_id_or_filter_scoped_updates_and_deletes()
+    ensures: validate_identifiers_and_parameterize_document_values()
+    ensures: refuse_unsupported_or_ambiguous_filters_before_mutation()
+    ensures: propagate_provider_errors_and_closed_state_without_leaking_credentials()
+}

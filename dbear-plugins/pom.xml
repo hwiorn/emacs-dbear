@@ -6,7 +6,7 @@
 
     <groupId>org.dbear</groupId>
     <artifactId>dbear-plugins</artifactId>
-    <version>0.3.2</version>
+    <version>0.4.0</version>
     <packaging>pom</packaging>
 
     <name>DBear Plugins Parent</name>
@@ -33,6 +33,7 @@
         <module>dbear-plugin-gaussdb</module>
         <module>dbear-plugin-gbase8s</module>
         <module>dbear-plugin-generic</module>
+        <module>dbear-plugin-gizmosql</module>
         <module>dbear-plugin-google_spanner</module>
         <module>dbear-plugin-greengage</module>
         <module>dbear-plugin-greenplum</module>
@@ -58,7 +59,20 @@
         <module>dbear-plugin-wmi</module>
         <!-- NoSQL Plugins -->
         <module>dbear-mongodb</module>
+        <module>dbear-surrealdb</module>
+        <module>dbear-couchdb</module>
+        <module>dbear-arangodb</module>
+        <module>dbear-document-search</module>
+        <module>dbear-http-search</module>
+        <module>dbear-influxdb</module>
+        <module>dbear-vespa</module>
+        <module>dbear-cratedb</module>
+        <module>dbear-duckdb-http</module>
+        <module>dbear-manticore-http</module>
         <module>dbear-redis</module>
+        <module>dbear-redis-vectorset</module>
+        <module>dbear-redis-search</module>
+        <module>dbear-falkordb</module>
         <module>dbear-neo4j</module>
         <module>dbear-valkey</module>
         <module>dbear-cassandra</module>
@@ -73,6 +87,10 @@
         <!-- Vector Database Plugins -->
         <module>dbear-milvus</module>
         <module>dbear-qdrant</module>
+        <module>dbear-chroma</module>
+        <module>dbear-weaviate</module>
+        <module>dbear-vearch</module>
+        <module>dbear-infinity</module>
         <!-- Distributed SQL Plugins -->
         <module>dbear-turso</module>
         <!-- ScyllaDB (Alternator API) -->

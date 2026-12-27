@@ -3,7 +3,7 @@
 ;; Copyright (C) 2024 DBear Team
 
 ;; Author: DBear Team
-;; Version: 0.3.2
+;; Version: 0.4.0
 ;; Package-Requires: ((emacs "29.1") (magit-section "3.3.0") (transient "0.5.0"))
 ;; Keywords: database, tools, sql
 ;; URL: https://github.com/hwiorn/emacs-dbear
@@ -55,7 +55,7 @@
 
 ;;; Version
 
-(defconst dbear-version "0.3.2"
+(defconst dbear-version "0.4.0"
   "Version of DBear.")
 
 ;;; Autoloads
@@ -188,9 +188,26 @@
 (autoload 'dbear-nosql-connect-neo4j "dbear-nosql" "Connect to Neo4j." t)
 (autoload 'dbear-nosql-connect-cassandra "dbear-nosql" "Connect to Cassandra/ScyllaDB." t)
 (autoload 'dbear-nosql-connect-milvus "dbear-nosql" "Connect to Milvus." t)
+(autoload 'dbear-nosql-connect-chroma "dbear-nosql" "Connect to Chroma." t)
+(autoload 'dbear-nosql-connect-surrealdb "dbear-nosql" "Connect to SurrealDB." t)
 (autoload 'dbear-nosql-connect-qdrant "dbear-nosql" "Connect to Qdrant." t)
-(autoload 'dbear-nosql-connect-arangodb "dbear-nosql" "Connect to ArangoDB." t)
 (autoload 'dbear-nosql-connect-couchdb "dbear-nosql" "Connect to CouchDB." t)
+(autoload 'dbear-nosql-connect-arangodb "dbear-nosql" "Connect to ArangoDB." t)
+(autoload 'dbear-nosql-connect-opensearch-doc "dbear-nosql" "Connect to OpenSearch (Documents)." t)
+(autoload 'dbear-nosql-connect-elasticsearch-doc "dbear-nosql" "Connect to Elasticsearch (Documents)." t)
+(autoload 'dbear-nosql-connect-meilisearch "dbear-nosql" "Connect to Meilisearch." t)
+(autoload 'dbear-nosql-connect-typesense "dbear-nosql" "Connect to Typesense." t)
+(autoload 'dbear-nosql-connect-influxdb2 "dbear-nosql" "Connect to InfluxDB 2." t)
+(autoload 'dbear-nosql-connect-vespa "dbear-nosql" "Connect to Vespa." t)
+(autoload 'dbear-nosql-connect-weaviate "dbear-nosql" "Connect to Weaviate." t)
+(autoload 'dbear-nosql-connect-vearch "dbear-nosql" "Connect to Vearch." t)
+(autoload 'dbear-nosql-connect-infinity "dbear-nosql" "Connect to Infinity." t)
+(autoload 'dbear-nosql-connect-cratedb-http "dbear-nosql" "Connect to CrateDB (HTTP)." t)
+(autoload 'dbear-nosql-connect-duckdb-http "dbear-nosql" "Connect to DuckDB (HTTP)." t)
+(autoload 'dbear-nosql-connect-manticore-http "dbear-nosql" "Connect to Manticore Search (HTTP)." t)
+(autoload 'dbear-nosql-connect-redis-vectorset "dbear-nosql" "Connect to Redis Vector Set." t)
+(autoload 'dbear-nosql-connect-redis-search "dbear-nosql" "Connect to Redis Search." t)
+(autoload 'dbear-nosql-connect-falkordb "dbear-nosql" "Connect to FalkorDB." t)
 (autoload 'dbear-nosql-browser-open "dbear-nosql-browser" "Open NoSQL database browser." t)
 (autoload 'dbear-nosql-query-open "dbear-nosql-query" "Open NoSQL query editor." t)
 (autoload 'dbear-nosql-result-show "dbear-nosql-result" "Display NoSQL query results.")

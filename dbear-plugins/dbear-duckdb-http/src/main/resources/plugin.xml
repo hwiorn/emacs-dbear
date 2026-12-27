@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="duckdb-http" version="0.4.0">
+    <name>DuckDB HTTP</name>
+    <description>Neb DuckDB HTTPS document driver</description>
+    <drivers>
+        <driver id="duckdb-http" name="DuckDB (Neb HTTPS)" category="document"
+                url-template="https://{host}:{port}" default-port="443" default-database="main"
+                description="Neb query service for existing main tables with a VARCHAR id primary key and title"/>
+    </drivers>
+</dbear-plugin>

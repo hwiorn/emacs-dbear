@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="falkordb" version="0.4.0">
+    <name>FalkorDB</name>
+    <description>FalkorDB Cypher graph provider</description>
+    <drivers>
+        <driver id="falkordb" name="FalkorDB" category="graph"
+                url-template="redis://{host}:{port}" default-port="6379"
+                description="FalkorDB graph driver">
+            <maven group="redis.clients" artifact="jedis" version="5.2.0"/>
+        </driver>
+    </drivers>
+</dbear-plugin>

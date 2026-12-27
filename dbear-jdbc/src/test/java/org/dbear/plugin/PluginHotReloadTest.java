@@ -7,6 +7,8 @@ import org.pf4j.PluginWrapper;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.List;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -21,7 +23,7 @@ public class PluginHotReloadTest {
     @BeforeAll
     static void setup() throws IOException {
         Path targetDir = Paths.get(BUILT_PLUGINS_DIR, "dbear-plugin-generic/target");
-        Path genericPlugin = targetDir.resolve("dbear-plugin-generic-0.3.2.jar");
+        Path genericPlugin = targetDir.resolve("dbear-plugin-generic-0.4.0.jar");
         if (Files.isDirectory(targetDir)) {
             try (var stream = Files.list(targetDir)) {
                 genericPlugin = stream
@@ -36,6 +38,9 @@ public class PluginHotReloadTest {
         if (Files.exists(genericPlugin)) {
             Files.copy(genericPlugin, tempPluginDir.resolve(genericPlugin.getFileName()));
             System.out.println("Copied: " + genericPlugin.getFileName());
+        } else {
+            // Standalone bridge builds may not have built the sibling plugins.
+            writeFixture(tempPluginDir.resolve("test-hot-reload.jar"), "test-hot-reload");
         }
         
         System.out.println("Test plugin dir: " + tempPluginDir);
@@ -73,10 +78,7 @@ public class PluginHotReloadTest {
     @Order(3)
     void testUnloadAndLoadPlugin() {
         List<PluginWrapper> plugins = PluginManagerFactory.getInstance().getPlugins();
-        if (plugins.isEmpty()) {
-            System.out.println("No plugins to test");
-            return;
-        }
+        assertFalse(plugins.isEmpty(), "Expected an initialized plugin");
 
         String pluginId = plugins.get(0).getPluginId();
         Path pluginPath = plugins.get(0).getPluginPath();
@@ -105,10 +107,7 @@ public class PluginHotReloadTest {
     @Order(4)
     void testReloadPlugin() throws IOException {
         List<PluginWrapper> plugins = PluginManagerFactory.getInstance().getPlugins();
-        if (plugins.isEmpty()) {
-            System.out.println("No plugins to test reload");
-            return;
-        }
+        assertFalse(plugins.isEmpty(), "Expected an initialized plugin");
 
         Path pluginPath = plugins.get(0).getPluginPath();
         String originalId = plugins.get(0).getPluginId();
@@ -124,6 +123,40 @@ public class PluginHotReloadTest {
         PluginWrapper reloaded = PluginManagerFactory.getInstance().getPlugin(reloadedId);
         assertNotNull(reloaded, "Reloaded plugin should exist");
         assertEquals(org.pf4j.PluginState.STARTED, reloaded.getPluginState(), "Plugin should be started");
+    }
+
+    private static void writeFixture(Path path, String id) throws IOException {
+        Manifest manifest = new Manifest();
+        var attributes = manifest.getMainAttributes();
+        attributes.putValue("Manifest-Version", "1.0");
+        attributes.putValue("Plugin-Id", id);
+        attributes.putValue("Plugin-Version", "1.0.0");
+        try (var jar = new JarOutputStream(Files.newOutputStream(path), manifest)) {
+            jar.finish();
+        }
+    }
+
+    @Test
+    @Order(5)
+    void siblingPluginNamesCannotMatchAnAbsentPlugin() throws IOException {
+        PluginManagerFactory.initialize(tempPluginDir);
+        writeFixture(tempPluginDir.resolve("dbear-redis-search-1.0.0.jar"), "redis-search");
+        assertTrue(PluginManagerFactory.enablePlugin("redis"));
+        assertNull(PluginManagerFactory.getInstance().getPlugin("redis-search"));
+
+        writeFixture(tempPluginDir.resolve("dbear-redis-1.0.0.jar"), "redis");
+        assertTrue(PluginManagerFactory.enablePlugin("redis"));
+        assertNotNull(PluginManagerFactory.getInstance().getPlugin("redis"));
+        assertNull(PluginManagerFactory.getInstance().getPlugin("redis-search"));
+    }
+
+    @Test
+    @Order(6)
+    void rejectMismatchedManifestBeforeStartingPlugin() throws IOException {
+        PluginManagerFactory.initialize(tempPluginDir);
+        writeFixture(tempPluginDir.resolve("dbear-redis-vectorset-1.0.0.jar"), "unexpected-id");
+        assertFalse(PluginManagerFactory.enablePlugin("redis-vectorset"));
+        assertNull(PluginManagerFactory.getInstance().getPlugin("unexpected-id"));
     }
 
     @AfterAll

@@ -1,0 +1,10 @@
+rule ServeCrateDbDocuments {
+    when: UseNoSqlProvider(module = "dbear-cratedb", driver = "cratedb-http")
+    ensures: send_bounded_http_post_to_sql_with_bound_arguments_and_no_redirects_or_secret_echo()
+    ensures: expose_only_doc_tables_with_text_id_as_only_primary_key_and_text_title()
+    ensures: validate_a_single_table_before_access_and_never_create_or_change_schema()
+    ensures: insert_once_without_upsert_then_find_update_reread_delete_and_confirm_absence()
+    ensures: require_explicit_id_for_each_write_and_reject_ambiguous_filters_bulk_and_projections()
+    ensures: refresh_affected_table_after_each_successful_mutation_without_retrying_writes()
+    ensures: distinguish_conflict_missing_row_malformed_reply_and_post_write_refresh_failure()
+}

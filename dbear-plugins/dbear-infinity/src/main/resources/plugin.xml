@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="infinity" version="0.4.0">
+    <name>Infinity</name>
+    <description>Infinity dense vector database over HTTP JSON</description>
+    <drivers>
+        <driver id="infinity" name="Infinity" category="vector"
+                url-template="http://{host}:{port}" default-port="23820"
+                default-database="default_db" description="Infinity HTTP vector driver"/>
+    </drivers>
+</dbear-plugin>

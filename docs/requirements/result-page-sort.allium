@@ -1,0 +1,11 @@
+entity SortedView {
+    page_size: Integer
+    rows: List<Row>
+}
+
+rule PageScopedSort {
+    when: LargeSortedViewRequested(view)
+    ensures: concatenated_display_pages_including_partial_last_page(view)
+    ensures: original_order_and_row_identity_preserved(view)
+    ensures: no_repeated_prefix_scans(view)
+}

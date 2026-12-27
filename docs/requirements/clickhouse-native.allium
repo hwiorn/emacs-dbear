@@ -1,0 +1,8 @@
+rule ConnectClickHouseNative {
+    when: ConnectJdbc(driver = "clickhouse_native")
+    ensures: discover_separate_native_tcp_driver_with_pinned_shaded_maven_artifact()
+    ensures: preserve_existing_clickhouse_http_drivers_and_port_8123()
+    ensures: use_native_default_port_9000_and_host_port_database_url_without_credentials()
+    ensures: verify_driver_class_loading_and_real_jdbc_url_acceptance()
+    ensures: never_assume_server_compatibility_from_url_acceptance_alone()
+}

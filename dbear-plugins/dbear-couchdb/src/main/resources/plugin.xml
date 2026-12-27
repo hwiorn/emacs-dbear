@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dbear-plugin id="couchdb" version="0.4.0">
+    <name>CouchDB</name>
+    <description>Apache CouchDB document database over HTTP JSON</description>
+    <drivers>
+        <driver id="couchdb"
+                name="CouchDB"
+                category="document"
+                url-template="http://{host}:{port}"
+                default-port="5984"
+                description="CouchDB document driver"/>
+    </drivers>
+</dbear-plugin>

@@ -57,7 +57,7 @@ class ResourceUnloadCleanupTest {
     void disableAndEnablePluginPersistsDisabledTxtWithoutDeletingJar(@TempDir Path pluginDir) throws Exception {
         PluginManagerFactory.shutdown();
         PluginManagerFactory.getInstance(pluginDir);
-        Path fakeJar = pluginDir.resolve("dbear-plugin-mysql-0.3.2.jar");
+        Path fakeJar = pluginDir.resolve("dbear-plugin-mysql-0.4.0.jar");
         Files.write(fakeJar, new byte[64]);
 
         assertTrue(PluginManagerFactory.disablePlugin("dbear-plugin-mysql"));
